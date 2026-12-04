@@ -11,7 +11,7 @@ try:
 except NameError:
     ROOT = os.environ.get("CURIOSITY_ROOT", "")
 print("Test mur : dossier", ROOT or "(introuvable, définir CURIOSITY_ROOT)")
-for d in (ROOT, os.path.join(ROOT, "rhino")):
+for d in (os.path.join(ROOT, "rhino"), ROOT):  # ROOT en tête : paquet gdl/ avant rhino/gdl.py
     if d not in sys.path:
         sys.path.insert(0, d)
 import Rhino.Geometry as rg

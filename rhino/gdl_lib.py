@@ -7,8 +7,12 @@ try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
     ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+# Le paquet gdl/ (à la racine) doit passer avant rhino/gdl.py (la commande), qui porte le même nom.
+if ROOT in sys.path:
+    sys.path.remove(ROOT)
+sys.path.insert(0, ROOT)
+if "gdl" in sys.modules and not hasattr(sys.modules["gdl"], "__path__"):
+    del sys.modules["gdl"]
 import importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
