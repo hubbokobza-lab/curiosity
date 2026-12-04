@@ -100,6 +100,53 @@ def _sweep(profile, path_pts):
     return [_cap(b) for b in res] if res else []
 
 
+def _texte(p):
+    """Texte 3D : contours des lettres (police du style), mis à la hauteur voulue et extrudés selon z."""
+    import Rhino
+    try:
+        ds = Rhino.DocObjects.DimensionStyle()
+        try:
+            ds.Font = Rhino.DocObjects.Font(p.get("font") or "Arial")
+        except Exception:
+            pass
+        ds.TextHeight = 1.0
+        te = rg.TextEntity.Create(p["text"], rg.Plane.WorldXY, ds, False, 0.0, 0.0)
+        crvs = list(te.CreateCurves(ds, False, 1.0, 0.0) or [])
+    except Exception:
+        return []
+    if not crvs:
+        return []
+    bb = rg.BoundingBox.Empty
+    for c in crvs:
+        bb.Union(c.GetBoundingBox(True))
+    ht = bb.Max.Y - bb.Min.Y
+    if ht <= 0:
+        return []
+    # hauteur des majuscules ramenée à la taille du style, coin bas-gauche placé selon l'ancrage
+    k = p["height"] / ht
+    a = int(p.get("anchor") or 1)  # 1 haut-gauche … 9 bas-droite
+    x0, y0 = -p["width"] * ((a - 1) % 3) / 2.0, -p["height"] * (2 - (a - 1) // 3) / 2.0
+    w = (bb.Max.X - bb.Min.X) * k
+    x0 = x0 * w / p["width"] if p["width"] else x0
+    t = rg.Transform.Multiply(rg.Transform.Translation(x0, y0, 0),
+                              rg.Transform.Multiply(rg.Transform.Scale(rg.Point3d.Origin, k),
+                                                    rg.Transform.Translation(-bb.Min.X, -bb.Min.Y, 0)))
+    for c in crvs:
+        c.Transform(t)
+    faces = rg.Brep.CreatePlanarBreps(crvs, TOL) or []
+    d = p.get("thick") or 0.0
+    if abs(d) < 1e-9:
+        return list(faces)
+    path = rg.LineCurve(rg.Point3d.Origin, rg.Point3d(0, 0, d))
+    out = []
+    for pb in faces:
+        for f in pb.Faces:
+            b = f.CreateExtrusion(path, True)
+            if b is not None:
+                out.append(_solid(b))
+    return out
+
+
 def shape_to_geometry(s):
     p, k = s.params, s.kind
     out = []
@@ -189,6 +236,8 @@ def shape_to_geometry(s):
         m.Normals.ComputeNormals()
         m.Compact()
         out.append(m)
+    elif k == "text":
+        out.extend(_texte(p))
     elif k == "line":
         a, b = p["points"]
         out.append(rg.LineCurve(rg.Point3d(*a), rg.Point3d(*b)))

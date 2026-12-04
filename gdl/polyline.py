@@ -6,6 +6,7 @@ Codes gérés (série « status » de PRISM_, EXTRUDE, POLY2_ ...) :
   relatif (dx,dy) ; 200+ : segment (longueur, angle) ; 800 : tangente ; 900 : centre ;
   1000+ : arc tangent jusqu'au point ; 2000+ : arc tangent (rayon, angle) ;
   3000+ : arc centre / départ / point sur le rayon final ; 4000+ : arc centre + angle.
+Les autres codes sont ignorés, comme dans Archicad.
 """
 from __future__ import division, print_function, absolute_import
 import math
@@ -123,6 +124,9 @@ def contours_from_status(triples, resol=36, warn=None):
             a0 = math.atan2(P[1] - C[1], P[0] - C[0])
             a1 = math.atan2(y - C[1], x - C[0])
             sweep = (a1 - a0) % (2 * math.pi) or 2 * math.pi
+            # arc le plus court (constaté sur la bibliothèque : Vitrine, Lave-linge, Hotte, ovales…)
+            if sweep > math.pi + 1e-6:
+                sweep -= 2 * math.pi
             pts = _arc_points(C[0], C[1], r, a0, sweep, resol)
             cur.extend(pts)
             P = pts[-1]
@@ -139,10 +143,9 @@ def contours_from_status(triples, resol=36, warn=None):
             P = pts[-1]
             T = tangent_after_arc(C[0], C[1], P, sweep)
         else:
-            if warn:
-                warn("code d'état non géré : %d" % s)
-            cur.append((x, y))
-            P = (x, y)
+            # code inconnu (400+ au lieu de 4000+ dans la Table de cuisson à gaz, 777 ou -6 servant de
+            # marqueur de fin de PUT) : Archicad n'en tient pas compte, on ignore le point.
+            pass
     if cur:
         close()
     return contours

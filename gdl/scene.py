@@ -65,7 +65,8 @@ def local_points(s):
         return [(x, y, z) for x in (-r, r) for y in (-r, r) for z in (min(zs), max(zs))]
     if k == "tube":
         r = max([abs(v) for c in s.contours for pt in c for v in pt] or [0.0])
-        return [(x + dx, y + dy, z) for (x, y, z, _a) in p["path"] for dx in (-r, r) for dy in (-r, r)]
+        return [(x + dx, y + dy, z + dz) for (x, y, z, _a) in p["path"]
+                for dx in (-r, r) for dy in (-r, r) for dz in (-r, r)]
     if k == "poly":
         return [(x, y, 0.0) for c in s.contours for (x, y) in c]
     if k in ("plane", "line", "pline"):
@@ -74,15 +75,26 @@ def local_points(s):
         return list(p["top"]) + list(p["bottom"])
     if k == "sweep":
         r = max([abs(t) for c in s.contours for pt in c for t in pt] or [0.0]) * max(1.0, abs(p["scale"]))
-        return [(x + dx, y + dy, z) for (x, y, z) in p["path"] for dx in (-r, r) for dy in (-r, r)]
+        return [(x + dx, y + dy, z + dz) for (x, y, z) in p["path"]
+                for dx in (-r, r) for dy in (-r, r) for dz in (-r, r)]
     if k == "elbow":
         R, r = p["r1"], p["r2"]
         return [(x, y, z) for x in (-R - r, R + r) for y in (-r, R + r) for z in (-r, r)]
     if k == "body":
         return list(p["vertices"])
+    if k == "text":
+        x0, y0 = _ancrage(p)
+        return [(x, y, z) for x in (x0, x0 + p["width"]) for y in (y0, y0 + p["height"]) for z in (0.0, p["thick"])]
     if k == "csg":
         return _tree_points(p["tree"])
     return []
+
+
+def _ancrage(p):
+    """Coin bas-gauche du texte selon l'ancrage GDL (1 haut-gauche … 9 bas-droite)."""
+    a = int(p.get("anchor") or 1)
+    col, lig = (a - 1) % 3, (a - 1) // 3
+    return -p["width"] * col / 2.0, -p["height"] * (2 - lig) / 2.0
 
 
 def _tree_points(t):

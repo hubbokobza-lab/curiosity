@@ -18,7 +18,7 @@ HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "garde-
 FRAC = re.compile(r"\d+\s*/\s*\d+(\.\d+)?\"")
 CTX = ("wall_", "wido_", "roof", "opening")
 # Objets réellement grands (> 20 m) : pas de signal « taille suspecte »
-GRANDS = ("Terrain", "Eolienne", "Evénements sport", "Piste de bowling")
+GRANDS = ("Terrain", "Eolienne", "Evénements sport", "Piste de bowling", "Rampe droite")
 
 # Niveau (Essentiel / Avancé / Écarté) : voir gdl/niveau.py, partagé avec le sélecteur Rhino.
 from gdl.niveau import niveau
@@ -103,7 +103,8 @@ def classify(rec):
         bugs.append((2, "erreur", "%d erreur(s) : %s" % (rec["nerr"], " ; ".join(errs)[:160])))
     if bb and rec.get("shapes"):
         flat = [i for i in range(3) if abs(bb[1][i] - bb[0][i]) < 1e-6]
-        if flat:
+        surfaces = set(rec.get("kinds", {})) <= {"poly", "plane", "picture"}  # tapis, image : plat voulu
+        if flat and not surfaces:
             bugs.append((2, "plat", "Géométrie plate sur l'axe " + "XYZ"[flat[0]]))
     if rec.get("macros"):
         bugs.append((1, "macro", "Macro introuvable : " + ", ".join(rec["macros"])))

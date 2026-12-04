@@ -16,6 +16,13 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Modifié
 - **Nouveaux objets toutes les heures** au lieu d'une fois par jour : le plugin regarde s'il existe une nouvelle version des objets au plus une fois par heure. `CuriosityMiseAJour` vérifie tout de suite.
 
+### Corrigé
+- **Objets disproportionnés** : 25 objets retrouvent leur taille réelle (Vitrine, Lave-linge, Sèche-linge, Hotte, Berceau, Transat, Chaise de bureau 1…), grâce à une meilleure lecture des arcs.
+- **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.
+- **Chaise design 1** : l'assise apparaît.
+- **Texte 3D** : le texte apparaît en volume.
+- Après une mise à jour, les objets déjà posés sont reconstruits à leur prochaine modification au lieu de garder l'ancienne géométrie.
+
 ## Plugin 0.3.0 (2026-12-04)
 
 ### Modifié
