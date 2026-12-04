@@ -8,7 +8,7 @@ import collections
 from . import matrix as M
 from .lexer import logical_statements
 import copy
-from .params import GArray, GDict
+from .params import GArray, GDict, garray_of
 from .polyline import contours_from_status
 from .scene import Scene, Shape
 
@@ -326,7 +326,7 @@ class Interpreter(object):
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (overrides or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         self._run_scripts(part, env)
         return self.scene
 
@@ -347,7 +347,7 @@ class Interpreter(object):
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (values or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         env["glob_modpar_name"] = modpar
         key = (part.path, "1d+vl")
         if key not in self.scripts:
@@ -1225,8 +1225,19 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
-        off = 3
-        self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
+        var = s.toks[0].variant or 1
+        if var >= 2:
+            # CPRISM_{2} top, bottom, side, n, h, x, y, angle, s, mat, ...
+            # CPRISM_{3} top, bottom, side, mask, n, h, x, y, angle, s, mat, ...
+            # (angle d'inclinaison des faces latérales ignoré : prisme droit)
+            off = 4 if var >= 3 else 3
+            n = int(round(v[off]))
+            flat = v[off + 2:off + 2 + 5 * n]
+            tr = [(flat[i], flat[i + 1], flat[i + 3]) for i in range(0, len(flat) - 4, 5)]
+            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
+            self._emit("cprism", fr, {"h": v[off + 1], "n": n}, cont, v[2])
+            return
+        self._prism(v, fr, s, 3, "cprism", True, v[2] if len(v) > 2 else None)
 
     def c_cprism(self, v, fr, s):
         self._prism(v, fr, s, 3, "cprism", False, v[2] if len(v) > 2 else None)
@@ -1373,10 +1384,13 @@ class Interpreter(object):
     def c_sprism_(self, v, fr, s):
         n = int(round(v[3]))
         if (s.toks[0].variant or 1) >= 2:
+            # SPRISM_{2} : x, y, s, mat par sommet
             zb, zt, start = v[14], v[8], 16
+            flat = v[start:start + 4 * n]
+            tr = [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 3, 4)]
         else:
             zb, zt, start = 0.0, v[8], 10
-        tr = self._triples(v, start, n)
+            tr = self._triples(v, start, n)
         cont = contours_from_status(tr, self.resol)
         self._push(M.translate(0, 0, zb))
         self._emit("prism", fr, {"h": zt - zb, "n": n, "approx": "sprism"}, cont)

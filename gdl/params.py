@@ -24,6 +24,20 @@ class GArray(object):
             self.d2 = max(self.d2, k[1])
 
 
+def garray_of(v):
+    """Liste Python (1 ou 2 dimensions, ex. relue d'un JSON) -> GArray ; autre valeur inchangée."""
+    if not isinstance(v, (list, tuple)):
+        return v
+    a = GArray()
+    for i, row in enumerate(v):
+        if isinstance(row, (list, tuple)):
+            for j, x in enumerate(row):
+                a.set((i + 1, j + 1), x)
+        else:
+            a.set((i + 1,), row)
+    return a
+
+
 class GDict(dict):
     """Dictionnaire GDL (DICT) : clés en minuscules, valeurs nombres, chaînes, GArray ou GDict."""
 
