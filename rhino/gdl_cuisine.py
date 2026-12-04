@@ -378,7 +378,7 @@ class DialogueModule(ef.Dialog[bool]):
         for _t, lab in types:
             self.type.Items.Add(lab)
         self.type.SelectedIndex = max(0, self.types.index(m.get("type")) if m.get("type") in self.types else 0)
-        self.type.SelectedIndexChanged += self._type_change
+        self.type.SelectedIndexChanged += F._sans_plantage(self._type_change)
         lay.AddRow(self._lab(u"Type"), self.type)
 
         if not coin:
@@ -394,7 +394,7 @@ class DialogueModule(ef.Dialog[bool]):
                 b = ef.Button()
                 b.Text = "%g" % (w * 100)
                 b.Width = 38
-                b.Click += (lambda v: (lambda s, e: setattr(self.largeur, "Value", v * 100.0)))(w)
+                b.Click += F._sans_plantage((lambda v: (lambda s, e: setattr(self.largeur, "Value", v * 100.0)))(w))
                 boutons.Items.Add(ef.StackLayoutItem(b))
             lay.AddRow(self._lab(u"Largeur (cm)"), self.largeur)
             lay.AddRow(None, boutons)
@@ -411,7 +411,7 @@ class DialogueModule(ef.Dialog[bool]):
             for _t, lab in C.HAUTS:
                 self.haut.Items.Add(lab)
             self.haut.SelectedIndex = [t for t, _l in C.HAUTS].index(m.get("haut") or "")
-            self.haut.SelectedIndexChanged += self._type_change
+            self.haut.SelectedIndexChanged += F._sans_plantage(self._type_change)
             lay.AddRow(self._lab(u"Élément haut"), self.haut)
         self.zone_haut = ef.Panel()
         lay.AddRow(self.zone_haut)
@@ -422,20 +422,20 @@ class DialogueModule(ef.Dialog[bool]):
             self.epingle.Checked = bool(m.get("epingle"))
             lay.AddRow(self.epingle)
             # une largeur choisie à la main est gardée : sans épingle, le recalcul la remettait au standard
-            self.largeur.ValueChanged += lambda s, e: setattr(self.epingle, "Checked", True)
+            self.largeur.ValueChanged += F._sans_plantage(lambda s, e: setattr(self.epingle, "Checked", True))
 
         partout = ef.Button()
         partout.Text = u"Remplacer partout"
         partout.ToolTip = u"Cet élément devient celui de tous les modules de ce type"
-        partout.Click += self._partout
+        partout.Click += F._sans_plantage(self._partout)
         sup = None
         if not coin:
             sup = ef.Button()
             sup.Text = u"Supprimer"
-            sup.Click += self._supprimer
+            sup.Click += F._sans_plantage(self._supprimer)
         ok = ef.Button()
         ok.Text = "OK"
-        ok.Click += lambda s, e: self._fermer(True)
+        ok.Click += F._sans_plantage(lambda s, e: self._fermer(True))
         an = ef.Button()
         an.Text = "Annuler"
         an.Click += lambda s, e: self.Close(False)
@@ -521,8 +521,8 @@ class PlanCuisine(ef.Drawable):
         self.signaler = None
         self.cases = []
         self.Size = ed.Size(self.LARGEUR, self.HAUTEUR)
-        self.Paint += self._peindre
-        self.MouseDown += self._clic
+        self.Paint += F._sans_plantage(self._peindre)
+        self.MouseDown += F._sans_plantage(self._clic)
         return self
 
     # interface du widget
