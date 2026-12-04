@@ -421,6 +421,8 @@ class DialogueModule(ef.Dialog[bool]):
             self.epingle.Text = u"Épinglé : garde sa place et sa largeur quand le linéaire change"
             self.epingle.Checked = bool(m.get("epingle"))
             lay.AddRow(self.epingle)
+            # une largeur choisie à la main est gardée : sans épingle, le recalcul la remettait au standard
+            self.largeur.ValueChanged += lambda s, e: setattr(self.epingle, "Checked", True)
 
         partout = ef.Button()
         partout.Text = u"Remplacer partout"

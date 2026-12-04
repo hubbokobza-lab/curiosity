@@ -239,7 +239,22 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
   - Une seconde cuisine, avec un module remplacé par un bloc et des plaques passées à 90 cm, se recalcule.
   - Une cuisine en I avec la pièce à gauche se pose.
   - Le premier calcul prend 235 s, à cause du chargement de la bibliothèque.
-- **Reste à essayer** : les fenêtres (plan cliquable, fenêtre d'un module) et Rhino 7 (IronPython 2.7).
+- **Fenêtres, Rhino 9, le 04/12/2026** :
+  - `tools/test_cuisine_fenetre.py` ouvre la fenêtre de la cuisine sur un L, puis pose le résultat.
+    - Les quatre onglets s'affichent ; décocher les meubles hauts met l'aperçu à jour ; OK pose la cuisine.
+    - Corrigé : « Réglages avancés » faisait planter toute fenêtre qui en a, car l'en-tête d'un `Expander` Eto est un contrôle et non un texte (`gdl_core`, commun aux générateurs).
+  - `tools/test_cuisine_module.py` ouvre seule la fenêtre d'un module, puis celle d'un coin.
+    - Corrigé : une largeur choisie sans cocher « Épinglé » était remise au standard par le recalcul. Changer la largeur épingle désormais le module.
+  - Le clic dans le plan n'a pas pu être essayé : une zone de dessin Eto ne reçoit pas de clic à distance.
+- **Façades des meubles** : l'interpréteur donnait 0 à `GLOB_SCRIPT_TYPE`. Archicad donne 3 pendant la 3D, et sans cette valeur les meubles de cuisine sortaient sans portes ni tiroirs. L'interpréteur donne maintenant 3, et 5 pour le script des paramètres.
+  - Les portes et fenêtres d'Archicad lisent alors leur niveau de détail 3D par `LIBRARYGLOBAL`, qui leur répond comme Archicad par défaut : « détaillé » pour la bibliothèque 27, « complet » pour Doors and Windows. Sans cette réponse, 28 fenêtres sortaient vides.
+  - Comparaison sur les 794 objets de la bibliothèque :
+    - aucun nouveau plantage ;
+    - 15 meubles de cuisine gagnent leurs façades ;
+    - quelques portes et fenêtres gagnent de la géométrie : fenêtres en saillie, porte tambour, PorteModèle LPM, Tête de mur enveloppée ;
+    - rien ne perd de géométrie ;
+    - seule « Fenêtre polygonale MR 27 » signale 11 erreurs de plus, dans la macro `CWPolygonalCount` (calcul sur des tableaux), pour la même géométrie.
+- **Reste à essayer** : le clic dans le plan, et Rhino 7 (IronPython 2.7).
 
 ### Limites
 
