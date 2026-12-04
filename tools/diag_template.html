@@ -103,7 +103,7 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
     <ul>
       <li><b>Fenêtres et portes</b> (<code>fenetres-portes</code>). Il faut fournir l'épaisseur du mur et le sens d'ouverture, ou les lire sur un mur choisi, et poser l'objet dans le plan de ce mur. Pas encore commencé.</li>
       <li><b>Escaliers</b> (<code>escaliers</code>). La bibliothèque Archicad ne contient pas d'escalier complet, seulement ses composants (marches, contremarches, limons, poutre, porte-à-faux, symbole 2D) : l'escalier lui-même est un outil d'Archicad. Il faut donc un générateur qui assemble ces composants à partir de la hauteur à monter, du départ et de la direction. Pas encore commencé.</li>
-      <li><b>Garde-corps</b> (<code>garde-corps</code>). Le contexte d'hôte <code>RAILING*</code> est en place et 12 composants sur 17 sortent en 3D. Restent les tubes et les booléens dans Rhino, la pose le long d'une courbe, le catalogue et le diagnostic.</li>
+      <li><b>Garde-corps</b> (<code>garde-corps</code>). Type « Garde-corps » dans le sélecteur (catégorie Garde-corps : panneaux, lisses, barreaux, fonte) : on choisit une courbe Rhino, Curiosity y pose poteaux, main courante, lisses, panneaux et barreaux en exécutant les composants Archicad de <i>1.9 Garde-corps</i> avec le contexte d'hôte <code>RAILING*</code>. Le bloc reste éditable par la commande Curiosity. Les composants seuls sont classés Avancé. Restent : les extrémités de lisse, le poteau et la lisse profilés (profil complexe Archicad), le raccord aux angles, et l'édition du tracé après la pose.</li>
       <li><b>Mur-rideau</b> (<code>mur-rideau</code>). C'est un élément système d'Archicad, et les objets n'en sont que les composants. Deux options sont à trancher : poser ces composants un par un, ou générer le mur-rideau sur une surface Rhino.</li>
     </ul></div></div>
   <div class="finding"><span class="tag g1">Plugin</span><div><b>Publier la version 0.3.1</b>
@@ -196,7 +196,7 @@ const adv=()=>document.getElementById("adv").checked;
 const visible=r=>adv()||r.dec==="Essentiel";
 const aFaire=r=>r.grav>0; // les objets sains ne sont pas listés
 function init(){
-  document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, garde-corps, murs-rideaux)`;
+  document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, murs-rideaux)`;
   const secs=[...new Set(DATA.map(r=>r.sec))];document.getElementById("fsec").innerHTML+=secs.map(s=>`<option>${esc(s)}</option>`).join("");
   ["q","fdec","fgrav","fsec"].forEach(id=>document.getElementById(id).addEventListener("input",render));
   document.getElementById("adv").addEventListener("change",()=>{try{localStorage.setItem("adv",adv()?"1":"0")}catch(e){}

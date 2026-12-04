@@ -1240,6 +1240,17 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
+        var = s.toks[0].variant or 1
+        if var >= 2:
+            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
+            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
+            off = 3 if var == 2 else 4
+            n, h = int(round(v[off])), v[off + 1]
+            pts = v[off + 2:off + 2 + 5 * n]
+            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
+            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
+            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
+            return
         off = 3
         self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
 
@@ -1259,10 +1270,16 @@ class Interpreter(object):
         self._emit("revolve", fr, {"alpha": v[1], "mask": v[2], "resol": self.resol}, cont)
 
     def c_tube(self, v, fr, s):
+        k = 3
+        if (s.toks[0].variant or 1) >= 2:
+            # TUBE{2} : matériaux du dessus, du dessous et de la coupe en tête,
+            # puis points de section à 4 valeurs (u, w, statut, matériau de l'arête)
+            v, k = v[3:], 4
         n, m = int(round(v[0])), int(round(v[1]))
-        tr = self._triples(v, 3, n)
+        sec = v[3:3 + k * n]
+        tr = [tuple(sec[i:i + 3]) for i in range(0, len(sec) - k + 1, k)]
         cont = contours_from_status(tr, self.resol)
-        flat = v[3 + 3 * n:3 + 3 * n + 4 * m]
+        flat = v[3 + k * n:3 + k * n + 4 * m]
         path = [tuple(flat[i:i + 4]) for i in range(0, len(flat) - 3, 4)]
         self._emit("tube", fr, {"path": path, "mask": v[2], "resol": self.resol}, cont)
 

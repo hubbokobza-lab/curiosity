@@ -1,7 +1,7 @@
 import sys, os, re, csv, json, unicodedata
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from gdl import Library, Interpreter
-HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "garde-corps", "railing", "mur-rideau", "curtain")
+HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "mur-rideau", "curtain")
 lib = Library(["hsf"], cache_file="cache/index.json")
 def clean(n): return n[:-3] if n.endswith(" 27") else n
 A, B = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 10**6)
