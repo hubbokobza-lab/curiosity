@@ -1,0 +1,367 @@
+# -*- coding: utf-8 -*-
+"""
+Escalier : objet paramétrique de Curiosity (catégorie Escaliers du sélecteur).
+
+La bibliothèque Archicad n'a pas d'escalier complet : l'outil Escalier assemble des composants
+(marche, contremarche, limon...) en leur passant sa géométrie. Ici, le plan des marches est calculé
+par escalier_plan.py (hauteur à monter, largeur, giron, Blondel, forme) et la géométrie est
+construite directement avec RhinoCommon : paillasse béton, ou limons, marches et contremarches.
+Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'escalier).
+"""
+from __future__ import division, print_function, absolute_import
+import math
+import Rhino.Geometry as rg
+import gdl_core as core
+from gdl_core import P
+import escalier_plan as ep
+
+pt = rg.Point3d
+BETON, LIMONS = "beton", "limons"
+
+GENERAL = [
+    P("forme", "Forme", "choice", ep.DROIT, options=ep.FORMES),
+    P("sens", "Sens du tournant", "choice", ep.GAUCHE, options=[(ep.GAUCHE, "À gauche"), (ep.DROITE, "À droite")]),
+    P("hauteur", "Hauteur à monter", "length", 2.80, 0.3, 12.0),
+    P("largeur", "Largeur entre murs (emmarchement)", "length", 1.20, 0.5, 4.0),
+    P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
+    P("h_marche", "Hauteur de marche", "length", 0.165, 0.10, 0.25),
+    P("giron", "Giron", "length", 0.28, 0.15, 0.45),
+    P("reglement", "Règlement", "choice", "collectif", options=[(k, lab) for k, lab, _r in ep.REGLES]),
+    P("blondel", "Giron selon Blondel (2h + g = 63 cm)", "bool", 0),
+    P("info_blondel", "2h + g (calculé)", "length", 0.63),
+    P("info_reculement", "Longueur en plan (calculée)", "length", 4.2),
+    P("verif", "Contrôle", "string", ""),
+]
+
+TABS = [
+    ("Forme", [
+        P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
+        P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
+        P("jour", "Jour (demi-tournant)", "length", 0.10, 0.0, 2.0),
+        P("nb_balancees", "Marches balancées (quart tournant)", "int", 3, 2, 8),
+    ]),
+    ("Structure", [
+        P("structure", "Structure", "choice", BETON,
+          options=[(BETON, "Paillasse béton"), (LIMONS, "Limons, marches et contremarches")]),
+        P("ep_paillasse", "Épaisseur de paillasse et de palier", "length", 0.18, 0.08, 0.5),
+        P("t_limons", "Limons", "title"),
+        P("ep_marche", "Épaisseur de marche", "length", 0.04, 0.01, 0.12),
+        P("nez", "Débord du nez de marche", "length", 0.01, 0.0, 0.08),
+        P("contremarches", "Contremarches", "bool", 1),
+        P("ep_contremarche", "Épaisseur de contremarche", "length", 0.02, 0.005, 0.06),
+        P("h_limon", "Hauteur de limon (perpendiculaire)", "length", 0.30, 0.1, 0.6),
+        P("ep_limon", "Épaisseur de limon", "length", 0.05, 0.01, 0.2),
+        P("d_limon", "Limon au-dessus des nez de marche", "length", 0.05, 0.0, 0.3),
+    ]),
+    ("Représentation", [
+        P("foulee", "Ligne de foulée (calque GDL Encombrement)", "bool", 1),
+        P("c_marches", "Marches et paliers", "color", [196, 160, 112]),
+        P("c_structure", "Structure (béton, limons)", "color", [182, 180, 175]),
+    ]),
+    ("Description", [
+        P("gs_list_note", "Note/Remarques", "string", ""),
+        P("gs_list_location", "Emplacement", "string", ""),
+    ]),
+]
+
+
+def constrain(v, changed=""):
+    """Hauteur de marche et nombre de hauteurs se répondent ; giron de Blondel ; valeurs calculées."""
+    H = max(float(v["hauteur"]), 0.3)
+    v["hauteur"] = H
+    r = ep.regle(v.get("reglement", "libre"))
+    if changed == "nb_hauteurs":
+        n = max(2, int(v["nb_hauteurs"]))
+    else:
+        n = ep.nombre_hauteurs(H, float(v["h_marche"]))
+        if r:  # assez de marches pour rester sous la hauteur maximale du règlement
+            n = max(n, int(math.ceil(H / r["hmax"] - 1e-9)))
+    h = H / n
+    v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
+    if v.get("blondel"):
+        g = max(0.15, 0.63 - 2 * h)
+        if r:
+            g = max(g, r["gmin"])
+            if r["gmax"]:
+                g = min(g, r["gmax"])
+        v["giron"] = round(g, 4)
+    v["info_blondel"] = round(2 * h + v["giron"], 4)
+    r = ep.calcul(v)
+    xs = [p[0] for m in r["marches"] for p in ep.contour(m)] + [0.0]
+    v["info_reculement"] = round(max(xs) - min(xs), 4)
+    if v.get("forme") != ep.DROIT:
+        reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
+        v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
+    ecarts = ep.controle(v)
+    v["verif"] = "À revoir : " + " ; ".join(ecarts) if ecarts else ("Conforme" if r else "")
+    return v
+
+
+# -- Géométrie ---------------------------------------------------------------------
+def _prisme(poly2, z0, z1):
+    """Prisme vertical d'un contour plan [(x, y)] entre z0 et z1."""
+    if z1 - z0 < 1e-6 or len(poly2) < 3:
+        return None
+    return core.prism([pt(p[0], p[1], z0) for p in poly2], rg.Vector3d(0, 0, z1 - z0))
+
+
+def _profil(o, u, w, pts_uz, larg):
+    """Profil [(u, z)] dans le plan vertical passant par o (axe u), extrudé de larg selon w."""
+    poly = [pt(o[0] + u[0] * a, o[1] + u[1] * a, z) for a, z in pts_uz]
+    return core.prism(poly, rg.Vector3d(w[0] * larg, w[1] * larg, 0))
+
+
+def _unit(a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l = math.hypot(dx, dy) or 1.0
+    return (dx / l, dy / l), l
+
+
+def _vers_interieur(mc, a, b):
+    """Normale du bord a-b dirigée vers l'intérieur de la marche."""
+    d, _l = _unit(a, b)
+    nx, ny = -d[1], d[0]
+    c = ep.centre(ep.contour(mc))
+    m = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    if (c[0] - m[0]) * nx + (c[1] - m[1]) * ny < 0:
+        nx, ny = -nx, -ny
+    return (nx, ny)
+
+
+def _volees(marches):
+    """Groupes de marches droites consécutives de même direction."""
+    out, cur = [], []
+    for mc in marches:
+        if mc["type"] == "marche" and cur and _unit(cur[-1]["av_g"], cur[-1]["ar_g"])[0] == _unit(mc["av_g"], mc["ar_g"])[0] \
+                and ep._dist(cur[-1]["ar_g"], mc["av_g"]) < 1e-6:
+            cur.append(mc)
+            continue
+        if cur:
+            out.append(cur)
+        cur = [mc] if mc["type"] == "marche" else []
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _beton(r, v, col):
+    """Paillasse : une dalle pliée par volée (profil extrudé), les paliers et balancées en blocs."""
+    h, g, W = r["h"], r["giron"], r["largeur"]
+    e = v["ep_paillasse"]
+    a = math.atan2(h, g)
+    E = e / math.cos(a)
+    out = []
+    for vol in _volees(r["marches"]):
+        m = len(vol)
+        d, _l = _unit(vol[0]["av_g"], vol[0]["ar_g"])
+        w, _l = _unit(vol[0]["av_g"], vol[0]["av_d"])
+        zb = (vol[0]["niveau"] - 1) * h
+        top = vol[-1]["niveau"] * h
+        prof = [(0.0, zb)]
+        for k in range(m):
+            prof += [(k * g, zb + (k + 1) * h), ((k + 1) * g, zb + (k + 1) * h)]
+        prof.append((m * g, top - E if top - E > 0 else 0.0))
+        if zb - E >= 0:
+            prof.append((0.0, zb - E))
+        else:
+            u0 = (E - zb) * g / h
+            if u0 < m * g:
+                prof.append((u0, 0.0))
+            prof.append((0.0, 0.0))
+        clean = []
+        for p in prof:
+            if not clean or abs(clean[-1][0] - p[0]) > 1e-9 or abs(clean[-1][1] - p[1]) > 1e-9:
+                clean.append(p)
+        if abs(clean[0][0] - clean[-1][0]) < 1e-9 and abs(clean[0][1] - clean[-1][1]) < 1e-9:
+            clean.pop()
+        out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "solid"))
+    for mc in r["marches"]:
+        if mc["type"] == "marche":
+            continue
+        z = mc["niveau"] * h
+        bas = z - e if mc["type"] == "palier" else z - h - e
+        out.append((_prisme(ep.contour(mc), max(0.0, bas), z), col, "solid"))
+    return out
+
+
+def _clip_bas(poly):
+    """Coupe un polygone [(s, z)] sous z = 0 (sol)."""
+    out = []
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        if a[1] >= 0:
+            out.append(a)
+        if (a[1] >= 0) != (b[1] >= 0):
+            t = a[1] / (a[1] - b[1])
+            out.append((a[0] + t * (b[0] - a[0]), 0.0))
+    return out
+
+
+def _cote(r, cote, avance=0.05):
+    """Points (x, y, z du nez) le long d'un côté de l'escalier, du départ à l'arrivée."""
+    h = r["h"]
+    pts = []
+    marches = r["marches"]
+    for idx, mc in enumerate(marches):
+        z = mc["niveau"] * h
+        side = mc[cote]
+        der = idx == len(marches) - 1
+        if mc["type"] == "palier":
+            for p in side:
+                pts.append((p[0], p[1], z))
+            continue
+        # marche : le nez à z, l'arrière au nez suivant (interpolé le long du côté)
+        L = sum(ep._dist(side[i], side[i + 1]) for i in range(len(side) - 1)) or 1.0
+        s = 0.0
+        for i, p in enumerate(side):
+            if i > 0:
+                s += ep._dist(side[i - 1], p)
+            if i == len(side) - 1 and not der:
+                continue
+            pts.append((p[0], p[1], z + h * s / L))
+    if marches:
+        mc = marches[0]
+        a, b = mc[cote][0], mc[cote][1] if len(mc[cote]) > 1 else mc[cote][0]
+        d, l = _unit(a, b)
+        if l > 1e-9 and mc["type"] == "marche":   # pied du limon : juste devant le nez de la 1re marche
+            pts.insert(0, (a[0] - d[0] * avance, a[1] - d[1] * avance, h - h * avance / l))
+    return pts
+
+
+def _limon(pts, interieur, v, col):
+    """Limon le long d'un côté : un prisme par tronçon droit de pente constante."""
+    c, D, el = v["d_limon"], v["h_limon"], v["ep_limon"]
+    # tronçons : regroupe les segments alignés et de même pente
+    seg = []
+    for a, b in zip(pts, pts[1:]):
+        l = math.hypot(b[0] - a[0], b[1] - a[1])
+        if l < 1e-6:
+            continue
+        pente = (b[2] - a[2]) / l
+        d = ((b[0] - a[0]) / l, (b[1] - a[1]) / l)
+        if seg and abs(seg[-1][2] - pente) < 1e-6 and abs(seg[-1][3][0] - d[0]) < 1e-6 \
+                and abs(seg[-1][3][1] - d[1]) < 1e-6 and seg[-1][1] == a:
+            seg[-1] = (seg[-1][0], b, pente, d)
+        else:
+            seg.append((a, b, pente, d))
+    out = []
+    for a, b, pente, d in seg:
+        l = math.hypot(b[0] - a[0], b[1] - a[1])
+        Dv = D * math.sqrt(1 + pente * pente)   # hauteur verticale du limon
+        prof = [(0.0, a[2] + c), (l, b[2] + c), (l, b[2] + c - Dv), (0.0, a[2] + c - Dv)]
+        prof = _clip_bas(prof)
+        if len(prof) < 3:
+            continue
+        w = (-d[1], d[0])
+        if w[0] * interieur[0] + w[1] * interieur[1] < 0:
+            w = (d[1], -d[0])
+        out.append((_profil(a, d, w, prof, el), col, "solid"))
+    return out
+
+
+def _limons(r, v, cm, cs):
+    h = r["h"]
+    em, nez, ec = v["ep_marche"], v["nez"], v["ep_contremarche"]
+    out = []
+    marches = r["marches"]
+    for mc in marches:
+        z = mc["niveau"] * h
+        n = _vers_interieur(mc, mc["av_g"], mc["av_d"])
+        ring = ep.contour(mc)
+        # nez de marche : on avance le bord avant
+        ag = (mc["av_g"][0] - n[0] * nez, mc["av_g"][1] - n[1] * nez)
+        ad = (mc["av_d"][0] - n[0] * nez, mc["av_d"][1] - n[1] * nez)
+        dalle = [ag, ad] + ring[2:]
+        if ep._dist(mc["av_g"], mc["ar_g"]) < 1e-9:   # balancée ou palier d'angle : pivot repris à l'arrière
+            dalle = dalle + [mc["av_g"]]
+        out.append((_prisme(dalle, z - em, z), cm, "solid"))
+        if v["contremarches"]:
+            a, b = mc["av_g"], mc["av_d"]
+            cmq = [a, b, (b[0] + n[0] * ec, b[1] + n[1] * ec), (a[0] + n[0] * ec, a[1] + n[1] * ec)]
+            out.append((_prisme(cmq, z - h, z - em), cm, "solid"))
+    if v["contremarches"] and marches:
+        a, b = r["arrivee"]
+        n = _vers_interieur(marches[-1], a, b)
+        cmq = [a, b, (b[0] - n[0] * ec, b[1] - n[1] * ec), (a[0] - n[0] * ec, a[1] - n[1] * ec)]
+        out.append((_prisme(cmq, r["n"] * h - h, r["n"] * h), cm, "solid"))
+    # limons : à l'intérieur de l'emmarchement, les marches viennent s'y encastrer
+    for cote in ("gauche", "droite"):
+        pts = _cote(r, cote, v["nez"] + 0.02)
+        if len(pts) < 2:
+            continue
+        # l'intérieur est vers le centre de la première marche
+        mc = marches[0]
+        c = ep.centre(ep.contour(mc))
+        out += _limon(pts, (c[0] - pts[1][0], c[1] - pts[1][1]), v, cs)
+        # pivot (côté réduit à un point sur plusieurs marches) : poteau, ou noyau
+        vus = {}
+        for p in pts:
+            k = (round(p[0], 6), round(p[1], 6))
+            vus.setdefault(k, []).append(p[2])
+        for k, zs in vus.items():
+            if len(zs) > 2 and max(zs) - min(zs) > v["h_limon"]:
+                s = v["ep_limon"] * 2
+                sq = [(k[0] - s / 2, k[1] - s / 2), (k[0] + s / 2, k[1] - s / 2),
+                      (k[0] + s / 2, k[1] + s / 2), (k[0] - s / 2, k[1] + s / 2)]
+                out.append((_prisme(sq, 0.0, max(zs) + v["d_limon"]), cs, "solid"))
+    return out
+
+
+def _fleche(r):
+    """Ligne de foulée, cercle au départ et flèche à l'arrivée."""
+    pts = [pt(*p) for p in r["foulee"]]
+    out = [(rg.Polyline(pts).ToNurbsCurve(), None, "guide")]
+    out.append((rg.Circle(pts[0], 0.04).ToNurbsCurve(), None, "guide"))
+    a, b = pts[-2], pts[-1]
+    d = rg.Vector3d(b.X - a.X, b.Y - a.Y, 0)
+    if d.Unitize():
+        w = rg.Vector3d(-d.Y, d.X, 0)
+        p1 = b - d * 0.12 + w * 0.06
+        p2 = b - d * 0.12 - w * 0.06
+        out.append((rg.Polyline([p1, b, p2]).ToNurbsCurve(), None, "guide"))
+    return out
+
+
+def build(v):
+    r = ep.calcul(v)
+    cm, cs = v["c_marches"], v["c_structure"]
+    if v.get("structure") == LIMONS:
+        out = _limons(r, v, cm, cs)
+    else:
+        out = _beton(r, v, cs)
+    if v.get("foulee", 1):
+        out += _fleche(r)
+    return out
+
+
+META = {
+    "author": "Curiosity (Bouchaud Architectes)",
+    "licence": "Voir LICENCE.md",
+    "keywords": "escalier, volée, palier, Blondel",
+    "comment": "Escalier calculé : hauteur à monter, giron, Blondel. Garde-corps à poser à part.",
+    "source": "Générateur Curiosity (composants de l'outil Escalier d'Archicad non utilisés)",
+}
+
+SPEC = {
+    "meta": META,
+    "id": "GDL_Escalier",
+    "name": "Escalier",
+    "dialog_title": "Options escalier",
+    "general": GENERAL,
+    "tabs": TABS,
+    "constrain": constrain,
+    "build": build,
+    "invite_point": "Départ de l'escalier (coin gauche de la première marche)",
+    "invite_direction": "Direction de la montée (Entrée = vers x)",
+    # sélecteur : catégorie, famille et variantes (valeur du paramètre « forme »)
+    "categorie": "Escaliers",
+    "variantes": [(lab, f) for f, lab in ep.FORMES],
+}
+
+
+def spec_variante(forme):
+    """SPEC dont la forme par défaut est forme (variantes du sélecteur, « Changer de type »)."""
+    s = dict(SPEC)
+    s["general"] = [P(p.name, p.label, p.kind, forme, p.lo, p.hi, p.options) if p.name == "forme" else p
+                    for p in GENERAL]
+    return s

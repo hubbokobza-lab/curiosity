@@ -8,7 +8,7 @@ Commande « Curiosity » (raccourci « GDL ») :
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
 from __future__ import division, print_function, absolute_import
-import sys, os, importlib
+import sys, os, json, importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 d = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.expanduser("~/Desktop/GDL-Rhino/rhino")
 if d not in sys.path:
@@ -29,7 +29,9 @@ _reload(gdl_maillage)
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
     "GDL_Fauteuil2": "fauteuil_2",
+    "GDL_Escalier": "escalier",
 }
+GENERATEURS = "Curiosity"  # provenance des objets calculés (escaliers…) dans le sélecteur
 
 
 def spec_of(module_name):
@@ -38,23 +40,54 @@ def spec_of(module_name):
     return m.SPEC
 
 
+def spec_main(cle, variante=""):
+    """Spec d'un objet porté en Python ; variante : valeur par défaut de son paramètre « forme »."""
+    m = importlib.import_module(REGISTRE[cle])
+    _reload(m)
+    if variante and hasattr(m, "spec_variante"):
+        return m.spec_variante(variante)
+    return m.SPEC
+
+
 def _spec_du_choix(choix):
     """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
     if choix.startswith("MAIN:"):
-        return spec_of(REGISTRE[choix[5:]])
+        cle, _s, var = choix[5:].partition("|")
+        return spec_main(cle, var)
     if choix.startswith(gdl_lib.MAILLAGE):
         return {"maillage": choix[len(gdl_lib.MAILLAGE):], "root_dev": gdl_lib.root_dev()}
     return gdl_lib.spec_for(choix)
 
 
 def _extra():
-    return {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
+    """Objets portés à la main sans catégorie propre (« Portés à la main » dans le sélecteur)."""
+    out = {}
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        if not s.get("categorie"):
+            out[s.get("name", k)] = "MAIN:" + k
+    return out
+
+
+def _familles():
+    """Catalogue de la bibliothèque, plus les générateurs rangés dans leur catégorie (Escaliers…)."""
+    fams = gdl_lib.familles()
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        cat = s.get("categorie")
+        if not cat:
+            continue
+        vs = s.get("variantes") or [("", "")]
+        fams.setdefault(cat, {})[s.get("name", k)] = [
+            (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
+            for lab, val in vs]
+    return fams
 
 
 def choisir_type(spec):
     """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
     fam = gdl_lib.famille_of(spec.get("name", ""))
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
     if not choix:
         return None
     new = _spec_du_choix(choix)
@@ -68,7 +101,7 @@ def choisir_type(spec):
 def changer_maillage(oid):
     """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
     nom = rs.GetUserText(oid, "Curiosity Nom") or ""
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
     if not choix:
         return
     new = _spec_du_choix(choix)
@@ -104,9 +137,13 @@ def main():
             return
         if len(gdl) > 1:
             print("Plusieurs objets de Curiosity sélectionnés : modification du premier seulement.")
-        gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
+        try:  # variante actuelle (forme) : « Changer de type » ne la confond pas avec un réglage
+            forme = json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}").get("forme", "")
+        except ValueError:
+            forme = ""
+        gdl_core.edit_object(spec_main(nom, forme), oid, choisir_type)
         return
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra())
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
     if not choix:
         return
     spec = _spec_du_choix(choix)

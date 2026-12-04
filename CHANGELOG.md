@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin, prochaine version
 
 ### Ajouté
+- **Escaliers** (nouvelle catégorie du sélecteur) : escalier calculé à partir de la hauteur à monter, de la largeur et du giron, posé par un point de départ et une direction. Formes : droit, droit avec palier, quart tournant avec palier ou balancé, demi-tournant. Structure : paillasse béton, ou limons avec marches et contremarches. Le nombre de marches suit la hauteur de marche (et l'inverse), le giron peut suivre Blondel, et la fenêtre contrôle le règlement choisi (habitation individuelle ou collective, lieux de travail, ERP). Ligne de foulée sur le calque « GDL Encombrement ».
 - **Tri par provenance** dans le sélecteur : un menu à côté de la recherche ne montre que les objets Archicad, ceux d'un éditeur (Boîte à Part) ou les modèles Poly Haven. Le choix est gardé pendant la session Rhino.
 
 ### Modifié

@@ -175,6 +175,8 @@ class OptionsDialog(ef.Dialog[bool]):
                         c.Value = float(v)
                     elif p.kind == "bool":
                         c.Checked = bool(v)
+                    elif p.kind == "string" and c.Text != str(v):
+                        c.Text = str(v)
                 except Exception:
                     pass
         finally:
@@ -530,11 +532,11 @@ def create_object(spec):
     if values is None:
         return
     idx, _name = ensure_definition(doc, spec, values)
-    pt = rs.GetPoint("Point d'insertion (origine = coin avant gauche)")
+    pt = rs.GetPoint(spec.get("invite_point", "Point d'insertion (origine = coin avant gauche)"))
     if pt is None:
         return
     ang = 0.0
-    p2 = rs.GetPoint("Direction (Entrée = sans rotation)", base_point=pt)
+    p2 = rs.GetPoint(spec.get("invite_direction", "Direction (Entrée = sans rotation)"), base_point=pt)
     if p2 is not None:
         ang = math.atan2(p2[1] - pt[1], p2[0] - pt[0])
     xf = rg.Transform.Multiply(rg.Transform.Translation(pt[0], pt[1], pt[2]),
