@@ -231,6 +231,16 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
 - L'évier et les plaques affleurent le dessus du plan de travail. Le plan de travail est percé sous l'évier.
 - Un module remplacé à la main est épinglé. Quand le tracé ou une largeur change, ce sont les meubles bas de remplissage et la fileuse qui absorbent l'écart.
 
+### Essais
+
+- **Hors Rhino** : `python3 -B tools/test_cuisine.py`. 26 vérifications : calcul du linéaire, et construction avec un Rhino simulé.
+- **Rhino 9 (Python 3), le 04/12/2026** : `tools/test_cuisine_rhino.py`, lancé dans un document neuf.
+  - Un L de 3,60 m + 2,40 m donne 19 éléments, une boîte de 360 × 240 × 214 cm, et toutes les définitions à la bonne taille.
+  - Une seconde cuisine, avec un module remplacé par un bloc et des plaques passées à 90 cm, se recalcule.
+  - Une cuisine en I avec la pièce à gauche se pose.
+  - Le premier calcul prend 235 s, à cause du chargement de la bibliothèque.
+- **Reste à essayer** : les fenêtres (plan cliquable, fenêtre d'un module) et Rhino 7 (IronPython 2.7).
+
 ### Limites
 
 - Pas d'îlot, de plinthe générée ni de métré. Les meubles d'Archicad ont leur propre socle.
