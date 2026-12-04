@@ -63,9 +63,9 @@ def composants():
         elif cat == "Panneau 27":
             if nom.startswith("Porte"):
                 out["Porte"].append(p.name)
-            elif nom.startswith("Fenêtre"):
+            elif nom.startswith("Fenêtre") and "polygonale" not in nom:
                 out["Fenêtre"].append(p.name)
-            elif "persienne" not in nom and "pers " not in nom:
+            elif not any(x in nom for x in ("persienne", "pers ", "angle MR")):
                 out["Panneau"].append(p.name)
     for v in out.values():
         v.sort(key=lambda n: (_nfc(n) not in (u"Cadre 27", u"Panneau MR 27", u"Porte MR 27", u"Fenêtre MR 27"), _nfc(n)))
@@ -79,83 +79,92 @@ def _court(n):
 # ----------------------------------------------------------------------------
 # Options
 # ----------------------------------------------------------------------------
-NOUVEAU_BLOC = "__nouveau_bloc__"
+ROLES = ("montant", "traverse", "bord", "panneau", "porte", "fenetre")
+AUTRE = "gdl"
 
 
-def blocs_du_modele(doc):
-    return sorted(d.Name for d in doc.InstanceDefinitions
-                  if d is not None and not d.IsDeleted and not d.Name.startswith("LIB:")
-                  and not d.Name.startswith("Curiosity"))
+def _vignette(role):
+    """Aperçu d'un composant dans le choix de bloc : cadre de 1 m, ou panneau d'une cellule de 1 x 1 m."""
+    def f(nom):
+        from gdl.interp import Interpreter
+        import gdl_scene
+        lib = gdl_lib.library()
+        part = lib.find(nom)
+        if part is None:
+            return []
+        if _nfc(part.path).replace("\\", "/").find(DOSSIER) < 0:
+            vals = None   # autre objet Curiosity : ses valeurs par défaut
+        elif role in ("montant", "traverse", "bord"):
+            vals = _cadre(nom, rg.Point3d(0, 0, 0), rg.Point3d(0, 0, 1), rg.Vector3d(0, -1, 0),
+                          {"largeur": 0.06, "profondeur": 0.15}, 1.0, "")[2]
+        else:
+            coins = [rg.Point3d(0, 0, 0), rg.Point3d(1, 0, 0), rg.Point3d(1, 0, 1), rg.Point3d(0, 0, 1)]
+            n = rg.Vector3d(0, -1, 0)
+            vals = _panneau(nom, coins, [n, n, n, n], {"largeur": 0.06, "epaisseur": 0.028}, 1.0, "",
+                            4 if role == "panneau" else 1)[2]
+        geos, _f = gdl_scene.scene_to_geometry(Interpreter(lib).run_part(part, overrides=vals))
+        return geos
+    return f
+
+
+def _source_variee(vals):
+    return vals.get(vals.get("loi_role") or "") or ""
 
 
 def options_spec(comp, apercu=None, doc=None):
-    """Fenêtre d'options, groupée par intention : la trame en tête, puis Éléments et Finitions."""
-    P = core.P
-    blocs = blocs_du_modele(doc) if doc is not None else []
-
-    def ch(lst, vide=None):
-        out = [("", vide)] if vide else []
-        out += [(n, _court(n)) for n in lst]
-        out += [(BLOC + b, "Bloc : " + b) for b in blocs]
-        out.append((NOUVEAU_BLOC, "Choisir un bloc… (géométrie à sélectionner)"))
-        return out
+    """Fenêtre d'options, comme les autres générateurs (gdl_fenetre) : Trame / Éléments /
+    Variation / Finitions, valeurs en unités du modèle, réglages avancés repliés."""
+    import gdl_fenetre as F
+    P, G = core.P, R.GDL
+    lst = lambda noms: [(n, _court(n)) for n in noms]
+    defaut = lambda noms: G + noms[0] if noms else ""
     trame = [
-        P("t_trame", "Trame", "title"),
         P("trameH", "Largeur des travées", "length", 1.5, 0.2, 20.0),
         P("trameV", "Hauteur des rangs", "length", 3.0, 0.2, 20.0),
         P("mode", "Pose sur la surface", "choice", MODE_FACETTE,
           options=[(MODE_FACETTE, "Facettes (blocs Curiosity modifiables)"),
                    (MODE_EPOUSE, "Épouser la courbure (FlowAlongSrf)")]),
+        core.avance(P("inverser", "Inverser la face extérieure", "bool", 0)),
+        core.avance(P("permuter", "Montants horizontaux (permuter la trame)", "bool", 0)),
     ]
     elements = [
-        P("t_cadres", "Cadres", "title"),
-        P("montant", "Montants", "choice", comp["Cadre"][0], options=ch(comp["Cadre"])),
-        P("traverse", "Traverses", "choice", comp["Cadre"][0], options=ch(comp["Cadre"])),
-        P("bord", "Cadres de bord", "choice", comp["Cadre"][0], options=ch(comp["Cadre"])),
-        P("t_remp", "Remplissage", "title"),
-        P("panneau", "Panneaux", "choice", comp["Panneau"][0], options=ch(comp["Panneau"])),
-        P("porte", "Porte (rang du bas)", "choice", "", options=ch(comp["Porte"], "Aucune")),
+        F.choix_bloc("montant", "Montants", lst(comp["Cadre"]), _vignette("montant"), None, defaut(comp["Cadre"])),
+        F.choix_bloc("traverse", "Traverses", lst(comp["Cadre"]), _vignette("traverse"), None, defaut(comp["Cadre"])),
+        F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), None, defaut(comp["Cadre"])),
+        F.choix_bloc("panneau", "Panneaux", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau",
+                     defaut(comp["Panneau"])),
+        F.choix_bloc("porte", "Porte (rang du bas)", lst(comp["Porte"]), _vignette("porte"), "Aucune porte", ""),
         P("porteTravee", "Travée de la porte (0 = centre)", "int", 0, 0, 200),
-        P("fenetre", "Fenêtres (un rang)", "choice", "", options=ch(comp["Fenêtre"], "Aucune")),
+        F.choix_bloc("fenetre", "Fenêtres (un rang)", lst(comp["Fenêtre"]), _vignette("fenetre"), "Aucune fenêtre", ""),
         P("fenetreRang", "Rang des fenêtres (1 = en bas)", "int", 2, 1, 200),
-    ]
-    finitions = [
-        P("t_sec", "Section des cadres", "title"),
-        P("largeur", "Largeur vue", "length", 0.06, 0.02, 0.5),
-        P("profondeur", "Profondeur", "length", 0.15, 0.03, 1.0),
-        P("t_pan", "Panneaux", "title"),
-        P("epaisseur", "Épaisseur du vitrage", "length", 0.028, 0.004, 0.3),
-        P("t_av", "Avancé", "title"),
-        P("inverser", "Inverser la face extérieure", "bool", 0),
-        P("permuter", "Montants horizontaux (permuter la trame)", "bool", 0),
     ]
     variation = [
         P("loi_role", "Élément qui varie", "choice", "",
           options=[("", "Aucune variation"), ("panneau", "Panneaux"), ("montant", "Montants"),
                    ("traverse", "Traverses"), ("bord", "Cadres de bord")]),
-        P("loi_param", "Paramètre", "choice", "echelle_z",
-          options=list(R.TRANSFORMATIONS) + [(AUTRE, "Paramètre du composant GDL (nom ci-dessous)")]),
-        P("loi_param_gdl", "Nom du paramètre GDL", "string", ""),
+        F.parametre_loi("loi_param", "Paramètre qui varie", _source_variee, "echelle_z"),
         P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
-        P("loi_axe", "Sens", "choice", "s", options=[("s", "Horizontal (le long du mur)"), ("t", "Vertical")]),
-        P("loi_a", "Valeur au début (a)", "real", 0.0),
-        P("loi_b", "Valeur à la fin (b)", "real", 1.0),
-        P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0),
-        P("t_loi_av", "Réglages de la loi", "title"),
-        P("loi_graphe", "Courbe : points x:y entre 0 et 1", "string", "0:0 0.5:1 1:0"),
-        P("loi_periodes", "Sinus : nombre de périodes", "real", 2.0),
-        P("loi_x", "Attracteur : distance depuis le bord gauche", "length", 0.0, -1000.0, 1000.0),
-        P("loi_y", "Attracteur : hauteur", "length", 0.0, -1000.0, 1000.0),
-        P("loi_rayon", "Attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0),
-        P("loi_graine", "Aléatoire : graine", "int", 1, 0, 99999),
+        P("loi_axe", "Sens", "choice", "s", options=[("s", "Le long du mur"), ("t", "Sur la hauteur")]),
+        P("loi_a", "Valeur au début", "real", 0.0),
+        P("loi_b", "Valeur à la fin", "real", 1.0),
+        F.graphe_loi("loi_apercu", "Évolution sur le mur", lois),
+        core.avance(P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
+        core.avance(P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
+        core.avance(P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
+        core.avance(P("loi_x", "Point attracteur : distance depuis le bord gauche", "length", 0.0, -1000.0, 1000.0)),
+        core.avance(P("loi_y", "Point attracteur : hauteur", "length", 0.0, -1000.0, 1000.0)),
+        core.avance(P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
+        core.avance(P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999)),
     ]
-    return {"id": "MR:Mur-rideau", "name": "Mur-rideau", "dialog_title": "Mur-rideau",
-            "general": trame,
-            "tabs": [("Éléments", elements), ("Variation", variation), ("Finitions", finitions)],
+    finitions = [
+        P("largeur", "Largeur vue des cadres", "length", 0.06, 0.02, 0.5),
+        P("profondeur", "Profondeur des cadres", "length", 0.15, 0.03, 1.0),
+        P("epaisseur", "Épaisseur du vitrage", "length", 0.028, 0.004, 0.3),
+    ]
+    return {"id": "MR:Mur-rideau", "name": "Mur-rideau", "dialog_title": "Options du mur-rideau",
+            "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
+                                    ("Finitions", finitions)],
             "constrain": lambda v, c="": v, "build": apercu}
-
-
-AUTRE = "gdl"
 
 
 def lois(vals):
@@ -172,23 +181,6 @@ def lois(vals):
              "points": vals.get("loi_graphe"), "periodes": vals.get("loi_periodes", 1.0),
              "attracteur": [vals.get("loi_x", 0.0), vals.get("loi_y", 0.0), 0.0],
              "rayon": vals.get("loi_rayon", 1.0), "graine": vals.get("loi_graine", 0)}]
-
-
-def resoudre_nouveaux_blocs(doc, vals):
-    """« Choisir un bloc… » : la géométrie sélectionnée devient un bloc, une fois par réglage."""
-    for key in ("montant", "traverse", "bord", "panneau", "porte", "fenetre"):
-        if vals.get(key) != NOUVEAU_BLOC:
-            continue
-        ids = rs.GetObjects("Géométrie du bloc pour « %s » (mise à l'échelle de chaque pièce)" % key)
-        nom = rs.StringBox("Nom du bloc", "Mur-rideau %s" % key, "Mur-rideau") if ids else None
-        if not ids or not nom:
-            return False
-        bb = rs.BoundingBox(ids)
-        nom = rs.AddBlock(ids, bb[0] if bb else [0, 0, 0], nom, False)
-        if not nom:
-            return False
-        vals[key] = BLOC + nom
-    return True
 
 
 # ----------------------------------------------------------------------------
@@ -241,7 +233,8 @@ def orienter(face, inverser=False, permuter=False):
 def _divisions(srf, direction, pas):
     """Paramètres (direction 0 = u) qui divisent l'isocourbe médiane en parts égales de ~pas."""
     um, vm = _mid(srf)
-    crv = srf.IsoCurve(1 - direction, vm if direction == 0 else um)
+    # IsoCurve(0, v) : courbe où u varie (v constant) ; IsoCurve(1, u) : v varie
+    crv = srf.IsoCurve(direction, vm if direction == 0 else um)
     L = crv.GetLength()
     n = max(1, int(round(L / pas))) if pas > 0 else 1
     ts = crv.DivideByCount(n, True)
@@ -401,6 +394,8 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
         cat, nom, vals, xf = piece
         cle = "%s|%d|%d" % (role, i, j)
         nom = surch.get(cle, nom)
+        if not nom:
+            return   # « Aucun » : cellule ou cadre laissé vide
         p = rg.Point3d(s * Lhm, t * Lvm, 0.0)   # position sur le mur déroulé, en mètres
         try:
             vals = loi(role, i, j, s, t, dict(vals), p)
@@ -601,7 +596,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
             attr.SetUserString(MR_ROLE, role)
             ids.append(doc.Objects.AddInstanceObject(idx, xf, attr))
             continue
-        key = json.dumps([nom, values], sort_keys=True)
+        key = json.dumps([nom, values], sort_keys=True, ensure_ascii=not IRONPYTHON)
         if key not in cache:
             cache[key] = spec["build"](values)
         for geo, rgb, kind in cache[key]:
@@ -805,7 +800,7 @@ def commande(loi=None):
             vals = core.ask_options(spec, base, doc)
             if vals is None or vals == core.SWAP:
                 return
-            if not resoudre_nouveaux_blocs(doc, vals):
+            if R.resoudre_selections(doc, vals, ROLES) is None:
                 return
             srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
             us, vs = grille(srf, vals)[:2]
