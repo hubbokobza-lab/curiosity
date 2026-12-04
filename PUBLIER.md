@@ -81,5 +81,5 @@ Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier`
 1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
 3. ~~Paquet Yak 0.1.1 publié sur yak.rhino3d.com (Rhino 7, 8, 9).~~ Fait.
-4. Passage à **Rhinothèque** (0.2.0) : dépôt renommé (fait), puis `tools/paquet.sh --test`, essai, `tools/paquet.sh --public`, et retrait de l'ancien paquet : `yak yank gdl-rhino 0.1.0` et `yak yank gdl-rhino 0.1.1` (avec le yak de Rhino 7). Une version retirée n'apparaît plus dans les recherches, mais reste installée chez ceux qui l'ont.
+4. ~~Passage à **Rhinothèque** : dépôt renommé, paquet `rhinotheque` 0.2.0 public, ancien paquet `gdl-rhino` retiré.~~ Fait le 04/12/2026.
 5. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
