@@ -60,9 +60,10 @@ def local_points(s):
         pts = [pt for c in s.contours for pt in c]
         if not pts:
             return []
-        r = max(abs(x) for x, _y in pts)
-        zs = [y for _x, y in pts]
-        return [(x, y, z) for x in (-r, r) for y in (-r, r) for z in (min(zs), max(zs))]
+        # profil dans le plan xy, tourné autour de l'axe x
+        r = max(abs(y) for _x, y in pts)
+        xs = [x for x, _y in pts]
+        return [(x, y, z) for x in (min(xs), max(xs)) for y in (-r, r) for z in (-r, r)]
     if k == "tube":
         r = max([abs(v) for c in s.contours for pt in c for v in pt] or [0.0])
         return [(x + dx, y + dy, z + dz) for (x, y, z, _a) in p["path"]

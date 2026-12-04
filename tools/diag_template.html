@@ -134,7 +134,7 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
   <div class="finding"><span class="tag g1">Test</span><div><b>Tester la version 0.3.0 dans Rhino 7</b>
     <p>Elle est déjà publiée, mais n'a pas encore été essayée dans Rhino 7 avec le paquet installé. Trois points à vérifier : les modèles Poly Haven dans le sélecteur, la pose par <code>-Insert</code>, et « Changer de type » entre deux modèles.</p></div></div>
   <div class="finding"><span class="tag g2">Interpréteur</span><div><b>Derniers cas GDL</b>
-    <p>Deux cas ne se règlent pas sans Archicad. <code>BINARY</code> (Chaise design 5) lit un maillage stocké dans un format binaire Graphisoft non documenté. L'extension <code>PolyOperations</code> (<code>INITADDONSCOPE</code> / <code>CALLFUNCTION</code> : Table ronde, Tôle profilée) fait des opérations booléennes sur des polygones ; la Table ronde sort quand même, seul le plateau découpé manque. À vérifier à l'œil dans Rhino, avec <code>tools/rhino_planche.py</code> : les 25 objets dont la taille a changé avec la correction des arcs (Vitrine, Lave-linge, Hotte, Lustre…), le Texte 3D et la Chaise design 1.</p></div></div>
+    <p>Hors objets écartés, il ne reste que trois objets, qui ne se règlent pas sans Archicad. <code>BINARY</code> (Chaise design 5) lit un maillage stocké dans un format binaire Graphisoft non documenté. L'extension <code>PolyOperations</code> (<code>INITADDONSCOPE</code> / <code>CALLFUNCTION</code>) décale des contours de polygones : la Table ronde et la Tôle profilée sortent quand même, mais il manque le plateau découpé de l'une et l'épaisseur de l'autre. Il reste à vérifier à l'œil dans Rhino, avec <code>tools/rhino_planche.py</code>, les objets dont la taille a changé : la Vitrine, le Lave-linge, la Hotte, le Lustre, les fenêtres historiques, les oriels, les colonnes et les lampadaires. Il faut aussi vérifier le Texte 3D et la Chaise design 1. Les bbox des objets de révolution (Chevron courbe, Baignoire d'angle) sont larges, mais la géométrie est juste.</p></div></div>
   <div class="finding"><span class="tag g1">Sources</span><div><b>D'autres bibliothèques : matériaux et végétation</b>
     <ul>
       <li><b>Matériaux</b> (idée du 04/12) : Poly Haven, ambientCG et cgbookcase publient leurs textures sous licence CC0. Il s'agirait de les ajouter comme matériaux Rhino (rendu PBR), applicables aux objets Curiosity et aux matériaux GDL. Branche à ouvrir après les générateurs.</li>
@@ -147,6 +147,13 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>04/12/2026, nuit</b> : <b>corrections de l'interpréteur reprises des branches</b>. Il reste 31 objets à reprendre au lieu de 35, dont 28 écartés. Hors écartés, il n'en reste que 3 (Chaise design 5, Table ronde, Tôle profilée).
+    <ul>
+      <li><b>Environ 100 objets retrouvent leur taille</b> : fenêtres historiques et cintrées (15 m → 1 à 2 m), oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau (16 m → 0,8 m), Modèle maison, lampes Rivage (diamètre juste).</li>
+      <li><b>Commandes ajoutées</b> : <code>CPRISM_{2}</code> à <code>{4}</code>, <code>REVOLVE{2}</code>, <code>TUBE{2}</code>, <code>SPRISM_{2}</code>, ainsi que le contexte hôte d'Archicad (<code>gdl/hote.py</code>) et les lignes de tableaux 2D.</li>
+      <li><b>Lecture</b> : <code>ELSE</code> suivi d'une instruction sur la même ligne, <code>SPLIT</code> avec <code>%s</code> collé à un nombre, détail 3D « selon échelle » ramené au détail par options de vue, tableau 2D renvoyé par une macro dans une variable 1D (Panneau angle MR). La Poutre à treillis et le Terrain de football se construisent entièrement.</li>
+      <li>Les branches devront intégrer <code>main</code> pour profiter de ces corrections.</li>
+    </ul></li>
   <li><b>04/12/2026, soir</b> : <b>relecture et corrections de l'interpréteur</b>. Il reste 35 objets à reprendre au lieu de 61 (5 Avancé, 2 Essentiel, 28 Écarté).
     <ul>
       <li><b>Arcs</b> (code 3000) : l'arc le plus court est retenu. 25 objets retrouvent leur taille, dont la Vitrine (8 m → 1,2 m), le Lave-linge, le Sèche-linge, la Hotte, le Berceau et le Transat.</li>
