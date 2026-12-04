@@ -1,0 +1,208 @@
+# -*- coding: utf-8 -*-
+"""Tests du générateur de cuisine hors de Rhino (Python 3).
+
+    python3 -B tools/test_cuisine.py
+
+1. Calcul du linéaire (rhino/gdl_cuisine_plan.py) : remplissage, angles, recalcul, plan de travail.
+2. Construction (rhino/gdl_cuisine.py) avec un Rhino simulé : chaque élément est posé dans sa
+   case, les meubles Archicad sont exécutés par l'interpréteur pour connaître leur boîte.
+"""
+from __future__ import print_function
+import sys, os, types, math
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, os.path.join(RACINE, "rhino"))
+sys.path.insert(0, RACINE)
+os.chdir(RACINE)
+import gdl_cuisine_plan as C
+
+ERREURS = []
+
+
+def verifie(cond, msg):
+    print(("ok   " if cond else "ÉCHEC ") + msg)
+    if not cond:
+        ERREURS.append(msg)
+
+
+def types_(t):
+    return [(m["type"], round(m["l"], 3)) for m in t]
+
+
+# ----------------------------------------------------------------------------
+# 1. Calcul
+# ----------------------------------------------------------------------------
+L = C.normaliser([(0, 0), (3.6, 0), (3.6, -2.4)])
+verifie(C.coins_du_trace(L)[0][0] == "angle", "L à droite : coin rentrant droit -> meuble d'angle")
+verifie(C.libre(L) == [(0.0, 2.6), (1.0, 2.4)], "parties libres : 2,60 m et 1,40 m")
+d = C.disposition_par_defaut(L)
+t0, t1 = d["troncons"]
+verifie([m["type"] for m in t0][:3] == ["frigo", "evier", "lave_vaisselle"], "premier tronçon : frigo, évier, lave-vaisselle")
+verifie(t1[0]["type"] == "plaques", "second tronçon : plaques")
+verifie(abs(sum(m["l"] for m in t0) - 2.6) < 1e-6 and abs(sum(m["l"] for m in t1) - 1.4) < 1e-6,
+        "les tronçons remplissent exactement la place (fileuse comprise)")
+verifie(C.intervalles_plan(L, d) == [(0.6, 6.0)] or abs(C.intervalles_plan(L, d)[0][1] - 6.0) < 1e-6,
+        "plan de travail : du frigo au bout du L")
+# changer la largeur d'un module : le reste glisse, la fileuse absorbe
+t = [dict(m) for m in t0]
+t[2]["l"], t[2]["epingle"] = 0.9, 1
+r = C.recalculer(t, 2.6)
+verifie(abs(sum(m["l"] for m in r) - 2.6) < 1e-6, "largeur 60 -> 90 : le tronçon tient toujours (%s)" % types_(r))
+verifie([m["type"] for m in r][:3] == ["frigo", "evier", "lave_vaisselle"], "les modules fixes gardent leur ordre")
+# tracé allongé : on garde les modules, on ajoute des meubles bas
+d2 = C.accorder(d, C.normaliser([(0, 0), (4.8, 0), (4.8, -2.4)]))
+verifie(types_(d2["troncons"][0])[:3] == types_(t0)[:3] and len(d2["troncons"][0]) > len(t0),
+        "tracé allongé : modules gardés, remplissage ajouté (%s)" % types_(d2["troncons"][0]))
+# pièce à gauche : le tracé est retourné
+G = C.normaliser([(0, 0), (3.6, 0), (3.6, 2.4)], "gauche")
+verifie(C.coins_du_trace(G)[0][0] == "angle", "L à gauche : retourné, coin rentrant")
+# coin saillant et coin en biais
+S = C.normaliser([(0, 0), (2, 0), (2, 2)])
+verifie(C.coins_du_trace(S)[0][0] == "sortant", "coin saillant : pas de meuble d'angle")
+B = C.normaliser([(0, 0), (2, 0), (3, -2)])
+verifie(C.coins_du_trace(B)[0][0] == "biais", "coin à 63° : les modules s'arrêtent avant le coin")
+# U fermé, I court
+U = C.normaliser([(0, 0), (3, 0), (3, -2.4), (0, -2.4)])
+dU = C.disposition_par_defaut(U)
+verifie(len(dU["coins"]) == 2 and all(c["type"] == "angle" for c in dU["coins"]), "U : deux angles")
+I = C.disposition_par_defaut(C.normaliser([(0, 0), (1.0, 0)]))
+verifie(abs(sum(m["l"] for m in I["troncons"][0]) - 1.0) < 1e-6, "I de 1 m : ce qui tient (%s)" % types_(I["troncons"][0]))
+# bande du plan de travail : onglet dans l'angle
+b = C.bande(L, 0.6, 6.0, 0.62)
+verifie((3.6, 0.0) in [(round(x, 6), round(y, 6)) for x, y in b] and (2.98, -0.62) in [(round(x, 6), round(y, 6)) for x, y in b],
+        "plan de travail en L : onglet au coin (2,98 ; -0,62)")
+
+
+# ----------------------------------------------------------------------------
+# 2. Construction avec un Rhino simulé
+# ----------------------------------------------------------------------------
+class _Meta(type):
+    def __getattr__(cls, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        return _Rien
+
+    def __getitem__(cls, k):
+        return _Rien
+
+
+class _Rien(_Meta("_Base", (object,), {})):
+    def __init__(self, *a, **k):
+        pass
+
+    def __getattr__(self, n):
+        return _Rien()
+
+    def __call__(self, *a, **k):
+        return _Rien()
+
+    def __getitem__(self, k):
+        return _Rien
+
+
+class _Module(types.ModuleType):
+    def __getattr__(self, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        return _Rien
+
+
+class V(object):
+    def __init__(self, x=0.0, y=0.0, z=0.0):
+        self.X, self.Y, self.Z = float(x), float(y), float(z)
+
+
+class BB(object):
+    def __init__(self, a, b):
+        self.Min, self.Max, self.IsValid = V(*a), V(*b), True
+
+
+for nom in ("Rhino", "Rhino.Geometry", "Rhino.DocObjects", "Rhino.UI", "scriptcontext", "rhinoscriptsyntax",
+            "Eto", "Eto.Forms", "Eto.Drawing", "System", "System.Drawing"):
+    sys.modules[nom] = _Module(nom)
+rg = sys.modules["Rhino.Geometry"]
+rg.Point3d = V
+rg.Vector3d = V
+sys.modules["Rhino"].Geometry = rg
+import gdl_repartition as R
+import gdl_cuisine as K
+from gdl import Library, Interpreter, bbox_of
+
+lib = Library(["hsf"], cache_file="cache/index.json")
+_BOITES = {}
+POSES = []
+
+
+def definition(doc, source, executer=None, cle=None):
+    t, nom = R.nature(source)
+    if t == "bloc":
+        return ("bloc", nom, ((0, 0, 0), (0.5, 0.5, 0.7)))
+    par = dict(cle or [])
+    k = (nom, tuple(sorted(par.items())))
+    if k not in _BOITES:
+        part = lib.find(nom)
+        if part is None:
+            _BOITES[k] = None
+        else:
+            sc_ = Interpreter(lib).run_part(part, overrides=par or None)
+            _BOITES[k] = bbox_of([s for s in sc_.shapes if s.kind != "tube"])
+    return ("gdl", nom, _BOITES[k]) if _BOITES[k] else None
+
+
+R.definition = definition
+R.boite = lambda defn, k: BB(*defn[2])
+R.repere = lambda p, d: ("repere", (p.X, p.Y, p.Z), (d.X, d.Y))
+R.pose = lambda defn, k, p, avant, ajuster=None: ("pose", (p.X, p.Y, p.Z), (avant.X, avant.Y), ajuster)
+R.reference = lambda defn, xf, k: (defn, xf, "bloc")
+rg.Transform.Multiply = staticmethod(lambda a, b: a if isinstance(a, tuple) and a[0] == "repere" and b[0] == "translation" and False else (a, b))
+rg.Transform.Translation = staticmethod(lambda x, y, z: ("translation", (x, y, z)))
+K._dalle = lambda contour, trous, z0, h: [("dalle", len(contour), len(list(trous)), round(z0, 3), round(h, 3))]
+K._rect = lambda c, d, n, w, p: ("trou", c, w, p)
+
+sp = K.spec()
+v = {}
+for p in sp["general"] + [q for _t, ps in sp["tabs"] for q in ps]:
+    v[p.name] = p.default
+v["courbe"] = [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]]
+v = K.constrain(v)
+geo = K.build(v)
+blocs = [g for g in geo if g[2] == "bloc"]
+noms = [g[0][1] for g in blocs]
+verifie(noms.count("Meuble bas bloc 27") == 4, "4 caissons bas (2 bas, évier, plaques) : %d" % noms.count("Meuble bas bloc 27"))
+verifie(noms.count("Meuble bas angle en L 27") == 1 and noms.count("Armoire murale angle en L 27") == 1, "un meuble d'angle bas et haut")
+verifie(noms.count("Colonne bloc 27") == 1, "frigo en colonne")
+verifie(noms.count(u"Evier à double bacs 27") == 1 and noms.count("Table de cuisson encastrable 27") == 1, "évier et plaques")
+verifie(noms.count("Hotte encastrable 27") == 1, "hotte au-dessus des plaques")
+verifie(noms.count("Lave-vaisselle encastrable 27") == 1, "lave-vaisselle")
+nh = noms.count("Armoire murale bloc 27")
+verifie(nh == 4, "meubles hauts au-dessus des bas, de l'évier et du lave-vaisselle : %d" % nh)
+dalles = [g[0] for g in geo if isinstance(g[0], tuple) and g[0][0] == "dalle"]
+verifie(any(dl[2] == 1 and abs(dl[3] - 0.9) < 1e-6 for dl in dalles), "plan de travail à 0,90 m, percé pour l'évier")
+verifie(any(abs(dl[3] - 0.94) < 1e-6 and abs(dl[4] - 0.6) < 1e-6 for dl in dalles), "crédence de 0,94 à 1,54 m")
+# les meubles Archicad sont posés par leur repère, mis à la bonne hauteur
+for g in blocs:
+    defn, xf, _k = g
+    if defn[1] == "Armoire murale bloc 27":
+        rep, tr = xf
+        z = tr[1][2] + defn[2][0][2]
+        verifie(abs(z - 1.54) < 1e-6, "meuble haut posé à 1,54 m (dessous)")
+        break
+for g in blocs:
+    defn, xf, _k = g
+    if defn[1] == u"Evier à double bacs 27":
+        verifie(abs(xf[1][2] + (defn[2][1][2] - defn[2][0][2]) - 0.94) < 1e-6, "évier affleurant le dessus du plan (0,94 m)")
+# remplacer un module par un bloc
+v2 = dict(v)
+import copy
+v2["modules"] = copy.deepcopy(v["modules"])
+v2["modules"]["troncons"][0][3]["src"] = "bloc:Mon caisson"
+v2 = K.constrain(v2)
+noms2 = [g[0][1] for g in K.build(v2) if g[2] == "bloc"]
+verifie("Mon caisson" in noms2 and noms2.count("Meuble bas bloc 27") == 3, "module 4 remplacé par un bloc du modèle")
+# rôle remplacé partout
+v3 = dict(v)
+v3["haut"] = "bloc:Mes hauts"
+noms3 = [g[0][1] for g in K.build(v3) if g[2] == "bloc"]
+verifie(noms3.count("Mes hauts") == 4 and "Armoire murale bloc 27" not in noms3, "tous les hauts remplacés par un bloc")
+
+print("\n%d échec(s)" % len(ERREURS))
+sys.exit(1 if ERREURS else 0)

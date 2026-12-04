@@ -1,0 +1,381 @@
+# -*- coding: utf-8 -*-
+"""Cuisine : calcul du linéaire, sans Rhino (testable en Python 3 et IronPython 2.7).
+
+Le tracé est la ligne du mur (le dos des meubles), en mètres, la pièce à droite du sens de tracé
+(un tracé « pièce à gauche » est retourné par normaliser()). Chaque segment du tracé porte un
+TRONÇON : une suite de modules posés côte à côte. Chaque sommet intérieur porte un COIN.
+
+Module (dict, clés ASCII) :
+    type     "bas" | "evier" | "plaques" | "lave_vaisselle" | "frigo" | "colonne" | "fileuse" | "vide"
+    l        largeur (m)
+    src      source de l'élément (gdl_repartition : "gdl:<nom>", "bloc:<nom>", "" = rôle du type)
+    haut     élément au-dessus : "" (selon le type), "haut", "hotte", "aucun"
+    src_haut source de l'élément haut ("" = rôle)
+    epingle  1 : le module garde sa place et sa largeur quand le linéaire se recalcule
+Coin (dict) : type "angle" | "vide", src, src_haut.
+
+Disposition : {"troncons": [[module…] par segment], "coins": [coin… par sommet intérieur],
+"signature": [longueurs arrondies]} — la signature dit sur quel tracé la disposition a été calculée.
+"""
+from __future__ import division, print_function, absolute_import
+import math, copy
+
+LARGEURS = (0.3, 0.4, 0.45, 0.6, 0.8, 0.9, 1.2)   # largeurs standard
+STANDARD = 0.6
+EPS = 1e-6
+
+# Types de modules : libellé, rôle de l'élément, élément haut par défaut, haut (colonne), sur le plan
+TYPES = [
+    ("bas", u"Meuble bas"),
+    ("evier", u"Évier"),
+    ("plaques", u"Plaques de cuisson"),
+    ("lave_vaisselle", u"Lave-vaisselle"),
+    ("frigo", u"Réfrigérateur (colonne)"),
+    ("colonne", u"Colonne"),
+    ("fileuse", u"Fileuse (bouche le jeu)"),
+    ("vide", u"Vide (plan de travail seul)"),
+]
+LIBELLE = dict(TYPES)
+ROLE = {"bas": "bas", "evier": "bas", "plaques": "bas", "lave_vaisselle": "lave_vaisselle",
+        "frigo": "frigo", "colonne": "colonne", "fileuse": "", "vide": ""}
+SUR_PLAN = {"evier": "evier", "plaques": "plaques"}          # élément posé dans le plan de travail
+HAUT_DEFAUT = {"bas": "haut", "evier": "haut", "plaques": "hotte", "lave_vaisselle": "haut",
+               "frigo": "aucun", "colonne": "aucun", "fileuse": "aucun", "vide": "haut"}
+GRAND = ("frigo", "colonne")                                  # interrompent plan de travail et hauts
+HAUTS = [("", u"Selon le type"), ("haut", u"Meuble haut"), ("hotte", u"Hotte"), ("aucun", u"Rien")]
+COINS = [("angle", u"Meuble d'angle"), ("vide", u"Plan de travail seul")]
+# Lettres du plan (fenêtre) : repère rapide de chaque type
+LETTRE = {"bas": u"", "evier": u"Év", "plaques": u"Pl", "lave_vaisselle": u"LV", "frigo": u"Fr",
+          "colonne": u"Col", "fileuse": u"", "vide": u"—"}
+
+
+# ----------------------------------------------------------------------------
+# Géométrie plane
+# ----------------------------------------------------------------------------
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1])
+
+
+def _norme(v):
+    return math.hypot(v[0], v[1])
+
+
+def _unit(v):
+    n = _norme(v)
+    return (v[0] / n, v[1] / n) if n > EPS else (1.0, 0.0)
+
+
+def droite(d):
+    """Normale à droite de la direction d (côté pièce)."""
+    return (d[1], -d[0])
+
+
+def ferme(pts):
+    return len(pts) > 3 and _norme(_sub(pts[0], pts[-1])) < 1e-6
+
+
+def nettoyer(pts):
+    """Sommets confondus et sommets alignés retirés (coordonnées 2D ou 3D)."""
+    out = []
+    for p in pts:
+        q = (float(p[0]), float(p[1]))
+        if not out or _norme(_sub(q, out[-1])) > 1e-6:
+            out.append(q)
+    i = 1
+    while i < len(out) - 1:
+        a, b, c = out[i - 1], out[i], out[i + 1]
+        u, v = _sub(b, a), _sub(c, b)
+        if abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 * max(1.0, _norme(u) * _norme(v)) and u[0] * v[0] + u[1] * v[1] > 0:
+            del out[i]
+        else:
+            i += 1
+    return out
+
+
+def normaliser(pts, cote="droite"):
+    """Tracé de travail : pièce à droite du sens de tracé."""
+    pts = nettoyer(pts)
+    return list(reversed(pts)) if cote == "gauche" else pts
+
+
+def segments(pts):
+    """[(a, b, longueur, direction unitaire)]"""
+    return [(a, b, _norme(_sub(b, a)), _unit(_sub(b, a))) for a, b in zip(pts, pts[1:])]
+
+
+def virage(d1, d2):
+    """Angle signé de d1 vers d2 (radians, positif à gauche)."""
+    return math.atan2(d1[0] * d2[1] - d1[1] * d2[0], d1[0] * d2[0] + d1[1] * d2[1])
+
+
+# ----------------------------------------------------------------------------
+# Coins
+# ----------------------------------------------------------------------------
+def coins_du_trace(pts, profondeur=0.6, cote_angle=1.0):
+    """Pour chaque sommet intérieur : (nature, retrait sur le segment entrant, retrait sur le sortant).
+
+    nature : "angle" (coin rentrant à angle droit : meuble d'angle), "biais" (coin rentrant d'un autre
+    angle : les modules s'arrêtent avant de se toucher), "sortant" (coin saillant : rien à retirer).
+    Le meuble d'angle occupe cote_angle (m) sur chaque mur."""
+    segs = segments(pts)
+    out = []
+    n = len(segs)
+    paires = [(i, i + 1) for i in range(n - 1)]
+    if ferme(pts):
+        paires.append((n - 1, 0))
+    for i, j in paires:
+        a = virage(segs[i][3], segs[j][3])
+        if a < -math.radians(1.0):  # virage à droite : coin rentrant (la pièce est à droite)
+            if abs(abs(a) - math.pi / 2) < math.radians(2.0):
+                out.append(("angle", cote_angle, cote_angle))
+            else:
+                r = profondeur * math.tan(abs(a) / 2.0)
+                out.append(("biais", r, r))
+        else:
+            out.append(("sortant", 0.0, 0.0))
+    return out
+
+
+def libre(pts, profondeur=0.6, cote_angle=1.0):
+    """Pour chaque segment : (début, fin) de la partie libre, en distance depuis le début du segment."""
+    segs = segments(pts)
+    cs = coins_du_trace(pts, profondeur, cote_angle)
+    f = ferme(pts)
+    out = []
+    for i, (_a, _b, L, _d) in enumerate(segs):
+        d0 = 0.0
+        d1 = L
+        if i > 0:
+            d0 = cs[i - 1][2]
+        elif f:
+            d0 = cs[-1][2]
+        if i < len(segs) - 1 or f:
+            d1 = L - cs[i][1]
+        out.append((d0, max(d0, d1)))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Remplissage
+# ----------------------------------------------------------------------------
+def module(type_, l=STANDARD, epingle=0, **kw):
+    m = {"type": type_, "l": round(float(l), 4), "src": "", "haut": "", "src_haut": "", "epingle": epingle}
+    m.update(kw)
+    return m
+
+
+def _standards(F):
+    """Modules de remplissage pour une longueur libre F : des 60, au besoin un module plus étroit,
+    et une fileuse pour le jeu restant."""
+    out = []
+    n = int((F + EPS) // STANDARD)
+    out += [STANDARD] * n
+    r = F - n * STANDARD
+    for w in sorted(LARGEURS, reverse=True):
+        if w < STANDARD and r >= w - EPS:
+            out.append(w)
+            r -= w
+            break
+    return out, max(0.0, r)
+
+
+def remplir(longueur, debut=(), milieu=(), fin=()):
+    """Tronçon de longueur donnée : modules fixes (types) au début, au milieu et à la fin, le reste
+    en meubles bas standard, une fileuse en bout pour le jeu. Les fixes qui ne tiennent pas sont omis."""
+    fixes = []
+    place = longueur
+    for groupe in (debut, milieu, fin):
+        g = []
+        for t in groupe:
+            if place >= STANDARD - EPS:
+                g.append(module(t, STANDARD, 1))
+                place -= STANDARD
+        fixes.append(g)
+    ws, r = _standards(place)
+    bas = [module("bas", w) for w in ws]
+    k = len(bas) // 2
+    out = fixes[0] + bas[:k] + fixes[1] + bas[k:] + fixes[2]
+    if r > 0.005:
+        out.append(module("fileuse", round(r, 4)))
+    return out
+
+
+def recalculer(troncon, longueur):
+    """Le tronçon garde ses modules dans l'ordre ; le jeu avec la longueur disponible est absorbé par
+    les meubles bas non épinglés (retirés ou ajoutés en bout) et par la fileuse, qui va en bout."""
+    mods = [m for m in troncon if m.get("type") != "fileuse"]
+    total = sum(float(m["l"]) for m in mods)
+    # trop long : on retire les meubles bas de remplissage, en partant de la fin
+    i = len(mods) - 1
+    while total > longueur + EPS and i >= 0:
+        m = mods[i]
+        if m["type"] == "bas" and not m.get("epingle") and not m.get("src") and not m.get("src_haut"):
+            total -= float(m["l"])
+            del mods[i]
+        i -= 1
+    # trop court : des meubles bas standard en bout
+    jeu = longueur - total
+    if jeu > -EPS:
+        ws, r = _standards(jeu)
+        mods += [module("bas", w) for w in ws]
+        if r > 0.005:
+            mods.append(module("fileuse", round(r, 4)))
+    return mods
+
+
+def depassement(troncon, longueur):
+    """Longueur des modules au-delà de la place disponible (0 si tout tient)."""
+    return max(0.0, sum(float(m["l"]) for m in troncon) - longueur)
+
+
+def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0):
+    """Première disposition, comme un planificateur : frigo en colonne au départ libre du tracé, évier et
+    lave-vaisselle au milieu du premier tronçon, plaques sur le tronçon suivant (ou en fin s'il n'y en a
+    qu'un), meubles d'angle dans les coins rentrants droits."""
+    lib = libre(pts, profondeur, cote_angle)
+    cs = coins_du_trace(pts, profondeur, cote_angle)
+    f = ferme(pts)
+    n = len(lib)
+    # tronçon le plus long pour l'évier, le suivant pour les plaques
+    ordre = sorted(range(n), key=lambda i: -(lib[i][1] - lib[i][0]))
+    i_evier = ordre[0] if n else 0
+    i_plaques = ordre[1] if n > 1 else i_evier
+    troncons = []
+    for i, (d0, d1) in enumerate(lib):
+        L = d1 - d0
+        debut, milieu, fin = [], [], []
+        if i == 0 and not f:
+            debut.append("frigo")
+        if i == i_evier:
+            milieu += ["evier", "lave_vaisselle"]
+        if i == i_plaques:
+            if i_plaques == i_evier:
+                fin.append("plaques")
+            else:
+                milieu.append("plaques")
+        troncons.append(remplir(L, debut, milieu, fin))
+    coins = [{"type": "angle" if c[0] == "angle" else "vide", "src": "", "src_haut": ""} for c in cs]
+    return {"troncons": troncons, "coins": coins, "signature": signature(pts)}
+
+
+def signature(pts):
+    return [round(s[2], 3) for s in segments(pts)] + ([1] if ferme(pts) else [])
+
+
+def accorder(disp, pts, profondeur=0.6, cote_angle=1.0):
+    """Disposition valable pour le tracé : recalculée si le nombre de segments a changé, sinon chaque
+    tronçon est recalé sur sa longueur libre (modules gardés)."""
+    if not disp or not disp.get("troncons"):
+        return disposition_par_defaut(pts, profondeur, cote_angle)
+    lib = libre(pts, profondeur, cote_angle)
+    cs = coins_du_trace(pts, profondeur, cote_angle)
+    if len(disp["troncons"]) != len(lib) or len(disp.get("coins") or []) != len(cs):
+        return disposition_par_defaut(pts, profondeur, cote_angle)
+    d = copy.deepcopy(disp)
+    d["troncons"] = [recalculer(t, b - a) for t, (a, b) in zip(d["troncons"], lib)]
+    for c, (nat, _r0, _r1) in zip(d["coins"], cs):
+        if nat != "angle" and c.get("type") == "angle":
+            c["type"] = "vide"
+    d["signature"] = signature(pts)
+    return d
+
+
+# ----------------------------------------------------------------------------
+# Positions
+# ----------------------------------------------------------------------------
+def placements(pts, disp, profondeur=0.6, cote_angle=1.0):
+    """Modules posés : [{"i": tronçon, "k": rang, "m": module, "o": (x, y) dos gauche, "d": direction,
+    "s0", "s1": abscisses sur le tracé entier}] puis coins [{"c": n°, "m": coin, "o": sommet,
+    "d_in", "d_out", "nature"}]."""
+    segs = segments(pts)
+    lib = libre(pts, profondeur, cote_angle)
+    cum = [0.0]
+    for s in segs:
+        cum.append(cum[-1] + s[2])
+    mods = []
+    for i, (t, (a, b, L, d), (d0, _d1)) in enumerate(zip(disp["troncons"], segs, lib)):
+        x = d0
+        for k, m in enumerate(t):
+            o = (a[0] + d[0] * x, a[1] + d[1] * x)
+            mods.append({"i": i, "k": k, "m": m, "o": o, "d": d, "s0": cum[i] + x, "s1": cum[i] + x + float(m["l"])})
+            x += float(m["l"])
+    cs = coins_du_trace(pts, profondeur, cote_angle)
+    coins = []
+    n = len(segs)
+    for c, (nat, _r0, _r1) in enumerate(cs):
+        i, j = (c, c + 1) if c < n - 1 else (n - 1, 0)
+        coins.append({"c": c, "m": disp["coins"][c], "o": segs[i][1], "d_in": segs[i][3], "d_out": segs[j][3],
+                      "nature": nat})
+    return mods, coins
+
+
+def _point(pts, s):
+    """Point et direction à l'abscisse s du tracé (polyligne)."""
+    segs = segments(pts)
+    for a, b, L, d in segs:
+        if s <= L + EPS:
+            return (a[0] + d[0] * s, a[1] + d[1] * s), d
+        s -= L
+    a, b, L, d = segs[-1]
+    return b, d
+
+
+def _intersection(p, d, q, e):
+    den = d[0] * e[1] - d[1] * e[0]
+    if abs(den) < 1e-12:
+        return None
+    t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den
+    return (p[0] + d[0] * t, p[1] + d[1] * t)
+
+
+def bande(pts, s0, s1, profondeur):
+    """Contour (fermé, sens direct) de la bande comprise entre le tracé et sa parallèle à `profondeur`
+    côté pièce, de l'abscisse s0 à s1. Les angles sont raccordés en onglet."""
+    segs = segments(pts)
+    cum = [0.0]
+    for s in segs:
+        cum.append(cum[-1] + s[2])
+    dos = []
+    face = []
+    p0, d0 = _point(pts, s0)
+    n0 = droite(d0)
+    dos.append(p0)
+    face.append((p0[0] + n0[0] * profondeur, p0[1] + n0[1] * profondeur))
+    for i in range(1, len(segs)):
+        if s0 + EPS < cum[i] < s1 - EPS:
+            v = segs[i][0]
+            da, db = segs[i - 1][3], segs[i][3]
+            na, nb = droite(da), droite(db)
+            pa = (v[0] + na[0] * profondeur, v[1] + na[1] * profondeur)
+            pb = (v[0] + nb[0] * profondeur, v[1] + nb[1] * profondeur)
+            x = _intersection(pa, da, pb, db)
+            dos.append(v)
+            face.append(x if x is not None else pa)
+    p1, d1 = _point(pts, s1)
+    n1 = droite(d1)
+    dos.append(p1)
+    face.append((p1[0] + n1[0] * profondeur, p1[1] + n1[1] * profondeur))
+    return dos + list(reversed(face))
+
+
+def intervalles_plan(pts, disp, profondeur=0.6, cote_angle=1.0):
+    """Parties du tracé couvertes par le plan de travail : tout le linéaire des meubles bas (coins
+    compris), interrompu par les colonnes. [(s0, s1)]"""
+    mods, coins = placements(pts, disp, profondeur, cote_angle)
+    total = sum(s[2] for s in segments(pts))
+    if not mods and not coins:
+        return []
+    debut = min([m["s0"] for m in mods] or [0.0])
+    fin = max([m["s1"] for m in mods] or [total])
+    if ferme(pts):
+        debut, fin = 0.0, total
+    trous = sorted((m["s0"], m["s1"]) for m in mods if m["m"]["type"] in GRAND)
+    out = []
+    s = debut
+    for a, b in trous:
+        if a > s + EPS:
+            out.append((s, a))
+        s = max(s, b)
+    if fin > s + EPS:
+        out.append((s, fin))
+    return out
