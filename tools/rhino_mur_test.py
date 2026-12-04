@@ -10,6 +10,7 @@ try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
     ROOT = os.environ.get("CURIOSITY_ROOT", "")
+print("Test mur : dossier", ROOT or "(introuvable, définir CURIOSITY_ROOT)")
 for d in (ROOT, os.path.join(ROOT, "rhino")):
     if d not in sys.path:
         sys.path.insert(0, d)
@@ -50,9 +51,17 @@ def main(noms=("Fenêtre 27", "Porte 27"), ep=0.25):
         brep = gdl_mur._brep_of(wid)
         print(nom, "épaisseur mesurée %.3f" % (e / k), "->", oid)
         poses.append(oid)
+    bb = doc.Objects.FindId(wid).Geometry.GetBoundingBox(True)
+    bb.Inflate(1.0 * k)
+    for v in doc.Views:
+        v.ActiveViewport.ZoomBoundingBox(bb)
     doc.Views.Redraw()
+    print("Test mur terminé :", len(poses), "objet(s) posé(s) sur le calque « Test mur »")
     return wid, poses
 
 
-if __name__ == "__main__":
+try:
     main()
+except Exception:
+    import traceback
+    traceback.print_exc()
