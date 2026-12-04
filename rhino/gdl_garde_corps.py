@@ -3,9 +3,12 @@
 
 Dans Archicad, le garde-corps est un outil : il place ses composants (poteaux, main courante,
 lisses, panneaux) et leur passe sa géométrie par des globales RAILING* (gdl/hote.py). Ici,
-on fait de même : la courbe est découpée en polyligne, chaque composant GDL de la bibliothèque
-(Bibliothèque Objets 27 / 1.9 Garde-corps 27) est exécuté avec son contexte d'hôte, puis l'ensemble forme
-un seul bloc, éditable comme les autres objets de Curiosity (commande Curiosity, objet sélectionné).
+on fait de même : la courbe est découpée en polyligne et chaque rôle (poteau, main courante, lisse,
+panneau, barreau) est un bloc réparti par gdl_repartition. Par défaut, ce bloc est le composant GDL
+de la bibliothèque (Bibliothèque Objets 27 / 1.9 Garde-corps 27) exécuté avec son contexte d'hôte ;
+on peut le remplacer par n'importe quel bloc du modèle ou par une géométrie sélectionnée.
+L'ensemble forme un seul bloc, éditable comme les autres objets de Curiosity (commande Curiosity,
+objet sélectionné).
 
 La polyligne est stockée dans les paramètres de l'objet (clé « courbe », en mètres, relative au
 point d'insertion) : déplacer ou tourner le bloc déplace le garde-corps, modifier ses options
@@ -22,6 +25,7 @@ import gdl_core as core
 from gdl_core import P
 import gdl_lib
 import gdl_scene
+import gdl_repartition as R
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -35,22 +39,28 @@ POTEAUX = [("Poteau de garde-corps 27", "Poteau de garde-corps"), ("Poteau fer c
 LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée")]
 PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur")]
 AUCUN = ""
+ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
+G = R.GDL
 
 # Types proposés dans le sélecteur : réglages de départ (tout reste modifiable dans les options)
 PRESETS = {
-    "Panneaux": {"panneau": "Panneau de garde-corps 27"},
+    "Panneaux": {"panneau": G + "Panneau de garde-corps 27"},
     "Lisses": {"panneau": AUCUN, "nb_lisses": 3},
-    "Barreaux": {"panneau": AUCUN, "barreau": "Poteau de garde-corps 27", "nb_lisses": 1},
-    "Fonte": {"poteau": "Poteau fer coulé 27", "main_courante": "Lisse profilée 27", "panneau": AUCUN,
-              "barreau": "Poteau fer coulé 27", "nb_lisses": 1, "entraxe": 1.2},
+    "Barreaux": {"panneau": AUCUN, "barreau": G + "Poteau de garde-corps 27", "nb_lisses": 1},
+    "Fonte": {"poteau": G + "Poteau fer coulé 27", "main_courante": G + "Lisse profilée 27", "panneau": AUCUN,
+              "barreau": G + "Poteau fer coulé 27", "nb_lisses": 1, "entraxe": 1.2},
 }
 VIGNETTE = {"Panneaux": "Panneau de garde-corps 27", "Lisses": "Lisse 27", "Barreaux": "Poteau de garde-corps 27",
             "Fonte": "Poteau fer coulé 27"}
 
 
-def _choix(liste, aucun=None):
-    opts = ([(AUCUN, aucun)] if aucun else []) + list(liste)
-    return opts
+def _choix(liste, aucun=None, role=""):
+    """Composants Archicad, blocs du modèle et « Géométrie sélectionnée… »."""
+    try:
+        doc = sc.doc
+    except Exception:
+        doc = None
+    return R.sources_proposees(doc, liste, aucun, role)
 
 
 GENERAL = [
@@ -62,20 +72,21 @@ GENERAL = [
 def _tabs():
     return [
         ("Poteaux", [
-            P("poteau", "Poteau", "choice", "Poteau de garde-corps 27", options=_choix(POTEAUX, "Aucun")),
+            P("poteau", "Poteau", "choice", G + "Poteau de garde-corps 27", options=_choix(POTEAUX, "Aucun", "poteau")),
             P("poteaux_sommets", "Poteau à chaque angle", "bool", 1),
         ]),
         ("Main courante et lisses", [
-            P("main_courante", "Main courante", "choice", "Lisse 27", options=_choix(LISSES, "Aucune")),
-            P("lisse", "Lisses intermédiaires", "choice", "Lisse 27", options=_choix(LISSES)),
+            P("main_courante", "Main courante", "choice", G + "Lisse 27",
+              options=_choix(LISSES, "Aucune", "main_courante")),
+            P("lisse", "Lisses intermédiaires", "choice", G + "Lisse 27", options=_choix(LISSES, None, "lisse")),
             P("nb_lisses", "Nombre de lisses", "int", 0, 0, 12),
             P("z_lisses", "Hauteur de la lisse basse", "length", 0.12, 0.0, 3.0),
         ]),
         ("Remplissage", [
-            P("panneau", "Panneau", "choice", AUCUN, options=_choix(PANNEAUX, "Aucun")),
+            P("panneau", "Panneau", "choice", AUCUN, options=_choix(PANNEAUX, "Aucun", "panneau")),
             P("panneau_bas", "Bas du panneau", "length", 0.1, 0.0, 3.0),
             P("panneau_retrait", "Retrait sous la main courante", "length", 0.1, 0.0, 3.0),
-            P("barreau", "Barreaux", "choice", AUCUN, options=_choix(POTEAUX, "Aucun")),
+            P("barreau", "Barreaux", "choice", AUCUN, options=_choix(POTEAUX, "Aucun", "barreau")),
             P("espacement", "Espacement des barreaux", "length", 0.11, 0.05, 1.0),
         ]),
     ]
@@ -104,22 +115,6 @@ def _run(nom, ctx):
     return [g for g in geos if g[2] != "guide"]
 
 
-def _place(items, xf):
-    out = []
-    for geo, rgb, kind in items:
-        g = geo.Duplicate()
-        g.Transform(xf)
-        out.append((g, rgb, kind))
-    return out
-
-
-def _repere(p, d):
-    """Transformation : origine en p, axe x selon la direction horizontale d."""
-    ang = math.atan2(d.Y, d.X)
-    return rg.Transform.Multiply(rg.Transform.Translation(p.X, p.Y, p.Z),
-                                 rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin))
-
-
 def _points(values):
     pts = [rg.Point3d(*q) for q in values.get("courbe") or []]
     out = []
@@ -133,31 +128,6 @@ def _ferme(pts):
     return len(pts) > 3 and pts[0].DistanceTo(pts[-1]) < 1e-6
 
 
-def _poteaux(pts, entraxe, sommets=True):
-    """Positions et directions des poteaux le long de la polyligne : [(point, direction)].
-
-    sommets : un poteau à chaque angle ; sinon les poteaux sont répartis sur la longueur totale."""
-    ferme = _ferme(pts)
-    out = []
-    if sommets:
-        for i in range(len(pts) - 1):
-            a, b = pts[i], pts[i + 1]
-            v = b - a
-            n = max(1, int(math.ceil(v.Length / entraxe - 1e-9)))
-            for k in range(n):
-                out.append((a + v * (k / n), v))
-        if not ferme:
-            out.append((pts[-1], pts[-1] - pts[-2]))
-        return out
-    pl = rg.PolylineCurve(pts)
-    L = pl.GetLength()
-    n = max(1, int(math.ceil(L / entraxe - 1e-9)))
-    for k in range(n + (0 if ferme else 1)):
-        ok, t = pl.LengthParameter(L * k / n)
-        out.append((pl.PointAt(t), pl.TangentAt(t)))
-    return out
-
-
 def _travees(pts, posts):
     """Couples de poteaux consécutifs sur un même segment droit (les panneaux ne tournent pas)."""
     out = []
@@ -169,61 +139,102 @@ def _travees(pts, posts):
     return out
 
 
+class _Pose(object):
+    """Pose des éléments d'un rôle : composant GDL (une définition par taille) ou bloc du modèle
+    (ajusté à la cellule)."""
+    def __init__(self, doc, out):
+        self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
+
+    def gdl(self, source):
+        return R.nature(source)[0] == "gdl"
+
+    def poser(self, source, xf, ctx=None, cle=None, cellule=None):
+        """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
+        cellule = (X, Z, mode) exprimée dans ce repère."""
+        if self.gdl(source):
+            d = R.definition(self.doc, source, lambda nom: _run(nom, ctx), cle)
+            if d is not None:
+                self.out.append(R.reference(d, xf, self.k))
+            return
+        d = R.definition(self.doc, source)
+        if d is None:
+            return
+        if cellule is not None:
+            X, Z, mode = cellule
+            xf = rg.Transform.Multiply(xf, R.ajuste(d, self.k, rg.Point3d.Origin, X, rg.Vector3d(0, 1, 0), Z, mode))
+        self.out.append(R.reference(d, xf, self.k))
+
+
 def build(values):
     pts = _points(values)
     if len(pts) < 2:
         return []
+    doc = sc.doc
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
-    posts = _poteaux(pts, entraxe, bool(values.get("poteaux_sommets", 1)))
+    pose = _Pose(doc, out)
+    posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
+    X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
 
-    # Poteaux : exécutés une fois, puis copiés
-    if values.get("poteau"):
-        geo = _run(values["poteau"], hote.poteau(h))
+    # Poteaux : un bloc posé à chaque position (un bloc du modèle est mis à la hauteur)
+    src = values.get("poteau")
+    if R.nature(src)[0]:
         for p, d in posts:
-            out.extend(_place(geo, _repere(p, d)))
+            pose.poser(src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
+                       (X1, rg.Vector3d(0, 0, h), "z"))
 
-    # Main courante et lisses : une lisse continue sur toute la polyligne
-    if values.get("main_courante"):
-        ctx = hote.lisse([(p.X, p.Y, p.Z + h) for p in pts], hote.RAILING_TOPRAIL)
-        out.extend(_run(values["main_courante"], ctx))
+    # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
+    # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
+    def lisse(source, z, kind, nom):
+        if pose.gdl(source):
+            q = [(p.X, p.Y, p.Z + z) for p in pts]
+            pose.poser(source, rg.Transform.Identity, hote.lisse(q, kind),
+                       (nom, [[round(c, 4) for c in t] for t in q]))
+            return
+        for a, b in zip(pts, pts[1:]):
+            v = b - a
+            pose.poser(source, R.repere(a + rg.Vector3d(0, 0, z), v), cellule=(X1 * v.Length, None, "x"))
+
+    if R.nature(values.get("main_courante"))[0]:
+        lisse(values["main_courante"], h, hote.RAILING_TOPRAIL, "main courante")
     n = int(values.get("nb_lisses") or 0)
-    if n > 0 and values.get("lisse"):
+    if n > 0 and R.nature(values.get("lisse"))[0]:
         z0 = float(values.get("z_lisses") or 0.0)
         z1 = h - (h - z0) / (n + 1) if values.get("main_courante") else h
-        for k in range(n):
-            z = z0 + (z1 - z0) * (k / max(1, n - 1)) if n > 1 else z0
-            ctx = hote.lisse([(p.X, p.Y, p.Z + z) for p in pts], hote.RAILING_RAIL)
-            out.extend(_run(values["lisse"], ctx))
+        for j in range(n):
+            z = z0 + (z1 - z0) * (j / max(1, n - 1)) if n > 1 else z0
+            lisse(values["lisse"], z, hote.RAILING_RAIL, "lisse")
 
     # Panneaux et barreaux, travée par travée
     zb = float(values.get("panneau_bas") or 0.0)
     zh = h - float(values.get("panneau_retrait") or 0.0)
-    cache = {}
-    if values.get("panneau") and zh > zb:
+    src = values.get("panneau")
+    if R.nature(src)[0] and zh > zb:
         for a, b in _travees(pts, posts):
             v = b - a
             L = round(math.hypot(v.X, v.Y), 3)
             if L < 0.05:
                 continue
-            if L not in cache:
-                cache[L] = _run(values["panneau"], hote.panneau(L, zb, zh))
-            out.extend(_place(cache[L], _repere(a, v)))
-    if values.get("barreau"):
+            if pose.gdl(src):
+                pose.poser(src, R.repere(a, v), hote.panneau(L, zb, zh), ("panneau", L, zb, zh))
+            else:
+                pose.poser(src, R.repere(a + rg.Vector3d(0, 0, zb), v),
+                           cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"))
+    src = values.get("barreau")
+    if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
         zbas = float(values.get("z_lisses") or 0.0) if n > 0 else zb
         hb = h - zbas  # du bas jusque sous la main courante (le haut du barreau s'y engage)
         if hb > 0.05:
-            geo = _run(values["barreau"], hote.poteau(hb, hote.POST_BALUSTER))
             for a, b in _travees(pts, posts):
                 v = b - a
-                L = v.Length
-                m = int(L / esp)
-                for k in range(1, m + 1):
-                    t = k / (m + 1)
-                    p = a + v * t
-                    out.extend(_place(geo, _repere(p + rg.Vector3d(0, 0, zbas), v)))
+                m = int(v.Length / esp)
+                for j in range(1, m + 1):
+                    p = a + v * (j / (m + 1))
+                    pose.poser(src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
+                               hote.poteau(hb, hote.POST_BALUSTER), ("barreau", round(hb, 4)),
+                               (X1, rg.Vector3d(0, 0, hb), "z"))
     return out
 
 
@@ -240,7 +251,8 @@ def spec(preset=None):
     return {
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
-        "constrain": constrain, "build": build, "creer": creer,
+        "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }
@@ -293,6 +305,9 @@ def creer(spec_):
     values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:
+        return None
+    values = spec_["apres_options"](values, doc)
+    if values is None:
         return None
     idx, _name = core.ensure_definition(doc, spec_, values)
     k = core.unit_factor(doc)

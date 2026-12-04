@@ -506,6 +506,8 @@ def ensure_definition(doc, spec, values):
 def _tag(attr, spec, values):
     attr.SetUserString(USER_ID, spec["id"])
     attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
+    for role in spec.get("roles", ()):  # générateurs (gdl_repartition) : quel bloc joue quel rôle
+        attr.SetUserString(u"Rôle " + role, values.get(role) or "")
     # champs de l'onglet Description : visibles dans Propriétés > Texte utilisateur
     for ttl, params in spec["tabs"]:
         if ttl != "Description":
@@ -608,6 +610,10 @@ def edit_object(spec, oid=None, choisir_type=None):
         spec, base = new_spec, nb
     if values is None:
         return
+    if spec.get("apres_options"):  # ex. répartition : « Géométrie sélectionnée… » -> bloc
+        values = spec["apres_options"](values, doc)
+        if values is None:
+            return
     old_name = obj.InstanceDefinition.Name
     idx, name = ensure_definition(doc, spec, values)
     if name == old_name:

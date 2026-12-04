@@ -25,6 +25,8 @@ import gdl_picker
 _reload(gdl_picker)
 import gdl_maillage
 _reload(gdl_maillage)
+import gdl_repartition
+_reload(gdl_repartition)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
 
