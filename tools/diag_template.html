@@ -129,6 +129,11 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>04/12/2026</b> : <b>paquet Rhino publié</b>. <code>gdl-rhino</code> 0.1.1 est en ligne dans le Package Manager de Rhino (<a href="https://yak.rhino3d.com/">yak.rhino3d.com</a>) pour Rhino 7, 8 et 9. Un lanceur C# (<code>plugin/</code>, .NET 4.8) ajoute les commandes <code>GDL</code> et <code>GDLMiseAJour</code>, et le code Python tourne aussi sous IronPython 2.7 (Rhino 7). Vérifié dans Rhino 7 et 9.
+    <ul>
+      <li>Nouveau : sur un objet posé, la fenêtre d'options propose <b>Changer de type…</b>. Le sélecteur s'ouvre sur la famille de l'objet. Dans une même famille (Rivage 29 → Rivage 22), les réglages modifiés sont repris, sinon le nouvel objet part de ses valeurs par défaut. La position est conservée.</li>
+      <li>Correctifs Rhino 7 : JSON avec accents sous IronPython, et déclaration d'encodage manquante. <code>tools/verif_py27.py</code>, lancé par <code>tools/paquet.sh</code>, bloque désormais ce second cas.</li>
+    </ul></li>
   <li><b>04/12/2026</b> : <b>mise à jour automatique</b>. Le dépôt public <a href="https://github.com/hubbokobza-lab/gdl-rhino">github.com/hubbokobza-lab/gdl-rhino</a> est en ligne. Les objets sont publiés en Release (<code>tools/release.py --publier</code>, 41 Mo), et le plugin Rhino télécharge la dernière version au plus une fois par jour (<code>rhino/gdl_sync.py</code>). Correction au passage : 49 fenêtres s'affichaient dans le sélecteur à cause des accents de macOS.</li>
   <li><b>04/12/2026</b> : <b>lampes Rivage</b> ajoutées (édition Boîte à Part, design Bouchaud Architectes), en Éclairage : Rivage 29, Rivage 22 et Rivage 20x50 (oblong).
     <ul>
