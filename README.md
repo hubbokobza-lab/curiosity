@@ -17,7 +17,7 @@ Il apporte dans Rhino les objets paramétriques d'Archicad : chaises, tables, ra
 Un objet Archicad (GDL) n'est pas une géométrie figée : c'est un petit programme qui dessine l'objet selon ses paramètres. GDL-Rhino lit ces programmes avec son propre interpréteur, écrit en Python, et en tire la géométrie dans Rhino : un bloc par jeu de réglages, avec les paramètres rangés dans l'objet.
 
 - **634 objets** de la bibliothèque Archicad 27 : 401 essentiels (mobilier, sanitaires, éclairage, équipements courants), affichés d'emblée, et 233 avancés (éléments de construction, équipements techniques), derrière la case « Avancé » du catalogue. Portes, fenêtres, escaliers et garde-corps sont hors du périmètre : ils dépendent d'un mur ou d'un niveau qui n'existent pas dans Rhino.
-- **Les lampes Rivage** (Rivage 29, Rivage 22, Rivage 20x50), édition [Boîte à Part](https://www.boiteapart.com/), design Bouchaud Architectes. Prescription et devis : [manon@boiteapart.com](mailto:manon@boiteapart.com). Les versions Archicad (.gsm) sont jointes à chaque [version des objets](https://github.com/hubbokobza-lab/gdl-rhino/releases).
+- **Les lampes Rivage** (Rivage 29, Rivage 22, Rivage 20x50), édition Boîte à Part, design Bouchaud Architectes ([gamme design](https://www.bouchaudarchitectes.com/design-menu)). Prescription et devis : [manon@boiteapart.com](mailto:manon@boiteapart.com). Les versions Archicad (.gsm) sont jointes à chaque [version des objets](https://github.com/hubbokobza-lab/gdl-rhino/releases).
 
 ## Installation
 
