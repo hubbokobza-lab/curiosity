@@ -18,16 +18,24 @@ Dépôt public : https://github.com/hubbokobza-lab/gdl-rhino
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
 3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et la licence des objets Rivage.
 
-## 2. Release des objets (les données)
+## 2. Release des objets (fait le 04/12/2026)
 
-1. Construire le zip : les HSF de niveau « Essentiel » et « Avancé », plus `editeurs/*/hsf`, plus `catalogue.json` (version, date, liste des objets). Un script `tools/release.py` est à écrire.
-2. Publier : `gh release create objets-2026.12.04 objets.zip "editeurs/Boîte à Part/Bibliothèque Rivage/"*.gsm --notes "…"`.
-3. Côté plugin (à coder dans `rhino/gdl_lib.py`) :
-   - au démarrage, interroger `https://api.github.com/repos/<owner>/<repo>/releases/latest` ;
-   - si le tag est plus récent que la version locale, télécharger `objets.zip` dans `%APPDATA%`/`~/Library/Application Support/GDL-Rhino/` ;
-   - charger la bibliothèque depuis ce dossier.
+Première Release : https://github.com/hubbokobza-lab/gdl-rhino/releases/tag/objets-2026.12.04
 
-   Le dépôt doit être **public** pour que cela marche sans jeton. Avec un dépôt privé, il faudrait distribuer un jeton, ce qui est à éviter.
+**Pour publier une mise à jour des objets** (nouvel objet, correction) :
+
+```bash
+python3 tools/release.py --publier
+```
+
+Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtres, escaliers ni textures Archicad) et `catalogue.json`. Il publie ensuite la Release `objets-AAAA.MM.JJ` (suffixe `-2`, `-3`… s'il y en a déjà une le même jour), avec les .gsm Rivage joints pour Archicad.
+
+**Côté utilisateur** (`rhino/gdl_sync.py`, appelé par `rhino/gdl_lib.py`) :
+- au premier usage, puis au plus une fois par jour, le plugin interroge l'API GitHub ;
+- s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/GDL-Rhino/` (Mac) ou `%APPDATA%\GDL-Rhino\` (Windows), puis supprime l'ancienne version ;
+- hors ligne, il garde la version déjà installée ;
+- `gdl_lib.mettre_a_jour()` force la vérification ;
+- sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `GDL_RHINO_MODE=sync` permet de tester la version téléchargée.
 
 ## 3. Paquet Rhino (Yak)
 
@@ -45,6 +53,6 @@ Avec Rhino 8, la voie la plus simple pour du Python est l'éditeur de scripts :
 ## 4. Ordre conseillé
 
 1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
-2. `tools/release.py` et la synchronisation des objets dans le plugin.
+2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
 3. Projet ScriptEditor, puis paquet Yak, d'abord sur le serveur de test, ensuite en public.
 4. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
