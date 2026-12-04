@@ -14,10 +14,23 @@ class GArray(object):
         return tuple(int(round(i)) for i in idx)
 
     def get(self, idx, default=0.0):
-        return self.data.get(self.key(idx), default)
+        k = self.key(idx)
+        if len(k) == 1 and self.d2 and k not in self.data:
+            # a[i] sur un tableau 2D : la ligne i (tableau 1D)
+            row = GArray()
+            for (i, j), v in [(kk, vv) for kk, vv in self.data.items() if len(kk) == 2 and kk[0] == k[0]]:
+                row.set([j], v)
+            return row if row.data else default
+        return self.data.get(k, default)
 
     def set(self, idx, value):
         k = self.key(idx)
+        if len(k) == 1 and isinstance(value, GArray):
+            # a[i] = tableau : un élément GDL n'est jamais un tableau, c'est la ligne i d'un 2D
+            for kk, v in value.data.items():
+                self.set([k[0], kk[0]] if len(kk) == 1 else [k[0]] + list(kk[1:]), v)
+            self.d1 = max(self.d1, k[0])
+            return
         self.data[k] = value
         self.d1 = max(self.d1, k[0])
         if len(k) > 1:
