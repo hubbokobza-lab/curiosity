@@ -176,7 +176,7 @@ class ChoixBloc(ef.Panel):
         except Exception as ex:
             # Mac : Eto échoue (NullReferenceException) quand le clic n'est pas un vrai clic de souris
             # (bouton actionné au clavier ou par l'accessibilité) -> même choix dans une liste.
-            print("Choisir un bloc : menu indisponible (%s), liste à la place." % ex)
+            print("Choisir un bloc : menu indisponible (%s), liste à la place." % (str(ex).splitlines() or [""])[0])
             self._liste(entrees)
 
     def _liste(self, entrees):
