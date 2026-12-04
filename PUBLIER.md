@@ -16,7 +16,7 @@ Dépôt public : https://github.com/hubbokobza-lab/gdl-rhino
 
 1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `old/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
-3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et la licence des objets Rivage.
+3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et `LICENCE.md`.
 
 ## 2. Release des objets (fait le 04/12/2026)
 

@@ -1,0 +1,27 @@
+name: Contrôles
+
+# Syntaxe Python 3, compatibilité Rhino 7 (déclarations d'encodage) et construction du lanceur C#.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Encodage (Rhino 7, IronPython 2.7)
+        run: python tools/verif_py27.py
+      - name: Syntaxe
+        run: python -m compileall -q gdl rhino tools "editeurs"
+      - name: Lint (erreurs réelles seulement)
+        run: pip install "ruff<1" && ruff check --select E9,F63,F7,F82,F811 --output-format concise gdl rhino tools editeurs
