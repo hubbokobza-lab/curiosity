@@ -31,10 +31,10 @@ python3 tools/release.py --publier
 Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtres, escaliers ni textures Archicad) et `catalogue.json`. Il publie ensuite la Release `objets-AAAA.MM.JJ` (suffixe `-2`, `-3`… s'il y en a déjà une le même jour), avec les .gsm Rivage joints pour Archicad.
 
 **Côté utilisateur** (`rhino/gdl_sync.py`, appelé par `rhino/gdl_lib.py`) :
-- au premier usage, puis au plus une fois par jour, le plugin interroge l'API GitHub ;
+- au premier usage, puis au plus une fois par heure, le plugin interroge l'API GitHub ;
 - s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/Curiosity/` (Mac) ou `%APPDATA%\Curiosity\` (Windows), puis supprime l'ancienne version ;
 - hors ligne, il garde la version déjà installée ;
-- `gdl_lib.mettre_a_jour()` force la vérification ;
+- la commande `CuriosityMiseAJour` (ou `gdl_lib.mettre_a_jour()`) force la vérification sans attendre ;
 - sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `CURIOSITY_MODE=sync` permet de tester la version téléchargée.
 
 ## 3. Paquet Rhino (Yak), pour Rhino 7, 8 et 9

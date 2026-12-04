@@ -13,6 +13,9 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Ajouté
 - **Tri par provenance** dans le sélecteur : un menu à côté de la recherche ne montre que les objets Archicad, ceux d'un éditeur (Boîte à Part) ou les modèles Poly Haven. Le choix est gardé pendant la session Rhino.
 
+### Modifié
+- **Nouveaux objets toutes les heures** au lieu d'une fois par jour : le plugin regarde s'il existe une nouvelle version des objets au plus une fois par heure. `CuriosityMiseAJour` vérifie tout de suite.
+
 ## Plugin 0.3.0 (2026-12-04)
 
 ### Modifié
