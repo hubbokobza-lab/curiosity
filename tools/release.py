@@ -1,0 +1,102 @@
+"""Publie les objets de la bibliothèque en Release GitHub, que le plugin Rhino télécharge seul.
+
+    python3 tools/release.py              construit dist/objets.zip et dist/catalogue.json
+    python3 tools/release.py --publier    construit, puis crée la Release « objets-AAAA.MM.JJ[-n] »
+
+Contenu du zip (chemins relatifs conservés, gdl/niveau.py s'en sert pour classer) :
+    hsf/<bibliothèque>/...           objets Archicad convertis (convert.sh)
+    editeurs/<éditeur>/hsf/...       objets d'éditeurs (lampes Rivage…)
+    tri_manuel.csv, NOTICE, catalogue.json
+
+Les .gsm d'éditeurs sont joints à la Release pour les utilisateurs d'Archicad.
+"""
+import os, sys, json, glob, zipfile, datetime, subprocess, unicodedata
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+os.chdir(ROOT)
+sys.path.insert(0, ROOT)
+from gdl.library import Library
+from gdl.niveau import niveau
+
+REPO = "hubbokobza-lab/gdl-rhino"
+DIST = "dist"
+PREFIXE = "objets-"
+
+
+def nfc(t):
+    return unicodedata.normalize("NFC", t)
+
+
+# Hors périmètre du sélecteur Rhino ; aucun objet du zip n'appelle leurs macros (vérifié le 04/12/2026).
+EXCLUS = ("hsf/Doors and Windows", "hsf/Stair and Railing")
+
+
+def sources():
+    return [s for s in sorted(glob.glob("hsf/*")) if nfc(s) not in EXCLUS] + sorted(glob.glob("editeurs/*/hsf"))
+
+
+def tag_du_jour():
+    base = PREFIXE + datetime.date.today().strftime("%Y.%m.%d")
+    r = subprocess.run(["gh", "release", "list", "-R", REPO, "--limit", "100", "--json", "tagName"],
+                       capture_output=True, text=True)
+    pris = {t["tagName"] for t in json.loads(r.stdout or "[]")}
+    tag, n = base, 1
+    while tag in pris:
+        n += 1
+        tag = "%s-%d" % (base, n)
+    return tag
+
+
+def construire(tag):
+    os.makedirs(DIST, exist_ok=True)
+    lib = Library(sources())
+    objets = []
+    for p in sorted(lib.objects(), key=lambda q: nfc(q.path)):
+        niv, motif = niveau(p.path)
+        objets.append({"nom": nfc(p.name), "chemin": nfc(p.path), "niveau": niv})
+    cat = {"version": tag, "date": datetime.datetime.now().isoformat(timespec="seconds"),
+           "depot": REPO, "objets": objets,
+           "comptes": {n: sum(o["niveau"] == n for o in objets) for n in ("Essentiel", "Avancé", "Écarté")}}
+    with open(os.path.join(DIST, "catalogue.json"), "w", encoding="utf-8") as f:
+        json.dump(cat, f, ensure_ascii=False, indent=1)
+
+    zp = os.path.join(DIST, "objets.zip")
+    nb = 0
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for src in sources():
+            for dp, _dn, fns in os.walk(src):
+                for fn in fns:
+                    if fn.startswith("."):
+                        continue
+                    # Rhino ne lit que la vignette ; icônes d'interface et textures Archicad écartées
+                    if os.path.basename(dp) == "images" and fn != "Picture_0.png":
+                        continue
+                    if fn.lower().endswith((".tif", ".tiff")):
+                        continue
+                    full = os.path.join(dp, fn)
+                    z.write(full, nfc(full).replace(os.sep, "/"))
+                    nb += 1
+        for extra in ("tri_manuel.csv", "NOTICE"):
+            z.write(extra, extra)
+        z.write(os.path.join(DIST, "catalogue.json"), "catalogue.json")
+    print("%s : %d fichiers, %.0f Mo, %d objets (%s)" % (
+        zp, nb, os.path.getsize(zp) / 1e6, len(objets), cat["comptes"]))
+    return zp
+
+
+def publier(tag, zp):
+    gsm = sorted(glob.glob("editeurs/*/Bibliothèque*/*.gsm"))
+    notes = ("Objets de la bibliothèque GDL-Rhino, téléchargés automatiquement par le plugin Rhino.\n\n"
+             "- objets.zip : objets GDL (HSF) lus par le plugin. Objets d'origine (c) GRAPHISOFT, CC BY 4.0.\n"
+             "- *.gsm : lampes Rivage pour Archicad 28, édition Boîte à Part, design Bouchaud Architectes. "
+             "Prescription, devis : manon@boiteapart.com\n")
+    subprocess.run(["gh", "release", "create", tag, "-R", REPO, "--title", "Objets " + tag[len(PREFIXE):],
+                    "--notes", notes, "--latest", zp, os.path.join(DIST, "catalogue.json")] + gsm, check=True)
+    print("Release publiée :", tag)
+
+
+if __name__ == "__main__":
+    tag = tag_du_jour()
+    zp = construire(tag)
+    if "--publier" in sys.argv:
+        publier(tag, zp)

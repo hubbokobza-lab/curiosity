@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Objets de la bibliothèque Archicad, interprétés directement depuis leur source GDL (hsf/)."""
-import os, sys, re, glob
-ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
+import os, sys, re, glob, unicodedata
+try:
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+except NameError:
+    ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import importlib
@@ -14,6 +17,8 @@ from gdl.params import ui_layout
 from gdl.niveau import niveau, ECARTE
 import gdl_core as core
 import gdl_scene
+import gdl_sync
+importlib.reload(gdl_sync)
 
 HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
                   "garde-corps", "railing", "mur-rideau", "curtain")
@@ -21,18 +26,45 @@ PREFIX = "LIB:"
 _LIB = None
 
 
+def mode_dev():
+    """Poste de développement : on lit hsf/ et editeurs/ du projet (GDL_RHINO_MODE=sync pour tester la Release)."""
+    return os.path.isdir(os.path.join(ROOT, "hsf")) and os.environ.get("GDL_RHINO_MODE") != "sync"
+
+
 def library():
     global _LIB
     if _LIB is None:
-        _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))), cache_file=os.path.join(ROOT, "cache", "index_rhino.json"))
+        if mode_dev():
+            _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))),
+                           cache_file=os.path.join(ROOT, "cache", "index_rhino.json"))
+        else:
+            vdir = gdl_sync.synchroniser()
+            if vdir:
+                gdl.niveau.MANUEL_FILE = os.path.join(vdir, "tri_manuel.csv")
+                gdl.niveau._MANUEL = None
+                _LIB = Library(gdl_sync.racines(vdir), cache_file=os.path.join(vdir, "index.json"))
+            else:
+                print("GDL : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
+                _LIB = Library([])
     return _LIB
+
+
+def mettre_a_jour():
+    """Force la vérification de la dernière Release d'objets et recharge la bibliothèque."""
+    global _LIB
+    if mode_dev():
+        print("GDL : poste de développement, objets lus dans %s." % ROOT)
+        return
+    gdl_sync.synchroniser(forcer=True)
+    _LIB = None
+    library()
 
 
 def catalogue():
     """{« Catégorie / Nom » : nom de l'objet} pour les objets du périmètre."""
     out = {}
     for p in library().objects():
-        low = p.path.lower()
+        low = unicodedata.normalize("NFC", p.path).lower()
         if any(h in low for h in HORS_PERIMETRE):
             continue
         parts = p.path.split(os.sep)
@@ -148,7 +180,7 @@ def familles():
     """
     out = {}
     for p in library().objects():
-        low = p.path.lower()
+        low = unicodedata.normalize("NFC", p.path).lower()
         if any(h in low for h in HORS_PERIMETRE):
             continue
         niv = niveau(p.path)[0]

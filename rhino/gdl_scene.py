@@ -387,9 +387,14 @@ def _apply_cut(geo, c):
             res = rg.Brep.CreateBooleanDifference(geo, cutter, TOL)
     except Exception:
         res = None
-    if res is None:
-        return [geo]
-    return list(res)
+    if res:
+        return list(res)
+    # Liste vide : Rhino la rend aussi bien en cas d'échec que quand la découpe ne touche pas la pièce.
+    # On ne supprime la pièce que si son centre est bien du côté enlevé.
+    inside = _inside(geo, [cutter])
+    if c.get("outside"):
+        return [geo] if (res is None or inside) else []
+    return [] if (res is not None and inside) else [geo]
 
 
 def apply_cuts(geos, cuts):

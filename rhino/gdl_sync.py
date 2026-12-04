@@ -1,0 +1,137 @@
+# -*- coding: utf-8 -*-
+"""Synchronisation des objets avec la dernière Release GitHub (tools/release.py).
+
+Au plus une vérification par jour. Hors ligne ou en cas d'erreur, la version déjà
+téléchargée reste utilisée. Les objets sont rangés dans :
+    macOS   ~/Library/Application Support/GDL-Rhino/
+    Windows %APPDATA%/GDL-Rhino/
+    (ou le dossier donné par la variable d'environnement GDL_RHINO_DATA)
+
+Ce module n'importe rien de Rhino : il se teste en Python seul.
+"""
+import os, sys, json, time, shutil, zipfile, tempfile
+try:
+    from urllib.request import Request, urlopen
+except ImportError:  # IronPython 2
+    from urllib2 import Request, urlopen
+
+REPO = "hubbokobza-lab/gdl-rhino"
+PREFIXE = "objets-"
+ASSET = "objets.zip"
+INTERVALLE = 24 * 3600
+
+
+def dossier():
+    d = os.environ.get("GDL_RHINO_DATA")
+    if not d:
+        if sys.platform == "darwin":
+            d = os.path.expanduser("~/Library/Application Support/GDL-Rhino")
+        elif os.name == "nt":
+            d = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "GDL-Rhino")
+        else:
+            d = os.path.expanduser("~/.gdl-rhino")
+    if not os.path.isdir(d):
+        os.makedirs(d)
+    return d
+
+
+def _etat_fn():
+    return os.path.join(dossier(), "etat.json")
+
+
+def etat():
+    try:
+        with open(_etat_fn()) as f:
+            return json.load(f)
+    except (OSError, IOError, ValueError):
+        return {}
+
+
+def _sauver(e):
+    with open(_etat_fn(), "w") as f:
+        json.dump(e, f, indent=1)
+
+
+def _get(url, timeout=10):
+    req = Request(url, headers={"User-Agent": "gdl-rhino", "Accept": "application/vnd.github+json"})
+    return urlopen(req, timeout=timeout)
+
+
+def derniere_release():
+    """(tag, url du zip) de la Release d'objets la plus récente, ou None."""
+    data = json.loads(_get("https://api.github.com/repos/%s/releases?per_page=20" % REPO).read().decode("utf-8"))
+    for r in data:
+        if r.get("draft") or r.get("prerelease") or not r.get("tag_name", "").startswith(PREFIXE):
+            continue
+        for a in r.get("assets", []):
+            if a.get("name") == ASSET:
+                return r["tag_name"], a["browser_download_url"]
+    return None
+
+
+def _installer(tag, url, log):
+    base = dossier()
+    tmp = tempfile.mkdtemp(prefix="gdl-rhino-", dir=base)
+    try:
+        zp = os.path.join(tmp, ASSET)
+        log("GDL : téléchargement des objets %s…" % tag)
+        with open(zp, "wb") as f:
+            shutil.copyfileobj(_get(url, timeout=120), f, 1 << 20)
+        with zipfile.ZipFile(zp) as z:
+            if z.testzip() is not None or "catalogue.json" not in z.namelist():
+                raise ValueError("archive incomplète")
+            z.extractall(os.path.join(tmp, "x"))
+        dest = os.path.join(base, "versions", tag)
+        if os.path.exists(dest):
+            shutil.rmtree(dest)
+        if not os.path.isdir(os.path.dirname(dest)):
+            os.makedirs(os.path.dirname(dest))
+        os.rename(os.path.join(tmp, "x"), dest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return dest
+
+
+def _nettoyer(garder):
+    vdir = os.path.join(dossier(), "versions")
+    for d in os.listdir(vdir) if os.path.isdir(vdir) else []:
+        if d != garder:
+            shutil.rmtree(os.path.join(vdir, d), ignore_errors=True)
+
+
+def synchroniser(forcer=False, log=print):
+    """Met à jour si besoin ; renvoie le dossier de la version installée (ou None)."""
+    e = etat()
+    cur = e.get("version")
+    cur_dir = os.path.join(dossier(), "versions", cur) if cur else None
+    if cur_dir and not os.path.isdir(cur_dir):
+        cur, cur_dir = None, None
+    if cur and not forcer and time.time() - e.get("verifie", 0) < INTERVALLE:
+        return cur_dir
+    try:
+        rel = derniere_release()
+        e["verifie"] = time.time()
+        if not rel:
+            log("GDL : aucune Release d'objets trouvée sur github.com/%s." % REPO)
+        elif rel[0] != cur:
+            cur_dir = _installer(rel[0], rel[1], log)
+            cur = e["version"] = rel[0]
+            _nettoyer(cur)
+            log("GDL : objets à jour (%s)." % cur)
+        _sauver(e)
+    except Exception as ex:  # hors ligne, GitHub indisponible… on garde l'existant
+        log("GDL : mise à jour des objets impossible (%s)%s." % (
+            ex, ", version %s conservée" % cur if cur else ""))
+    return cur_dir
+
+
+def racines(version_dir):
+    """Dossiers HSF d'une version téléchargée, dans l'ordre de recherche des macros."""
+    import glob
+    return (sorted(glob.glob(os.path.join(version_dir, "hsf", "*")))
+            + sorted(glob.glob(os.path.join(version_dir, "editeurs", "*", "hsf"))))
+
+
+if __name__ == "__main__":
+    d = synchroniser(forcer="--forcer" in sys.argv)
+    print(d, etat())

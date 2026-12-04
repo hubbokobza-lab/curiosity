@@ -10,3 +10,4 @@ __pycache__/
 .DS_Store
 # objet Archicad d'origine (binaire) : sa version texte est dans _origine/Rivage_29
 editeurs/*/_origine/*.gsm
+/dist/

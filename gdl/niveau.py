@@ -12,6 +12,8 @@ import os, re, csv, unicodedata
 
 ESSENTIEL, AVANCE, ECARTE = "Essentiel", "Avancé", "Écarté"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# Remplacé par rhino/gdl_lib.py quand les objets viennent d'une Release téléchargée.
+MANUEL_FILE = os.path.join(ROOT, "tri_manuel.csv")
 
 SOUS_SECTION = {
     "Eléments de construction": (AVANCE, "Élément de construction (charpente, profilés, murs, toiture…)"),
@@ -41,7 +43,7 @@ def manuel():
     global _MANUEL
     if _MANUEL is None:
         _MANUEL = {}
-        fn = os.path.join(ROOT, "tri_manuel.csv")
+        fn = MANUEL_FILE
         if os.path.exists(fn):
             with open(fn, encoding="utf-8-sig") as f:
                 for r in csv.DictReader(f, delimiter=";"):

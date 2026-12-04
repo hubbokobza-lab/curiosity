@@ -1043,6 +1043,9 @@ class Interpreter(object):
             # entre GROUP et ENDGROUP : la forme va dans le groupe, pas dans la scène.
             # Les transformations antérieures au GROUP ne s'appliquent pas aux éléments du groupe.
             sh.matrix = M.mul(self.ginv[-1], sh.matrix)
+            # seules les découpes ouvertes dans le groupe s'appliquent, ramenées dans son repère
+            gi, base = self.ginv[-1], self.gsaved[-1][2]
+            sh.cuts = tuple(dict(c, matrix=M.mul(gi, c["matrix"])) for c in self.cuts[base:])
             self.groups[self.gstack[-1]][1].append(sh)
         else:
             self.scene.add(sh)
@@ -1055,14 +1058,14 @@ class Interpreter(object):
         self.groups[name] = ("leaf", [])
         self.gstack.append(name)
         self.ginv.append(M.inverse(self.m))
-        self.gsaved.append((self.m, list(self.tf)))
+        self.gsaved.append((self.m, list(self.tf), len(self.cuts)))
 
     def c_endgroup(self, v, fr, s):
         if self.gstack:
             self.gstack.pop()
             self.ginv.pop()
             # les transformations ouvertes dans le groupe ne survivent pas à ENDGROUP
-            self.m, self.tf = self.gsaved.pop()
+            self.m, self.tf, _n = self.gsaved.pop()
 
     def c_killgroup(self, v, fr, s):
         for g in v:
