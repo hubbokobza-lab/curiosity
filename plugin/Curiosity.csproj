@@ -3,11 +3,11 @@
        Il déclare les commandes et exécute le code Python installé à côté (dossier python/). -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <AssemblyName>Rhinotheque</AssemblyName>
-    <RootNamespace>Rhinotheque</RootNamespace>
-    <Version>0.2.0</Version>
+    <AssemblyName>Curiosity</AssemblyName>
+    <RootNamespace>Curiosity</RootNamespace>
+    <Version>0.3.0</Version>
     <Company>Bouchaud Architectes</Company>
-    <Product>Rhinothèque</Product>
+    <Product>Curiosity</Product>
     <Description>Bibliothèque d’objets paramétriques pour Rhino</Description>
     <LangVersion>latest</LangVersion>
     <TargetExt>.rhp</TargetExt>

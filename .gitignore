@@ -13,3 +13,5 @@ editeurs/*/_origine/*.gsm
 /dist/
 /plugin/bin/
 /plugin/obj/
+/maillages/
+/com/

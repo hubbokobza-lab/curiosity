@@ -545,6 +545,32 @@ def create_object(spec):
     doc.Views.Redraw()
 
 
+def remplacer_par(oid, spec):
+    """Remplace l'objet posé oid par un objet paramétrique (options demandées), à la même position."""
+    doc = sc.doc
+    obj = doc.Objects.FindId(oid)
+    if obj is None:
+        return None
+    values = ask_options(spec, defaults_of(spec["tabs"], spec["general"]), doc)
+    if values is None:
+        return None
+    idx, _name = ensure_definition(doc, spec, values)
+    attr = obj.Attributes.Duplicate()
+    attr.DeleteAllUserStrings()
+    _tag(attr, spec, values)
+    old_def = obj.InstanceDefinition
+    new_id = doc.Objects.AddInstanceObject(idx, obj.InstanceXform, attr)
+    doc.Objects.Delete(obj, True)
+    try:
+        if old_def is not None and not old_def.InUse(0):
+            doc.InstanceDefinitions.Delete(old_def.Index, True, True)
+    except Exception:
+        pass
+    rs.SelectObject(new_id)
+    doc.Views.Redraw()
+    return new_id
+
+
 def edit_object(spec, oid=None, choisir_type=None):
     """Modifie un objet posé. choisir_type(spec) -> (nouveau spec, garder_valeurs) ou None :
     s'il est fourni, la fenêtre d'options propose « Changer de type… »."""
@@ -569,6 +595,10 @@ def edit_object(spec, oid=None, choisir_type=None):
         if not choix:
             continue  # sélecteur annulé : on revient aux options du type actuel
         new_spec, garder = choix
+        if "maillage" in new_spec:  # modèle figé : remplacement direct, sans options
+            import gdl_maillage
+            gdl_maillage.remplacer(obj.Id, new_spec["maillage"], new_spec.get("root_dev"))
+            return
         nb = defaults_of(new_spec["tabs"], new_spec["general"])
         if garder:  # variante de la même famille : on reprend les réglages modifiés par l'utilisateur
             old_def = defaults_of(spec["tabs"], spec["general"])

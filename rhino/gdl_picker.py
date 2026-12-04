@@ -9,7 +9,7 @@ import Eto.Drawing as ed
 class Picker(ef.Dialog[bool]):
     def __init__(self, fams, vignette, extra=None, bouton="Créer", recherche=""):
         ef.Dialog[bool].__init__(self)
-        self.Title = "Rhinothèque"
+        self.Title = "Curiosity"
         self.Padding = ed.Padding(10)
         self.Resizable = True
         self.fams, self.vignette, self.extra = fams, vignette, extra or {}

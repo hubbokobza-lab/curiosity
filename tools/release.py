@@ -2,10 +2,13 @@
 
     python3 tools/release.py              construit dist/objets.zip et dist/catalogue.json
     python3 tools/release.py --publier    construit, puis crée la Release « objets-AAAA.MM.JJ[-n] »
+    python3 tools/release.py --maillages N   publie les .3dm de travail/polyhaven/3dm dans la Release « maillages-N »
 
 Contenu du zip (chemins relatifs conservés, gdl/niveau.py s'en sert pour classer) :
     hsf/<bibliothèque>/...           objets Archicad convertis (convert.sh)
     editeurs/<éditeur>/hsf/...       objets d'éditeurs (lampes Rivage…)
+    maillages/<source>/<catégorie>/<nom>/  fiches des modèles figés (meta.json, vignette.png) ;
+                                     les .3dm sont dans la Release « maillages-N » (--maillages)
     tri_manuel.csv, NOTICE, catalogue.json
 
 Les .gsm d'éditeurs sont joints à la Release pour les utilisateurs d'Archicad.
@@ -18,7 +21,7 @@ sys.path.insert(0, ROOT)
 from gdl.library import Library
 from gdl.niveau import niveau
 
-REPO = "hubbokobza-lab/rhinotheque"
+REPO = "hubbokobza-lab/curiosity"
 DIST = "dist"
 PREFIXE = "objets-"
 
@@ -33,6 +36,11 @@ EXCLUS = ("hsf/Doors and Windows", "hsf/Stair and Railing")
 
 def sources():
     return [s for s in sorted(glob.glob("hsf/*")) if nfc(s) not in EXCLUS] + sorted(glob.glob("editeurs/*/hsf"))
+
+
+def fiches_maillages():
+    """Fiches des modèles figés (tools/polyhaven.py catalogue) : meta.json et vignette, sans les .3dm."""
+    return sorted(glob.glob("maillages/*/*/*/*"))
 
 
 def tag_du_jour():
@@ -76,6 +84,9 @@ def construire(tag):
                     full = os.path.join(dp, fn)
                     z.write(full, nfc(full).replace(os.sep, "/"))
                     nb += 1
+        for f in fiches_maillages():
+            z.write(f, nfc(f).replace(os.sep, "/"))
+            nb += 1
         for extra in ("tri_manuel.csv", "NOTICE"):
             z.write(extra, extra)
         z.write(os.path.join(DIST, "catalogue.json"), "catalogue.json")
@@ -86,7 +97,7 @@ def construire(tag):
 
 def publier(tag, zp):
     gsm = sorted(glob.glob("editeurs/*/Bibliothèque*/*.gsm"))
-    notes = ("Objets de la Rhinothèque, téléchargés automatiquement par le plugin Rhino.\n\n"
+    notes = ("Objets de Curiosity, téléchargés automatiquement par le plugin Rhino.\n\n"
              "- objets.zip : objets GDL (HSF) lus par le plugin. Objets d'origine (c) GRAPHISOFT, CC BY 4.0.\n"
              "- *.gsm : lampes Rivage pour Archicad 28, édition Boîte à Part, design Bouchaud Architectes. "
              "Prescription, devis : manon@boiteapart.com\n")
@@ -95,7 +106,22 @@ def publier(tag, zp):
     print("Release publiée :", tag)
 
 
+def publier_maillages(n):
+    tag = "maillages-%s" % n
+    fichiers = sorted(glob.glob("travail/polyhaven/3dm/*.3dm"))
+    notes = ("Modèles 3D figés de Curiosity, au format Rhino 7 avec leurs textures. Le plugin télécharge "
+             "chacun la première fois qu'on le pose.\n\n- Poly Haven (https://polyhaven.com), licence CC0.\n")
+    subprocess.run(["gh", "release", "create", tag, "-R", REPO, "--title", "Modèles 3D (lot %s)" % n,
+                    "--notes", notes, "--latest=false"] + fichiers[:100], check=True)
+    for i in range(100, len(fichiers), 100):  # par paquets, pour ne pas dépasser la ligne de commande
+        subprocess.run(["gh", "release", "upload", tag, "-R", REPO] + fichiers[i:i + 100], check=True)
+    print("Release publiée :", tag, len(fichiers), "modèles")
+
+
 if __name__ == "__main__":
+    if "--maillages" in sys.argv:
+        publier_maillages(sys.argv[sys.argv.index("--maillages") + 1])
+        sys.exit()
     tag = tag_du_jour()
     zp = construire(tag)
     if "--publier" in sys.argv:

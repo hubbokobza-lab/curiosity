@@ -3,10 +3,10 @@
 
 Au plus une vérification par jour. Hors ligne ou en cas d'erreur, la version déjà
 téléchargée reste utilisée. Les objets sont rangés dans :
-    macOS   ~/Library/Application Support/Rhinotheque/
-    Windows %APPDATA%/Rhinotheque/
-    (ou le dossier donné par la variable d'environnement RHINOTHEQUE_DATA)
-Un dossier GDL-Rhino laissé par les versions 0.1 est repris tel quel (renommé).
+    macOS   ~/Library/Application Support/Curiosity/
+    Windows %APPDATA%/Curiosity/
+    (ou le dossier donné par la variable d'environnement CURIOSITY_DATA)
+Un dossier laissé par une version précédente (Rhinotheque 0.2, GDL-Rhino 0.1) est repris tel quel (renommé).
 
 Ce module n'importe rien de Rhino : il se teste en Python seul.
 """
@@ -17,28 +17,30 @@ try:
 except ImportError:  # IronPython 2
     from urllib2 import Request, urlopen
 
-REPO = "hubbokobza-lab/rhinotheque"
-AGENT = "rhinotheque"
+REPO = "hubbokobza-lab/curiosity"
+AGENT = "curiosity"
 PREFIXE = "objets-"
 ASSET = "objets.zip"
 INTERVALLE = 24 * 3600
 
 
 def dossier():
-    d = os.environ.get("RHINOTHEQUE_DATA") or os.environ.get("GDL_RHINO_DATA")
+    d = next((os.environ[v] for v in ("CURIOSITY_DATA", "RHINOTHEQUE_DATA", "GDL_RHINO_DATA") if os.environ.get(v)), None)
     if not d:
         if sys.platform == "darwin":
-            base, nom, ancien = os.path.expanduser("~/Library/Application Support"), "Rhinotheque", "GDL-Rhino"
+            base, nom, anciens = os.path.expanduser("~/Library/Application Support"), "Curiosity", ("Rhinotheque", "GDL-Rhino")
         elif os.name == "nt":
-            base, nom, ancien = os.environ.get("APPDATA", os.path.expanduser("~")), "Rhinotheque", "GDL-Rhino"
+            base, nom, anciens = os.environ.get("APPDATA", os.path.expanduser("~")), "Curiosity", ("Rhinotheque", "GDL-Rhino")
         else:
-            base, nom, ancien = os.path.expanduser("~"), ".rhinotheque", ".gdl-rhino"
-        d, vieux = os.path.join(base, nom), os.path.join(base, ancien)
-        if not os.path.isdir(d) and os.path.isdir(vieux):
-            try:  # objets déjà téléchargés par gdl-rhino 0.1 : pas de nouveau téléchargement
-                os.rename(vieux, d)
-            except OSError:
-                pass
+            base, nom, anciens = os.path.expanduser("~"), ".curiosity", (".rhinotheque", ".gdl-rhino")
+        d = os.path.join(base, nom)
+        for ancien in anciens:  # objets déjà téléchargés par une version précédente : pas de nouveau téléchargement
+            vieux = os.path.join(base, ancien)
+            if not os.path.isdir(d) and os.path.isdir(vieux):
+                try:
+                    os.rename(vieux, d)
+                except OSError:
+                    pass
     if not os.path.isdir(d):
         os.makedirs(d)
     return d
@@ -106,10 +108,10 @@ def derniere_release():
 
 def _installer(tag, url, log):
     base = dossier()
-    tmp = tempfile.mkdtemp(prefix="rhinotheque-", dir=base)
+    tmp = tempfile.mkdtemp(prefix="curiosity-", dir=base)
     try:
         zp = os.path.join(tmp, ASSET)
-        log("Rhinothèque : téléchargement des objets %s…" % tag)
+        log("Curiosity : téléchargement des objets %s…" % tag)
         _fichier(url, zp)
         with zipfile.ZipFile(zp) as z:
             if z.testzip() is not None or "catalogue.json" not in z.namelist():
@@ -146,15 +148,15 @@ def synchroniser(forcer=False, log=print):
         rel = derniere_release()
         e["verifie"] = time.time()
         if not rel:
-            log("Rhinothèque : aucune Release d'objets trouvée sur github.com/%s." % REPO)
+            log("Curiosity : aucune Release d'objets trouvée sur github.com/%s." % REPO)
         elif rel[0] != cur:
             cur_dir = _installer(rel[0], rel[1], log)
             cur = e["version"] = rel[0]
             _nettoyer(cur)
-            log("Rhinothèque : objets à jour (%s)." % cur)
+            log("Curiosity : objets à jour (%s)." % cur)
         _sauver(e)
     except Exception as ex:  # hors ligne, GitHub indisponible… on garde l'existant
-        log("Rhinothèque : mise à jour des objets impossible (%s)%s." % (
+        log("Curiosity : mise à jour des objets impossible (%s)%s." % (
             ex, ", version %s conservée" % cur if cur else ""))
     return cur_dir
 

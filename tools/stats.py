@@ -5,14 +5,14 @@
 import json
 from urllib.request import Request, urlopen
 
-REPO = "hubbokobza-lab/rhinotheque"
+REPO = "hubbokobza-lab/curiosity"
 
 
 def get(url):
-    return json.load(urlopen(Request(url, headers={"User-Agent": "rhinotheque-stats"}), timeout=20))
+    return json.load(urlopen(Request(url, headers={"User-Agent": "curiosity-stats"}), timeout=20))
 
 
-for nom in ("rhinotheque", "gdl-rhino"):  # gdl-rhino : ancien nom (0.1)
+for nom in ("curiosity", "rhinotheque", "gdl-rhino"):  # anciens noms : rhinotheque (0.2), gdl-rhino (0.1)
     try:
         p = get("https://yak.rhino3d.com/packages/" + nom)
         print("Paquet Rhino %s %s : %d téléchargements" % (nom, p["version"], p["download_count"]))

@@ -26,28 +26,30 @@ _reload(gdl_sync)
 HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
                   "garde-corps", "railing", "mur-rideau", "curtain")
 PREFIX = "LIB:"
+MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
 _LIB = None
+_VDIR = None
 
 
 def mode_dev():
-    """Poste de développement : on lit hsf/ et editeurs/ du projet (RHINOTHEQUE_MODE=sync pour tester la Release)."""
-    return os.path.isdir(os.path.join(ROOT, "hsf")) and "sync" not in (os.environ.get("RHINOTHEQUE_MODE"), os.environ.get("GDL_RHINO_MODE"))
+    """Poste de développement : on lit hsf/ et editeurs/ du projet (CURIOSITY_MODE=sync pour tester la Release)."""
+    return os.path.isdir(os.path.join(ROOT, "hsf")) and "sync" not in [os.environ.get(v) for v in ("CURIOSITY_MODE", "RHINOTHEQUE_MODE", "GDL_RHINO_MODE")]
 
 
 def library():
-    global _LIB
+    global _LIB, _VDIR
     if _LIB is None:
         if mode_dev():
             _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))),
                            cache_file=os.path.join(ROOT, "cache", "index_rhino.json"))
         else:
-            vdir = gdl_sync.synchroniser()
+            vdir = _VDIR = gdl_sync.synchroniser()
             if vdir:
                 gdl.niveau.MANUEL_FILE = os.path.join(vdir, "tri_manuel.csv")
                 gdl.niveau._MANUEL = None
                 _LIB = Library(gdl_sync.racines(vdir), cache_file=os.path.join(vdir, "index.json"))
             else:
-                print("Rhinothèque : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
+                print("Curiosity : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
                 _LIB = Library([])
     return _LIB
 
@@ -56,7 +58,7 @@ def mettre_a_jour():
     """Force la vérification de la dernière Release d'objets et recharge la bibliothèque."""
     global _LIB
     if mode_dev():
-        print("Rhinothèque : poste de développement, objets lus dans %s." % ROOT)
+        print("Curiosity : poste de développement, objets lus dans %s." % ROOT)
         return
     gdl_sync.synchroniser(forcer=True)
     _LIB = None
@@ -196,11 +198,15 @@ def familles():
         niv = niveau(p.path)[0]
         if niv == ECARTE:
             continue
-        cat = _clean(os.path.basename(os.path.dirname(p.path)))
+        cat = unicodedata.normalize("NFC", _clean(os.path.basename(os.path.dirname(p.path))))
         nom = _clean(p.name)
         m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
         fam, var = (m.group(1), m.group(2)) if m else (nom, "")
         out.setdefault(cat, {}).setdefault(fam, []).append((var, p.name, p.path, niv))
+    for cat, nom, d in maillages():
+        m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
+        fam, var = (m.group(1), m.group(2)) if m else (nom, "")
+        out.setdefault(cat, {}).setdefault(fam, []).append((var, MAILLAGE + d, d, "Essentiel"))
     for cat in out.values():
         for fam in cat.values():
             fam.sort(key=lambda t: (len(t[0]), t[0]))
@@ -208,5 +214,32 @@ def familles():
 
 
 def vignette(path):
-    f = os.path.join(path, "images", "Picture_0.png")
-    return f if os.path.exists(f) else None
+    for f in (os.path.join(path, "images", "Picture_0.png"), os.path.join(path, "vignette.png")):
+        if os.path.exists(f):
+            return f
+    return None
+
+
+def racine_maillages():
+    """Dossier des fiches de modèles figés : maillages/<source>/<catégorie>/<nom>/meta.json."""
+    if mode_dev():
+        return os.path.join(ROOT, "maillages")
+    library()
+    return os.path.join(_VDIR, "maillages") if _VDIR else None
+
+
+def maillages():
+    """[(catégorie, nom, dossier de la fiche)]"""
+    r = racine_maillages()
+    out = []
+    if r and os.path.isdir(r):
+        for meta in glob.glob(os.path.join(r, "*", "*", "*", "meta.json")):
+            d = os.path.dirname(meta)
+            parts = d.split(os.sep)
+            out.append((unicodedata.normalize("NFC", parts[-2]), unicodedata.normalize("NFC", parts[-1]), d))
+    return out
+
+
+def root_dev():
+    """Racine du projet sur le poste de développement (pour les .3dm déjà convertis), sinon None."""
+    return ROOT if mode_dev() else None

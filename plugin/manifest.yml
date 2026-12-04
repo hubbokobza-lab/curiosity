@@ -1,19 +1,22 @@
 ---
-name: rhinotheque
-version: 0.2.0
+name: curiosity
+version: 0.3.0
 authors:
 - Bouchaud Architectes
 description: >
-  Rhinothèque : bibliothèque d'objets paramétriques pour Rhino (sièges, tables,
-  rangements, sanitaires, éclairage), réglables et modifiables après la pose.
-  Commande Rhinotheque. Les objets se mettent à jour automatiquement depuis GitHub.
+  Curiosity : bibliothèque d'objets pour Rhino (sièges, tables, rangements, sanitaires,
+  éclairage, décoration, végétation). Objets paramétriques réglables après la pose,
+  et modèles 3D Poly Haven (CC0) téléchargés à la demande.
+  Commande Curiosity. Les objets se mettent à jour automatiquement depuis GitHub.
   Objets Archicad (c) GRAPHISOFT, CC BY 4.0, interprétés depuis leur source GDL.
   Inclut les lampes Rivage (édition Boîte à Part, design Bouchaud Architectes) ;
   prescription et devis : manon@boiteapart.com.
   Bouchaud Architectes, Hors-Piste. Contact : h.bokobza@bouchaudarchitectes.com
-url: https://github.com/hubbokobza-lab/rhinotheque
+url: https://github.com/hubbokobza-lab/curiosity
 keywords:
+- curiosity
 - rhinotheque
+- polyhaven
 - bibliotheque
 - library
 - objets

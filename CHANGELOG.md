@@ -1,12 +1,25 @@
 # Journal des modifications
 
-Les changements de Rhinothèque visibles par un utilisateur de Rhino : commandes, fenêtres, objets, corrections. Une entrée par version, la plus récente en premier.
+Les changements de Curiosity visibles par un utilisateur de Rhino : commandes, fenêtres, objets, corrections. Une entrée par version, la plus récente en premier.
 
 Deux sortes de versions :
-- **le plugin** (`0.2.0`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
-- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/rhinotheque/releases) et téléchargés seuls par le plugin.
+- **le plugin** (`0.3.0`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
+- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/curiosity/releases) et téléchargés seuls par le plugin.
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
+
+## Plugin 0.3.0 (2026-12-04)
+
+### Modifié
+- **Rhinothèque devient Curiosity**, nom définitif. Nouveau paquet `curiosity` ; le paquet `rhinotheque` est retiré. Dépôt : [github.com/hubbokobza-lab/curiosity](https://github.com/hubbokobza-lab/curiosity) (les anciennes adresses redirigent).
+- Commandes `Curiosity` et `CuriosityMiseAJour` ; `GDL` reste un raccourci. Dossier des objets `Curiosity`, qui reprend celui de Rhinothèque ou de GDL-Rhino.
+
+Avant d'installer `curiosity`, désinstaller `rhinotheque` : les deux déclarent la commande `GDL`.
+
+### Ajouté
+- **189 modèles 3D de Poly Haven** (CC0) dans le catalogue : 43 objets de décoration, 26 tables, 25 sièges, 23 luminaires, 19 rangements, 14 plantes, 13 objets de parc et rue, 18 équipements, 6 canapés, 2 lits. Noms en français, rangés dans les catégories existantes et une nouvelle catégorie « Végétation ». Chaque modèle est téléchargé la première fois qu'on le pose, puis gardé.
+- **Changer de type entre les deux sortes d'objets** : un modèle figé peut être remplacé par un objet paramétrique, et l'inverse, à la même position.
+- Auteur, licence et page d'origine inscrits dans les attributs de chaque modèle posé.
 
 ## Plugin 0.2.0 (2026-12-04)
 
@@ -36,6 +49,10 @@ Première version publiée, pour Rhino 7, 8 et 9.
 - Commande **`GDLMiseAJour`** : vérifie tout de suite s'il existe une nouvelle version des objets.
 - **Mise à jour automatique des objets** : au plus une fois par jour, le plugin télécharge la dernière version des objets depuis GitHub. Hors ligne, la version déjà téléchargée reste utilisée.
 - Compatibilité **Rhino 7** (IronPython 2.7) et Rhino 8 et 9 (Python 3), par un lanceur C# commun.
+
+## Modèles 3D, lot 1 (2026-12-04)
+
+Release `maillages-1` : 189 modèles Poly Haven au format Rhino 7 (1,2 Go), textures comprises. Écartés : 11 arbres et plantes trop lourds pour un modèle Rhino (65 à 900 Mo chacun) et un lot de livres publié seulement au format Blender.
 
 ## Objets 2026.12.04
 

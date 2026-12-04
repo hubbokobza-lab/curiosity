@@ -1,8 +1,9 @@
 #! python 3
 # -*- coding: utf-8 -*-
 """
-Commande unique « GDL » :
-  - un objet GDL est sélectionné  -> ouvre ses options et le régénère ;
+Commande « Curiosity » (raccourci « GDL ») :
+  - un objet Curiosity est sélectionné -> ouvre ses options et le régénère
+    (modèle figé : propose directement un autre type) ;
   - rien n'est sélectionné        -> propose la liste des objets et en crée un.
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
@@ -22,6 +23,8 @@ import gdl_lib
 _reload(gdl_lib)
 import gdl_picker
 _reload(gdl_picker)
+import gdl_maillage
+_reload(gdl_maillage)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -35,21 +38,46 @@ def spec_of(module_name):
     return m.SPEC
 
 
+def _spec_du_choix(choix):
+    """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
+    if choix.startswith("MAIN:"):
+        return spec_of(REGISTRE[choix[5:]])
+    if choix.startswith(gdl_lib.MAILLAGE):
+        return {"maillage": choix[len(gdl_lib.MAILLAGE):], "root_dev": gdl_lib.root_dev()}
+    return gdl_lib.spec_for(choix)
+
+
+def _extra():
+    return {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
+
+
 def choisir_type(spec):
     """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
-    nom_actuel = spec.get("name", "")
-    fam = gdl_lib.famille_of(nom_actuel)
-    extra = {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, extra, "Choisir", fam)
+    fam = gdl_lib.famille_of(spec.get("name", ""))
+    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
     if not choix:
         return None
-    if choix.startswith("MAIN:"):
-        new = spec_of(REGISTRE[choix[5:]])
-    else:
-        new = gdl_lib.spec_for(choix)
+    new = _spec_du_choix(choix)
     if new is None:
         return None
+    if "maillage" in new:
+        return new, False
     return new, gdl_lib.famille_of(new.get("name", "")) == fam
+
+
+def changer_maillage(oid):
+    """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
+    nom = rs.GetUserText(oid, "Curiosity Nom") or ""
+    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
+    if not choix:
+        return
+    new = _spec_du_choix(choix)
+    if new is None:
+        return
+    if "maillage" in new:
+        gdl_maillage.remplacer(oid, new["maillage"], new["root_dev"])
+    else:
+        gdl_core.remplacer_par(oid, new)
 
 
 def main():
@@ -57,10 +85,13 @@ def main():
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         if not gdl:
-            rs.MessageBox("La sélection ne contient aucun objet de la Rhinothèque.")
+            rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
             return
         oid = gdl[0]
         nom = rs.GetUserText(oid, gdl_core.USER_ID)
+        if nom.startswith(gdl_maillage.PREFIX):
+            changer_maillage(oid)
+            return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
             if spec is None:
@@ -72,18 +103,19 @@ def main():
             rs.MessageBox("Objet « %s » inconnu : module absent du registre." % nom)
             return
         if len(gdl) > 1:
-            print("Plusieurs objets de la Rhinothèque sélectionnés : modification du premier seulement.")
+            print("Plusieurs objets de Curiosity sélectionnés : modification du premier seulement.")
         gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
         return
-    extra = {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, extra)
+    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra())
     if not choix:
         return
-    if choix.startswith("MAIN:"):
-        spec = spec_of(REGISTRE[choix[5:]])
+    spec = _spec_du_choix(choix)
+    if spec is None:
+        return
+    if "maillage" in spec:
+        gdl_maillage.poser(spec["maillage"], spec["root_dev"])
     else:
-        spec = gdl_lib.spec_for(choix)
-    gdl_core.create_object(spec)
+        gdl_core.create_object(spec)
 
 
 main()

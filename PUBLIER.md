@@ -12,7 +12,7 @@ Avec ce découpage, ajouter un objet (une nouvelle lampe, par exemple) se fait p
 
 ## 1. Dépôt GitHub (fait le 04/12/2026)
 
-Dépôt public : https://github.com/hubbokobza-lab/rhinotheque
+Dépôt public : https://github.com/hubbokobza-lab/curiosity
 
 1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `old/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
@@ -20,7 +20,7 @@ Dépôt public : https://github.com/hubbokobza-lab/rhinotheque
 
 ## 2. Release des objets (fait le 04/12/2026)
 
-Première Release : https://github.com/hubbokobza-lab/rhinotheque/releases/tag/objets-2026.12.04
+Première Release : https://github.com/hubbokobza-lab/curiosity/releases/tag/objets-2026.12.04
 
 **Pour publier une mise à jour des objets** (nouvel objet, correction) :
 
@@ -32,16 +32,16 @@ Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtr
 
 **Côté utilisateur** (`rhino/gdl_sync.py`, appelé par `rhino/gdl_lib.py`) :
 - au premier usage, puis au plus une fois par jour, le plugin interroge l'API GitHub ;
-- s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/Rhinotheque/` (Mac) ou `%APPDATA%\Rhinotheque\` (Windows), puis supprime l'ancienne version ;
+- s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/Curiosity/` (Mac) ou `%APPDATA%\Curiosity\` (Windows), puis supprime l'ancienne version ;
 - hors ligne, il garde la version déjà installée ;
 - `gdl_lib.mettre_a_jour()` force la vérification ;
-- sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `RHINOTHEQUE_MODE=sync` permet de tester la version téléchargée.
+- sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `CURIOSITY_MODE=sync` permet de tester la version téléchargée.
 
 ## 3. Paquet Rhino (Yak), pour Rhino 7, 8 et 9
 
 Le paquet est compatible Rhino 7, 8 et 9 :
 - **le code Python** est compatible Python 2.7 (Rhino 7, IronPython) et Python 3 (Rhino 8 et 9) ;
-- **le lanceur** `plugin/Rhinotheque.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `Rhinotheque`, `GDL` et `RhinothequeMiseAJour` et exécute le code Python installé à côté (`python/`).
+- **le lanceur** `plugin/Curiosity.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `Curiosity`, `GDL` et `CuriosityMiseAJour` et exécute le code Python installé à côté (`python/`).
 
 Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon de Rhino 7, puis on empaquette avec le `yak` de Rhino 7.
 
@@ -51,7 +51,7 @@ Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` e
 tools/paquet.sh
 ```
 
-Le paquet est produit dans `dist/paquet/rhinotheque-<version>-rh7_38-any.yak`.
+Le paquet est produit dans `dist/paquet/curiosity-<version>-rh7_38-any.yak`.
 
 **Publier** (compte McNeel, `yak login` fait une fois) :
 
@@ -66,15 +66,23 @@ tools/paquet.sh --public
 - `--test` publie sur `test.yak.rhino3d.com`, pour l'essayer chez soi.
 - `--public` publie sur le Package Manager pour tout le monde.
 
-**Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `rhinotheque` en cochant « Inclure les préversions ».
+**Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `curiosity` en cochant « Inclure les préversions ».
 
 **Nouvelle version du code** :
-1. incrémenter `version:` dans `plugin/manifest.yml` (`0.2.0`…) ;
+1. incrémenter `version:` dans `plugin/manifest.yml` (`0.3.0`…) ;
 2. lancer `tools/paquet.sh --public`.
 
 Une version publiée ne peut pas être remplacée. Le Package Manager signale la mise à jour aux utilisateurs.
 
 Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier` (section 2).
+
+## Modèles 3D figés (Poly Haven…)
+
+1. Ajouter les modèles voulus dans `sources/Poly Haven/selection.json` (identifiant Poly Haven, catégorie, nom français).
+2. `python3 tools/polyhaven.py telecharger` (glTF 1k et vignettes dans `travail/polyhaven/`).
+3. Dans Rhino 8 ou 9 : `_-RunPythonScript tools/rhino_maillages.py` (conversion en .3dm Rhino 7). Écarter les modèles de plus de 50 Mo.
+4. `python3 tools/release.py --maillages N` avec un nouveau numéro de lot (seuls les nouveaux .3dm sont à publier : déplacer les anciens hors de `travail/polyhaven/3dm/`).
+5. `python3 tools/polyhaven.py catalogue <adresse de la Release du lot>`, puis `python3 tools/release.py --publier`.
 
 ## 4. Ordre conseillé
 
@@ -82,4 +90,5 @@ Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier`
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
 3. ~~Paquet Yak 0.1.1 publié sur yak.rhino3d.com (Rhino 7, 8, 9).~~ Fait.
 4. ~~Passage à **Rhinothèque** : dépôt renommé, paquet `rhinotheque` 0.2.0 public, ancien paquet `gdl-rhino` retiré.~~ Fait le 04/12/2026.
-5. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
+5. Passage à **Curiosity** (0.3.0) et modèles Poly Haven : dépôt renommé, Release `maillages-1` publiée (fait). Reste : `tools/release.py --publier` (nouvelle Release d'objets avec les fiches), `tools/paquet.sh --test` puis `--public`, et retrait de `rhinotheque` : `yak yank rhinotheque 0.2.0`.
+6. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
