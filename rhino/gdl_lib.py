@@ -176,6 +176,13 @@ def _clean(n):
     return n[:-3] if n.endswith(" 27") else n
 
 
+def famille_of(nom):
+    """Famille d'un objet (« Rivage 29 » -> « Rivage »), comme dans familles()."""
+    nom = _clean(nom)
+    m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
+    return m.group(1) if m else nom
+
+
 def familles():
     """{catégorie: {famille: [(variante, nom de l'objet, dossier, niveau)]}}
 

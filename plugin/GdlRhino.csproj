@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>GdlRhino</AssemblyName>
     <RootNamespace>GdlRhino</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Company>Bouchaud Architectes</Company>
     <Product>GDL-Rhino</Product>
     <Description>Objets paramétriques Archicad (GDL) dans Rhino</Description>

@@ -8,6 +8,7 @@ OUT="$W/dist/paquet"
 VERSION="$(sed -n 's/^version: *//p' "$W/plugin/manifest.yml")"
 
 sed -i '' "s#<Version>.*</Version>#<Version>$VERSION</Version>#" "$W/plugin/GdlRhino.csproj"
+python3 "$W/tools/verif_py27.py"
 "$DOTNET" build "$W/plugin/GdlRhino.csproj" -c Release -o "$W/plugin/bin" --nologo -v q
 
 rm -rf "$OUT"; mkdir -p "$OUT/python/gdl" "$OUT/python/rhino"

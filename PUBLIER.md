@@ -80,5 +80,5 @@ Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier`
 
 1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
-3. ~~Paquet Yak construit (0.1.0).~~ Fait. Reste : `tools/paquet.sh --test`, essai dans Rhino 7 et 9, puis `--public`.
+3. ~~Paquet Yak construit (0.1.1).~~ Fait. Reste : `tools/paquet.sh --test`, essai dans Rhino 7 et 9, puis `--public`.
 4. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).

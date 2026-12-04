@@ -1,9 +1,14 @@
+# -*- coding: utf-8 -*-
 """Index des objets et macros convertis en HSF (dossiers contenant scripts/)."""
 from __future__ import division, print_function, absolute_import
 import io
 import os
 import json
 import unicodedata
+import sys
+
+# Rhino 7 (IronPython 2.7) : son json échoue sur les caractères accentués avec ensure_ascii=True
+IRONPYTHON = sys.platform == "cli"
 
 
 def norm(t):
@@ -59,15 +64,15 @@ class Library(object):
                     data = json.load(f)
                 if data.get("roots") == self.roots:
                     paths = data["paths"]
-            except (OSError, ValueError, KeyError):
+            except Exception:
                 paths = None
         if paths is None:
             paths = self._scan()
             if self.cache_file:
                 try:
                     with io.open(self.cache_file, "w", encoding="utf-8") as f:
-                        json.dump({"roots": self.roots, "paths": paths}, f)
-                except OSError:
+                        json.dump({"roots": self.roots, "paths": paths}, f, ensure_ascii=not IRONPYTHON)
+                except Exception:  # cache facultatif
                     pass
         self.paths = paths
         for p in paths:

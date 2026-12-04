@@ -8,12 +8,13 @@ et remplacer l'instance en gardant sa position.
 Conventions GDL conservées : noms de paramètres, longueurs en mètres en interne.
 """
 from __future__ import division, print_function, absolute_import
-import json, hashlib, math
+import sys, json, hashlib, math
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
+IRONPYTHON = sys.platform == "cli"  # Rhino 7 : json et accents, voir gdl/library.py
 import Eto.Forms as ef
 import Eto.Drawing as ed
 from System.Drawing import Color
@@ -60,9 +61,13 @@ def unit_label(doc):
 # ----------------------------------------------------------------------------
 # Boîte de dialogue : même organisation que dans Archicad (onglets)
 # ----------------------------------------------------------------------------
+SWAP = "__changer_de_type__"  # renvoyé par ask_options quand on demande un autre type d'objet
+
+
 class OptionsDialog(ef.Dialog[bool]):
-    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None):
+    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None):
         ef.Dialog[bool].__init__(self)
+        self.swap = False
         self.preview_fn = preview
         self.Title = title
         self.Padding = ed.Padding(12)
@@ -75,6 +80,17 @@ class OptionsDialog(ef.Dialog[bool]):
 
         layout = ef.DynamicLayout()
         layout.Spacing = ed.Size(6, 6)
+
+        # objet déjà posé : on peut changer de type sans le supprimer
+        if type_label:
+            lab = ef.Label()
+            lab.Text = "Type : " + type_label
+            lab.Font = ed.Fonts.Sans(11, ed.FontStyle.Bold)
+            lab.VerticalAlignment = ef.VerticalAlignment.Center
+            btn = ef.Button()
+            btn.Text = "Changer de type…"
+            btn.Click += self._on_swap
+            layout.AddSeparateRow(lab, None, btn)
 
         # bloc dimensions, toujours visible (comme le panneau général d'Archicad)
         layout.AddRow(self._section(general))
@@ -266,6 +282,10 @@ class OptionsDialog(ef.Dialog[bool]):
         self.values = self._apply_constrain()   # script des valeurs (vl.gdl)
         self.Close(True)
 
+    def _on_swap(self, sender, e):
+        self.swap = True
+        self.Close(False)
+
     def _on_cancel(self, sender, e):
         self.Close(False)
 
@@ -356,10 +376,14 @@ class PreviewView(ef.Drawable):
         self.drag = None
 
 
-def ask_options(spec, values, doc):
+def ask_options(spec, values, doc, type_label=None):
+    """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type."""
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], spec["tabs"], values,
-                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"))
+                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"),
+                        type_label)
     ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
+    if dlg.swap:
+        return SWAP
     return dlg.values if ok else None
 
 
@@ -435,7 +459,7 @@ def xf_mul(*xs):
 # Blocs
 # ----------------------------------------------------------------------------
 def _def_name(obj_id, values):
-    h = hashlib.md5(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()[:10]
+    h = hashlib.md5(json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON).encode("utf-8")).hexdigest()[:10]
     return "%s_%s" % (obj_id, h)
 
 
@@ -481,7 +505,7 @@ def ensure_definition(doc, spec, values):
 
 def _tag(attr, spec, values):
     attr.SetUserString(USER_ID, spec["id"])
-    attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True))
+    attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
     # champs de l'onglet Description : visibles dans Propriétés > Texte utilisateur
     for ttl, params in spec["tabs"]:
         if ttl != "Description":
@@ -521,7 +545,9 @@ def create_object(spec):
     doc.Views.Redraw()
 
 
-def edit_object(spec, oid=None):
+def edit_object(spec, oid=None, choisir_type=None):
+    """Modifie un objet posé. choisir_type(spec) -> (nouveau spec, garder_valeurs) ou None :
+    s'il est fourni, la fenêtre d'options propose « Changer de type… »."""
     doc = sc.doc
     if oid is None:
         oid = rs.GetObject("Objet à modifier", rs.filter.instance, preselect=True)
@@ -531,10 +557,25 @@ def edit_object(spec, oid=None):
     if obj.Attributes.GetUserString(USER_ID) != spec["id"]:
         rs.MessageBox("Cet objet n'est pas un « %s » paramétrique." % spec["dialog_title"])
         return
+    id_initial = spec["id"]
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
     base.update(cur)
-    values = ask_options(spec, base, doc)
+    while True:
+        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
+        if values != SWAP:
+            break
+        choix = choisir_type(spec)
+        if not choix:
+            continue  # sélecteur annulé : on revient aux options du type actuel
+        new_spec, garder = choix
+        nb = defaults_of(new_spec["tabs"], new_spec["general"])
+        if garder:  # variante de la même famille : on reprend les réglages modifiés par l'utilisateur
+            old_def = defaults_of(spec["tabs"], spec["general"])
+            for key in nb:
+                if key in base and not _same(base[key], old_def.get(key)):
+                    nb[key] = base[key]
+        spec, base = new_spec, nb
     if values is None:
         return
     old_name = obj.InstanceDefinition.Name
@@ -543,6 +584,8 @@ def edit_object(spec, oid=None):
         return
     xf = obj.InstanceXform
     attr = obj.Attributes.Duplicate()
+    if spec["id"] != id_initial:  # autre type : on repart des attributs du nouvel objet
+        attr.DeleteAllUserStrings()
     _tag(attr, spec, values)
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Objects.Delete(obj, True)

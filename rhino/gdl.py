@@ -35,6 +35,23 @@ def spec_of(module_name):
     return m.SPEC
 
 
+def choisir_type(spec):
+    """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
+    nom_actuel = spec.get("name", "")
+    fam = gdl_lib.famille_of(nom_actuel)
+    extra = {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
+    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, extra, "Choisir", fam)
+    if not choix:
+        return None
+    if choix.startswith("MAIN:"):
+        new = spec_of(REGISTRE[choix[5:]])
+    else:
+        new = gdl_lib.spec_for(choix)
+    if new is None:
+        return None
+    return new, gdl_lib.famille_of(new.get("name", "")) == fam
+
+
 def main():
     sel = rs.SelectedObjects() or []
     if sel:
@@ -49,14 +66,14 @@ def main():
             if spec is None:
                 rs.MessageBox("Source GDL introuvable pour « %s »." % nom)
                 return
-            gdl_core.edit_object(spec, oid)
+            gdl_core.edit_object(spec, oid, choisir_type)
             return
         if nom not in REGISTRE:
             rs.MessageBox("Objet « %s » inconnu : module absent du registre." % nom)
             return
         if len(gdl) > 1:
             print("Plusieurs objets GDL sélectionnés : modification du premier seulement.")
-        gdl_core.edit_object(spec_of(REGISTRE[nom]), oid)
+        gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
         return
     extra = {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
     choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, extra)

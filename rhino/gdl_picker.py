@@ -7,7 +7,7 @@ import Eto.Drawing as ed
 
 
 class Picker(ef.Dialog[bool]):
-    def __init__(self, fams, vignette, extra=None):
+    def __init__(self, fams, vignette, extra=None, bouton="Créer", recherche=""):
         ef.Dialog[bool].__init__(self)
         self.Title = "Objets GDL"
         self.Padding = ed.Padding(10)
@@ -45,7 +45,7 @@ class Picker(ef.Dialog[bool]):
         right.AddRow(self.image)
         right.Add(None)
 
-        ok = ef.Button(); ok.Text = "Créer"; ok.Click += self._ok
+        ok = ef.Button(); ok.Text = bouton; ok.Click += self._ok
         ca = ef.Button(); ca.Text = "Annuler"; ca.Click += lambda s, e: self.Close(False)
         self.DefaultButton, self.AbortButton = ok, ca
 
@@ -55,6 +55,8 @@ class Picker(ef.Dialog[bool]):
         lay.AddRow(self.tree, right)
         lay.AddSeparateRow(None, ca, ok)
         self.Content = lay
+        if recherche:
+            self.search.Text = recherche  # déclenche _fill sur la famille actuelle
         self._fill()
 
     avance = False  # mémorisé pendant la session Rhino
@@ -116,6 +118,6 @@ class Picker(ef.Dialog[bool]):
             self.Close(True)
 
 
-def pick(fams, vignette, extra=None):
-    d = Picker(fams, vignette, extra)
+def pick(fams, vignette, extra=None, bouton="Créer", recherche=""):
+    d = Picker(fams, vignette, extra, bouton, recherche)
     return d.result if d.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
