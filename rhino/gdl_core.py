@@ -32,7 +32,15 @@ class P(object):
     def __init__(self, name, label, kind, default=None, lo=None, hi=None, options=None):
         self.name, self.label, self.kind = name, label, kind
         self.default, self.lo, self.hi = default, lo, hi
-        self.options = options or []   # kind "choice" : [(valeur, libellé)]
+        self.options = options or []   # kind "choice" : [(valeur, libellé)] ; kind "widget" : fabrique
+        self.avance = False            # True : rangé dans « Réglages avancés » (replié)
+        self.pleine_ligne = False      # widget sur toute la largeur, libellé au-dessus
+
+
+def avance(p):
+    """Marque un paramètre comme réglage avancé (replié dans son onglet)."""
+    p.avance = True
+    return p
 
 
 def defaults_of(tabs, general):
@@ -101,20 +109,20 @@ class OptionsDialog(ef.Dialog[bool]):
             page.Text = ttl
             page.Content = self._section(params)
             tc.Pages.Add(page)
+        self.timer = ef.UITimer()
+        self.timer.Interval = 0.35
+        self.timer.Elapsed += self._refresh
         if preview is not None:
             self.view = PreviewView()
             self.view.Size = ed.Size(340, 340)
-            self.timer = ef.UITimer()
-            self.timer.Interval = 0.35
-            self.timer.Elapsed += self._refresh
             row = ef.DynamicLayout()
             row.Spacing = ed.Size(8, 8)
             row.AddRow(tc, self.view)
             layout.AddRow(row)
-            self._hook()
-            self._refresh(None, None)
         else:
             layout.AddRow(tc)
+        self._hook()
+        self._refresh(None, None)
 
         ok = ef.Button()
         ok.Text = "OK"
@@ -139,6 +147,8 @@ class OptionsDialog(ef.Dialog[bool]):
                 c.ValueChanged += h
             elif isinstance(c, ef.TextBox):
                 c.TextChanged += h
+            elif hasattr(c, "signaler"):  # widget (gdl_fenetre) : appelle signaler(None, None)
+                c.signaler = h
 
     def _changed(self, name):
         if self._quiet:
@@ -153,6 +163,12 @@ class OptionsDialog(ef.Dialog[bool]):
         self.changed = ""
         self.values = dict(vals)   # garde les paramètres cachés recalculés (ex. iStyle)
         self._push(vals)
+        for c in self.ctrl.values():  # widgets qui dépendent d'autres valeurs (graphe d'une loi…)
+            if hasattr(c, "actualiser"):
+                try:
+                    c.actualiser(vals)
+                except Exception as ex:
+                    print("fenêtre : %s" % ex)
         return vals
 
     def _push(self, vals):
@@ -175,6 +191,8 @@ class OptionsDialog(ef.Dialog[bool]):
                         c.Value = float(v)
                     elif p.kind == "bool":
                         c.Checked = bool(v)
+                    elif p.kind == "widget":
+                        c.definir(v)
                 except Exception:
                     pass
         finally:
@@ -184,13 +202,27 @@ class OptionsDialog(ef.Dialog[bool]):
         if sender is not None:
             self.timer.Stop()
         try:
-            geos = self.preview_fn(self._apply_constrain())
-            self.view.set_geometry(geos)
+            vals = self._apply_constrain()
+            if self.preview_fn is not None:
+                self.view.set_geometry(self.preview_fn(vals))
         except Exception as ex:
             print("aperçu : %s" % ex)
 
     # -- construction des champs
     def _section(self, params):
+        base = [p for p in params if not getattr(p, "avance", False)]
+        plus = [p for p in params if getattr(p, "avance", False)]
+        t = self._rangs(base)
+        if plus:
+            ex = ef.Expander()
+            ex.Header = "Réglages avancés"
+            ex.Expanded = False
+            ex.Content = self._rangs(plus)
+            t.AddRow(ex)
+        t.Add(None)
+        return t
+
+    def _rangs(self, params):
         t = ef.DynamicLayout()
         t.Padding = ed.Padding(8)
         t.Spacing = ed.Size(6, 4)
@@ -205,8 +237,11 @@ class OptionsDialog(ef.Dialog[bool]):
             lab.Text = p.label + (" (%s)" % self.ulabel if p.kind == "length" else "")
             c = self._make(p)
             self.ctrl[p.name] = c
-            t.AddRow(lab, c)
-        t.Add(None)
+            if getattr(p, "pleine_ligne", False):
+                t.AddRow(lab)
+                t.AddRow(c)
+            else:
+                t.AddRow(lab, c)
         return t
 
     def _make(self, p):
@@ -239,6 +274,8 @@ class OptionsDialog(ef.Dialog[bool]):
                     idx = i
             c.SelectedIndex = idx
             return c
+        if p.kind == "widget":  # composant de gdl_fenetre : fabrique(dialogue, p, valeur)
+            return p.options(self, p, v)
         if p.kind == "bool":
             c = ef.CheckBox()
             c.Checked = bool(v)
@@ -274,6 +311,10 @@ class OptionsDialog(ef.Dialog[bool]):
             elif p.kind == "color":
                 col = c.Value
                 out[p.name] = [int(col.R * 255), int(col.G * 255), int(col.B * 255)]
+            elif p.kind == "widget":
+                v = c.valeur()
+                if v is not None:  # widget d'affichage seul (graphe) : pas de valeur
+                    out[p.name] = v
             else:
                 out[p.name] = c.Text
         return out
@@ -304,6 +345,43 @@ def _call_constrain(fn, vals, changed):
         return fn(vals)
 
 
+_LIGNES_BLOC = {}
+
+
+def _lignes_bloc(def_id, xf, col):
+    """Arêtes d'une définition de bloc (mise en cache), transformées par xf."""
+    cle = str(def_id)
+    if cle not in _LIGNES_BLOC:
+        d = sc.doc.InstanceDefinitions.FindId(def_id)
+        segs = []
+        if d is not None:
+            for o in d.GetObjects():
+                g = o.Geometry
+                if isinstance(o, rdo.InstanceObject):
+                    segs.extend((pts, c0) for pts, c0 in _lignes_bloc(o.InstanceDefinition.Id, o.InstanceXform, None))
+                    continue
+                if isinstance(g, rg.Extrusion):
+                    g = g.ToBrep()
+                if isinstance(g, rg.Brep):
+                    for e in g.Edges:
+                        n = 1 if e.IsLinear() else 8
+                        segs.append(([e.PointAt(e.Domain.ParameterAt(i / float(n))) for i in range(n + 1)], None))
+                elif isinstance(g, rg.Mesh):
+                    for i in range(min(g.TopologyEdges.Count, 2000)):
+                        ln = g.TopologyEdges.EdgeLine(i)
+                        segs.append(([ln.From, ln.To], None))
+        _LIGNES_BLOC[cle] = segs
+    out = []
+    for pts, _c in _LIGNES_BLOC[cle]:
+        q = []
+        for p in pts:
+            p = rg.Point3d(p)
+            p.Transform(xf)
+            q.append(p)
+        out.append((q, col))
+    return out
+
+
 class PreviewView(ef.Drawable):
     """Vue axonométrique filaire, tournable à la souris (glisser)."""
 
@@ -331,6 +409,8 @@ class PreviewView(ef.Drawable):
                 for i in range(geo.TopologyEdges.Count):
                     ln = geo.TopologyEdges.EdgeLine(i)
                     lines.append(([ln.From, ln.To], col))
+            elif isinstance(geo, rg.InstanceReferenceGeometry):  # générateurs : blocs imbriqués
+                lines.extend(_lignes_bloc(geo.ParentIdefId, geo.Xform, col))
             elif isinstance(geo, rg.Curve):
                 n = 1 if geo.IsLinear() else 16
                 lines.append(([geo.PointAt(geo.Domain.ParameterAt(i / float(n))) for i in range(n + 1)], col))
@@ -506,6 +586,11 @@ def ensure_definition(doc, spec, values):
 def _tag(attr, spec, values):
     attr.SetUserString(USER_ID, spec["id"])
     attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
+    for role in spec.get("roles", ()):  # générateurs (gdl_repartition) : quel bloc joue quel rôle
+        attr.SetUserString(u"Rôle " + role, values.get(role) or "")
+    if spec.get("texte_utilisateur"):  # ex. loi de variation d'un générateur, en JSON
+        for cle, val in spec["texte_utilisateur"](values).items():
+            attr.SetUserString(cle, val)
     # champs de l'onglet Description : visibles dans Propriétés > Texte utilisateur
     for ttl, params in spec["tabs"]:
         if ttl != "Description":
@@ -608,6 +693,10 @@ def edit_object(spec, oid=None, choisir_type=None):
         spec, base = new_spec, nb
     if values is None:
         return
+    if spec.get("apres_options"):  # ex. répartition : « Géométrie sélectionnée… » -> bloc
+        values = spec["apres_options"](values, doc)
+        if values is None:
+            return
     old_name = obj.InstanceDefinition.Name
     idx, name = ensure_definition(doc, spec, values)
     if name == old_name:

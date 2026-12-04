@@ -13,8 +13,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "garde-corps",
-        "railing", "mur-rideau", "curtain")
+# Garde-corps : composants dans le périmètre (assemblés le long d'une courbe par rhino/gdl_garde_corps.py).
+# « stair » écarte aussi hsf/Stair and Railing, doublon anglais des bibliothèques escalier et garde-corps.
+HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "mur-rideau", "curtain")
 FRAC = re.compile(r"\d+\s*/\s*\d+(\.\d+)?\"")
 CTX = ("wall_", "wido_", "roof", "opening")
 # Objets réellement grands (> 20 m) : pas de signal « taille suspecte »
