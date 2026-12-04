@@ -31,6 +31,8 @@ Interface :
     reference(defn, xf, k)                      élément de build() : (référence, couleur, "bloc")
     marquer(attr, values, roles) / roles(obj)   rôles en texte utilisateur
     remplacer(doc, oid, spec, role, source)     change le bloc d'un rôle sur un objet posé
+    pose(defn, k, p, avant, ajuster=None)       bloc centré en plan, au sol, avant (-Y) vers « avant »
+    alterner(sources, i, motif=None)            source de l'occurrence i (chaise A / chaise B…)
 
 Variation le long de la répétition (comme les modificateurs des profils complexes d'Archicad) :
     une loi est un dict {"role", "param", "type", "a", "b", "pas", ...} (voir evaluer()) ;
@@ -436,3 +438,40 @@ def transformation(vals):
 def parametres_gdl(vals):
     """Paramètres destinés au composant GDL (tout sauf les transformations)."""
     return dict((n, v) for n, v in (vals or {}).items() if n not in _TRANSFO)
+
+
+# ----------------------------------------------------------------------------
+# Pose sur un repère quelconque (dispositions de mobilier)
+# ----------------------------------------------------------------------------
+def pose(defn, k, p, avant, ajuster=None):
+    """Transformation qui pose un bloc en p, sa face avant tournée vers la direction avant.
+
+    Convention Archicad : la boîte du bloc est centrée en plan sur p, posée au sol (z min en p.Z),
+    et l'avant du bloc est son côté -Y. ajuster : (largeur, profondeur, hauteur) imposées, None pour
+    garder une dimension (même unité que p, k comme pour ajuste())."""
+    bb = boite(defn, k)
+    if not bb.IsValid:
+        return rg.Transform.Translation(p.X, p.Y, p.Z)
+    c = bb.Center
+    cal = rg.Transform.Translation(-c.X, -c.Y, -bb.Min.Z)
+    tx, ty, tz = (ajuster or (None, None, None))
+    d = bb.Diagonal
+    ech = rg.Transform.Scale(rg.Plane.WorldXY,
+                             tx / d.X if tx and d.X > 1e-9 else 1.0,
+                             ty / d.Y if ty and d.Y > 1e-9 else 1.0,
+                             tz / d.Z if tz and d.Z > 1e-9 else 1.0)
+    a = rg.Vector3d(avant.X, avant.Y, 0.0)
+    ang = math.atan2(a.Y, a.X) + math.pi / 2 if a.Length > 1e-12 else 0.0  # -Y du bloc -> avant
+    rep = rg.Transform.Multiply(rg.Transform.Translation(p.X, p.Y, p.Z),
+                                rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin))
+    return rg.Transform.Multiply(rep, rg.Transform.Multiply(ech, cal))
+
+
+def alterner(sources, i, motif=None):
+    """Source de l'occurrence i quand un rôle alterne entre plusieurs sources.
+    motif : indices dans sources, répétés (ex. [0, 0, 1] : A A B A A B…) ; défaut : une sur deux…"""
+    sources = [s for s in (sources or [])]
+    if not sources:
+        return ""
+    m = motif or list(range(len(sources)))
+    return sources[m[int(i) % len(m)] % len(sources)]
