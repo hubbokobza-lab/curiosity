@@ -25,6 +25,8 @@ import gdl_picker
 _reload(gdl_picker)
 import gdl_maillage
 _reload(gdl_maillage)
+import gdl_mur
+_reload(gdl_mur)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -114,6 +116,8 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
+    elif spec.get("mur"):
+        gdl_mur.poser(spec)  # porte ou fenêtre : posée dans un mur
     else:
         gdl_core.create_object(spec)
 

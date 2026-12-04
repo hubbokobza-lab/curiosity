@@ -22,8 +22,13 @@ import gdl_core as core
 import gdl_scene
 import gdl_sync
 _reload(gdl_sync)
+import gdl_mur
+_reload(gdl_mur)
+from gdl.library import is_porte_fenetre
 
-HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
+# « doors and windows » : doublon anglais (Archicad 28) des portes et fenêtres de la bibliothèque 27.
+# Châssis de toit et lucarnes : hébergés par un toit, pas par un mur.
+HORS_PERIMETRE = ("escalier", "stair", "doors and windows", "châssis de toit",
                   "garde-corps", "railing", "mur-rideau", "curtain")
 PREFIX = "LIB:"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
@@ -138,9 +143,16 @@ def spec_for(part_name):
         return out
     nom = part.name[:-3] if part.name.endswith(" 27") else part.name
 
+    mur = is_porte_fenetre(part.path)
+
     def build(values):
         scene = Interpreter(lib).run_part(part, overrides=values)
         geos, failed = gdl_scene.scene_to_geometry(scene)
+        if mur:  # repère GDL des portes et fenêtres (y vertical) -> bloc en z vertical
+            xf = gdl_mur.vers_z_haut()
+            for g in geos:
+                if g[0] is not None:
+                    g[0].Transform(xf)
         r = scene.report
         if failed or r["commands"] or r["errors"]:
             print("GDL %s : %d formes, non converties %s, commandes ignorées %s, erreurs %d"
@@ -151,6 +163,7 @@ def spec_for(part_name):
         "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
         "general": G, "tabs": T, "constrain": constrain, "build": build,
         "meta": meta_of(part),
+        "mur": mur, "path": part.path,
     }
 
 

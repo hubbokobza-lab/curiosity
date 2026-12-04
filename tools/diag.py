@@ -13,7 +13,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "garde-corps",
+# Portes et fenêtres de la bibliothèque 27 : dans le périmètre (posées dans un mur, rhino/gdl_mur.py).
+# « doors and windows » : leur doublon anglais Archicad 28 ; châssis de toit : hébergés par un toit.
+HORS = ("escalier", "stair", "doors and windows", "châssis de toit", "garde-corps",
         "railing", "mur-rideau", "curtain")
 FRAC = re.compile(r"\d+\s*/\s*\d+(\.\d+)?\"")
 CTX = ("wall_", "wido_", "roof", "opening")
