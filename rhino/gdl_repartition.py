@@ -147,7 +147,9 @@ def resoudre_selections(doc, values, roles):
 # Définitions
 # ----------------------------------------------------------------------------
 def _hash(obj):
-    return hashlib.md5(json.dumps(obj, sort_keys=True).encode("utf-8")).hexdigest()[:10]
+    # IronPython (Rhino 7, RunPythonScript de Rhino 9) : json.dumps échoue sur un nom accentué
+    # (« Canapé 27 ») avec ensure_ascii=True ; même parade que gdl_core._def_name.
+    return hashlib.md5(json.dumps(obj, sort_keys=True, ensure_ascii=not core.IRONPYTHON).encode("utf-8")).hexdigest()[:10]
 
 
 def definition(doc, source, executer=None, cle=None):
