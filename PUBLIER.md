@@ -10,7 +10,9 @@ Le principe : on sépare le **code** (plugin Rhino) des **données** (objets GDL
 
 Avec ce découpage, ajouter un objet (une nouvelle lampe, par exemple) se fait par une simple Release GitHub, sans republier le plugin.
 
-## 1. Dépôt GitHub
+## 1. Dépôt GitHub (fait le 04/12/2026)
+
+Dépôt public : https://github.com/hubbokobza-lab/gdl-rhino
 
 1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `old/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
@@ -42,7 +44,7 @@ Avec Rhino 8, la voie la plus simple pour du Python est l'éditeur de scripts :
 
 ## 4. Ordre conseillé
 
-1. Dépôt GitHub (code + `editeurs/`).
+1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
 2. `tools/release.py` et la synchronisation des objets dans le plugin.
 3. Projet ScriptEditor, puis paquet Yak, d'abord sur le serveur de test, ensuite en public.
 4. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
