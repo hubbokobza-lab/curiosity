@@ -48,6 +48,11 @@ t[2]["l"], t[2]["epingle"] = 0.9, 1
 r = C.recalculer(t, 2.6)
 verifie(abs(sum(m["l"] for m in r) - 2.6) < 1e-6, "largeur 60 -> 90 : le tronçon tient toujours (%s)" % types_(r))
 verifie([m["type"] for m in r][:3] == ["frigo", "evier", "lave_vaisselle"], "les modules fixes gardent leur ordre")
+# module épinglé trop large pour la place : rien n'est rogné, le dépassement est mesuré (affiché dans le plan)
+t = [dict(m) for m in t0]
+t[3]["l"], t[3]["epingle"] = 0.9, 1
+r = C.recalculer(t, 2.6)
+verifie(abs(C.depassement(r, 2.6) - 0.1) < 1e-6, "meuble bas épinglé à 90 cm : dépasse de 10 cm (%s)" % types_(r))
 # tracé allongé : on garde les modules, on ajoute des meubles bas
 d2 = C.accorder(d, C.normaliser([(0, 0), (4.8, 0), (4.8, -2.4)]))
 verifie(types_(d2["troncons"][0])[:3] == types_(t0)[:3] and len(d2["troncons"][0]) > len(t0),

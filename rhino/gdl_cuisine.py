@@ -597,6 +597,14 @@ class PlanCuisine(ef.Drawable):
             g.DrawLine(trait, T(a), T(b))
         aide = u"Clic sur une case : changer le module"
         g.DrawText(police, ed.Color.FromArgb(120, 120, 120), 8, 4, aide)
+        # modules épinglés plus longs que la place : signalé, rien n'est rogné en silence
+        y = 18
+        for i, ((d0, d1), t) in enumerate(zip(C.libre(pts, r["prof"], r["angle"]), self.disp["troncons"])):
+            trop = C.depassement(t, d1 - d0)
+            if trop > 0.005:
+                msg = u"Tronçon %d : dépasse de %g cm, réduisez un module" % (i + 1, round(trop * 100, 1))
+                g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
+                y += 14
 
     @staticmethod
     def _dedans(pt, poly):

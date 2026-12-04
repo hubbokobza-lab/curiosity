@@ -233,7 +233,7 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
 
 ### Essais
 
-- **Hors Rhino** : `python3 -B tools/test_cuisine.py`. 26 vérifications : calcul du linéaire, et construction avec un Rhino simulé.
+- **Hors Rhino** : `python3 -B tools/test_cuisine.py`. 27 vérifications : calcul du linéaire, et construction avec un Rhino simulé.
 - **Rhino 9 (Python 3), le 04/12/2026** : `tools/test_cuisine_rhino.py`, lancé dans un document neuf.
   - Un L de 3,60 m + 2,40 m donne 19 éléments, une boîte de 360 × 240 × 214 cm, et toutes les définitions à la bonne taille.
   - Une seconde cuisine, avec un module remplacé par un bloc et des plaques passées à 90 cm, se recalcule.
@@ -245,6 +245,8 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
     - Corrigé : « Réglages avancés » faisait planter toute fenêtre qui en a, car l'en-tête d'un `Expander` Eto est un contrôle et non un texte (`gdl_core`, commun aux générateurs).
   - `tools/test_cuisine_module.py` ouvre seule la fenêtre d'un module, puis celle d'un coin.
     - Corrigé : une largeur choisie sans cocher « Épinglé » était remise au standard par le recalcul. Changer la largeur épingle désormais le module.
+    - Revérifié dans Rhino : 90 cm cochent « Épinglé », et le module garde sa largeur.
+    - Si les modules épinglés ne tiennent plus (ici 2,70 m pour 2,60 m), le plan l'écrit en rouge : « Tronçon 1 : dépasse de 10 cm ». Rien n'est rogné en silence. Cet affichage n'a pas encore été vu dans Rhino.
   - Le clic dans le plan n'a pas pu être essayé : une zone de dessin Eto ne reçoit pas de clic à distance.
 - **Façades des meubles** : l'interpréteur donnait 0 à `GLOB_SCRIPT_TYPE`. Archicad donne 3 pendant la 3D, et sans cette valeur les meubles de cuisine sortaient sans portes ni tiroirs. L'interpréteur donne maintenant 3, et 5 pour le script des paramètres.
   - Les portes et fenêtres d'Archicad lisent alors leur niveau de détail 3D par `LIBRARYGLOBAL`, qui leur répond comme Archicad par défaut : « détaillé » pour la bibliothèque 27, « complet » pour Doors and Windows. Sans cette réponse, 28 fenêtres sortaient vides.
