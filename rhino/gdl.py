@@ -27,6 +27,8 @@ import gdl_maillage
 _reload(gdl_maillage)
 import gdl_repartition
 _reload(gdl_repartition)
+import gdl_fenetre
+_reload(gdl_fenetre)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
 

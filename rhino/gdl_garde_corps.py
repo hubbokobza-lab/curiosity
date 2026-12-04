@@ -39,6 +39,7 @@ POTEAUX = [("Poteau de garde-corps 27", "Poteau de garde-corps"), ("Poteau fer c
 LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée")]
 PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur")]
 AUCUN = ""
+COMPOSANTS = set(n for n, _l in POTEAUX + LISSES + PANNEAUX)
 ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
 AUTRE = "gdl"  # onglet Variation : paramètre du composant GDL
 G = R.GDL
@@ -55,57 +56,65 @@ VIGNETTE = {"Panneaux": "Panneau de garde-corps 27", "Lisses": "Lisse 27", "Barr
             "Fonte": "Poteau fer coulé 27"}
 
 
-def _choix(liste, aucun=None, role=""):
-    """Composants Archicad, blocs du modèle et « Géométrie sélectionnée… »."""
-    try:
-        doc = sc.doc
-    except Exception:
-        doc = None
-    return R.sources_proposees(doc, liste, aucun, role)
+GENERAL = []  # tout est dans les onglets : Tracé / Éléments / Variation / Finitions
 
 
-GENERAL = [
-    P("hauteur", "Hauteur", "length", 1.0, 0.3, 3.0),
-    P("entraxe", "Entraxe maximal des poteaux", "length", 1.5, 0.2, 10.0),
-]
+def _vignette(role):
+    """Aperçu d'un composant dans le choix de bloc : exécuté avec un contexte d'hôte type."""
+    def f(nom):
+        ctx = {"poteau": hote.poteau(1.0), "barreau": hote.poteau(1.0, hote.POST_BALUSTER),
+               "panneau": hote.panneau(1.0, 0.1, 0.9),
+               "lisse": hote.lisse([(0, 0, 0), (1, 0, 0)], hote.RAILING_RAIL),
+               "main_courante": hote.lisse([(0, 0, 0), (1, 0, 0)], hote.RAILING_TOPRAIL)}.get(role)
+        if nom not in COMPOSANTS:
+            ctx = None  # autre objet Curiosity : contexte par défaut
+        return _run(nom, ctx)
+    return f
+
+
+def _source_variee(values):
+    return values.get(values.get("loi_role") or "") or ""
 
 
 def _tabs():
+    import gdl_fenetre as F
     return [
-        ("Poteaux", [
-            P("poteau", "Poteau", "choice", G + "Poteau de garde-corps 27", options=_choix(POTEAUX, "Aucun", "poteau")),
-            P("poteaux_sommets", "Poteau à chaque angle", "bool", 1),
+        ("Tracé", [
+            P("hauteur", "Hauteur du garde-corps", "length", 1.0, 0.3, 3.0),
+            P("entraxe", "Écart maximal entre poteaux", "length", 1.5, 0.2, 10.0),
+            P("poteaux_sommets", "Un poteau à chaque angle", "bool", 1),
         ]),
-        ("Main courante et lisses", [
-            P("main_courante", "Main courante", "choice", G + "Lisse 27",
-              options=_choix(LISSES, "Aucune", "main_courante")),
-            P("lisse", "Lisses intermédiaires", "choice", G + "Lisse 27", options=_choix(LISSES, None, "lisse")),
-            P("nb_lisses", "Nombre de lisses", "int", 0, 0, 12),
-            P("z_lisses", "Hauteur de la lisse basse", "length", 0.12, 0.0, 3.0),
-        ]),
-        ("Remplissage", [
-            P("panneau", "Panneau", "choice", AUCUN, options=_choix(PANNEAUX, "Aucun", "panneau")),
-            P("panneau_bas", "Bas du panneau", "length", 0.1, 0.0, 3.0),
-            P("panneau_retrait", "Retrait sous la main courante", "length", 0.1, 0.0, 3.0),
-            P("barreau", "Barreaux", "choice", AUCUN, options=_choix(POTEAUX, "Aucun", "barreau")),
-            P("espacement", "Espacement des barreaux", "length", 0.11, 0.05, 1.0),
+        ("Éléments", [
+            F.choix_bloc("poteau", "Poteaux", POTEAUX, _vignette("poteau"), "Aucun poteau",
+                         G + "Poteau de garde-corps 27"),
+            F.choix_bloc("main_courante", "Main courante", LISSES, _vignette("main_courante"), "Aucune",
+                         G + "Lisse 27"),
+            F.choix_bloc("lisse", "Lisses intermédiaires", LISSES, _vignette("lisse"), None, G + "Lisse 27"),
+            P("nb_lisses", "Nombre de lisses intermédiaires", "int", 0, 0, 12),
+            F.choix_bloc("panneau", "Panneaux", PANNEAUX, _vignette("panneau"), "Aucun panneau", AUCUN),
+            F.choix_bloc("barreau", "Barreaux", POTEAUX, _vignette("barreau"), "Aucun barreau", AUCUN),
+            P("espacement", "Écart entre barreaux", "length", 0.11, 0.05, 1.0),
         ]),
         ("Variation", [
             P("loi_role", "Élément qui varie", "choice", "",
               options=[("", "Aucune variation"), ("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]),
-            P("loi_param", "Paramètre", "choice", "rotation",
-              options=list(R.TRANSFORMATIONS) + [(AUTRE, "Paramètre du composant GDL (nom ci-dessous)")]),
-            P("loi_param_gdl", "Nom du paramètre GDL", "string", ""),
+            F.parametre_loi("loi_param", "Paramètre qui varie", _source_variee),
             P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
-            P("loi_a", "Valeur au début (a)", "real", 0.0),
-            P("loi_b", "Valeur à la fin (b)", "real", 1.0),
-            P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0),
-            P("loi_graphe", "Courbe : points x:y entre 0 et 1", "string", "0:0 0.5:1 1:0"),
-            P("loi_periodes", "Sinus : nombre de périodes", "real", 2.0),
-            P("loi_x", "Attracteur : x depuis le départ", "length", 0.0, -1000.0, 1000.0),
-            P("loi_y", "Attracteur : y depuis le départ", "length", 0.0, -1000.0, 1000.0),
-            P("loi_rayon", "Attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0),
-            P("loi_graine", "Aléatoire : graine", "int", 1, 0, 99999),
+            P("loi_a", "Valeur au début", "real", 0.0),
+            P("loi_b", "Valeur à la fin", "real", 1.0),
+            F.graphe_loi("loi_apercu", "Évolution le long du garde-corps", lois),
+            core.avance(P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
+            core.avance(P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
+            core.avance(P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
+            core.avance(P("loi_x", "Point attracteur : x depuis le départ", "length", 0.0, -1000.0, 1000.0)),
+            core.avance(P("loi_y", "Point attracteur : y depuis le départ", "length", 0.0, -1000.0, 1000.0)),
+            core.avance(P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
+            core.avance(P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999)),
+        ]),
+        ("Finitions", [
+            P("panneau_bas", "Garde au sol des panneaux", "length", 0.1, 0.0, 3.0),
+            P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
+            P("z_lisses", "Hauteur de la lisse basse", "length", 0.12, 0.0, 3.0),
         ]),
     ]
 
@@ -193,9 +202,11 @@ class _Pose(object):
         dom = self.courbe.Domain
         return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
 
-    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None):
+    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
-        cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation."""
+        cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation.
+        taille : dimensions GDL (A, B, ZZYZX) imposées à un objet Curiosity qui n'est pas un composant
+        de garde-corps."""
         i = self.compte.get(role, 0)
         self.compte[role] = i + 1
         vals = {}
@@ -203,6 +214,9 @@ class _Pose(object):
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
+        if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:
+            for n, v in taille.items():  # autre objet Curiosity : mis à la taille de sa place
+                param.setdefault(n, v)
         if self.gdl(source):
             d = R.definition(self.doc, source, lambda nom: _run(nom, ctx, param),
                              [cle, sorted(param.items())] if param else cle)
@@ -235,7 +249,7 @@ def build(values):
     if R.nature(src)[0]:
         for p, d in posts:
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
-                       (X1, rg.Vector3d(0, 0, h), "z"), p)
+                       (X1, rg.Vector3d(0, 0, h), "z"), p, {"ZZYZX": h})
 
     # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
     # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
@@ -271,7 +285,8 @@ def build(values):
                 continue
             milieu = a + v * 0.5
             if pose.gdl(src):
-                pose.poser("panneau", src, R.repere(a, v), hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu)
+                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v),
+                           hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
                 pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, zb), v),
                            cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
@@ -288,7 +303,7 @@ def build(values):
                     p = a + v * (j / (m + 1))
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hb, hote.POST_BALUSTER), ("barreau", round(hb, 4)),
-                               (X1, rg.Vector3d(0, 0, hb), "z"), p)
+                               (X1, rg.Vector3d(0, 0, hb), "z"), p, {"ZZYZX": hb})
     return out
 
 
