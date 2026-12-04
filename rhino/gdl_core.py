@@ -215,7 +215,9 @@ class OptionsDialog(ef.Dialog[bool]):
         t = self._rangs(base)
         if plus:
             ex = ef.Expander()
-            ex.Header = "Réglages avancés"
+            entete = ef.Label()  # Header est un Control, pas un texte
+            entete.Text = "Réglages avancés"
+            ex.Header = entete
             ex.Expanded = False
             ex.Content = self._rangs(plus)
             t.AddRow(ex)
