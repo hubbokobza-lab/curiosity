@@ -15,7 +15,7 @@ point d'insertion) : déplacer ou tourner le bloc déplace le garde-corps, modif
 le reconstruit sur le même tracé.
 """
 from __future__ import division, print_function, absolute_import
-import math, os, unicodedata
+import math, os, json, unicodedata
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -40,6 +40,7 @@ LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée")]
 PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur")]
 AUCUN = ""
 ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
+AUTRE = "gdl"  # onglet Variation : paramètre du composant GDL
 G = R.GDL
 
 # Types proposés dans le sélecteur : réglages de départ (tout reste modifiable dans les options)
@@ -89,21 +90,54 @@ def _tabs():
             P("barreau", "Barreaux", "choice", AUCUN, options=_choix(POTEAUX, "Aucun", "barreau")),
             P("espacement", "Espacement des barreaux", "length", 0.11, 0.05, 1.0),
         ]),
+        ("Variation", [
+            P("loi_role", "Élément qui varie", "choice", "",
+              options=[("", "Aucune variation"), ("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]),
+            P("loi_param", "Paramètre", "choice", "rotation",
+              options=list(R.TRANSFORMATIONS) + [(AUTRE, "Paramètre du composant GDL (nom ci-dessous)")]),
+            P("loi_param_gdl", "Nom du paramètre GDL", "string", ""),
+            P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
+            P("loi_a", "Valeur au début (a)", "real", 0.0),
+            P("loi_b", "Valeur à la fin (b)", "real", 1.0),
+            P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0),
+            P("loi_graphe", "Courbe : points x:y entre 0 et 1", "string", "0:0 0.5:1 1:0"),
+            P("loi_periodes", "Sinus : nombre de périodes", "real", 2.0),
+            P("loi_x", "Attracteur : x depuis le départ", "length", 0.0, -1000.0, 1000.0),
+            P("loi_y", "Attracteur : y depuis le départ", "length", 0.0, -1000.0, 1000.0),
+            P("loi_rayon", "Attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0),
+            P("loi_graine", "Aléatoire : graine", "int", 1, 0, 99999),
+        ]),
     ]
+
+
+def lois(values):
+    """La loi réglée dans l'onglet Variation, au format de gdl_repartition (liste, extensible)."""
+    role = values.get("loi_role") or ""
+    param = values.get("loi_param") or ""
+    if param == AUTRE:
+        param = (values.get("loi_param_gdl") or "").strip()
+    if not role or not param:
+        return []
+    return [{"role": role, "param": param, "type": values.get("loi_type") or "lineaire",
+             "a": values.get("loi_a", 0.0), "b": values.get("loi_b", 1.0), "pas": values.get("loi_pas", 0.0),
+             "points": values.get("loi_graphe"), "periodes": values.get("loi_periodes", 1.0),
+             "attracteur": [values.get("loi_x", 0.0), values.get("loi_y", 0.0), 0.0],
+             "rayon": values.get("loi_rayon", 1.0), "graine": values.get("loi_graine", 0)}]
 
 
 # ----------------------------------------------------------------------------
 # Composants GDL
 # ----------------------------------------------------------------------------
-def _run(nom, ctx):
-    """Exécute un composant avec son contexte d'hôte -> [(géométrie, couleur, kind)] en mètres."""
+def _run(nom, ctx, parametres=None):
+    """Exécute un composant avec son contexte d'hôte -> [(géométrie, couleur, kind)] en mètres.
+    parametres : valeurs imposées à des paramètres du composant (loi de variation)."""
     lib = gdl_lib.library()
     part = lib.find(nom)
     if part is None:
         print("Garde-corps : composant « %s » introuvable dans la bibliothèque." % nom)
         return []
     from gdl.interp import Interpreter
-    scene = Interpreter(lib).run_part(part, hote=ctx)
+    scene = Interpreter(lib).run_part(part, overrides=parametres or None, hote=ctx)
     # Les composants tracent parfois un tube vide (un seul point utile : extrémité non dessinée) :
     # rien à convertir, ce n'est pas un échec.
     scene.shapes = [s for s in scene.shapes
@@ -140,19 +174,38 @@ def _travees(pts, posts):
 
 
 class _Pose(object):
-    """Pose des éléments d'un rôle : composant GDL (une définition par taille) ou bloc du modèle
-    (ajusté à la cellule)."""
-    def __init__(self, doc, out):
+    """Pose des éléments d'un rôle : composant GDL (une définition par taille et par jeu de
+    paramètres) ou bloc du modèle (ajusté à la cellule). La loi de variation donne, pour chaque
+    occurrence, des transformations et des paramètres GDL."""
+    def __init__(self, doc, out, pts, loi):
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
+        self.loi = loi
+        self.compte = {}
+        self.courbe = rg.PolylineCurve(pts)
+        self.L = max(1e-9, self.courbe.GetLength())
 
     def gdl(self, source):
         return R.nature(source)[0] == "gdl"
 
-    def poser(self, source, xf, ctx=None, cle=None, cellule=None):
+    def abscisse(self, p):
+        """Position normalisée (0..1) du point p le long du tracé."""
+        ok, t = self.courbe.ClosestPoint(p)
+        dom = self.courbe.Domain
+        return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
+
+    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
-        cellule = (X, Z, mode) exprimée dans ce repère."""
+        cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation."""
+        i = self.compte.get(role, 0)
+        self.compte[role] = i + 1
+        vals = {}
+        if p is not None:
+            vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
+        param = R.parametres_gdl(vals)
+        xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source):
-            d = R.definition(self.doc, source, lambda nom: _run(nom, ctx), cle)
+            d = R.definition(self.doc, source, lambda nom: _run(nom, ctx, param),
+                             [cle, sorted(param.items())] if param else cle)
             if d is not None:
                 self.out.append(R.reference(d, xf, self.k))
             return
@@ -173,7 +226,7 @@ def build(values):
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
-    pose = _Pose(doc, out)
+    pose = _Pose(doc, out, pts, R.loi(lois(values)))
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
 
@@ -181,20 +234,20 @@ def build(values):
     src = values.get("poteau")
     if R.nature(src)[0]:
         for p, d in posts:
-            pose.poser(src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
-                       (X1, rg.Vector3d(0, 0, h), "z"))
+            pose.poser("poteau", src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
+                       (X1, rg.Vector3d(0, 0, h), "z"), p)
 
     # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
     # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
     def lisse(source, z, kind, nom):
         if pose.gdl(source):
             q = [(p.X, p.Y, p.Z + z) for p in pts]
-            pose.poser(source, rg.Transform.Identity, hote.lisse(q, kind),
+            pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
         for a, b in zip(pts, pts[1:]):
             v = b - a
-            pose.poser(source, R.repere(a + rg.Vector3d(0, 0, z), v), cellule=(X1 * v.Length, None, "x"))
+            pose.poser(nom, source, R.repere(a + rg.Vector3d(0, 0, z), v), cellule=(X1 * v.Length, None, "x"))
 
     if R.nature(values.get("main_courante"))[0]:
         lisse(values["main_courante"], h, hote.RAILING_TOPRAIL, "main courante")
@@ -216,11 +269,12 @@ def build(values):
             L = round(math.hypot(v.X, v.Y), 3)
             if L < 0.05:
                 continue
+            milieu = a + v * 0.5
             if pose.gdl(src):
-                pose.poser(src, R.repere(a, v), hote.panneau(L, zb, zh), ("panneau", L, zb, zh))
+                pose.poser("panneau", src, R.repere(a, v), hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu)
             else:
-                pose.poser(src, R.repere(a + rg.Vector3d(0, 0, zb), v),
-                           cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"))
+                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, zb), v),
+                           cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
     src = values.get("barreau")
     if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
@@ -232,9 +286,9 @@ def build(values):
                 m = int(v.Length / esp)
                 for j in range(1, m + 1):
                     p = a + v * (j / (m + 1))
-                    pose.poser(src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
+                    pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hb, hote.POST_BALUSTER), ("barreau", round(hb, 4)),
-                               (X1, rg.Vector3d(0, 0, hb), "z"))
+                               (X1, rg.Vector3d(0, 0, hb), "z"), p)
     return out
 
 
@@ -253,6 +307,7 @@ def spec(preset=None):
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
+        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }

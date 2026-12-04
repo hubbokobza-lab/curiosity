@@ -31,9 +31,19 @@ Interface :
     reference(defn, xf, k)                      élément de build() : (référence, couleur, "bloc")
     marquer(attr, values, roles) / roles(obj)   rôles en texte utilisateur
     remplacer(doc, oid, spec, role, source)     change le bloc d'un rôle sur un objet posé
+
+Variation le long de la répétition (comme les modificateurs des profils complexes d'Archicad) :
+    une loi est un dict {"role", "param", "type", "a", "b", "pas", ...} (voir evaluer()) ;
+    loi(lois) -> f(role, i, j, s, t, vals, p=None) -> vals   (signature commune avec mur-rideau)
+    s, t : coordonnées normalisées 0..1 de l'occurrence (le long de la courbe / sur la trame),
+    i, j : indices, p : position (Point3d, mètres) pour l'attracteur.
+    Les paramètres TRANSFORMATIONS (rotation, échelles, décalage) valent pour n'importe quel bloc ;
+    les autres sont des paramètres du composant GDL, qui est alors généré pour chaque valeur
+    (quantifiée par « pas » pour ne pas créer un bloc par occurrence).
+    transformation(vals) -> Transform ; parametres_gdl(vals) -> {nom: valeur}
 """
 from __future__ import division, print_function, absolute_import
-import math, json, hashlib, re
+import math, json, hashlib, re, random
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -53,7 +63,7 @@ ROLE = "Rôle "                      # texte utilisateur : « Rôle poteau » = 
 def nature(source):
     """("gdl", nom) | ("bloc", nom) | (None, "")"""
     s = source or ""
-    if s.startswith(BLOC):
+    if s[:len(BLOC)].lower() == BLOC:  # « bloc: » ou « BLOC: » (mur-rideau)
         return "bloc", s[len(BLOC):]
     if s.startswith(GDL):
         return "gdl", s[len(GDL):]
@@ -325,3 +335,104 @@ def remplacer(doc, oid, spec, role, source):
     except Exception:
         pass
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# Lois de variation
+# ----------------------------------------------------------------------------
+LOIS = [("lineaire", "Linéaire de a à b"), ("graphe", "Courbe (graphe)"), ("sinus", "Sinus"),
+        ("attracteur", "Distance à un point"), ("aleatoire", "Aléatoire")]
+# Paramètres valables pour tout bloc (appliqués à la pose) ; les autres vont au composant GDL.
+TRANSFORMATIONS = [("rotation", "Rotation (°)"), ("echelle", "Échelle"), ("echelle_x", "Échelle en x"),
+                   ("echelle_y", "Échelle en y"), ("echelle_z", "Échelle en z"), ("decalage_z", "Décalage vertical")]
+_TRANSFO = set(n for n, _l in TRANSFORMATIONS)
+
+
+def graphe(points):
+    """Points d'un graphe : liste [[x, y], …] ou texte « 0:0 0.5:1 1:0 » (x et y entre 0 et 1)."""
+    if isinstance(points, (list, tuple)):
+        pts = [(float(x), float(y)) for x, y in points]
+    else:
+        pts = []
+        for tok in (points or "").replace(",", " ").replace(";", " ").split():
+            if ":" in tok:
+                x, y = tok.split(":", 1)
+                pts.append((float(x), float(y)))
+    pts.sort()
+    return pts or [(0.0, 0.0), (1.0, 1.0)]
+
+
+def _interpole(pts, u):
+    if u <= pts[0][0]:
+        return pts[0][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if u <= x1:
+            return y0 if x1 - x0 < 1e-12 else y0 + (y1 - y0) * (u - x0) / (x1 - x0)
+    return pts[-1][1]
+
+
+def evaluer(loi, s, t=0.0, i=0, j=0, p=None):
+    """Valeur d'une loi pour une occurrence. Champs de la loi :
+    type      lineaire | graphe | sinus | attracteur | aleatoire
+    a, b      valeurs extrêmes (la loi donne f entre 0 et 1, la valeur est a + (b - a) f)
+    axe       « s » (le long, défaut) ou « t » (sur la hauteur de la trame)
+    points    graphe : [[x, y], …] ou « 0:0 0.5:1 1:0 »
+    periodes, phase   sinus : nombre de périodes sur la longueur, déphasage (en périodes)
+    attracteur, rayon distance : point [x, y, z] en mètres (ou [s, t] sans position), f = d / rayon
+    graine    aléatoire : même graine -> mêmes valeurs
+    pas       quantification (0 : aucune)"""
+    typ = loi.get("type") or "lineaire"
+    u = t if loi.get("axe") == "t" else s
+    if typ == "graphe":
+        f = _interpole(graphe(loi.get("points")), u)
+    elif typ == "sinus":
+        f = 0.5 + 0.5 * math.sin(2 * math.pi * (u * float(loi.get("periodes") or 1.0) + float(loi.get("phase") or 0.0)))
+    elif typ == "attracteur":
+        c = list(loi.get("attracteur") or [0.0, 0.0, 0.0])
+        if p is not None:
+            q = (p.X, p.Y, p.Z)
+        else:
+            q = (s, t, 0.0)
+        c = (c + [0.0, 0.0, 0.0])[:3]
+        d = math.sqrt(sum((q[n] - c[n]) ** 2 for n in range(3)))
+        f = min(1.0, d / max(1e-9, float(loi.get("rayon") or 1.0)))
+    elif typ == "aleatoire":
+        f = random.Random(int(loi.get("graine") or 0) * 1000003 + int(i) * 1009 + int(j)).random()
+    else:
+        f = u
+    a, b = float(loi.get("a") or 0.0), float(loi.get("b") if loi.get("b") is not None else 1.0)
+    v = a + (b - a) * f
+    pas = float(loi.get("pas") or 0.0)
+    if pas > 0:
+        v = round(v / pas) * pas
+    return round(v, 6)
+
+
+def loi(lois):
+    """Fonction f(role, i, j, s, t, vals, p=None) -> vals : applique les lois du rôle.
+    Sans loi, c'est l'identité."""
+    lois = [l for l in (lois or []) if l and l.get("param")]
+
+    def f(role, i, j, s, t, vals, p=None):
+        out = dict(vals or {})
+        for l in lois:
+            if l.get("role") in (None, "", role):
+                out[l["param"]] = evaluer(l, s, t, i, j, p)
+        return out
+    return f
+
+
+def transformation(vals):
+    """Transformation dans le repère de l'élément (à composer à droite de sa pose) :
+    décalage vertical, rotation autour de z, échelles (pied de l'élément fixe)."""
+    g = lambda n, d: float(vals.get(n)) if vals.get(n) is not None else d
+    e = g("echelle", 1.0)
+    ech = rg.Transform.Scale(rg.Plane.WorldXY, e * g("echelle_x", 1.0), e * g("echelle_y", 1.0), e * g("echelle_z", 1.0))
+    rot = rg.Transform.Rotation(math.radians(g("rotation", 0.0)), rg.Vector3d.ZAxis, rg.Point3d.Origin)
+    dz = rg.Transform.Translation(0, 0, g("decalage_z", 0.0))
+    return rg.Transform.Multiply(dz, rg.Transform.Multiply(rot, ech))
+
+
+def parametres_gdl(vals):
+    """Paramètres destinés au composant GDL (tout sauf les transformations)."""
+    return dict((n, v) for n, v in (vals or {}).items() if n not in _TRANSFO)

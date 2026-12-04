@@ -508,6 +508,9 @@ def _tag(attr, spec, values):
     attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
     for role in spec.get("roles", ()):  # générateurs (gdl_repartition) : quel bloc joue quel rôle
         attr.SetUserString(u"Rôle " + role, values.get(role) or "")
+    if spec.get("texte_utilisateur"):  # ex. loi de variation d'un générateur, en JSON
+        for cle, val in spec["texte_utilisateur"](values).items():
+            attr.SetUserString(cle, val)
     # champs de l'onglet Description : visibles dans Propriétés > Texte utilisateur
     for ttl, params in spec["tabs"]:
         if ttl != "Description":
