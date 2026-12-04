@@ -1,6 +1,6 @@
 # GDL-Rhino
 
-<img src="editeurs/Bo%C3%AEte%20%C3%A0%20Part/hsf/%C3%89clairage/Rivage%2029/images/Picture_0.png" alt="Lampe Rivage 29, édition Boîte à Part, design Bouchaud Architectes" width="120">
+<a href="https://www.bouchaudarchitectes.com/"><img src="docs/logo-bouchaud-architectes.svg" alt="Bouchaud Architectes" width="320"></a>
 
 **GDL-Rhino est un outil conçu, développé et édité par [Bouchaud Architectes](https://www.bouchaudarchitectes.com/), agence d'architecture parisienne, dans le cadre de son pôle de recherche Hors-Piste.**
 
