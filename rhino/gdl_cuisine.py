@@ -330,24 +330,30 @@ def build(values):
 # ----------------------------------------------------------------------------
 # Fenêtres
 # ----------------------------------------------------------------------------
+import gdl_fenetre as F
+
+
+class ChoixModule(F.ChoixBloc):
+    """Choix de bloc d'un module : la valeur vide signifie « l'élément de la cuisine » (rôle)."""
+
+    def _montrer(self):
+        vide = not self.source
+        src = self.source or (self.defaut_de() if getattr(self, "defaut_de", None) else "")
+        self.nom.Text = (u"Celui de la cuisine : " if vide else u"") + F._libelle_source(src, self.composants)
+        try:
+            s, self.source = self.source, src
+            geo = self._geometrie()
+            self.source = s
+            self.vue.set_geometry(geo)
+        except Exception as ex:
+            print(u"vignette : %s" % ex)
+            self.vue.set_geometry([])
+
+
 def _choix_bloc(source, role, defaut_de, signaler=None):
-    import gdl_fenetre as F
-
-    class _Choix(F.ChoixBloc):
-        def _montrer(self):
-            vide = not self.source
-            src = self.source or defaut_de()
-            self.nom.Text = (u"Celui de la cuisine : " if vide else u"") + F._libelle_source(src, self.composants)
-            try:
-                s, self.source = self.source, src
-                geo = self._geometrie()
-                self.source = s
-                self.vue.set_geometry(geo)
-            except Exception as ex:
-                print(u"vignette : %s" % ex)
-                self.vue.set_geometry([])
-
-    c = _Choix().configurer(source, COMPOSANTS.get(role, []), _vignette, u"Celui de la cuisine", role)
+    c = ChoixModule()
+    c.defaut_de = defaut_de
+    c.configurer(source, COMPOSANTS.get(role, []), _vignette, u"Celui de la cuisine", role)
     c.signaler = signaler
     return c
 
@@ -676,7 +682,6 @@ def plan_cuisine(nom, libelle):
 
 
 def _tabs():
-    import gdl_fenetre as F
     cb = lambda role: F.choix_bloc(role, LIBELLE_ROLE[role], COMPOSANTS[role], _vignette, None, DEFAUT[role])
     return [
         ("Meubles", [cb("bas"), cb("haut"), cb("colonne"), cb("angle_bas"), cb("angle_haut"),

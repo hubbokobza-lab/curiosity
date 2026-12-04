@@ -1,6 +1,6 @@
 # Générateur de cuisine : étude et proposition
 
-Branche `cuisine`, 04/12/2026. Ce document est une proposition : rien n'est encore développé. Il attend l'accord d'Hubert.
+Branche `cuisine`, 04/12/2026. La proposition a été acceptée par Hubert le 04/12/2026. Le générateur est développé : voir « 4. État » en fin de document.
 
 ## 1. Ce que font les planificateurs de cuisine
 
@@ -187,6 +187,55 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
 - les îlots, qui ont un tracé à part et pourront venir dans un second temps ;
 - les fileuses sur mesure au millimètre : on arrondit à 5 cm et on met une fileuse ;
 - le métré et la liste de commande.
+
+## 4. État (branche `cuisine`)
+
+### Utilisation
+
+1. Commande `Curiosity`, sans sélection, puis catégorie **Cuisine**, famille **Cuisine sur un tracé**, variante **Complète** ou **Sans hauts**.
+2. Choisir une courbe : la ligne du mur, contre laquelle se posent les dos des meubles. Elle peut être une polyligne, un arc ou une courbe libre.
+3. La fenêtre d'options s'ouvre.
+   - En haut, le **plan du linéaire** : une case par module, avec son type et sa largeur. Un clic sur une case ouvre la fenêtre du module :
+     - type ;
+     - largeur, avec des boutons 30 à 120 ;
+     - élément ;
+     - élément au-dessus ;
+     - épinglé ;
+     - « Remplacer partout » ;
+     - « Supprimer ».
+
+     Un clic sur un coin ouvre la fenêtre du meuble d'angle.
+   - En dessous, le **côté de la pièce** et les **meubles hauts**.
+   - Les onglets :
+
+     | Onglet | Contenu |
+     |---|---|
+     | Meubles | élément de chaque rôle, avec vignette et « Choisir un bloc… » |
+     | Électroménager | évier, plaques, hotte, lave-vaisselle, réfrigérateur |
+     | Plan de travail | épaisseur, débord, crédence |
+     | Dimensions | hauteurs, profondeur, écart des hauts, longueur des angles (réglage avancé) |
+4. La cuisine forme un seul bloc. On la modifie en la sélectionnant, puis commande `Curiosity`.
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `rhino/gdl_cuisine_plan.py` | Calcul du linéaire, sans Rhino : coins (angle droit, biais, saillant), remplissage en modules standard, recalcul après un changement, bande du plan de travail |
+| `rhino/gdl_cuisine.py` | Pose des éléments par `gdl_repartition`, plan de travail et crédence, fenêtres (plan cliquable, fenêtre d'un module), entrée du sélecteur |
+| `gdl/library.py` | Les « Eléments de cuisine 27 » (script maître seul) entrent dans la bibliothèque, donc dans le sélecteur et dans le diag |
+| `tools/test_cuisine.py` | Tests hors Rhino : calcul du linéaire et construction avec un Rhino simulé |
+
+### Règles de pose
+
+- Les meubles d'Archicad sont posés par leur propre repère : dos sur le mur, plan de travail intégré coupé (`bCounter=0`), largeur réglée par `corpusWidth`. Tous les autres éléments (électroménager, blocs, objets Curiosity) sont centrés dans leur case, face avant vers la pièce, sans déformation. L'option « Ajuster les blocs à la largeur de leur case » permet de les étirer.
+- L'évier et les plaques affleurent le dessus du plan de travail. Le plan de travail est percé sous l'évier.
+- Un module remplacé à la main est épinglé. Quand le tracé ou une largeur change, ce sont les meubles bas de remplissage et la fileuse qui absorbent l'écart.
+
+### Limites
+
+- Pas d'îlot, de plinthe générée ni de métré. Les meubles d'Archicad ont leur propre socle.
+- On ne choisit pas encore un module en cliquant sur la cuisine dans la vue : on passe par le plan de la fenêtre.
+- Le changement de côté de la pièce recalcule la disposition.
 
 ## Sources
 
