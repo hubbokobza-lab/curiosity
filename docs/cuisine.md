@@ -122,6 +122,66 @@ Les objets à vérifier ont une boîte gonflée par une seule pièce (hublot, gr
 - **Les éléments continus sont calculés par le générateur**, pas module par module. Il s'agit du plan de travail (extrusion du tracé décalé, avec onglet dans les angles et découpes), de la plinthe et de la crédence. Le plan intégré des meubles Archicad est donc coupé (`bCounter=0`) ; leur évier et leurs plaques restent visibles, mais leur plan est désactivé. Variante : un « Plan de travail 27 » par segment, avec coupes à 45°.
 - **Un seul objet Curiosity par cuisine**, comme le garde-corps : un bloc qui contient des références aux blocs des modules. On le déplace et on le copie d'un bloc. Si on modifie un bloc Rhino utilisé comme module (BlockEdit), toutes les cuisines qui l'utilisent changent.
 
+### Fenêtres
+
+Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. Celles d'Archicad sont un peu brouillonnes. Les planificateurs de cuisinistes servent de référence d'ergonomie :
+- **regroupement par intention** : on lit la fenêtre de haut en bas ;
+- **aperçu** du module en cours ;
+- **noms français** lisibles, jamais un nom de paramètre GDL ;
+- **réglages avancés repliés** ;
+- **présentation commune** : mêmes composants Eto que les autres générateurs (`rhino/gdl_fenetre.py` de la branche garde-corps : `choix_bloc` donne la vignette, le nom de la source et le bouton « Choisir un bloc… »).
+
+**Fenêtre de la cuisine**, ouverte quand on sélectionne la cuisine entière :
+
+```
+┌─ Cuisine ───────────────────────────────────────────────────────────┐
+│ ┌ Plan ──────────────────────────────────────────────────────────┐  │
+│ │  [▢][▢][▣évier][▣LV][▢][▤angle]                                │  │
+│ │                               [▢]                              │  │
+│ │                               [▣plaques]                       │  │
+│ │                               [▢]   ← clic = choisir un module │  │
+│ └────────────────────────────────────────────────────────────────┘  │
+│  Tracé    [Redessiner…]   Côté pièce (•) gauche ( ) droite          │
+│                                                                     │
+│ ▼ Meubles par défaut           (vignette + source + [Choisir…])     │
+│     Bas          [🖼] Meuble bas bloc            [Choisir un bloc…] │
+│     Hauts        [🖼] Armoire murale bloc        [Choisir un bloc…] │
+│     Colonnes     [🖼] Colonne bloc               [Choisir un bloc…] │
+│     Angles       [🖼] Meuble bas angle en L      [Choisir un bloc…] │
+│ ▼ Points fixes                                                      │
+│     Évier        branche 1, à 1,20 m      [▾ 60 ]                   │
+│     Plaques      branche 2, à 0,60 m      [▾ 60 ]   Hotte [x]       │
+│     Frigo        colonne en bout           [▾ 60 ]                  │
+│     Lave-vaisselle  à droite de l'évier   [x]                       │
+│ ▼ Plan de travail, plinthe, crédence                                │
+│     Épaisseur [ 3 cm]  Débord avant [2 cm]  Crédence [x] h [60 cm]  │
+│ ▶ Dimensions (hauteurs, profondeurs, dégagement des hauts)          │
+│ ▶ Façades et poignées                                               │
+│ ▶ Avancé (largeurs permises, fileuse, arrondi)                      │
+│                                     [Annuler]  [Appliquer]  [OK]    │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+**Fenêtre d'un module**, ouverte quand on clique sur un module dans le plan ou dans Rhino :
+
+```
+┌─ Module 3 : évier (bas) ────────────────────────────────────────────┐
+│  ┌────────────┐   Type     [▾ Bas évier           ]                 │
+│  │  aperçu 3D │   Largeur  [30][40][45][■60][80][90][120]           │
+│  │  du module │   Source   Meuble bas bloc (Archicad)               │
+│  └────────────┘            [Choisir un bloc…]  [Géométrie sélect.…] │
+│                   [x] Épinglé (garde sa place si le linéaire change)│
+│ ▼ Façade    Tiroirs + porte [▾]   Poignée [▾ barre]                 │
+│ ▼ Évier     1 bac [▾]   Robinet [x]                                 │
+│ ▶ Réglages de l'objet Archicad (tous les paramètres)                │
+│        [Remplacer partout…]          [Annuler]  [Appliquer]  [OK]   │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+- **Le plan en haut de la fenêtre** est l'outil principal, comme chez les cuisinistes. Il montre le linéaire en vue de dessus : chaque case est un module, avec son type écrit dedans et les points fixes en couleur. Un clic sur une case ouvre la fenêtre du module.
+- **Échanger un module en un clic** : on change le type dans la liste, ou on clique sur « Choisir un bloc… ». L'aperçu et le plan se mettent à jour tout de suite.
+- **Les réglages de l'objet Archicad** (tous les paramètres GDL, avec leurs noms français d'Archicad) sont repliés en bas. On ne les ouvre que pour un réglage fin.
+
 ### Hors du premier jet
 
 - les îlots, qui ont un tracé à part et pourront venir dans un second temps ;
