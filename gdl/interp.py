@@ -313,9 +313,16 @@ class Interpreter(object):
     def __init__(self, library):
         self.lib = library
         self.scripts = {}
+        self.hote = {}
 
     # -- API ---------------------------------------------------------------
-    def run_part(self, part, overrides=None, resol=18):
+    def run_part(self, part, overrides=None, resol=18, hote=None):
+        """hote : globales fournies par l'élément hôte Archicad (ex. RAILINGPOST_TOP_COORD pour un
+        poteau de garde-corps), noms en minuscules. Par défaut : contexte type (gdl/hote.py)."""
+        if hote is None:
+            from .hote import contexte_defaut
+            hote = contexte_defaut(part)
+        self.hote = dict((k.lower(), v) for k, v in hote.items())
         self.scene = Scene()
         self.m, self.tf = M.IDENTITY, []
         self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
@@ -344,6 +351,7 @@ class Interpreter(object):
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.lists, self.hidden = {}, set()
+        self.hote = {}
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (values or {}).items():
@@ -443,6 +451,9 @@ class Interpreter(object):
             return 0.0
         if name in GLOBALS:
             return GLOBALS[name]
+        if name in self.hote:
+            v = self.hote[name]
+            return copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
         self.warn("variables", name)
         return 0.0
 
@@ -454,6 +465,8 @@ class Interpreter(object):
             return self.getvar(n[1], env)
         if k == "idx":
             arr = env.get(n[1])
+            if arr is None:
+                arr = self.hote.get(n[1])
             idx = [self.ev(i, env) for i in n[2]]
             if isinstance(arr, GArray):
                 return arr.get(idx, 0.0)
@@ -539,6 +552,8 @@ class Interpreter(object):
             arr = None
             if args and args[0][0] == "var":
                 arr = env.get(args[0][1])
+                if arr is None:
+                    arr = self.hote.get(args[0][1])
             elif args and args[0][0] == "path":
                 arr = self._path_get(args[0], env, warn=False)
             if isinstance(arr, GArray):
@@ -1225,6 +1240,17 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
+        var = s.toks[0].variant or 1
+        if var >= 2:
+            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
+            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
+            off = 3 if var == 2 else 4
+            n, h = int(round(v[off])), v[off + 1]
+            pts = v[off + 2:off + 2 + 5 * n]
+            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
+            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
+            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
+            return
         off = 3
         self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
 
@@ -1239,15 +1265,28 @@ class Interpreter(object):
 
     def c_revolve(self, v, fr, s):
         n = int(round(v[0]))
-        tr = self._triples(v, 3, n)
+        if (s.toks[0].variant or 1) >= 2:
+            # REVOLVE{2} n, angle de départ, angle, masque, matériau, puis 4 valeurs par point (x, y, statut, matériau)
+            flat = v[5:5 + 4 * n]
+            tr = [tuple(flat[i:i + 3]) for i in range(0, len(flat) - 3, 4)]
+            start, alpha, mask = v[1], v[2], v[3]
+        else:
+            tr = self._triples(v, 3, n)
+            start, alpha, mask = 0.0, v[1], v[2]
         cont = contours_from_status(tr, self.resol)
-        self._emit("revolve", fr, {"alpha": v[1], "mask": v[2], "resol": self.resol}, cont)
+        self._emit("revolve", fr, {"alpha": alpha, "start": start, "mask": mask, "resol": self.resol}, cont)
 
     def c_tube(self, v, fr, s):
+        k = 3
+        if (s.toks[0].variant or 1) >= 2:
+            # TUBE{2} : matériaux du dessus, du dessous et de la coupe en tête,
+            # puis points de section à 4 valeurs (u, w, statut, matériau de l'arête)
+            v, k = v[3:], 4
         n, m = int(round(v[0])), int(round(v[1]))
-        tr = self._triples(v, 3, n)
+        sec = v[3:3 + k * n]
+        tr = [tuple(sec[i:i + 3]) for i in range(0, len(sec) - k + 1, k)]
         cont = contours_from_status(tr, self.resol)
-        flat = v[3 + 3 * n:3 + 3 * n + 4 * m]
+        flat = v[3 + k * n:3 + k * n + 4 * m]
         path = [tuple(flat[i:i + 4]) for i in range(0, len(flat) - 3, 4)]
         self._emit("tube", fr, {"path": path, "mask": v[2], "resol": self.resol}, cont)
 

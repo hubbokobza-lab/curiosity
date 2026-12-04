@@ -11,8 +11,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
-import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
-for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.interp, gdl.library, gdl.niveau):
+import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.hote, gdl.interp, gdl.library, gdl.niveau
+for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote, gdl.interp, gdl.library, gdl.niveau):
     _reload(_m)
 from gdl.library import Library
 from gdl.interp import Interpreter
