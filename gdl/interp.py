@@ -1227,17 +1227,17 @@ class Interpreter(object):
     def c_cprism_(self, v, fr, s):
         var = s.toks[0].variant or 1
         if var >= 2:
-            # CPRISM_{2} top, bottom, side, n, h, x, y, angle, s, mat, ...
-            # CPRISM_{3} top, bottom, side, mask, n, h, x, y, angle, s, mat, ...
-            # (angle d'inclinaison des faces latérales ignoré : prisme droit)
-            off = 4 if var >= 3 else 3
-            n = int(round(v[off]))
-            flat = v[off + 2:off + 2 + 5 * n]
-            tr = [(flat[i], flat[i + 1], flat[i + 3]) for i in range(0, len(flat) - 4, 5)]
+            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
+            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
+            off = 3 if var == 2 else 4
+            n, h = int(round(v[off])), v[off + 1]
+            pts = v[off + 2:off + 2 + 5 * n]
+            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
             cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
-            self._emit("cprism", fr, {"h": v[off + 1], "n": n}, cont, v[2])
+            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
             return
-        self._prism(v, fr, s, 3, "cprism", True, v[2] if len(v) > 2 else None)
+        off = 3
+        self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
 
     def c_cprism(self, v, fr, s):
         self._prism(v, fr, s, 3, "cprism", False, v[2] if len(v) > 2 else None)
