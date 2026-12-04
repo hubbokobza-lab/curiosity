@@ -1,0 +1,12 @@
+# Bibliothèque Archicad convertie (≈1 Go) : régénérée par convert.sh, distribuée en Release
+/gsm/
+/hsf/
+/travail/
+/cache/
+/old/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+# objet Archicad d'origine (binaire) : sa version texte est dans _origine/Rivage_29
+editeurs/*/_origine/*.gsm

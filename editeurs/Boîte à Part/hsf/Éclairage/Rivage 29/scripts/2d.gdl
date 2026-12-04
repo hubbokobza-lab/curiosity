@@ -1,0 +1,120 @@
+﻿! ==============================================================================
+! MAIN
+! ==============================================================================
+pen 		gs_cont_pen
+line_type	xx_line_type
+fill		gs_fill_type
+
+define style	"AnnoStyle" Avenir, 0.5, 7, 0
+style 			"AnnoStyle"
+
+gosub "LODs"
+
+end
+
+! ==============================================================================
+! SUBROUTINES
+! ==============================================================================
+
+"LODs" :
+	detLevel = LOD_2D_DETAILED
+	if iDetlevel2D = LOD_2D_MVO then
+		projectLOD = 0
+		check = libraryglobal("LibraryGlobals13", "iDetlevelMVO2D", projectLOD)
+		if check > 0 then
+			detLevel = projectLOD
+		else
+			detLevel = LOD_2D_DETAILED
+		endif
+	endif
+
+	if iDetLevel2D = LOD_2D_SCALE then
+		if GLOB_SCALE < SCALE_DETAILED then
+			detLevel = LOD_2D_DETAILED
+		else
+			if GLOB_SCALE < SCALE_SIMPLE then
+				detLevel = LOD_2D_SIMPLE
+			else
+				detLevel = LOD_2D_DRAFT
+			endif
+		endif
+	endif
+
+	if iDetlevel2D = LOD_2D_DETAILED	then detLevel = LOD_2D_DETAILED
+	if iDetlevel2D = LOD_2D_SIMPLE		then detLevel = LOD_2D_SIMPLE
+	if iDetlevel2D = LOD_2D_DRAFT		then detLevel = LOD_2D_DRAFT
+
+	gosub "Hotspots"
+	if detLevel = LOD_2D_DRAFT			then gosub "Geometry_Draft"
+	if detLevel = LOD_2D_SIMPLE			then gosub "Geometry_Simple"
+	if detLevel = LOD_2D_DETAILED		then gosub "Geometry_Detailed"
+return
+
+! ------------------------------------------------------------------------------
+"Geometry_Draft" :	! symbole de point lumineux
+	circle2 LAMPE_RADIUS, 0, LAMPE_RADIUS
+	add2 LAMPE_RADIUS, 0
+	for i = 45 to 315 step 90
+		line2 0, 0, LAMPE_RADIUS * cos(i), LAMPE_RADIUS * sin(i)
+	next i
+	del 1
+	text2 LAMPE_RADIUS, LAMPE_RADIUS, xx_tag
+return
+
+! ------------------------------------------------------------------------------
+"Geometry_Simple" :
+	if FORME = FORME_RONDE and abs(ROTATION) < 0.01 then
+		rect2 0, -SCONE_RADIUS, COVER_HEIGHT + SCONE_THICKNESS, SCONE_RADIUS
+		circle2 GLOBE_X, 0, LAMPE_RADIUS
+	else
+		project2 3, 270, 2
+	endif
+return
+
+! ------------------------------------------------------------------------------
+"Geometry_Detailed" :
+	if FORME = FORME_OBLONGUE then
+		project2 3, 270, 2
+	else
+		poly2_ 5, 1+2,
+			0, COVER_RADIUS, 1,
+			COVER_HEIGHT, COVER_RADIUS, 1,
+			COVER_HEIGHT, -COVER_RADIUS, 1,
+			0, -COVER_RADIUS, 1,
+			0, COVER_RADIUS, -1
+
+		poly2_ 5, 1+2,
+			COVER_HEIGHT, SCONE_RADIUS, 1,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, SCONE_RADIUS, 1,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, -SCONE_RADIUS, 1,
+			COVER_HEIGHT, -SCONE_RADIUS, 1,
+			COVER_HEIGHT, SCONE_RADIUS, -1
+
+		poly2_ 5, 1+2,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, SCONE_RADIUS, 1,
+			COVER_HEIGHT + SCONE_THICKNESS, SCONE_RADIUS - CHAMFER_WIDTH, 1,
+			COVER_HEIGHT + SCONE_THICKNESS, -SCONE_RADIUS + CHAMFER_WIDTH, 1,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, -SCONE_RADIUS, 1,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, SCONE_RADIUS, -1
+
+		poly2_ 5, 1+2,
+			COVER_HEIGHT + SCONE_THICKNESS, HOSE_CLAMP_HOLE_RADIUS, 1,
+			COVER_HEIGHT + SCONE_THICKNESS, -HOSE_CLAMP_HOLE_RADIUS, 1,
+			GLOBE_X, 0, 900,
+			LAMPE_RADIUS, 360 - LAMPE_ANGLE, 4015,
+			COVER_HEIGHT + SCONE_THICKNESS, HOSE_CLAMP_HOLE_RADIUS, -1
+	endif
+return
+
+! ==============================================================================
+! HOTSPOTS
+
+"Hotspots" :
+	h = 100
+	hotspot2 0, 0, h					: h = h + 1
+	hotspot2 DEPTH, 0, h				: h = h + 1
+	if abs(ROTATION) < 0.01 then
+		hotspot2 0, SCONE_RADIUS, h		: h = h + 1
+		hotspot2 0, -SCONE_RADIUS, h	: h = h + 1
+	endif
+return

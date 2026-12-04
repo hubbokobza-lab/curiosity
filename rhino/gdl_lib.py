@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""Objets de la bibliothèque Archicad, interprétés directement depuis leur source GDL (hsf/)."""
+import os, sys, re, glob
+ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+import importlib
+import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
+for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.interp, gdl.library, gdl.niveau):
+    importlib.reload(_m)
+from gdl.library import Library
+from gdl.interp import Interpreter
+from gdl.params import ui_layout
+from gdl.niveau import niveau, ECARTE
+import gdl_core as core
+import gdl_scene
+
+HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
+                  "garde-corps", "railing", "mur-rideau", "curtain")
+PREFIX = "LIB:"
+_LIB = None
+
+
+def library():
+    global _LIB
+    if _LIB is None:
+        _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))), cache_file=os.path.join(ROOT, "cache", "index_rhino.json"))
+    return _LIB
+
+
+def catalogue():
+    """{« Catégorie / Nom » : nom de l'objet} pour les objets du périmètre."""
+    out = {}
+    for p in library().objects():
+        low = p.path.lower()
+        if any(h in low for h in HORS_PERIMETRE):
+            continue
+        parts = p.path.split(os.sep)
+        cat = parts[-2] if len(parts) > 1 else ""
+        cat = cat[:-3] if cat.endswith(" 27") else cat
+        nom = p.name[:-3] if p.name.endswith(" 27") else p.name
+        out["%s / %s" % (cat, nom)] = p.name
+    return out
+
+
+def _P(field, lists):
+    kind, name, label, default, _child = field
+    if kind == "title":
+        return core.P(name, label, "title")
+    if kind == "bool":
+        default = 1 if default else 0
+    e = lists.get(name.lower())
+    if e and e["choices"] and kind != "bool":
+        return core.P(name, label, "choice", default, options=list(zip(e["choices"], e["labels"])))
+    lo, hi = e["range"] if e and e["range"] else (None, None)
+    return core.P(name, label, kind, default, lo, hi)
+
+
+def spec_for(part_name):
+    lib = library()
+    part = lib.find(part_name)
+    if part is None:
+        return None
+    general, tabs = ui_layout(part.params)
+    try:
+        _env, lists, hidden = Interpreter(lib).run_ui(part)
+    except Exception as ex:
+        print("GDL : script des valeurs ignoré (%s)" % ex)
+        lists, hidden = {}, set()
+    G = [_P(f, lists) for f in general]
+    T = []
+    for ttl, fields in tabs:
+        ps = [_P(f, lists) for f in fields if f[1].lower() not in hidden]
+        if any(p.kind != "title" for p in ps):
+            T.append((ttl, ps))
+
+    def constrain(values, changed=""):
+        try:
+            env, _l, _h = Interpreter(lib).run_ui(part, values, changed)
+        except Exception as ex:
+            print("GDL : contraintes ignorées (%s)" % ex)
+            return values
+        out = dict(values)
+        # tous les paramètres de l'objet, y compris cachés (ex. iStyle piloté par stStyle)
+        noms = {n.lower(): n for (_t, n, _l, _f) in part.params.order if _t != "Title"}
+        for k in values:
+            noms[k.lower()] = k
+        for low, k in noms.items():
+            if low not in env:
+                continue
+            v = env[low]
+            if k not in values and isinstance(v, (int, float, str)) and v == part.params.defaults.get(low):
+                continue
+            if isinstance(v, (int, float, str)):
+                e = lists.get(low)
+                if e and e["range"] and isinstance(v, (int, float)):
+                    lo, hi = e["range"]
+                    if lo is not None: v = max(v, lo)
+                    if hi is not None: v = min(v, hi)
+                out[k] = v
+        return out
+    nom = part.name[:-3] if part.name.endswith(" 27") else part.name
+
+    def build(values):
+        scene = Interpreter(lib).run_part(part, overrides=values)
+        geos, failed = gdl_scene.scene_to_geometry(scene)
+        r = scene.report
+        if failed or r["commands"] or r["errors"]:
+            print("GDL %s : %d formes, non converties %s, commandes ignorées %s, erreurs %d"
+                  % (nom, len(scene.shapes), failed, dict(r["commands"]), len(r["errors"])))
+        return geos
+
+    return {
+        "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
+        "general": G, "tabs": T, "constrain": constrain, "build": build,
+        "meta": meta_of(part),
+    }
+
+
+def meta_of(part):
+    """Auteur, licence, mots-clés, commentaire : lus dans libpartdocs.xml de l'objet."""
+    fn = os.path.join(part.path, "libpartdocs.xml")
+    txt = ""
+    if os.path.exists(fn):
+        with open(fn, encoding="utf-8-sig") as f:
+            txt = f.read().replace("\r", "\n")
+
+    def tag(t):
+        m = re.search(r"<%s[^>]*>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</%s>" % (t, t), txt, re.S)
+        return m.group(1).strip() if m else ""
+    auteur = tag("Author")
+    lic = (tag("Type") + " " + tag("Version")).strip()
+    if not auteur or "GRAPHISOFT" in auteur.upper():
+        return {"source": part.name + " (Archicad 28)",
+                "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"}
+    return {"source": part.name, "author": auteur, "licence": lic,
+            "keywords": tag("Keywords").rstrip(", "), "comment": tag("CommentSection")}
+
+
+def _clean(n):
+    return n[:-3] if n.endswith(" 27") else n
+
+
+def familles():
+    """{catégorie: {famille: [(variante, nom de l'objet, dossier, niveau)]}}
+
+    niveau : « Essentiel » ou « Avancé » (gdl/niveau.py) ; les objets « Écarté » sont omis.
+    """
+    out = {}
+    for p in library().objects():
+        low = p.path.lower()
+        if any(h in low for h in HORS_PERIMETRE):
+            continue
+        niv = niveau(p.path)[0]
+        if niv == ECARTE:
+            continue
+        cat = _clean(os.path.basename(os.path.dirname(p.path)))
+        nom = _clean(p.name)
+        m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
+        fam, var = (m.group(1), m.group(2)) if m else (nom, "")
+        out.setdefault(cat, {}).setdefault(fam, []).append((var, p.name, p.path, niv))
+    for cat in out.values():
+        for fam in cat.values():
+            fam.sort(key=lambda t: (len(t[0]), t[0]))
+    return out
+
+
+def vignette(path):
+    f = os.path.join(path, "images", "Picture_0.png")
+    return f if os.path.exists(f) else None

@@ -1,0 +1,227 @@
+﻿! ==============================================================================
+! MAIN
+! Repère : origine au mur sur l'axe de la lampe (à ZZYZX du sol), x = saillie hors du mur.
+! ==============================================================================
+pen 		xx_cont_pen_3D
+
+if GLOB_FEEDBACK_MODE then
+	resol		8
+else
+	resol		gs_resol
+endif
+
+if gs_shadow	then
+	shadow on
+else
+	shadow off
+endif
+
+gosub "LODs"
+
+end
+! ==============================================================================
+! SUBROUTINES
+! ==============================================================================
+
+"LODs" :
+	detLevel = LOD_3D_DETAILED
+	if iDetlevel3D = LOD_3D_MVO then
+		projectLOD = 0
+		check = libraryglobal("LibraryGlobals13", "iDetlevelMVO3D", projectLOD)
+		if check > 0 then
+			detLevel = projectLOD
+		else
+			detLevel = LOD_3D_DETAILED
+		endif
+	endif
+
+	if iDetLevel3D = LOD_3D_SCALE then
+		if GLOB_SCALE < SCALE_DETAILED then
+			detLevel = LOD_3D_DETAILED
+		else
+			if GLOB_SCALE < SCALE_SIMPLE then
+				detLevel = LOD_3D_SIMPLE
+			else
+				detLevel = LOD_3D_DRAFT
+			endif
+		endif
+	endif
+
+	if iDetlevel3D = LOD_3D_CAMERA then
+		gosub "LOD_Camera_Calculation"
+		if distanceCamera < CAMERA_DETAILED then
+			detLevel = LOD_3D_DETAILED
+		else
+			if distanceCamera < CAMERA_SIMPLE then
+				detLevel = LOD_3D_SIMPLE
+			else
+				detLevel = LOD_3D_DRAFT
+			endif
+		endif
+	endif
+
+	if iDetlevel3D = LOD_3D_DETAILED	then detLevel = LOD_3D_DETAILED
+	if iDetlevel3D = LOD_3D_SIMPLE		then detLevel = LOD_3D_SIMPLE
+	if iDetlevel3D = LOD_3D_DRAFT		then detLevel = LOD_3D_DRAFT
+	if iDetlevel3D = LOD_3D_OFF			then end
+
+	gosub "LOD_selection"
+return
+
+! ------------------------------------------------------------------------------
+"LOD_Camera_Calculation" :
+	distanceX = GLOB_EYEPOS_X - SYMB_POS_X
+	distanceY = GLOB_EYEPOS_Y - SYMB_POS_Y
+	distanceZ = GLOB_EYEPOS_Z - SYMB_POS_Z
+	distanceCamera = sqr(distanceX**2 + distanceY**2 + distanceZ**2)
+return
+
+! ------------------------------------------------------------------------------
+"LOD_selection" :
+	if detLevel = LOD_3D_DRAFT then
+		resol RESOL_DRAFT
+		gosub "Geometry_Simple"
+	endif
+	if detLevel = LOD_3D_SIMPLE then
+		resol min(gs_resol, 16)
+		gosub "Geometry_Simple"
+	endif
+	if detLevel = LOD_3D_DETAILED then gosub "Geometry_Detailed"
+return
+
+! ------------------------------------------------------------------------------
+"Geometry_Simple" :
+	addz ZZYZX
+	gosub "Hotspots_Fixed"
+	rotx ROTATION
+
+	material xx_mat_lightshade
+	roty 90
+	cylind COVER_HEIGHT, COVER_RADIUS
+	addz COVER_HEIGHT
+	if FORME = FORME_RONDE then
+		cylind SCONE_THICKNESS, SCONE_RADIUS
+	else
+		rr = SCONE_RADIUS
+		gosub "Contour_Oblong"
+		prism_ NP, SCONE_THICKNESS, get(nsp)
+	endif
+	del 2
+
+	material xx_mat_light_globe
+	addx GLOBE_X
+	sphere LAMPE_RADIUS
+	del 1
+
+	del 2
+return
+
+! ------------------------------------------------------------------------------
+"Geometry_Detailed" :
+	addz ZZYZX
+	gosub "Hotspots_Fixed"
+	rotx ROTATION
+
+	! bague Malàkio Ø136 x 50 (côté mur)
+	material xx_mat_lightshade
+	put 0, COVER_INTERIOR_RADIUS, 0+2,
+		COVER_HEIGHT, COVER_INTERIOR_RADIUS, 0+2,
+		COVER_HEIGHT, COVER_RADIUS, 0+2,
+		0, COVER_RADIUS, 0+2,
+		0, COVER_INTERIOR_RADIUS, -1
+	revolve nsp/3, 360, 1+2,
+		get(nsp)
+
+	! abat-jour Malàkio : 3 mm droits puis chanfrein vers la façade
+	if FORME = FORME_RONDE then
+		put COVER_HEIGHT, HOLE_RADIUS, 0+2,
+			COVER_HEIGHT, SCONE_RADIUS, 0+2,
+			COVER_HEIGHT + CHAMFER_STRAIGHT, SCONE_RADIUS, 0+2,
+			COVER_HEIGHT + SCONE_THICKNESS, SCONE_RADIUS - CHAMFER_WIDTH, 0+2,
+			COVER_HEIGHT + SCONE_THICKNESS, HOLE_RADIUS, 0+2,
+			COVER_HEIGHT, HOLE_RADIUS, -1
+		revolve nsp/3, 360, 1+2,
+			get(nsp)
+	else
+		gosub "Abat_jour_oblong"
+	endif
+
+	! bague de serrage laiton
+	material xx_mat_hose_clamp
+	put COVER_HEIGHT + SCONE_THICKNESS, HOLE_RADIUS, 0+2,
+		COVER_HEIGHT + SCONE_THICKNESS, HOSE_CLAMP_HOLE_RADIUS, 0+2,
+		COVER_HEIGHT + SCONE_THICKNESS - HOSE_CLAMP_THICKNESS, HOSE_CLAMP_HOLE_RADIUS, 0+2,
+		COVER_HEIGHT + SCONE_THICKNESS - HOSE_CLAMP_THICKNESS, HOLE_RADIUS, 0+2,
+		COVER_HEIGHT + SCONE_THICKNESS, HOLE_RADIUS, -1
+	revolve nsp/3, 360, 1+2,
+		get(nsp)
+
+	! globe porcelaine G95
+	material xx_mat_light_globe
+	addx GLOBE_X
+	sphere LAMPE_RADIUS
+	del 1
+
+	del 2
+return
+
+! ------------------------------------------------------------------------------
+! Abat-jour en stade, dans le plan de la plaque : z local = saillie, x local vers le bas.
+! La lampe est au centre du demi-cercle haut.
+"Abat_jour_oblong" :
+	addx COVER_HEIGHT
+	roty 90
+
+	rr = SCONE_RADIUS
+	gosub "Contour_Oblong"
+	prism_ NP, CHAMFER_STRAIGHT, get(nsp)
+
+	rr = SCONE_RADIUS - CHAMFER_WIDTH
+	gosub "Contour_Oblong"
+	prism_ NP, SCONE_THICKNESS, get(nsp)
+
+	! facettes du chanfrein
+	rOut = SCONE_RADIUS
+	rIn  = SCONE_RADIUS - CHAMFER_WIDTH
+	for i = 1 to NP
+		j = i + 1
+		if j > NP then j = 1
+		k = i : rr = rOut : gosub "Point_Oblong" : x1 = px : y1 = py
+		k = j : gosub "Point_Oblong" : x2 = px : y2 = py
+		rr = rIn : gosub "Point_Oblong" : x3 = px : y3 = py
+		k = i : gosub "Point_Oblong" : x4 = px : y4 = py
+		plane 4,	x1, y1, CHAMFER_STRAIGHT,	x2, y2, CHAMFER_STRAIGHT,
+					x3, y3, SCONE_THICKNESS,	x4, y4, SCONE_THICKNESS
+	next i
+
+	del 2
+return
+
+"Contour_Oblong" :
+	for k = 1 to NP
+		st = 11
+		if k = 1 or k = NSEG + 1 or k = NSEG + 2 or k = NP then st = 15
+		gosub "Point_Oblong"
+		put px, py, st
+	next k
+return
+
+"Point_Oblong" :	! k (1..NP), rr -> px, py ; sens trigonométrique
+	if k <= NSEG + 1 then
+		a = 90 + 180 * (k - 1) / NSEG
+		px = rr * cos(a)
+	else
+		a = 270 + 180 * (k - NSEG - 2) / NSEG
+		px = SCONE_ENTRAXE + rr * cos(a)
+	endif
+	py = rr * sin(a)
+return
+
+! ==============================================================================
+! HOTSPOTS
+
+"Hotspots_Fixed" :
+	h = 100
+	hotspot 0, 0, 0, h			: h = h + 1
+	hotspot DEPTH, 0, 0, h		: h = h + 1
+return

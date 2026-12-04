@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostic GDL-Rhino</title>
+<style>
+:root{
+  --bg:#f6f5f1;--panel:#ffffff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e2e0d8;
+  --accent:#2f5d8a;--ok:#2e7d4f;--warn:#b7791f;--bad:#b4372f;--info:#6b6a64;
+  --chip:#efede6;--sel:#e6eef6;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#161614;--panel:#1f1f1c;--ink:#ecebe6;--mute:#9b9a93;--line:#33322e;
+  --accent:#7fb0de;--ok:#6cc08f;--warn:#e0aa55;--bad:#e5776d;--info:#9b9a93;
+  --chip:#2a2a26;--sel:#223142;}}
+:root[data-theme="dark"]{
+  --bg:#161614;--panel:#1f1f1c;--ink:#ecebe6;--mute:#9b9a93;--line:#33322e;
+  --accent:#7fb0de;--ok:#6cc08f;--warn:#e0aa55;--bad:#e5776d;--info:#9b9a93;
+  --chip:#2a2a26;--sel:#223142;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}
+h2{font-size:17px;margin:34px 0 10px}
+.sub{color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:18px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mute);font-size:12px}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:12px;background:var(--line)}
+.bar i{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 18px}
+.finding{display:grid;grid-template-columns:92px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.finding:last-child{border-bottom:0}
+.finding p{margin:4px 0 0;color:var(--mute)}
+.finding code,td code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12.5px}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid currentColor;white-space:nowrap;justify-self:start;align-self:start}
+.g3{color:var(--bad)}.g2{color:var(--warn)}.g1{color:var(--info)}.g0{color:var(--ok)}
+.fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.fam button{all:unset;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:flex;justify-content:space-between;gap:8px}
+.fam button:hover,.fam button.on{border-color:var(--accent);background:var(--sel)}
+.fam button b{font-variant-numeric:tabular-nums}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.filters input,.filters select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+.filters input{flex:1;min-width:180px}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.grp td{background:var(--chip);font-weight:600;font-size:12.5px}
+.dec-Essentiel{color:var(--ok)}.dec-Avancé{color:var(--accent)}.dec-Écarté{color:var(--mute)}
+.adv{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer;user-select:none}
+.adv input{margin:0;accent-color:var(--accent)}
+ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
+.why{color:var(--mute);font-size:12px}
+.count{color:var(--mute);font-size:12.5px;margin:6px 2px}
+.log li{margin:4px 0}
+.theme{float:right;font:inherit;background:none;border:1px solid var(--line);color:var(--mute);border-radius:7px;padding:4px 10px;cursor:pointer}
+@media (max-width:600px){.finding{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<button class="theme" onclick="toggleTheme()">◐ thème</button>
+<h1>Diagnostic GDL → Rhino</h1>
+<div class="sub" id="meta"></div>
+<div class="kpis" id="kpis"></div>
+<div class="bar" id="bar"></div>
+
+<h2>Relecture critique</h2>
+<div class="card">
+  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Les pouces fractionnaires étaient mal lus (46 objets, dont 24 démesurés)</b>
+    <p>Le lexer lisait <code>1/4"</code> comme <code>1 / (4 × 0,0254)</code> = 9,84 m au lieu de 6 mm : Mac Pro 46 m, Barbecue 110 m, Fontaine 380 m. Depuis le 04/12, <code>gdl/lexer.py</code> lit en un seul nombre <code>1/4"</code>, <code>9 7/8"</code>, <code>8'-5/8"</code> et <code>2'-3 1/2"</code>, ainsi que les chaînes entre apostrophes. 33 objets changent : les tailles redeviennent réalistes, les échelles retrouvent leurs barreaux (Echelle bateau : 16 → 190 formes), et les erreurs du Terrain de basket et de la Centrale d'aspiration disparaissent.</p></div></div>
+  <div class="finding"><span class="tag g3">Méthode</span><div><b>Le CSV de bugs est trop optimiste</b>
+    <p><code>liste_objets.py</code> ne remonte que les commandes non gérées. Les macros, variables et fonctions non résolues, les tailles aberrantes et les géométries plates passent sous silence : le CSV donne 509 objets « propres », mais beaucoup moins le sont réellement. Autre limite : <code>liste_objets_bugs.csv</code> est une copie exacte de <code>cache/liste_objets.csv</code>, et ses colonnes Statut, Type de bug et Observations sont vides. Cette page les remplace, et le suivi passe dans <code>suivi.csv</code>.</p></div></div>
+  <div class="finding"><span class="tag g0">Décidé</span><div><b>Périmètre : une bibliothèque d'essentiels pour l'utilisateur</b>
+    <p>La bibliothèque a trois niveaux. <b>Essentiel</b> est affiché par défaut : mobilier, sanitaires, équipement, éclairage, cheminées d'agrément, parc et rue. <b>Avancé</b> n'apparaît qu'avec la coche « Avancé » : éléments de construction, formes basiques, équipements techniques et sports. Ces objets restent utiles, par exemple pour une IA. <b>Écarté</b> regroupe les non-objets (murs-rideaux, RoofMaker, gabarits LPM). Les règles sont dans <code>gdl/niveau.py</code>, qui sert à la fois à cette page et au sélecteur Rhino. Les exceptions objet par objet vont dans <code>tri_manuel.csv</code>.</p></div></div>
+  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Variables globales Archicad absentes</b>
+    <p>Corrigé le 04/12. <code>SYMB_*</code>, <code>WALL_*</code> et <code>WIDO_*</code> ont désormais des valeurs par défaut (<code>GLOBALS</code> dans <code>gdl/interp.py</code>) : un objet posé seul, sans symétrie, et un mur hôte de 30 cm pour les accessoires de mur.</p></div></div>
+  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Macro système <code>Resize_A_B_ZZYZX</code></b>
+    <p>Corrigé le 04/12. La macro a été extraite de <code>BuiltInLibraryParts.lcf</code>, en lecture seule, vers <code>hsf/BuiltIn Macros</code>, et <code>convert.sh</code> le refait. Elle ne pose que des poignées d'étirement et n'a aucun effet sur la géométrie : son absence était un faux signal sur 47 objets.</p></div></div>
+  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Commandes GDL manquantes</b>
+    <p>Presque toutes sont traitées depuis le 04/12 :</p>
+    <ul>
+      <li><code>ARMC</code>, <code>RECT</code>, <code>TUBEA</code>, <code>TEVE</code>, <code>ARME</code>, <code>ROT</code>, <code>LET</code> et <code>EXIT</code> ;</li>
+      <li>lot B : <code>PYRAMID</code>, <code>MESH</code>, <code>COONS</code>, et <code>CIRCLE</code> / <code>ARC</code> en 3D ;</li>
+      <li>les groupes solides (lot D) ;</li>
+      <li><code>HPRISM_</code>, qui lisait ses points trois valeurs trop tôt.</li>
+    </ul>
+    <p>Il reste trois cas isolés :</p>
+    <ul>
+      <li><code>MASS</code> : Chaise design 1, Evénements sport ;</li>
+      <li><code>BINARY</code>, un maillage binaire embarqué : Chaise design 5 ;</li>
+      <li>les codes d'état de polygone 479, 777 et −6.</li>
+    </ul>
+    <p>Certaines commandes sont des approximations :</p>
+    <ul>
+      <li><code>ARMC</code> : le bras est un cylindre ;</li>
+      <li><code>TUBEA</code> : il n'a pas d'onglets ;</li>
+      <li><code>HPRISM_</code> : le chanfrein du dessus est ignoré ;</li>
+      <li><code>MESH</code> : avec un masque, le solide est fermé jusqu'à z = 0.</li>
+    </ul></div></div>
+  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Groupes solides ignorés</b>
+    <p>Corrigé le 04/12 (lot D). <code>GROUP</code>…<code>ENDGROUP</code>, <code>ADDGROUP</code>, <code>SUBGROUP</code> et <code>ISECTGROUP</code> étaient ignorés. Les pièces et leurs outils de découpe étaient donc tous posés comme des solides. Désormais, l'interpréteur produit une forme <code>csg</code> (un arbre booléen), et Rhino calcule les booléens. Si un booléen échoue, la pièce de gauche est conservée.</p></div></div>
+  <div class="finding"><span class="tag g1">Fiabilité</span><div><b>Erreurs avalées et validation uniquement numérique</b>
+    <p><code>_run</code> ignore chaque instruction qui échoue : la géométrie peut être partielle sans aucun signal. Le batch ne vérifie que des comptes de formes et des boîtes englobantes. Ni les booléens de coupe (faits dans Rhino) ni l'aspect ne sont contrôlés. Pour valider une catégorie à l'œil, il faut passer <code>tools/rhino_planche.py</code> en comparant aux aperçus Archicad.</p></div></div>
+  <div class="finding"><span class="tag g1">Hygiène</span><div><b>Dossier non versionné, et 2,3 Go</b>
+    <p>Le dossier n'est pas un dépôt git, alors que le README parle de fichiers « non versionnés ». <code>tests/</code> est vide, des <code>__pycache__</code> existent en 3.10 et 3.13, et <code>rhino/fauteuil_2.py</code> est un prototype isolé. Il faudrait lancer <code>git init</code> en ignorant <code>gsm/</code>, <code>hsf/</code>, <code>cache/</code> et <code>*.3dm</code>.</p></div></div>
+</div>
+
+<h2>Familles de bugs <span class="sub" style="font-weight:400;font-size:13px">(objets affichés, clic pour filtrer)</span></h2>
+<div class="fam" id="fam"></div>
+
+<h2>Objets</h2>
+<div class="filters">
+  <input id="q" placeholder="Rechercher un objet, une catégorie, un bug…">
+  <label class="adv" title="Affiche aussi les éléments de construction, équipements techniques et non-objets"><input type="checkbox" id="adv"> Avancé</label>
+  <select id="fdec"><option value="">Tous niveaux</option><option>Essentiel</option><option>Avancé</option><option>Écarté</option></select>
+  <select id="fgrav"><option value="">Toutes gravités</option><option value="3">Bloquant</option><option value="2">Majeur</option><option value="1">Mineur</option><option value="0">Sain</option></select>
+  <select id="fsec"><option value="">Toutes sections</option></select>
+</div>
+<div class="count" id="count"></div>
+<div class="tablewrap"><table>
+  <thead><tr><th>Objet</th><th>Niveau</th><th>Gravité</th><th>Problèmes détectés</th><th class="n">Formes</th><th class="n">Taille max</th><th>Suivi</th></tr></thead>
+  <tbody id="tb"></tbody>
+</table></div>
+
+<h2>Journal d'avancement</h2>
+<div class="card"><ul class="log">
+  <li><b>04/12/2026</b> : <b>lampes Rivage</b> ajoutées (édition Boîte à Part, design Bouchaud Architectes), en Éclairage : Rivage 29, Rivage 22 et Rivage 20x50 (oblong).
+    <ul>
+      <li>Sources dans <code>editeurs/Boîte à Part/</code>, hors de <code>hsf/</code>, que <code>convert.sh</code> efface. Le générateur <code>build_rivage.py</code> produit les HSF et les .gsm pour Archicad (dossier <code>Bibliothèque Rivage/</code>).</li>
+      <li>Rivage_29 a été repris et corrigé. Cotes relevées dans les 3dm Malàkio : abat-jour de 10 mm avec chanfrein, bague Ø136 × 50, globe G95. Ajouts : modèles 3D Simple et Esquisse, rotation de la plaque oblongue.</li>
+      <li>Contact de prescription <b>manon@boiteapart.com</b> présent à quatre endroits : dans l'objet (paramètres verrouillés, Fabricant et Note de la liste), dans la page Options avec un bouton « Écrire à Manon », dans la documentation de l'objet et dans les attributs de l'objet créé dans Rhino.</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : <b>lot B</b> terminé. Essentiels sains : 292 → 302 ; avancés sains : 195 → 201. Aucune régression.
+    <ul>
+      <li>Nouvelles commandes : <code>PYRAMID</code> (pieds de Table basse 07 et de Table café 09, Puits de lumière polygonal), <code>COONS</code> (Lit d'hôpital, Baignoire îlot, Pompe à chaleur), <code>MESH</code> (Chaise longue design), et <code>CIRCLE</code> / <code>ARC</code> en courbes 3D.</li>
+      <li>Nouvelles fonctions : <code>BITSET</code> et <code>_()</code> (traduction).</li>
+      <li>Correction de <code>HPRISM_</code>, qui lisait ses points trois valeurs trop tôt (233 appels dans la bibliothèque). Plateau de la Table café 09 retrouvé, Portemanteau 02 0,94 → 1,80 m, Poteau préfabriqué 56 m → 0,66 m.</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : <b>lot D</b> terminé. Les groupes solides (<code>GROUP</code>, <code>PLACEGROUP</code>, <code>ADDGROUP</code>, <code>SUBGROUP</code>, <code>ISECTGROUP</code>, <code>KILLGROUP</code>) produisent une forme booléenne, que Rhino calcule (union, différence, intersection). Si un booléen échoue, la pièce de gauche est conservée. Essentiels sains : 283 → 292 ; avancés sains : 182 → 195.
+    <ul>
+      <li>Les outils de découpe ne sont plus posés comme des solides. Ils gonflaient les objets : Projecteur 1 m → 30 cm, Table de chevet pour hôpital 2,2 m → 0,7 m, Baignoire îlot 1,72 m → 0,60 m de haut.</li>
+      <li>Comme dans Archicad, un groupe a sa propre pile de transformations. Celles d'avant <code>GROUP</code> ne s'appliquent pas à ses éléments, et celles faites dedans s'arrêtent à <code>ENDGROUP</code>. Le Traceur faisait 1,98 m de large au lieu de 1,32 m.</li>
+      <li>Moins de formes dans le batch pour une soixantaine d'objets : plusieurs solides fusionnent en une seule forme booléenne. Aucun objet vide.</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : <b>lot C</b> terminé. Les dictionnaires GDL (<code>DICT</code>, <code>a.b[i].c</code>, <code>HASKEY</code>, <code>REMOVEKEY</code>) et les valeurs renvoyées par <code>END</code> dans les macros sont lus. Essentiels sains : 261 → 283.
+    <ul>
+      <li>Les macros de panneaux remontent : Armoire 02 (12 → 32 formes), Commode, Armoire encadrée, Tables de chevet 02 à 04, Table basse 08.</li>
+      <li>Les coussins ne sont plus plats : Pouf 04 (1,35 m), Matelas (2,0 m), Canapés-lits, Fauteuils, Chaise 2, Transat 03, Chaise de salon 03.</li>
+      <li>Chaise de jardin en métal : l'intersection renvoyée par la macro de géométrie est lue.</li>
+      <li>Aucune régression. Une variable jamais affectée dans la macro ne remplace plus la valeur de l'appelant : c'était le cas du niveau de détail des portes et fenêtres.</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : <b>lot F</b> terminé. <code>APPLICATION_QUERY</code> répond comme un Archicad sans modeleur MEP. 31 essentiels n'ont plus d'alerte. Les sanitaires et l'électroménager perdent 1 à 4 formes : ce sont les amorces de raccordement MEP, qu'Archicad n'affiche pas non plus sans le modeleur.</li>
+  <li><b>04/12/2026</b> : <b>lot E</b> terminé. La macro <code>Resize_A_B_ZZYZX</code> est récupérée ; ce n'était qu'un faux signal sur 47 objets.</li>
+  <li><b>04/12/2026</b> : <b>lot A</b> terminé.
+    <ul>
+      <li>Nouvelles commandes : <code>TEVE</code>, <code>LET</code>, <code>EXIT</code>, <code>ROT</code>, <code>PICTURE</code>, <code>ARME</code>, <code>BASE</code>. <code>CWALL_</code>, <code>XWALL_</code> et <code>CROOF_</code> sont ignorées hors Archicad.</li>
+      <li>Fonctions : <code>STR</code> avec format, <code>STRSTR</code>, <code>STRSUB</code>, <code>IND</code>, <code>NTR</code>, <code>FRA</code>, <code>SPLIT</code>, <code>REQUEST</code>.</li>
+      <li>Globales par défaut. <code>RND</code> est pseudo-aléatoire et reproductible.</li>
+      <li>Maillages : les sommets prennent la transformation au moment de leur définition, et un corps implicite est créé en fin de script.</li>
+      <li>Objets réparés : Pouf bean-bag (0 → 1 corps), Souris (1 m → 11 cm), Spots (7 → 31 formes, 0 erreur), Tapis, Bouilloire, cheminées, Brise-soleil droit (10 m → 3 m).</li>
+      <li>Seul changement en baisse : les conduits de cheminée deviennent des percements dans le mur de 30 cm, ce qui est le comportement d'Archicad.</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : trois niveaux (<code>gdl/niveau.py</code>) remplacent le tri. Essentiel est affiché par défaut. Avancé (construction, équipement technique) est caché derrière la coche « Avancé », ici et dans le sélecteur Rhino. Écarté regroupe les non-objets.</li>
+  <li><b>04/12/2026</b> : périmètre recentré sur une bibliothèque d'essentiels.</li>
+  <li><b>04/12/2026</b> : ajout des commandes <code>ARMC</code>, <code>RECT</code> et <code>TUBEA</code>. 22 objets n'ont plus de commande manquante.</li>
+  <li><b>04/12/2026</b> : correction du lexer (pouces fractionnaires, pieds-pouces, chaînes entre apostrophes). 33 objets corrigés, aucune régression constatée dans le batch.</li>
+  <li><b>04/12/2026</b> : relecture critique, nouveau diagnostic complet (<code>tools/diag.py</code>), tri automatique pertinents / écartés, classement des bugs.</li>
+</ul></div>
+</main>
+<script>
+const DATA=/*DATA*/null, META=/*META*/null;
+const GL={3:"Bloquant",2:"Majeur",1:"Mineur",0:"Sain"};
+const FAM={pouces:"Pouces fractionnaires",vide:"Aucune forme",crash:"Plantage",commande:"Commande non gérée",statut:"Code d'état polygone",erreur:"Erreur d'exécution",plat:"Géométrie plate",échelle:"Taille suspecte",macro:"Macro introuvable",globale:"Globale SYMB_ absente",variable:"Variable non résolue",fonction:"Fonction non gérée"};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let famSel="";
+function toggleTheme(){const r=document.documentElement;const d=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme:dark)").matches);r.dataset.theme=d?"light":"dark";try{localStorage.setItem("th",r.dataset.theme)}catch(e){}}
+try{const t=localStorage.getItem("th");if(t)document.documentElement.dataset.theme=t}catch(e){}
+try{document.getElementById("adv").checked=localStorage.getItem("adv")==="1"}catch(e){}
+const adv=()=>document.getElementById("adv").checked;
+const visible=r=>adv()||r.dec==="Essentiel";
+function init(){
+  document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, garde-corps, murs-rideaux)`;
+  const secs=[...new Set(DATA.map(r=>r.sec))];document.getElementById("fsec").innerHTML+=secs.map(s=>`<option>${esc(s)}</option>`).join("");
+  ["q","fdec","fgrav","fsec"].forEach(id=>document.getElementById(id).addEventListener("input",render));
+  document.getElementById("adv").addEventListener("change",()=>{try{localStorage.setItem("adv",adv()?"1":"0")}catch(e){}
+    if(!adv())document.getElementById("fdec").value="";famSel="";refresh()});
+  refresh();
+}
+function refresh(){
+  // Indicateurs calculés sur les objets visibles : essentiels seuls, ou tout avec « Avancé ».
+  const live=DATA.filter(r=>visible(r)&&r.dec!=="Écarté");
+  const c=k=>DATA.filter(k).length;
+  const k=[["Essentiels",c(r=>r.dec==="Essentiel"),"g0"],["Avancés",c(r=>r.dec==="Avancé")],["Écartés",c(r=>r.dec==="Écarté")],
+    ["Sains",live.filter(r=>r.grav===0).length,"g0"],["Mineurs",live.filter(r=>r.grav===1).length,"g1"],["Majeurs",live.filter(r=>r.grav===2).length,"g2"],["Bloquants",live.filter(r=>r.grav===3).length,"g3"],
+    ["Corrigés / validés",c(r=>visible(r)&&/corrig|valid/i.test(r.suivi))]];
+  document.getElementById("kpis").innerHTML=k.map(([l,v,cl])=>`<div class="kpi"><b class="${cl||""}">${v}</b><span>${l}</span></div>`).join("");
+  const n=live.length||1;
+  document.getElementById("bar").innerHTML=[0,1,2,3].map(g=>`<i title="${GL[g]}" style="width:${100*live.filter(r=>r.grav===g).length/n}%;background:var(--${["ok","info","warn","bad"][g]})"></i>`).join("");
+  const fc={};live.forEach(r=>new Set(r.bugs.map(b=>b[1])).forEach(x=>fc[x]=(fc[x]||0)+1));
+  const order=Object.keys(FAM).filter(x=>fc[x]);
+  document.getElementById("fam").innerHTML=order.map(x=>{const g=Math.max(...live.flatMap(r=>r.bugs.filter(b=>b[1]===x).map(b=>b[0])));return `<button data-f="${x}"><span><span class="g${g}">●</span> ${FAM[x]}</span><b>${fc[x]}</b></button>`}).join("");
+  document.querySelectorAll(".fam button").forEach(b=>b.onclick=()=>{famSel=famSel===b.dataset.f?"":b.dataset.f;document.querySelectorAll(".fam button").forEach(x=>x.classList.toggle("on",x.dataset.f===famSel));render()});
+  document.getElementById("fdec").disabled=!adv();
+  render();
+}
+function render(){
+  const q=document.getElementById("q").value.toLowerCase(),fd=document.getElementById("fdec").value,fg=document.getElementById("fgrav").value,fs=document.getElementById("fsec").value;
+  const rows=DATA.filter(r=>visible(r)&&(!fd||r.dec===fd)&&(fg===""||r.grav==fg)&&(!fs||r.sec===fs)&&(!famSel||r.bugs.some(b=>b[1]===famSel))&&
+    (!q||(r.nom+" "+r.cat+" "+r.why+" "+r.bugs.map(b=>b[2]).join(" ")+" "+r.suivi).toLowerCase().includes(q)));
+  document.getElementById("count").textContent=`${rows.length} objet(s) affiché(s)${adv()?"":" · essentiels seulement, cochez « Avancé » pour tout voir"}`;
+  let h="",last="";
+  for(const r of rows){
+    const g=r.sec+" › "+r.cat;if(g!==last){h+=`<tr class="grp"><td colspan="7">${esc(g)}</td></tr>`;last=g}
+    const bugs=r.bugs.length?`<ul class="b">${r.bugs.sort((a,b)=>b[0]-a[0]).map(b=>`<li><span class="g${b[0]}">●</span> ${esc(b[2])}</li>`).join("")}</ul>`:'<span class="g0">—</span>';
+    h+=`<tr><td><b>${esc(r.nom)}</b></td><td><span class="dec-${r.dec}">${esc(r.dec)}</span>${r.why?`<div class="why">${esc(r.why)}</div>`:""}</td>
+      <td><span class="tag g${r.grav}">${GL[r.grav]}</span></td><td>${bugs}</td><td class="n">${r.formes}${r.coupes?`<div class="why">${r.coupes} coupées</div>`:""}</td>
+      <td class="n">${r.taille?r.taille.toFixed(2)+" m":"—"}</td><td>${esc(r.suivi)}${r.note?`<div class="why">${esc(r.note)}</div>`:""}</td></tr>`;
+  }
+  document.getElementById("tb").innerHTML=h;
+}
+init();
+</script>
+</body>
+</html>

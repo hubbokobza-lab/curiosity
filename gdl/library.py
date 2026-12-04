@@ -1,0 +1,90 @@
+"""Index des objets et macros convertis en HSF (dossiers contenant scripts/)."""
+import os
+import json
+import unicodedata
+
+
+def norm(t):
+    return unicodedata.normalize("NFC", t).strip().lower()
+from .params import ParamSet
+
+
+class Part(object):
+    def __init__(self, path):
+        self.path = path
+        self.name = os.path.basename(path)
+        self._params = None
+
+    def script(self, name):
+        p = os.path.join(self.path, "scripts", name)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8-sig", errors="replace") as f:
+                return f.read()
+        return None
+
+    @property
+    def params(self):
+        if self._params is None:
+            self._params = ParamSet.from_xml(os.path.join(self.path, "paramlist.xml"))
+        return self._params
+
+    def __repr__(self):
+        return "Part(%s)" % self.name
+
+
+class Library(object):
+    def __init__(self, roots, cache_file=None):
+        self.roots = [roots] if isinstance(roots, str) else list(roots)
+        self.cache_file = cache_file
+        self.index = {}
+        self.duplicates = {}
+        self._load()
+
+    def _scan(self):
+        paths = []
+        for root in self.roots:
+            for dp, dn, _fn in os.walk(root):
+                if "scripts" in dn:
+                    paths.append(dp)
+                    dn[:] = [d for d in dn if d != "scripts"]
+        return sorted(paths)
+
+    def _load(self):
+        paths = None
+        if self.cache_file and os.path.exists(self.cache_file):
+            try:
+                with open(self.cache_file, encoding="utf-8") as f:
+                    data = json.load(f)
+                if data.get("roots") == self.roots:
+                    paths = data["paths"]
+            except (OSError, ValueError, KeyError):
+                paths = None
+        if paths is None:
+            paths = self._scan()
+            if self.cache_file:
+                try:
+                    with open(self.cache_file, "w", encoding="utf-8") as f:
+                        json.dump({"roots": self.roots, "paths": paths}, f)
+                except OSError:
+                    pass
+        self.paths = paths
+        for p in paths:
+            key = norm(os.path.basename(p))
+            if key in self.index:
+                self.duplicates.setdefault(key, [self.index[key].path]).append(p)
+            else:
+                self.index[key] = Part(p)
+
+    def find(self, name):
+        key = norm(name)
+        for cand in (key, key + " 27", key.replace("_", " ")):
+            if cand in self.index:
+                return self.index[cand]
+        return None
+
+    def is_macro(self, part):
+        return "macros" in part.path.lower()
+
+    def objects(self):
+        return [p for p in self.index.values()
+                if not self.is_macro(p) and os.path.exists(os.path.join(p.path, "scripts", "3d.gdl"))]

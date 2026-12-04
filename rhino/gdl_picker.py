@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+"""Sélecteur d'objets : arbre catégorie > famille, variantes, vignette, recherche."""
+import Rhino
+import Eto.Forms as ef
+import Eto.Drawing as ed
+
+
+class Picker(ef.Dialog[bool]):
+    def __init__(self, fams, vignette, extra=None):
+        ef.Dialog[bool].__init__(self)
+        self.Title = "Objets GDL"
+        self.Padding = ed.Padding(10)
+        self.Resizable = True
+        self.fams, self.vignette, self.extra = fams, vignette, extra or {}
+        self.result = None
+        self.cur = []
+
+        self.search = ef.SearchBox()
+        self.search.PlaceholderText = "Rechercher"
+        self.search.TextChanged += lambda s, e: self._fill()
+        # « Avancé » : affiche aussi les éléments de construction et équipements techniques
+        self.advanced = ef.CheckBox()
+        self.advanced.Text = "Avancé"
+        self.advanced.Checked = Picker.avance
+        self.advanced.CheckedChanged += self._toggle
+        self.tree = ef.TreeView()
+        self.tree.Size = ed.Size(300, 460)
+        self.tree.SelectionChanged += self._select
+        self.tree.Activated += lambda s, e: self._ok(None, None)
+
+        self.title = ef.Label()
+        self.title.Font = ed.Fonts.Sans(12, ed.FontStyle.Bold)
+        self.variants = ef.DropDown()
+        self.variants.SelectedIndexChanged += self._variant
+        self.image = ef.ImageView()
+        self.image.Size = ed.Size(256, 256)
+
+        right = ef.DynamicLayout()
+        right.Spacing = ed.Size(6, 8)
+        right.AddRow(self.title)
+        lab = ef.Label()
+        lab.Text = "Variante"
+        right.AddRow(lab, self.variants)
+        right.AddRow(self.image)
+        right.Add(None)
+
+        ok = ef.Button(); ok.Text = "Créer"; ok.Click += self._ok
+        ca = ef.Button(); ca.Text = "Annuler"; ca.Click += lambda s, e: self.Close(False)
+        self.DefaultButton, self.AbortButton = ok, ca
+
+        lay = ef.DynamicLayout()
+        lay.Spacing = ed.Size(8, 8)
+        lay.AddRow(self.search, self.advanced)
+        lay.AddRow(self.tree, right)
+        lay.AddSeparateRow(None, ca, ok)
+        self.Content = lay
+        self._fill()
+
+    avance = False  # mémorisé pendant la session Rhino
+
+    def _toggle(self, sender, e):
+        Picker.avance = bool(self.advanced.Checked)
+        self._fill()
+
+    def _fill(self):
+        q = (self.search.Text or "").lower()
+        avance = bool(self.advanced.Checked)
+        root = ef.TreeItemCollection()
+        groups = dict(self.fams)
+        if self.extra:
+            groups["Portés à la main"] = {k: [("", v, None)] for k, v in self.extra.items()}
+        for cat in sorted(groups):
+            ci = ef.TreeItem()
+            ci.Text = cat
+            for fam in sorted(groups[cat]):
+                if q and q not in fam.lower() and q not in cat.lower():
+                    continue
+                items = [t for t in groups[cat][fam] if avance or len(t) < 4 or t[3] == "Essentiel"]
+                if not items:
+                    continue
+                fi = ef.TreeItem()
+                n = len(items)
+                fi.Text = fam + ("  (%d)" % n if n > 1 else "")
+                fi.Tag = items
+                ci.Children.Add(fi)
+            if ci.Children.Count:
+                ci.Expanded = bool(q)
+                root.Add(ci)
+        self.tree.DataStore = root
+
+    def _select(self, sender, e):
+        it = self.tree.SelectedItem
+        if it is None or it.Tag is None:
+            return
+        self.cur = list(it.Tag)
+        self.title.Text = it.Text.split("  (")[0]
+        self.variants.Items.Clear()
+        for var, name, path in (t[:3] for t in self.cur):
+            self.variants.Items.Add(var or "unique")
+        self.variants.Enabled = len(self.cur) > 1
+        self.variants.SelectedIndex = 0
+
+    def _variant(self, sender, e):
+        i = self.variants.SelectedIndex
+        if i < 0 or i >= len(self.cur):
+            return
+        path = self.cur[i][2]  # (variante, nom, dossier[, niveau])
+        f = self.vignette(path) if path else None
+        self.image.Image = ed.Bitmap(f) if f else None
+
+    def _ok(self, sender, e):
+        i = self.variants.SelectedIndex
+        if 0 <= i < len(self.cur):
+            self.result = self.cur[i][1]
+            self.Close(True)
+
+
+def pick(fams, vignette, extra=None):
+    d = Picker(fams, vignette, extra)
+    return d.result if d.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None

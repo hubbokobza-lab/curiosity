@@ -1,0 +1,70 @@
+﻿! Lampe Rivage Rivage 22
+! Édition Boîte à Part, design Bouchaud Architectes (2024-2025)
+! Prescription, devis, échantillons : manon@boiteapart.com
+! Généré par editeurs/Boîte à Part/build_rivage.py : modifier le générateur, pas ce fichier.
+
+! ==============================================================================
+! CONSTANTS
+
+SCALE_DETAILED		= 50
+SCALE_SIMPLE		= 200
+
+CAMERA_DETAILED		= 4
+CAMERA_SIMPLE		= 12
+
+RESOL_DRAFT			= 6
+
+! ==============================================================================
+! ENUMS
+
+LOD_2D_MVO			= 1
+LOD_2D_SCALE		= 2
+LOD_2D_DETAILED		= 3
+LOD_2D_SIMPLE		= 4
+LOD_2D_DRAFT		= 5
+
+LOD_3D_MVO			= 1
+LOD_3D_SCALE		= 2
+LOD_3D_DETAILED		= 3
+LOD_3D_SIMPLE		= 4
+LOD_3D_DRAFT		= 5
+LOD_3D_OFF			= 6
+LOD_3D_CAMERA		= 7
+
+FORME_RONDE			= 1
+FORME_OBLONGUE		= 2
+
+! ==============================================================================
+! DIMENSIONS (relevées sur les 3dm Malàkio et les plans de fabrication)
+
+FORME						= 1
+SCONE_RADIUS				= 0.11		! rayon (rond) ou demi-largeur (oblong)
+SCONE_LENGTH				= 0.22		! longueur hors tout
+SCONE_ENTRAXE				= SCONE_LENGTH - 2 * SCONE_RADIUS	! entre centres des demi-cercles
+SCONE_THICKNESS				= 10/1000	! abat-jour Malàkio
+CHAMFER_STRAIGHT			= 3/1000	! partie droite côté mur
+CHAMFER_WIDTH				= 10/1000	! retrait du chanfrein en façade
+
+HOLE_RADIUS					= 51.1/2000
+
+COVER_HEIGHT				= 50/1000	! bague Malàkio Ø136 x 50
+COVER_RADIUS				= 136/2000
+COVER_THICKNESS				= 10/1000
+COVER_INTERIOR_RADIUS		= COVER_RADIUS - COVER_THICKNESS
+
+HOSE_CLAMP_THICKNESS		= 2.5/1000	! bague de serrage laiton
+HOSE_CLAMP_HOLE_RADIUS		= HOLE_RADIUS - HOSE_CLAMP_THICKNESS
+
+LAMPE_RADIUS				= 95/2000	! globe porcelaine G95, culot E27
+
+ROTATION					= 0
+NSEG						= 24		! segments par demi-cercle (oblong)
+NP							= 2 * (NSEG + 1)
+
+! ==============================================================================
+! CALCULATIONS
+
+LAMPE_PUSH					= LAMPE_RADIUS - SQR(LAMPE_RADIUS**2 - HOSE_CLAMP_HOLE_RADIUS**2)
+LAMPE_ANGLE					= 2 * ASN(HOSE_CLAMP_HOLE_RADIUS / LAMPE_RADIUS)
+GLOBE_X						= COVER_HEIGHT + SCONE_THICKNESS + LAMPE_RADIUS - LAMPE_PUSH
+DEPTH						= GLOBE_X + LAMPE_RADIUS	! saillie totale depuis le mur

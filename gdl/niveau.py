@@ -1,0 +1,67 @@
+"""Niveau d'un objet de la bibliothèque, partagé par le sélecteur Rhino et le diagnostic.
+
+- Essentiel : ce qu'un utilisateur humain cherche (mobilier, équipement, éclairage, extérieur).
+  Seul niveau visible par défaut.
+- Avancé : éléments de construction et équipements techniques. Cachés par défaut, affichés
+  avec la coche « Avancé ». Restent disponibles, par exemple pour une IA.
+- Écarté : non-objets (gabarits, composants de mur-rideau, RoofMaker), jamais proposés.
+
+Exceptions objet par objet : tri_manuel.csv (Nom;Décision;Motif), à la racine du projet.
+"""
+import os, re, csv, unicodedata
+
+ESSENTIEL, AVANCE, ECARTE = "Essentiel", "Avancé", "Écarté"
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+SOUS_SECTION = {
+    "Eléments de construction": (AVANCE, "Élément de construction (charpente, profilés, murs, toiture…)"),
+    "Constructions spéciales": (AVANCE, "Élément de construction"),
+    "Mécanique": (AVANCE, "Équipement technique (CVC, sécurité incendie, énergie)"),
+    "Bibliothèque RoofMaker": (ECARTE, "Outil de toiture lié au moteur Archicad"),
+    "Modèles LPM": (ECARTE, "Gabarits vides du Library Part Maker"),
+}
+CATEGORIE = {
+    "Foyers, fours, cheminées": (ESSENTIEL, ""),
+    "Formes basiques": (AVANCE, "Formes primitives : Rhino les fait nativement"),
+    "Sports": (AVANCE, "Terrains et équipements sportifs"),
+    "Cadre": (ECARTE, "Composant de mur-rideau"),
+    "Panneau": (ECARTE, "Composant de mur-rideau (Panneau / Porte / Fenêtre MR)"),
+}
+_ANCIENS = {"garder": ESSENTIEL, "écarter": AVANCE, "à discuter": AVANCE}
+_MANUEL = None
+
+
+def _clean(n):
+    n = unicodedata.normalize("NFC", n).strip()
+    n = re.sub(r"^\d+(\.\d+)?\s*", "", n)
+    return n[:-3] if n.endswith(" 27") else n
+
+
+def manuel():
+    global _MANUEL
+    if _MANUEL is None:
+        _MANUEL = {}
+        fn = os.path.join(ROOT, "tri_manuel.csv")
+        if os.path.exists(fn):
+            with open(fn, encoding="utf-8-sig") as f:
+                for r in csv.DictReader(f, delimiter=";"):
+                    nom = _clean(r.get("Nom", ""))
+                    dec = (r.get("Décision") or "").strip()
+                    dec = _ANCIENS.get(dec.lower(), dec)
+                    if nom and dec in (ESSENTIEL, AVANCE, ECARTE):
+                        _MANUEL[nom] = (dec, (r.get("Motif") or "").strip() + " (manuel)")
+    return _MANUEL
+
+
+def niveau(path):
+    """(niveau, motif) d'un objet à partir de son dossier HSF."""
+    parts = unicodedata.normalize("NFC", path).replace(os.sep, "/").split("/")
+    nom, cat = _clean(parts[-1]), _clean(parts[-2])
+    if nom in manuel():
+        return manuel()[nom]
+    if cat in CATEGORIE:
+        return CATEGORIE[cat]
+    for p in parts[:-1]:
+        if _clean(p) in SOUS_SECTION:
+            return SOUS_SECTION[_clean(p)]
+    return ESSENTIEL, ""

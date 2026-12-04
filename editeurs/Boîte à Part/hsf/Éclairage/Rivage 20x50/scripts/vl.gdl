@@ -1,0 +1,24 @@
+﻿! ==============================================================================
+! MULTIPLE CHOICES
+
+values{2} "iDetlevel2D"	LOD_2D_MVO,			"Selon les options de vue",
+						LOD_2D_SCALE,		"Selon l'échelle",
+						LOD_2D_DETAILED,	"Détaillé",
+						LOD_2D_SIMPLE,		"Simple",
+						LOD_2D_DRAFT,		"Esquisse"
+
+values{2} "iDetlevel3D"	LOD_3D_MVO,			"Selon les options de vue",
+						LOD_3D_SCALE,		"Selon l'échelle",
+						LOD_3D_CAMERA,		"Selon la distance caméra",
+						LOD_3D_DETAILED,	"Détaillé",
+						LOD_3D_SIMPLE,		"Simple",
+						LOD_3D_DRAFT,		"Esquisse",
+						LOD_3D_OFF,			"Masqué"
+
+values "xx_rotation" range [0, 360)
+
+! ==============================================================================
+! PARAMETERS UPDATES
+
+lock "xx_editeur", "xx_designer", "xx_contact"
+hideparameter all "A", "B"

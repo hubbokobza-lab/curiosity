@@ -1,0 +1,401 @@
+# -*- coding: utf-8 -*-
+"""Conversion d'une scène neutre (gdl.scene) en géométrie Rhino.
+
+Les coupes (cutplane, cutpoly...) sont lues par l'interpréteur mais pas encore
+appliquées ici.
+"""
+import math, colorsys, zlib
+import Rhino.Geometry as rg
+
+TOL = 1e-4
+
+
+def xform(m):
+    t = rg.Transform(1.0)
+    for r in range(4):
+        for c in range(4):
+            t[r, c] = m[r * 4 + c]
+    return t
+
+
+def material_rgb(mat):
+    """Couleur stable par matériau (en attendant la table des matériaux Archicad)."""
+    h = zlib.crc32(str(mat).encode("utf-8")) % 360
+    r, g, b = colorsys.hls_to_rgb(h / 360.0, 0.62, 0.30)
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+def _solid(b):
+    if b is None:
+        return None
+    try:
+        if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+            b.Flip()
+    except Exception:
+        pass
+    return b
+
+
+def _cap(b):
+    if b is None:
+        return None
+    c = b.CapPlanarHoles(TOL)
+    return _solid(c if c is not None else b)
+
+
+def _closed_curve(pts, z=0.0):
+    p3 = [rg.Point3d(x, y, z) for (x, y) in pts]
+    p3.append(p3[0])
+    return rg.PolylineCurve(p3)
+
+
+def _planar(contours, z=0.0):
+    crvs = [_closed_curve(c, z) for c in contours if len(c) >= 3]
+    if not crvs:
+        return []
+    res = rg.Brep.CreatePlanarBreps(crvs, TOL)
+    return list(res) if res else []
+
+
+def _extrude_faces(contours, vec):
+    out = []
+    path = rg.LineCurve(rg.Point3d.Origin, rg.Point3d(vec[0], vec[1], vec[2]))
+    for pb in _planar(contours):
+        for f in pb.Faces:
+            b = f.CreateExtrusion(path, True)
+            if b is not None:
+                out.append(_solid(b))
+    return out
+
+
+def _revolve_z(profile_pts, resol):
+    crv = rg.PolylineCurve([rg.Point3d(x, 0, z) for (x, z) in profile_pts])
+    rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 0, 2 * math.pi)
+    return _cap(rs.ToBrep()) if rs else None
+
+
+def _frame_at(p, t):
+    t = rg.Vector3d(t)
+    t.Unitize()
+    up = rg.Vector3d(0, 0, 1)
+    if abs(t * up) > 0.999:
+        x = rg.Vector3d(1, 0, 0)
+    else:
+        y = up - t * (t * up)
+        y.Unitize()
+        x = rg.Vector3d.CrossProduct(y, t)
+    y = rg.Vector3d.CrossProduct(t, x)
+    return rg.Plane(p, x, y)
+
+
+def _sweep(profile, path_pts):
+    if len(path_pts) < 2 or len(profile) < 2:
+        return []
+    rail = rg.PolylineCurve(path_pts)
+    t = path_pts[1] - path_pts[0]
+    pl = _frame_at(path_pts[0], t)
+    shape = rg.PolylineCurve([pl.PointAt(u, w) for (u, w) in profile] + [pl.PointAt(*profile[0])])
+    res = rg.Brep.CreateFromSweep(rail, shape, False, TOL)
+    return [_cap(b) for b in res] if res else []
+
+
+def shape_to_geometry(s):
+    p, k = s.params, s.kind
+    out = []
+    if k == "block":
+        a, b, c = p["a"], p["b"], p["c"]
+        bb = rg.BoundingBox(rg.Point3d(min(0, a), min(0, b), min(0, c)), rg.Point3d(max(0, a), max(0, b), max(0, c)))
+        if bb.IsValid and a and b and c:
+            out.append(rg.Box(bb).ToBrep())
+    elif k == "cylind":
+        if p["r"] and p["h"]:
+            out.append(rg.Cylinder(rg.Circle(rg.Plane.WorldXY, abs(p["r"])), p["h"]).ToBrep(True, True))
+    elif k == "cone":
+        b = _revolve_z([(0, 0), (abs(p["r1"]), 0), (abs(p["r2"]), p["h"]), (0, p["h"])], 0)
+        out.append(b)
+    elif k == "sphere":
+        out.append(rg.Sphere(rg.Point3d.Origin, abs(p["r"])).ToBrep())
+    elif k == "ellips":
+        r, h = abs(p["r"]), p["h"]
+        n = 16
+        pts = [(0, 0)] + [(r * math.cos(math.pi / 2 * i / n), h * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+        out.append(_revolve_z(pts, n))
+    elif k in ("prism", "cprism"):
+        if p["h"]:
+            out.extend(_extrude_faces(s.contours, (0, 0, p["h"])))
+    elif k == "extrude":
+        out.extend(_extrude_faces(s.contours, p["vec"]))
+    elif k == "revolve":
+        alpha = math.radians(p["alpha"] or 360)
+        for c in s.contours:
+            crv = rg.PolylineCurve([rg.Point3d(x, y, 0) for (x, y) in c] + [rg.Point3d(c[0][0], c[0][1], 0)])
+            rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), 0, alpha)
+            if rs:
+                out.append(_cap(rs.ToBrep()))
+    elif k == "tube":
+        path = [rg.Point3d(x, y, z) for (x, y, z, _a) in p["path"]][1:-1]
+        for c in s.contours:
+            out.extend(_sweep(c, path))
+    elif k == "sweep":
+        crvs = []
+        n = max(1, len(p["path"]) - 1)
+        for i, (x, y, z) in enumerate(p["path"]):
+            f = 1.0 + (p["scale"] - 1.0) * i / n
+            ang = math.radians(p["alpha"] * i / n)
+            for c in s.contours[:1]:
+                pts = [rg.Point3d(x + f * (u * math.cos(ang) - w * math.sin(ang)),
+                                  y + f * (u * math.sin(ang) + w * math.cos(ang)), z) for (u, w) in c]
+                crvs.append(rg.PolylineCurve(pts + [pts[0]]))
+        if len(crvs) >= 2:
+            res = rg.Brep.CreateFromLoft(crvs, rg.Point3d.Unset, rg.Point3d.Unset, rg.LoftType.Straight, False)
+            out.extend(_cap(b) for b in (res or []))
+    elif k == "elbow":
+        r1, a, r2 = p["r1"], math.radians(p["alpha"]), abs(p["r2"])
+        mid = rg.Point3d(r1 - r1 * math.cos(a / 2), 0, r1 * math.sin(a / 2))
+        end = rg.Point3d(r1 - r1 * math.cos(a), 0, r1 * math.sin(a))
+        arc = rg.ArcCurve(rg.Arc(rg.Point3d.Origin, mid, end))
+        res = rg.Brep.CreatePipe(arc, r2, False, rg.PipeCapMode.Flat, True, TOL, 0.01)
+        out.extend(_solid(b) for b in (res or []))
+    elif k == "poly":
+        out.extend(_planar(s.contours))
+    elif k == "plane":
+        pts = [rg.Point3d(*q) for q in p["points"]]
+        if len(pts) >= 3:
+            res = rg.Brep.CreatePlanarBreps([rg.PolylineCurve(pts + [pts[0]])], TOL)
+            out.extend(res or [])
+    elif k == "ruled":
+        a = [rg.Point3d(*q) for q in p["top"]]
+        b = [rg.Point3d(*q) for q in p["bottom"]]
+        if len(a) >= 2 and len(a) == len(b):
+            res = rg.Brep.CreateFromLoft([rg.PolylineCurve(a), rg.PolylineCurve(b)], rg.Point3d.Unset,
+                                         rg.Point3d.Unset, rg.LoftType.Straight, False)
+            out.extend(res or [])
+    elif k == "body":
+        m = rg.Mesh()
+        for v in p["vertices"]:
+            m.Vertices.Add(*v)
+        for ring in p["polygons"]:
+            ids = [i - 1 for i in ring]
+            for j in range(1, len(ids) - 1):
+                m.Faces.AddFace(ids[0], ids[j], ids[j + 1])
+        m.Normals.ComputeNormals()
+        m.Compact()
+        out.append(m)
+    elif k == "line":
+        a, b = p["points"]
+        out.append(rg.LineCurve(rg.Point3d(*a), rg.Point3d(*b)))
+    elif k == "pline":
+        pts = [rg.Point3d(*q) for q in p["points"]]
+        if p.get("closed") and pts:
+            pts.append(pts[0])
+        if len(pts) >= 2:
+            out.append(rg.PolylineCurve(pts))
+    elif k == "csg":
+        out.extend(_csg(p["tree"]))
+    t = xform(s.matrix)
+    res = []
+    for g in out:
+        if g is None:
+            continue
+        if not g.Transform(t):
+            try:
+                g = g.ToNurbs() if hasattr(g, "ToNurbs") else g
+                g.Transform(t)
+            except Exception:
+                continue
+        res.append(g)
+    if s.cuts:
+        try:
+            res = apply_cuts(res, s.cuts)
+        except Exception:
+            pass
+    return res
+
+
+# ----------------------------------------------------------------------------
+# Groupes solides GDL (ADDGROUP / SUBGROUP / ISECTGROUP)
+# ----------------------------------------------------------------------------
+def _as_brep(g):
+    if isinstance(g, rg.Brep):
+        return g
+    if isinstance(g, rg.Mesh):
+        return rg.Brep.CreateFromMesh(g, True)
+    return None
+
+
+def _inside(x, cutters):
+    """Vrai si le centre de x est dans l'un des solides cutters (pièce réellement enlevée)."""
+    c = x.GetBoundingBox(True).Center
+    for b in cutters:
+        try:
+            if b.IsSolid and b.IsPointInside(c, TOL, False):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _csg(t):
+    """Arbre de groupe -> liste de Breps. Si un booléen échoue, on garde l'opérande gauche."""
+    if t[0] == "leaf":
+        out = []
+        for sh in t[1]:
+            for g in shape_to_geometry(sh):
+                b = _as_brep(g)
+                if b is not None:
+                    out.append(b)
+        return out
+    a, b = _csg(t[1]), _csg(t[2])
+    if t[0] == "add":
+        return a + b
+    if not a:
+        return []
+    if t[0] == "sub":
+        if not b:
+            return a
+        out = []
+        for x in a:
+            try:
+                res = rg.Brep.CreateBooleanDifference([x], b, TOL)
+            except Exception:
+                res = None
+            if res:
+                out.extend(res)
+            elif res is None or not _inside(x, b):
+                out.append(x)   # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce
+        return out
+    # isect
+    if not b:
+        return []
+    try:
+        res = rg.Brep.CreateBooleanIntersection(a, b, TOL)
+    except Exception:
+        res = None
+    return list(res) if res else a
+
+
+def scene_to_geometry(scene):
+    """Liste (géométrie, couleur, kind) au format attendu par gdl_core."""
+    out, failed = [], {}
+    for s in scene.shapes:
+        try:
+            geos = shape_to_geometry(s)
+        except Exception:
+            geos = []
+        if not geos:
+            failed[s.kind] = failed.get(s.kind, 0) + 1
+        rgb = material_rgb(s.material)
+        for g in geos:
+            out.append((g, rgb, "line" if isinstance(g, rg.Curve) else "solid"))
+    return out, failed
+
+
+# ----------------------------------------------------------------------------
+# Coupes GDL
+# ----------------------------------------------------------------------------
+BIG = 50.0
+
+
+def _cut_plane(c):
+    """Plan dont la normale pointe vers la partie à enlever (repère local de la coupe)."""
+    a = list(c["args"])
+    var = c.get("variant") or 1
+    if var == 2 and a:
+        a = [a[0]]
+    side = 0
+    if len(a) >= 4:
+        side = int(a[3])
+        a = a[:3]
+    if len(a) >= 5:
+        a = a[:3]
+    if not a or all(abs(x) < 1e-12 for x in a[:3]):
+        pl = rg.Plane(rg.Point3d.Origin, rg.Vector3d(0, 0, 1))
+    elif len(a) == 1:
+        t = math.radians(a[0])
+        pl = rg.Plane(rg.Point3d.Origin, rg.Vector3d(0, -math.sin(t), math.cos(t)))
+    else:
+        # plan d'intersections x/X + y/Y + z/Z = 1 ; coordonnée nulle = parallèle à l'axe
+        X = a[0]
+        Y = a[1]
+        Z = a[2] if len(a) > 2 else 0.0
+        n = rg.Vector3d(1.0 / X if abs(X) > 1e-12 else 0.0,
+                        1.0 / Y if abs(Y) > 1e-12 else 0.0,
+                        1.0 / Z if abs(Z) > 1e-12 else 0.0)
+        L = n.Length
+        if L < 1e-12:
+            return None
+        o = rg.Point3d(n.X / (L * L), n.Y / (L * L), n.Z / (L * L))   # point du plan le plus proche de l'origine
+        pl = rg.Plane(o, n)   # normale côté opposé à l'origine
+    if side % 2 == 1:
+        pl.Flip()
+    return pl
+
+
+def _tube(c):
+    pts = c.get("contour") or []
+    if len(pts) < 3:
+        return None
+    v = rg.Vector3d(*c["vec"])
+    if v.Length < 1e-12:
+        v = rg.Vector3d(0, 0, 1)
+    v.Unitize()
+    ext = c.get("extent", "infinite")
+    if c["kind"] == "cutform" and c.get("method", 1) != 1:
+        return None
+    d = c.get("d", 0.0) or 0.0
+    if ext == "infinite":
+        z0, z1 = -BIG, BIG
+    elif ext == "finite":
+        z0, z1 = 0.0, d
+    else:
+        z0, z1 = d, BIG if c["kind"] == "cutpolya" else -BIG
+    if c["kind"] == "cutpoly":
+        z0, z1 = -BIG, BIG
+    lo, hi = min(z0, z1), max(z0, z1)
+    base = [rg.Point3d(x, y, 0) + v * lo for (x, y) in pts]
+    crv = rg.PolylineCurve(base + [base[0]])
+    srf = rg.Surface.CreateExtrusion(crv, v * (hi - lo))
+    if srf is None:
+        return None
+    b = srf.ToBrep().CapPlanarHoles(TOL)
+    return _solid(b)
+
+
+def _apply_cut(geo, c):
+    if not isinstance(geo, rg.Brep):
+        return [geo]
+    t = xform(c["matrix"])
+    if c["kind"] == "cutplane":
+        pl = _cut_plane(c)
+        if pl is None:
+            return [geo]
+        pl.Transform(t)
+        parts = geo.Trim(pl, TOL)
+        if parts is None or len(parts) == 0:
+            # entièrement d'un côté : on teste un point
+            bb = geo.GetBoundingBox(True)
+            return [] if pl.DistanceTo(bb.Center) > 0 else [geo]
+        return [_cap(p) for p in parts]
+    cutter = _tube(c)
+    if cutter is None:
+        return [geo]
+    cutter.Transform(t)
+    try:
+        if c.get("outside"):
+            res = rg.Brep.CreateBooleanIntersection(geo, cutter, TOL)
+        else:
+            res = rg.Brep.CreateBooleanDifference(geo, cutter, TOL)
+    except Exception:
+        res = None
+    if res is None:
+        return [geo]
+    return list(res)
+
+
+def apply_cuts(geos, cuts):
+    for c in cuts:
+        out = []
+        for g in geos:
+            out.extend(x for x in _apply_cut(g, c) if x is not None)
+        geos = out
+    return geos

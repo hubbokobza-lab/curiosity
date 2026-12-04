@@ -1,0 +1,100 @@
+﻿! ==============================================================================
+! MAIN
+! ==============================================================================
+
+ui_dialog "Lampe Rivage 22 cm, Boîte à Part"
+
+pages = 3
+
+dim title [3]
+	title [1] = "Lampe Rivage"
+	title [2] = "Représentation 2D"
+	title [3] = "Représentation 3D"
+
+dim icon [3]
+	icon [1] = "menu_settings"
+	icon [2] = "menu_2D"
+	icon [3] = "menu_3D"
+
+for page = 1 to pages
+	ui_page page, -1, title[page], icon[page]
+	ui_current_page gs_ui_current_page
+	gosub page
+next page
+
+end
+
+! ==============================================================================
+! SUBROUTINES
+! ==============================================================================
+1 :
+	x1 = 5 : x2 = 120 : dx1 = 110 : dx2 = 100 : y = 5
+
+	ui_style 0, 1
+	ui_outfield "Lampe Rivage, 22 cm", x1, y, 220, 18
+	ui_style 0, 0
+	y = y + 22
+	ui_outfield "Applique murale décorative, IP44", x1, y, 220, 15 : y = y + 15
+	ui_outfield "Modèle rond, Ø 22 cm", x1, y, 220, 15 : y = y + 15
+	ui_outfield "Abat-jour Malàkio, globe G95 E27", x1, y, 220, 15 : y = y + 24
+
+	ui_outfield "Hauteur de l'axe", x1, y + 3, dx1, 18
+	ui_infield "ZZYZX", x2, y, dx2, 20 : y = y + 25
+	ui_outfield "Identifiant", x1, y + 3, dx1, 18
+	ui_infield "xx_tag", x2, y, dx2, 20 : y = y + 25
+
+	ui_pict "#logo_boite_a_part", x1, 185, 130, 65, 1+2
+
+	ui_separator 230, 5, 230, 250
+
+	x1 = 245 : x2 = 365
+	y = 5
+	ui_style 0, 1
+	ui_outfield "Matériaux", x1, y, dx1, 18
+	ui_style 0, 0
+	y = y + 22
+	ui_outfield "Abat-jour", x1, y + 3, dx1, 18
+	ui_infield "xx_mat_lightshade", x2, y, dx2, 20 : y = y + 25
+	ui_outfield "Bague de serrage", x1, y + 3, dx1, 18
+	ui_infield "xx_mat_hose_clamp", x2, y, dx2, 20 : y = y + 25
+	ui_outfield "Globe", x1, y + 3, dx1, 18
+	ui_infield "xx_mat_light_globe", x2, y, dx2, 20 : y = y + 30
+
+	ui_style 0, 1
+	ui_outfield "Prescrire Rivage", x1, y, 220, 18
+	ui_style 0, 0
+	y = y + 20
+	ui_outfield "Édition Boîte à Part, design Bouchaud Architectes", x1, y, 225, 15 : y = y + 16
+	ui_outfield "Devis, échantillons : Manon, manon@boiteapart.com", x1, y, 225, 15 : y = y + 18
+	ui_button ui_link, "Écrire à Manon", x1, y, 105, 22, 11, "mailto:manon@boiteapart.com?subject=Prescription%20lampe%20Rivage%2022%20cm"
+	ui_button ui_link, "Bouchaud Architectes", x1 + 110, y, 110, 22, 12, "https://bouchaudarchitectes.com"
+	y = y + 28
+	ui_outfield "Fabriqué par AzureLighting à Rambouillet", x1, y, 225, 13 : y = y + 14
+	ui_outfield "et Malàkio en Pays de la Loire", x1, y, 225, 13
+return
+
+! ------------------------------------------------------------------------------
+2 :
+	id = 1
+	n = 1
+	ui_listfield id, 0, 5, 444, 266, 1
+	ui_listitem n, id, "iDetlevel2D", 0, "list_iDetlevel2D" : n = n + 1
+	ui_listitem n, id, "xx_2D" : n = n + 1
+	ui_listitem n, id, "gs_cont_pen", 1, "list_pen" : n = n + 1
+	ui_listitem n, id, "xx_line_type", 1, "list_line_type" : n = n + 1
+	ui_listitem n, id, "gs_fill_type", 1, "list_fill_type" : n = n + 1
+return
+
+! ------------------------------------------------------------------------------
+3 :
+	id = 2
+	n = 1
+	ui_listfield id, 0, 5, 444, 266, 1
+	ui_listitem n, id, "iDetlevel3D", 0, "list_iDetlevel3D" : n = n + 1
+	ui_listitem n, id, "xx_3D" : n = n + 1
+	ui_listitem n, id, "gs_resol", 1, "list_resol" : n = n + 1
+	ui_listitem n, id, "gs_shadow", 1, "list_shadow" : n = n + 1
+	ui_listitem n, id, "xx_mat_lightshade" : n = n + 1
+	ui_listitem n, id, "xx_mat_hose_clamp" : n = n + 1
+	ui_listitem n, id, "xx_mat_light_globe" : n = n + 1
+return

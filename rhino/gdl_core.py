@@ -1,0 +1,554 @@
+# -*- coding: utf-8 -*-
+"""
+gdl_core : moteur commun des objets paramétriques GDL portés sur Rhino.
+
+Principe : une définition de bloc par jeu de paramètres. Les paramètres sont
+stockés en JSON dans l'instance (user text). Modifier = régénérer la définition
+et remplacer l'instance en gardant sa position.
+Conventions GDL conservées : noms de paramètres, longueurs en mètres en interne.
+"""
+import json, hashlib, math
+import Rhino
+import Rhino.Geometry as rg
+import Rhino.DocObjects as rdo
+import scriptcontext as sc
+import rhinoscriptsyntax as rs
+import Eto.Forms as ef
+import Eto.Drawing as ed
+from System.Drawing import Color
+
+USER_ID = "GDL_ID"
+USER_PARAMS = "GDL_PARAMS"
+GUIDE_LAYER = "GDL Encombrement"
+
+
+# ----------------------------------------------------------------------------
+# Description des paramètres (calquée sur paramlist.xml)
+# ----------------------------------------------------------------------------
+class P(object):
+    """kind : length | int | real | bool | color | string | title"""
+    def __init__(self, name, label, kind, default=None, lo=None, hi=None, options=None):
+        self.name, self.label, self.kind = name, label, kind
+        self.default, self.lo, self.hi = default, lo, hi
+        self.options = options or []   # kind "choice" : [(valeur, libellé)]
+
+
+def defaults_of(tabs, general):
+    vals = {}
+    for p in general:
+        vals[p.name] = p.default
+    for _t, sections in tabs:
+        for p in sections:
+            if p.kind != "title":
+                vals[p.name] = p.default
+    return vals
+
+
+# ----------------------------------------------------------------------------
+# Unités : GDL en mètres, document Rhino dans son unité
+# ----------------------------------------------------------------------------
+def unit_factor(doc):
+    return Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Meters, doc.ModelUnitSystem)
+
+
+def unit_label(doc):
+    return {Rhino.UnitSystem.Millimeters: "mm", Rhino.UnitSystem.Centimeters: "cm",
+            Rhino.UnitSystem.Meters: "m"}.get(doc.ModelUnitSystem, str(doc.ModelUnitSystem))
+
+
+# ----------------------------------------------------------------------------
+# Boîte de dialogue : même organisation que dans Archicad (onglets)
+# ----------------------------------------------------------------------------
+class OptionsDialog(ef.Dialog[bool]):
+    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None):
+        ef.Dialog[bool].__init__(self)
+        self.preview_fn = preview
+        self.Title = title
+        self.Padding = ed.Padding(12)
+        self.Resizable = False
+        self.k, self.ulabel, self.constrain = k, ulabel, constrain
+        self.values = dict(values)
+        self.ctrl = {}
+        self.changed, self._quiet = "", False
+        self.general, self.tabs = general, tabs
+
+        layout = ef.DynamicLayout()
+        layout.Spacing = ed.Size(6, 6)
+
+        # bloc dimensions, toujours visible (comme le panneau général d'Archicad)
+        layout.AddRow(self._section(general))
+
+        tc = ef.TabControl()
+        for ttl, params in tabs:
+            page = ef.TabPage()
+            page.Text = ttl
+            page.Content = self._section(params)
+            tc.Pages.Add(page)
+        if preview is not None:
+            self.view = PreviewView()
+            self.view.Size = ed.Size(340, 340)
+            self.timer = ef.UITimer()
+            self.timer.Interval = 0.35
+            self.timer.Elapsed += self._refresh
+            row = ef.DynamicLayout()
+            row.Spacing = ed.Size(8, 8)
+            row.AddRow(tc, self.view)
+            layout.AddRow(row)
+            self._hook()
+            self._refresh(None, None)
+        else:
+            layout.AddRow(tc)
+
+        ok = ef.Button()
+        ok.Text = "OK"
+        ok.Click += self._on_ok
+        cancel = ef.Button()
+        cancel.Text = "Annuler"
+        cancel.Click += self._on_cancel
+        self.DefaultButton = ok
+        self.AbortButton = cancel
+        layout.AddSeparateRow(None, cancel, ok)
+        self.Content = layout
+
+    # -- aperçu
+    def _hook(self):
+        for name, c in self.ctrl.items():
+            h = (lambda n: (lambda s, e: self._changed(n)))(name)
+            if isinstance(c, ef.DropDown):
+                c.SelectedIndexChanged += h
+            elif isinstance(c, ef.CheckBox):
+                c.CheckedChanged += h
+            elif isinstance(c, ef.NumericStepper):
+                c.ValueChanged += h
+            elif isinstance(c, ef.TextBox):
+                c.TextChanged += h
+
+    def _changed(self, name):
+        if self._quiet:
+            return
+        self.changed = name
+        if getattr(self, "timer", None) is not None:
+            self.timer.Stop()
+            self.timer.Start()
+
+    def _apply_constrain(self):
+        vals = _call_constrain(self.constrain, self._collect(), self.changed)
+        self.changed = ""
+        self.values = dict(vals)   # garde les paramètres cachés recalculés (ex. iStyle)
+        self._push(vals)
+        return vals
+
+    def _push(self, vals):
+        """Reporte dans les champs les valeurs corrigées par le script des valeurs."""
+        self._quiet = True
+        try:
+            for p in list(self.general) + [q for _t, ps in self.tabs for q in ps]:
+                c = self.ctrl.get(p.name)
+                if c is None or p.name not in vals:
+                    continue
+                v = vals[p.name]
+                try:
+                    if p.kind == "choice":
+                        for i, (val, _l) in enumerate(p.options):
+                            if _same(val, v) and c.SelectedIndex != i:
+                                c.SelectedIndex = i
+                    elif p.kind == "length" and abs(float(c.Value) - float(v) * self.k) > 1e-6:
+                        c.Value = float(v) * self.k
+                    elif p.kind in ("int", "real") and abs(float(c.Value) - float(v)) > 1e-9:
+                        c.Value = float(v)
+                    elif p.kind == "bool":
+                        c.Checked = bool(v)
+                except Exception:
+                    pass
+        finally:
+            self._quiet = False
+
+    def _refresh(self, sender, e):
+        if sender is not None:
+            self.timer.Stop()
+        try:
+            geos = self.preview_fn(self._apply_constrain())
+            self.view.set_geometry(geos)
+        except Exception as ex:
+            print("aperçu : %s" % ex)
+
+    # -- construction des champs
+    def _section(self, params):
+        t = ef.DynamicLayout()
+        t.Padding = ed.Padding(8)
+        t.Spacing = ed.Size(6, 4)
+        for p in params:
+            if p.kind == "title":
+                lbl = ef.Label()
+                lbl.Text = p.label
+                lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
+                t.AddRow(lbl)
+                continue
+            lab = ef.Label()
+            lab.Text = p.label + (" (%s)" % self.ulabel if p.kind == "length" else "")
+            c = self._make(p)
+            self.ctrl[p.name] = c
+            t.AddRow(lab, c)
+        t.Add(None)
+        return t
+
+    def _make(self, p):
+        v = self.values.get(p.name, p.default)
+        if p.kind in ("length", "int", "real"):
+            c = ef.NumericStepper()
+            if p.kind == "length":
+                c.DecimalPlaces = 1
+                c.Increment = 10.0 * self.k / 1000.0 if self.k < 10 else 1.0
+                c.Value = float(v) * self.k
+                if p.lo is not None: c.MinValue = float(p.lo) * self.k
+                if p.hi is not None: c.MaxValue = float(p.hi) * self.k
+            elif p.kind == "int":
+                c.DecimalPlaces = 0
+                c.Increment = 1.0
+                c.Value = float(v)
+                if p.lo is not None: c.MinValue = float(p.lo)
+                if p.hi is not None: c.MaxValue = float(p.hi)
+            else:
+                c.DecimalPlaces = 2
+                c.Value = float(v)
+            c.Width = 90
+            return c
+        if p.kind == "choice":
+            c = ef.DropDown()
+            idx = 0
+            for i, (val, lab) in enumerate(p.options):
+                c.Items.Add(lab)
+                if _same(val, v):
+                    idx = i
+            c.SelectedIndex = idx
+            return c
+        if p.kind == "bool":
+            c = ef.CheckBox()
+            c.Checked = bool(v)
+            return c
+        if p.kind == "color":
+            c = ef.ColorPicker()
+            c.Value = ed.Color.FromArgb(int(v[0]), int(v[1]), int(v[2]))
+            return c
+        c = ef.TextBox()
+        c.Text = "" if v is None else str(v)
+        c.Width = 220
+        return c
+
+    # -- lecture
+    def _collect(self):
+        out = dict(self.values)
+        for p in list(self.general) + [q for _t, ps in self.tabs for q in ps]:
+            if p.kind == "title":
+                continue
+            c = self.ctrl[p.name]
+            if p.kind == "choice":
+                i = c.SelectedIndex
+                if 0 <= i < len(p.options):
+                    out[p.name] = p.options[i][0]
+            elif p.kind == "length":
+                out[p.name] = float(c.Value) / self.k
+            elif p.kind == "int":
+                out[p.name] = int(c.Value)
+            elif p.kind == "real":
+                out[p.name] = float(c.Value)
+            elif p.kind == "bool":
+                out[p.name] = 1 if c.Checked else 0
+            elif p.kind == "color":
+                col = c.Value
+                out[p.name] = [int(col.R * 255), int(col.G * 255), int(col.B * 255)]
+            else:
+                out[p.name] = c.Text
+        return out
+
+    def _on_ok(self, sender, e):
+        self.values = self._apply_constrain()   # script des valeurs (vl.gdl)
+        self.Close(True)
+
+    def _on_cancel(self, sender, e):
+        self.Close(False)
+
+
+def _same(a, b):
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def _call_constrain(fn, vals, changed):
+    try:
+        return fn(vals, changed)
+    except TypeError:
+        return fn(vals)
+
+
+class PreviewView(ef.Drawable):
+    """Vue axonométrique filaire, tournable à la souris (glisser)."""
+
+    def __init__(self):
+        ef.Drawable.__init__(self)
+        self.lines, self.yaw, self.pitch, self.drag = [], -35.0, 30.0, None
+        self.Paint += self._paint
+        self.MouseDown += self._down
+        self.MouseMove += self._move
+        self.MouseUp += self._up
+
+    def set_geometry(self, items):
+        lines = []
+        mp = rg.MeshingParameters.FastRenderMesh
+        for geo, rgb, kind in items:
+            if geo is None or kind == "guide":
+                continue
+            col = ed.Color.FromArgb(int(rgb[0] * 0.6), int(rgb[1] * 0.6), int(rgb[2] * 0.6))
+            if isinstance(geo, rg.Brep):
+                for e in geo.Edges:
+                    n = 1 if e.IsLinear() else 12
+                    pts = [e.PointAt(e.Domain.ParameterAt(i / float(n))) for i in range(n + 1)]
+                    lines.append((pts, col))
+            elif isinstance(geo, rg.Mesh):
+                for i in range(geo.TopologyEdges.Count):
+                    ln = geo.TopologyEdges.EdgeLine(i)
+                    lines.append(([ln.From, ln.To], col))
+            elif isinstance(geo, rg.Curve):
+                n = 1 if geo.IsLinear() else 16
+                lines.append(([geo.PointAt(geo.Domain.ParameterAt(i / float(n))) for i in range(n + 1)], col))
+        self.lines = lines
+        self.Invalidate()
+
+    def _proj(self, p):
+        cy, sy = math.cos(math.radians(self.yaw)), math.sin(math.radians(self.yaw))
+        cp, sp = math.cos(math.radians(self.pitch)), math.sin(math.radians(self.pitch))
+        x = p.X * cy - p.Y * sy
+        y = p.X * sy + p.Y * cy
+        return x, p.Z * cp - y * sp
+
+    def _paint(self, sender, e):
+        g = e.Graphics
+        w, h = self.Width, self.Height
+        g.FillRectangle(ed.Color.FromArgb(246, 246, 244), 0, 0, w, h)
+        if not self.lines:
+            return
+        pr = [([self._proj(p) for p in pts], c) for pts, c in self.lines]
+        xs = [q[0] for pts, _c in pr for q in pts]
+        ys = [q[1] for pts, _c in pr for q in pts]
+        sx, sy = (max(xs) - min(xs)) or 1.0, (max(ys) - min(ys)) or 1.0
+        f = 0.85 * min(w / sx, h / sy)
+        ox, oy = (w - f * (max(xs) + min(xs))) / 2.0, (h + f * (max(ys) + min(ys))) / 2.0
+        g.AntiAlias = True
+        for pts, c in pr:
+            pen = ed.Pen(c, 1.0)
+            for a, b in zip(pts, pts[1:]):
+                g.DrawLine(pen, ox + f * a[0], oy - f * a[1], ox + f * b[0], oy - f * b[1])
+
+    def _down(self, sender, e):
+        self.drag = (e.Location.X, e.Location.Y, self.yaw, self.pitch)
+
+    def _move(self, sender, e):
+        if self.drag:
+            x0, y0, yw, pt = self.drag
+            self.yaw = yw + (e.Location.X - x0) * 0.6
+            self.pitch = max(-89, min(89, pt + (e.Location.Y - y0) * 0.6))
+            self.Invalidate()
+
+    def _up(self, sender, e):
+        self.drag = None
+
+
+def ask_options(spec, values, doc):
+    dlg = OptionsDialog(spec["dialog_title"], spec["general"], spec["tabs"], values,
+                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"))
+    ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
+    return dlg.values if ok else None
+
+
+# ----------------------------------------------------------------------------
+# Géométrie utilitaire (en mètres, repère local GDL)
+# ----------------------------------------------------------------------------
+TOL = 1e-4
+
+
+def _solid(brep):
+    if brep is None:
+        return None
+    try:
+        if brep.SolidOrientation == rg.BrepSolidOrientation.Inward:
+            brep.Flip()
+    except Exception:
+        pass
+    return brep
+
+
+def box(x0, x1, y0, y1, z0, z1, fillet=0.0):
+    bb = rg.BoundingBox(rg.Point3d(min(x0, x1), min(y0, y1), min(z0, z1)),
+                        rg.Point3d(max(x0, x1), max(y0, y1), max(z0, z1)))
+    b = rg.Box(bb).ToBrep()
+    if fillet > 0:
+        try:
+            idx = list(range(b.Edges.Count))
+            res = rg.Brep.CreateFilletEdges(b, idx, [fillet] * len(idx), [fillet] * len(idx),
+                                            rg.BlendType.Fillet, rg.RailType.DistanceFromEdge, TOL)
+            if res and len(res) > 0:
+                return res[0]
+        except Exception:
+            pass
+    return b
+
+
+def prism(points, vec):
+    """Extrusion d'un contour polygonal fermé (liste de Point3d) selon vec."""
+    pl = rg.Polyline(list(points) + [points[0]])
+    crv = pl.ToNurbsCurve()
+    srf = rg.Surface.CreateExtrusion(crv, vec)
+    if srf is None:
+        return None
+    b = srf.ToBrep()
+    capped = b.CapPlanarHoles(TOL)
+    return _solid(capped if capped is not None else b)
+
+
+def pipe_line(p0, p1, r):
+    res = rg.Brep.CreatePipe(rg.LineCurve(p0, p1), r, False, rg.PipeCapMode.Flat, True, TOL, 0.01)
+    return _solid(res[0]) if res and len(res) else None
+
+
+def pipe_curve(crv, r):
+    res = rg.Brep.CreatePipe(crv, r, False, rg.PipeCapMode.Flat, True, TOL, 0.01)
+    return _solid(res[0]) if res and len(res) else None
+
+
+def pipe_path(points, r):
+    crv = rg.Curve.CreateInterpolatedCurve(points, 3)
+    res = rg.Brep.CreatePipe(crv, r, False, rg.PipeCapMode.Flat, True, TOL, 0.01)
+    return _solid(res[0]) if res and len(res) else None
+
+
+def xf_mul(*xs):
+    out = rg.Transform.Identity
+    for x in xs:
+        out = rg.Transform.Multiply(out, x)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Blocs
+# ----------------------------------------------------------------------------
+def _def_name(obj_id, values):
+    h = hashlib.md5(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()[:10]
+    return "%s_%s" % (obj_id, h)
+
+
+def _guide_layer_index(doc):
+    idx = doc.Layers.FindByFullPath(GUIDE_LAYER, -1)
+    if idx < 0:
+        lay = rdo.Layer()
+        lay.Name = GUIDE_LAYER
+        lay.Color = Color.FromArgb(150, 150, 150)
+        idx = doc.Layers.Add(lay)
+    return idx
+
+
+def ensure_definition(doc, spec, values):
+    name = _def_name(spec["id"], values)
+    existing = doc.InstanceDefinitions.Find(name)
+    if existing is not None:
+        return existing.Index, name
+    k = unit_factor(doc)
+    scale = rg.Transform.Scale(rg.Point3d.Origin, k)
+    geoms, attrs = [], []
+    for geo, rgb, kind in spec["build"](values):
+        if geo is None:
+            continue
+        g = geo.Duplicate()
+        g.Transform(scale)
+        a = rdo.ObjectAttributes()
+        if kind == "guide":
+            a.LayerIndex = _guide_layer_index(doc)
+        else:
+            a.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+            a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+            if not values.get("gs_shadow", 1):
+                try:
+                    a.CastsShadows = False
+                except Exception:
+                    pass
+        geoms.append(g)
+        attrs.append(a)
+    idx = doc.InstanceDefinitions.Add(name, spec["dialog_title"], rg.Point3d.Origin, geoms, attrs)
+    return idx, name
+
+
+def _tag(attr, spec, values):
+    attr.SetUserString(USER_ID, spec["id"])
+    attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True))
+    # champs de l'onglet Description : visibles dans Propriétés > Texte utilisateur
+    for ttl, params in spec["tabs"]:
+        if ttl != "Description":
+            continue
+        for p in params:
+            if p.kind == "title":
+                continue
+            val = values.get(p.name)
+            if val not in (None, "", 0, 0.0):
+                attr.SetUserString(p.label, str(val))
+    for key, label in (("author", "Auteur"), ("licence", "Licence"), ("keywords", "Mots-clés"),
+                       ("comment", "Commentaire"), ("source", "Objet d'origine")):
+        v = spec.get("meta", {}).get(key)
+        if v:
+            attr.SetUserString("GDL " + label, v)
+
+
+def create_object(spec):
+    doc = sc.doc
+    values = defaults_of(spec["tabs"], spec["general"])
+    values = ask_options(spec, values, doc)
+    if values is None:
+        return
+    idx, _name = ensure_definition(doc, spec, values)
+    pt = rs.GetPoint("Point d'insertion (origine = coin avant gauche)")
+    if pt is None:
+        return
+    ang = 0.0
+    p2 = rs.GetPoint("Direction (Entrée = sans rotation)", base_point=pt)
+    if p2 is not None:
+        ang = math.atan2(p2[1] - pt[1], p2[0] - pt[0])
+    xf = rg.Transform.Multiply(rg.Transform.Translation(pt[0], pt[1], pt[2]),
+                               rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin))
+    attr = rdo.ObjectAttributes()
+    _tag(attr, spec, values)
+    doc.Objects.AddInstanceObject(idx, xf, attr)
+    doc.Views.Redraw()
+
+
+def edit_object(spec, oid=None):
+    doc = sc.doc
+    if oid is None:
+        oid = rs.GetObject("Objet à modifier", rs.filter.instance, preselect=True)
+    if not oid:
+        return
+    obj = doc.Objects.FindId(oid)
+    if obj.Attributes.GetUserString(USER_ID) != spec["id"]:
+        rs.MessageBox("Cet objet n'est pas un « %s » paramétrique." % spec["dialog_title"])
+        return
+    cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
+    base = defaults_of(spec["tabs"], spec["general"])
+    base.update(cur)
+    values = ask_options(spec, base, doc)
+    if values is None:
+        return
+    old_name = obj.InstanceDefinition.Name
+    idx, name = ensure_definition(doc, spec, values)
+    if name == old_name:
+        return
+    xf = obj.InstanceXform
+    attr = obj.Attributes.Duplicate()
+    _tag(attr, spec, values)
+    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
+    doc.Objects.Delete(obj, True)
+    try:
+        if rs.BlockInstanceCount(old_name, 0) == 0:
+            rs.DeleteBlock(old_name)
+    except Exception:
+        pass
+    rs.SelectObject(new_id)
+    doc.Views.Redraw()
