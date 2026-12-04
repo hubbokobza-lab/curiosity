@@ -93,6 +93,10 @@ def _run(nom, ctx):
         return []
     from gdl.interp import Interpreter
     scene = Interpreter(lib).run_part(part, hote=ctx)
+    # Les composants tracent parfois un tube vide (un seul point utile : extrémité non dessinée) :
+    # rien à convertir, ce n'est pas un échec.
+    scene.shapes = [s for s in scene.shapes
+                    if not (s.kind == "tube" and len(set(tuple(q[:3]) for q in s.params["path"][1:-1])) < 2)]
     geos, failed = gdl_scene.scene_to_geometry(scene)
     if failed or scene.report["errors"]:
         print("Garde-corps %s : %d formes, non converties %s, erreurs %d"

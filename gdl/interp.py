@@ -1265,9 +1265,16 @@ class Interpreter(object):
 
     def c_revolve(self, v, fr, s):
         n = int(round(v[0]))
-        tr = self._triples(v, 3, n)
+        if (s.toks[0].variant or 1) >= 2:
+            # REVOLVE{2} n, angle de départ, angle, masque, matériau, puis 4 valeurs par point (x, y, statut, matériau)
+            flat = v[5:5 + 4 * n]
+            tr = [tuple(flat[i:i + 3]) for i in range(0, len(flat) - 3, 4)]
+            start, alpha, mask = v[1], v[2], v[3]
+        else:
+            tr = self._triples(v, 3, n)
+            start, alpha, mask = 0.0, v[1], v[2]
         cont = contours_from_status(tr, self.resol)
-        self._emit("revolve", fr, {"alpha": v[1], "mask": v[2], "resol": self.resol}, cont)
+        self._emit("revolve", fr, {"alpha": alpha, "start": start, "mask": mask, "resol": self.resol}, cont)
 
     def c_tube(self, v, fr, s):
         k = 3
