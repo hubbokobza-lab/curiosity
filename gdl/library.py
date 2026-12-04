@@ -94,4 +94,13 @@ class Library(object):
 
     def objects(self):
         return [p for p in self.index.values()
-                if not self.is_macro(p) and os.path.exists(os.path.join(p.path, "scripts", "3d.gdl"))]
+                if not self.is_macro(p) and (os.path.exists(os.path.join(p.path, "scripts", "3d.gdl"))
+                                             or self.maitre_seul(p))]
+
+    # Objets dont la 3D vient du script maître (1d.gdl appelle une macro 3D), sans 3d.gdl.
+    # Limité aux garde-corps : les lisses et extrémités de lisse sont dans ce cas.
+    MAITRE_SEUL = ("garde-corps",)
+
+    def maitre_seul(self, part):
+        low = unicodedata.normalize("NFC", part.path).lower()
+        return any(m in low for m in self.MAITRE_SEUL) and "call" in (part.script("1d.gdl") or "").lower()

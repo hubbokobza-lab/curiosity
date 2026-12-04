@@ -313,9 +313,16 @@ class Interpreter(object):
     def __init__(self, library):
         self.lib = library
         self.scripts = {}
+        self.hote = {}
 
     # -- API ---------------------------------------------------------------
-    def run_part(self, part, overrides=None, resol=18):
+    def run_part(self, part, overrides=None, resol=18, hote=None):
+        """hote : globales fournies par l'élément hôte Archicad (ex. RAILINGPOST_TOP_COORD pour un
+        poteau de garde-corps), noms en minuscules. Par défaut : contexte type (gdl/hote.py)."""
+        if hote is None:
+            from .hote import contexte_defaut
+            hote = contexte_defaut(part)
+        self.hote = dict((k.lower(), v) for k, v in hote.items())
         self.scene = Scene()
         self.m, self.tf = M.IDENTITY, []
         self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
@@ -344,6 +351,7 @@ class Interpreter(object):
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.lists, self.hidden = {}, set()
+        self.hote = {}
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (values or {}).items():
@@ -443,6 +451,9 @@ class Interpreter(object):
             return 0.0
         if name in GLOBALS:
             return GLOBALS[name]
+        if name in self.hote:
+            v = self.hote[name]
+            return copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
         self.warn("variables", name)
         return 0.0
 
@@ -454,6 +465,8 @@ class Interpreter(object):
             return self.getvar(n[1], env)
         if k == "idx":
             arr = env.get(n[1])
+            if arr is None:
+                arr = self.hote.get(n[1])
             idx = [self.ev(i, env) for i in n[2]]
             if isinstance(arr, GArray):
                 return arr.get(idx, 0.0)
@@ -539,6 +552,8 @@ class Interpreter(object):
             arr = None
             if args and args[0][0] == "var":
                 arr = env.get(args[0][1])
+                if arr is None:
+                    arr = self.hote.get(args[0][1])
             elif args and args[0][0] == "path":
                 arr = self._path_get(args[0], env, warn=False)
             if isinstance(arr, GArray):
