@@ -185,10 +185,25 @@ def famille_of(nom):
     return m.group(1) if m else nom
 
 
+ARCHICAD = "Archicad"
+
+
+def provenance(path):
+    """Source d'un objet : « Archicad », le nom de l'éditeur (editeurs/<éditeur>/) ou celui de la source
+    d'un modèle figé (maillages/<source>/)."""
+    parts = unicodedata.normalize("NFC", path).replace("\\", "/").split("/")
+    for cle in ("editeurs", "maillages"):
+        i = len(parts) - 1 - parts[::-1].index(cle) if cle in parts else -1
+        if 0 <= i < len(parts) - 1:
+            return parts[i + 1]
+    return ARCHICAD
+
+
 def familles():
-    """{catégorie: {famille: [(variante, nom de l'objet, dossier, niveau)]}}
+    """{catégorie: {famille: [(variante, nom de l'objet, dossier, niveau, provenance)]}}
 
     niveau : « Essentiel » ou « Avancé » (gdl/niveau.py) ; les objets « Écarté » sont omis.
+    provenance : voir provenance().
     """
     out = {}
     for p in library().objects():
@@ -202,11 +217,11 @@ def familles():
         nom = _clean(p.name)
         m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
         fam, var = (m.group(1), m.group(2)) if m else (nom, "")
-        out.setdefault(cat, {}).setdefault(fam, []).append((var, p.name, p.path, niv))
+        out.setdefault(cat, {}).setdefault(fam, []).append((var, p.name, p.path, niv, provenance(p.path)))
     for cat, nom, d in maillages():
         m = re.match(r"^(.*?)\s+(\d+(?:x\d+)?[A-Za-z]?)$", nom)
         fam, var = (m.group(1), m.group(2)) if m else (nom, "")
-        out.setdefault(cat, {}).setdefault(fam, []).append((var, MAILLAGE + d, d, "Essentiel"))
+        out.setdefault(cat, {}).setdefault(fam, []).append((var, MAILLAGE + d, d, "Essentiel", provenance(d)))
     for cat in out.values():
         for fam in cat.values():
             fam.sort(key=lambda t: (len(t[0]), t[0]))

@@ -8,6 +8,11 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin, prochaine version
+
+### Ajouté
+- **Tri par provenance** dans le sélecteur : un menu à côté de la recherche ne montre que les objets Archicad, ceux d'un éditeur (Boîte à Part) ou les modèles Poly Haven. Le choix est gardé pendant la session Rhino.
+
 ## Plugin 0.3.0 (2026-12-04)
 
 ### Modifié

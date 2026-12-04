@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Sélecteur d'objets : arbre catégorie > famille, variantes, vignette, recherche."""
+"""Sélecteur d'objets : arbre catégorie > famille, variantes, vignette, recherche, provenance."""
 from __future__ import division, print_function, absolute_import
 import Rhino
 import Eto.Forms as ef
 import Eto.Drawing as ed
+
+TOUTES = "Toutes provenances"
 
 
 class Picker(ef.Dialog[bool]):
@@ -24,6 +26,14 @@ class Picker(ef.Dialog[bool]):
         self.advanced.Text = "Avancé"
         self.advanced.Checked = Picker.avance
         self.advanced.CheckedChanged += self._toggle
+        # Provenance : Archicad, éditeurs (Boîte à Part…), modèles figés (Poly Haven…)
+        self.sources = sorted({t[4] for cat in fams.values() for fam in cat.values() for t in fam if len(t) > 4})
+        self.provenance = ef.DropDown()
+        self.provenance.Items.Add(TOUTES)
+        for src in self.sources:
+            self.provenance.Items.Add(src)
+        self.provenance.SelectedIndex = 1 + self.sources.index(Picker.source) if Picker.source in self.sources else 0
+        self.provenance.SelectedIndexChanged += self._source
         self.tree = ef.TreeView()
         self.tree.Size = ed.Size(300, 460)
         self.tree.SelectionChanged += self._select
@@ -51,7 +61,10 @@ class Picker(ef.Dialog[bool]):
 
         lay = ef.DynamicLayout()
         lay.Spacing = ed.Size(8, 8)
-        lay.AddRow(self.search, self.advanced)
+        haut = ef.DynamicLayout()
+        haut.Spacing = ed.Size(8, 8)
+        haut.AddRow(self.search, self.provenance, self.advanced)
+        lay.AddRow(haut)
         lay.AddRow(self.tree, right)
         lay.AddSeparateRow(None, ca, ok)
         self.Content = lay
@@ -60,6 +73,12 @@ class Picker(ef.Dialog[bool]):
         self._fill()
 
     avance = False  # mémorisé pendant la session Rhino
+    source = None   # provenance choisie, mémorisée de même (None = toutes)
+
+    def _source(self, sender, e):
+        i = self.provenance.SelectedIndex
+        Picker.source = self.sources[i - 1] if 0 < i <= len(self.sources) else None
+        self._fill()
 
     def _toggle(self, sender, e):
         Picker.avance = bool(self.advanced.Checked)
@@ -68,17 +87,19 @@ class Picker(ef.Dialog[bool]):
     def _fill(self):
         q = (self.search.Text or "").lower()
         avance = bool(self.advanced.Checked)
+        src = Picker.source
         root = ef.TreeItemCollection()
         groups = dict(self.fams)
         if self.extra:
-            groups["Portés à la main"] = {k: [("", v, None)] for k, v in self.extra.items()}
+            groups["Portés à la main"] = {k: [("", v, None, "Essentiel", "Archicad")] for k, v in self.extra.items()}
         for cat in sorted(groups):
             ci = ef.TreeItem()
             ci.Text = cat
             for fam in sorted(groups[cat]):
                 if q and q not in fam.lower() and q not in cat.lower():
                     continue
-                items = [t for t in groups[cat][fam] if avance or len(t) < 4 or t[3] == "Essentiel"]
+                items = [t for t in groups[cat][fam]
+                         if (avance or len(t) < 4 or t[3] == "Essentiel") and (src is None or len(t) < 5 or t[4] == src)]
                 if not items:
                     continue
                 fi = ef.TreeItem()
