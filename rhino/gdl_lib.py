@@ -30,8 +30,8 @@ _LIB = None
 
 
 def mode_dev():
-    """Poste de développement : on lit hsf/ et editeurs/ du projet (GDL_RHINO_MODE=sync pour tester la Release)."""
-    return os.path.isdir(os.path.join(ROOT, "hsf")) and os.environ.get("GDL_RHINO_MODE") != "sync"
+    """Poste de développement : on lit hsf/ et editeurs/ du projet (RHINOTHEQUE_MODE=sync pour tester la Release)."""
+    return os.path.isdir(os.path.join(ROOT, "hsf")) and "sync" not in (os.environ.get("RHINOTHEQUE_MODE"), os.environ.get("GDL_RHINO_MODE"))
 
 
 def library():
@@ -47,7 +47,7 @@ def library():
                 gdl.niveau._MANUEL = None
                 _LIB = Library(gdl_sync.racines(vdir), cache_file=os.path.join(vdir, "index.json"))
             else:
-                print("GDL : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
+                print("Rhinothèque : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
                 _LIB = Library([])
     return _LIB
 
@@ -56,7 +56,7 @@ def mettre_a_jour():
     """Force la vérification de la dernière Release d'objets et recharge la bibliothèque."""
     global _LIB
     if mode_dev():
-        print("GDL : poste de développement, objets lus dans %s." % ROOT)
+        print("Rhinothèque : poste de développement, objets lus dans %s." % ROOT)
         return
     gdl_sync.synchroniser(forcer=True)
     _LIB = None

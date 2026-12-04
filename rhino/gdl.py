@@ -57,7 +57,7 @@ def main():
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         if not gdl:
-            rs.MessageBox("La sélection ne contient aucun objet GDL.")
+            rs.MessageBox("La sélection ne contient aucun objet de la Rhinothèque.")
             return
         oid = gdl[0]
         nom = rs.GetUserText(oid, gdl_core.USER_ID)
@@ -72,7 +72,7 @@ def main():
             rs.MessageBox("Objet « %s » inconnu : module absent du registre." % nom)
             return
         if len(gdl) > 1:
-            print("Plusieurs objets GDL sélectionnés : modification du premier seulement.")
+            print("Plusieurs objets de la Rhinothèque sélectionnés : modification du premier seulement.")
         gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
         return
     extra = {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}

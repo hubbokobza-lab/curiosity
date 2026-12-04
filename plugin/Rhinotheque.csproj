@@ -3,12 +3,12 @@
        Il déclare les commandes et exécute le code Python installé à côté (dossier python/). -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <AssemblyName>GdlRhino</AssemblyName>
-    <RootNamespace>GdlRhino</RootNamespace>
-    <Version>0.1.1</Version>
+    <AssemblyName>Rhinotheque</AssemblyName>
+    <RootNamespace>Rhinotheque</RootNamespace>
+    <Version>0.2.0</Version>
     <Company>Bouchaud Architectes</Company>
-    <Product>GDL-Rhino</Product>
-    <Description>Objets paramétriques Archicad (GDL) dans Rhino</Description>
+    <Product>Rhinothèque</Product>
+    <Description>Bibliothèque d’objets paramétriques pour Rhino</Description>
     <LangVersion>latest</LangVersion>
     <TargetExt>.rhp</TargetExt>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

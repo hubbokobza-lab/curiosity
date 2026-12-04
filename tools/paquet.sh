@@ -7,12 +7,12 @@ YAK="${YAK:-/Applications/Rhino 7.app/Contents/Resources/bin/yak}"
 OUT="$W/dist/paquet"
 VERSION="$(sed -n 's/^version: *//p' "$W/plugin/manifest.yml")"
 
-sed -i '' "s#<Version>.*</Version>#<Version>$VERSION</Version>#" "$W/plugin/GdlRhino.csproj"
+sed -i '' "s#<Version>.*</Version>#<Version>$VERSION</Version>#" "$W/plugin/Rhinotheque.csproj"
 python3 "$W/tools/verif_py27.py"
-"$DOTNET" build "$W/plugin/GdlRhino.csproj" -c Release -o "$W/plugin/bin" --nologo -v q
+"$DOTNET" build "$W/plugin/Rhinotheque.csproj" -c Release -o "$W/plugin/bin" --nologo -v q
 
 rm -rf "$OUT"; mkdir -p "$OUT/python/gdl" "$OUT/python/rhino"
-cp "$W/plugin/bin/GdlRhino.rhp" "$W/plugin/manifest.yml" "$OUT/"
+cp "$W/plugin/bin/Rhinotheque.rhp" "$W/plugin/manifest.yml" "$OUT/"
 cp "$W/gdl/"*.py "$OUT/python/gdl/"
 cp "$W/rhino/"*.py "$OUT/python/rhino/"
 cp "$W/NOTICE" "$OUT/"

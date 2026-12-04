@@ -1,20 +1,25 @@
 ---
-name: gdl-rhino
-version: 0.1.1
+name: rhinotheque
+version: 0.2.0
 authors:
 - Bouchaud Architectes
 description: >
-  Objets paramétriques Archicad (GDL) recréés dans Rhino : sièges, tables, rangements,
-  sanitaires, éclairage. Commande GDL. Les objets se mettent à jour automatiquement
-  depuis GitHub. Inclut les lampes Rivage (édition Boîte à Part, design Bouchaud
-  Architectes) ; prescription et devis : manon@boiteapart.com.
-  Objets d'origine (c) GRAPHISOFT, CC BY 4.0.
-url: https://github.com/hubbokobza-lab/gdl-rhino
+  Rhinothèque : bibliothèque d'objets paramétriques pour Rhino (sièges, tables,
+  rangements, sanitaires, éclairage), réglables et modifiables après la pose.
+  Commande Rhinotheque. Les objets se mettent à jour automatiquement depuis GitHub.
+  Objets Archicad (c) GRAPHISOFT, CC BY 4.0, interprétés depuis leur source GDL.
+  Inclut les lampes Rivage (édition Boîte à Part, design Bouchaud Architectes) ;
+  prescription et devis : manon@boiteapart.com.
+  Bouchaud Architectes, Hors-Piste. Contact : h.bokobza@bouchaudarchitectes.com
+url: https://github.com/hubbokobza-lab/rhinotheque
 keywords:
-- gdl
-- archicad
+- rhinotheque
+- bibliotheque
+- library
+- objets
 - furniture
 - mobilier
-- bibliotheque
+- gdl
+- archicad
 - rivage
 - lighting

@@ -3,9 +3,10 @@
 
 Au plus une vérification par jour. Hors ligne ou en cas d'erreur, la version déjà
 téléchargée reste utilisée. Les objets sont rangés dans :
-    macOS   ~/Library/Application Support/GDL-Rhino/
-    Windows %APPDATA%/GDL-Rhino/
-    (ou le dossier donné par la variable d'environnement GDL_RHINO_DATA)
+    macOS   ~/Library/Application Support/Rhinotheque/
+    Windows %APPDATA%/Rhinotheque/
+    (ou le dossier donné par la variable d'environnement RHINOTHEQUE_DATA)
+Un dossier GDL-Rhino laissé par les versions 0.1 est repris tel quel (renommé).
 
 Ce module n'importe rien de Rhino : il se teste en Python seul.
 """
@@ -16,21 +17,28 @@ try:
 except ImportError:  # IronPython 2
     from urllib2 import Request, urlopen
 
-REPO = "hubbokobza-lab/gdl-rhino"
+REPO = "hubbokobza-lab/rhinotheque"
+AGENT = "rhinotheque"
 PREFIXE = "objets-"
 ASSET = "objets.zip"
 INTERVALLE = 24 * 3600
 
 
 def dossier():
-    d = os.environ.get("GDL_RHINO_DATA")
+    d = os.environ.get("RHINOTHEQUE_DATA") or os.environ.get("GDL_RHINO_DATA")
     if not d:
         if sys.platform == "darwin":
-            d = os.path.expanduser("~/Library/Application Support/GDL-Rhino")
+            base, nom, ancien = os.path.expanduser("~/Library/Application Support"), "Rhinotheque", "GDL-Rhino"
         elif os.name == "nt":
-            d = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "GDL-Rhino")
+            base, nom, ancien = os.environ.get("APPDATA", os.path.expanduser("~")), "Rhinotheque", "GDL-Rhino"
         else:
-            d = os.path.expanduser("~/.gdl-rhino")
+            base, nom, ancien = os.path.expanduser("~"), ".rhinotheque", ".gdl-rhino"
+        d, vieux = os.path.join(base, nom), os.path.join(base, ancien)
+        if not os.path.isdir(d) and os.path.isdir(vieux):
+            try:  # objets déjà téléchargés par gdl-rhino 0.1 : pas de nouveau téléchargement
+                os.rename(vieux, d)
+            except OSError:
+                pass
     if not os.path.isdir(d):
         os.makedirs(d)
     return d
@@ -57,7 +65,7 @@ IRONPYTHON = sys.platform == "cli"  # Rhino 7 : IronPython 2.7, on passe par .NE
 
 
 def _get(url, timeout=10):
-    req = Request(url, headers={"User-Agent": "gdl-rhino", "Accept": "application/vnd.github+json"})
+    req = Request(url, headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json"})
     return urlopen(req, timeout=timeout)
 
 
@@ -66,7 +74,7 @@ def _texte(url):
         import System
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
         wc = System.Net.WebClient()
-        wc.Headers.Add("User-Agent", "gdl-rhino")
+        wc.Headers.Add("User-Agent", AGENT)
         wc.Encoding = System.Text.Encoding.UTF8
         return wc.DownloadString(url)
     return _get(url).read().decode("utf-8")
@@ -77,7 +85,7 @@ def _fichier(url, dest):
         import System
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
         wc = System.Net.WebClient()
-        wc.Headers.Add("User-Agent", "gdl-rhino")
+        wc.Headers.Add("User-Agent", AGENT)
         wc.DownloadFile(url, dest)
         return
     with open(dest, "wb") as f:
@@ -98,10 +106,10 @@ def derniere_release():
 
 def _installer(tag, url, log):
     base = dossier()
-    tmp = tempfile.mkdtemp(prefix="gdl-rhino-", dir=base)
+    tmp = tempfile.mkdtemp(prefix="rhinotheque-", dir=base)
     try:
         zp = os.path.join(tmp, ASSET)
-        log("GDL : téléchargement des objets %s…" % tag)
+        log("Rhinothèque : téléchargement des objets %s…" % tag)
         _fichier(url, zp)
         with zipfile.ZipFile(zp) as z:
             if z.testzip() is not None or "catalogue.json" not in z.namelist():
@@ -138,15 +146,15 @@ def synchroniser(forcer=False, log=print):
         rel = derniere_release()
         e["verifie"] = time.time()
         if not rel:
-            log("GDL : aucune Release d'objets trouvée sur github.com/%s." % REPO)
+            log("Rhinothèque : aucune Release d'objets trouvée sur github.com/%s." % REPO)
         elif rel[0] != cur:
             cur_dir = _installer(rel[0], rel[1], log)
             cur = e["version"] = rel[0]
             _nettoyer(cur)
-            log("GDL : objets à jour (%s)." % cur)
+            log("Rhinothèque : objets à jour (%s)." % cur)
         _sauver(e)
     except Exception as ex:  # hors ligne, GitHub indisponible… on garde l'existant
-        log("GDL : mise à jour des objets impossible (%s)%s." % (
+        log("Rhinothèque : mise à jour des objets impossible (%s)%s." % (
             ex, ", version %s conservée" % cur if cur else ""))
     return cur_dir
 

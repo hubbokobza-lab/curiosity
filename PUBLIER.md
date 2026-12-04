@@ -12,7 +12,7 @@ Avec ce découpage, ajouter un objet (une nouvelle lampe, par exemple) se fait p
 
 ## 1. Dépôt GitHub (fait le 04/12/2026)
 
-Dépôt public : https://github.com/hubbokobza-lab/gdl-rhino
+Dépôt public : https://github.com/hubbokobza-lab/rhinotheque
 
 1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `old/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
@@ -20,7 +20,7 @@ Dépôt public : https://github.com/hubbokobza-lab/gdl-rhino
 
 ## 2. Release des objets (fait le 04/12/2026)
 
-Première Release : https://github.com/hubbokobza-lab/gdl-rhino/releases/tag/objets-2026.12.04
+Première Release : https://github.com/hubbokobza-lab/rhinotheque/releases/tag/objets-2026.12.04
 
 **Pour publier une mise à jour des objets** (nouvel objet, correction) :
 
@@ -32,16 +32,16 @@ Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtr
 
 **Côté utilisateur** (`rhino/gdl_sync.py`, appelé par `rhino/gdl_lib.py`) :
 - au premier usage, puis au plus une fois par jour, le plugin interroge l'API GitHub ;
-- s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/GDL-Rhino/` (Mac) ou `%APPDATA%\GDL-Rhino\` (Windows), puis supprime l'ancienne version ;
+- s'il trouve une Release plus récente, il télécharge `objets.zip` et l'installe dans `~/Library/Application Support/Rhinotheque/` (Mac) ou `%APPDATA%\Rhinotheque\` (Windows), puis supprime l'ancienne version ;
 - hors ligne, il garde la version déjà installée ;
 - `gdl_lib.mettre_a_jour()` force la vérification ;
-- sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `GDL_RHINO_MODE=sync` permet de tester la version téléchargée.
+- sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `RHINOTHEQUE_MODE=sync` permet de tester la version téléchargée.
 
 ## 3. Paquet Rhino (Yak), pour Rhino 7, 8 et 9
 
 Le paquet est compatible Rhino 7, 8 et 9 :
 - **le code Python** est compatible Python 2.7 (Rhino 7, IronPython) et Python 3 (Rhino 8 et 9) ;
-- **le lanceur** `plugin/GdlRhino.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `GDL` et `GDLMiseAJour` et exécute le code Python installé à côté (`python/`).
+- **le lanceur** `plugin/Rhinotheque.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `Rhinotheque`, `GDL` et `RhinothequeMiseAJour` et exécute le code Python installé à côté (`python/`).
 
 Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon de Rhino 7, puis on empaquette avec le `yak` de Rhino 7.
 
@@ -51,7 +51,7 @@ Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` e
 tools/paquet.sh
 ```
 
-Le paquet est produit dans `dist/paquet/gdl-rhino-<version>-rh7_38-any.yak`.
+Le paquet est produit dans `dist/paquet/rhinotheque-<version>-rh7_38-any.yak`.
 
 **Publier** (compte McNeel, `yak login` fait une fois) :
 
@@ -66,10 +66,10 @@ tools/paquet.sh --public
 - `--test` publie sur `test.yak.rhino3d.com`, pour l'essayer chez soi.
 - `--public` publie sur le Package Manager pour tout le monde.
 
-**Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `gdl-rhino` en cochant « Inclure les préversions ».
+**Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `rhinotheque` en cochant « Inclure les préversions ».
 
 **Nouvelle version du code** :
-1. incrémenter `version:` dans `plugin/manifest.yml` (`0.1.1`…) ;
+1. incrémenter `version:` dans `plugin/manifest.yml` (`0.2.0`…) ;
 2. lancer `tools/paquet.sh --public`.
 
 Une version publiée ne peut pas être remplacée. Le Package Manager signale la mise à jour aux utilisateurs.
@@ -81,4 +81,5 @@ Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier`
 1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
 3. ~~Paquet Yak 0.1.1 publié sur yak.rhino3d.com (Rhino 7, 8, 9).~~ Fait.
-4. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
+4. Passage à **Rhinothèque** (0.2.0) : dépôt renommé (fait), puis `tools/paquet.sh --test`, essai, `tools/paquet.sh --public`, et retrait de l'ancien paquet : `yak yank gdl-rhino 0.1.0` et `yak yank gdl-rhino 0.1.1` (avec le yak de Rhino 7). Une version retirée n'apparaît plus dans les recherches, mais reste installée chez ceux qui l'ont.
+5. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).

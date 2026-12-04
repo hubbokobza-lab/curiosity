@@ -2,7 +2,7 @@
 
 © 2026 Bouchaud Architectes. Tous droits réservés.
 
-Le code source, la conception et la mise en forme de GDL-Rhino (interpréteur `gdl/`, couche Rhino `rhino/`, lanceur `plugin/`, outils `tools/`) sont publiés ici pour être lus et vérifiés. Ils ne sont pas placés sous licence libre : toute réutilisation, copie ou adaptation demande l'accord écrit de Bouchaud Architectes (h.bokobza@bouchaudarchitectes.com). L'installation et l'usage du plugin dans Rhino, y compris pour des projets commerciaux, sont libres.
+Le code source, la conception et la mise en forme de Rhinothèque (interpréteur `gdl/`, couche Rhino `rhino/`, lanceur `plugin/`, outils `tools/`) sont publiés ici pour être lus et vérifiés. Ils ne sont pas placés sous licence libre : toute réutilisation, copie ou adaptation demande l'accord écrit de Bouchaud Architectes (h.bokobza@bouchaudarchitectes.com). L'installation et l'usage du plugin dans Rhino, y compris pour des projets commerciaux, sont libres.
 
 ## Objets Archicad (GRAPHISOFT)
 

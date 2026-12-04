@@ -18,7 +18,7 @@ sys.path.insert(0, ROOT)
 from gdl.library import Library
 from gdl.niveau import niveau
 
-REPO = "hubbokobza-lab/gdl-rhino"
+REPO = "hubbokobza-lab/rhinotheque"
 DIST = "dist"
 PREFIXE = "objets-"
 
@@ -86,7 +86,7 @@ def construire(tag):
 
 def publier(tag, zp):
     gsm = sorted(glob.glob("editeurs/*/Bibliothèque*/*.gsm"))
-    notes = ("Objets de la bibliothèque GDL-Rhino, téléchargés automatiquement par le plugin Rhino.\n\n"
+    notes = ("Objets de la Rhinothèque, téléchargés automatiquement par le plugin Rhino.\n\n"
              "- objets.zip : objets GDL (HSF) lus par le plugin. Objets d'origine (c) GRAPHISOFT, CC BY 4.0.\n"
              "- *.gsm : lampes Rivage pour Archicad 28, édition Boîte à Part, design Bouchaud Architectes. "
              "Prescription, devis : manon@boiteapart.com\n")

@@ -1,12 +1,22 @@
 # Journal des modifications
 
-Les changements de GDL-Rhino visibles par un utilisateur de Rhino : commandes, fenêtres, objets, corrections. Une entrée par version, la plus récente en premier.
+Les changements de Rhinothèque visibles par un utilisateur de Rhino : commandes, fenêtres, objets, corrections. Une entrée par version, la plus récente en premier.
 
 Deux sortes de versions :
-- **le plugin** (`0.1.1`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
-- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/gdl-rhino/releases) et téléchargés seuls par le plugin.
+- **le plugin** (`0.2.0`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
+- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/rhinotheque/releases) et téléchargés seuls par le plugin.
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
+
+## Plugin 0.2.0 (2026-12-04)
+
+### Modifié
+- **GDL-Rhino devient Rhinothèque**, pour accueillir d'autres bibliothèques que celle d'Archicad. Nouveau paquet `rhinotheque` dans le Gestionnaire de paquets ; l'ancien paquet `gdl-rhino` est retiré. Dépôt : [github.com/hubbokobza-lab/rhinotheque](https://github.com/hubbokobza-lab/rhinotheque) (l'ancienne adresse redirige).
+- Commandes `Rhinotheque` et `RhinothequeMiseAJour`. `GDL` reste disponible comme raccourci.
+- Les objets sont rangés dans un dossier `Rhinotheque`. Le dossier `GDL-Rhino` des versions 0.1 est repris tel quel, sans nouveau téléchargement.
+- Les objets déjà posés dans un modèle restent modifiables.
+
+Avant d'installer `rhinotheque`, désinstaller `gdl-rhino` : les deux déclarent la commande `GDL`.
 
 ## Plugin 0.1.1 (2026-12-04)
 

@@ -5,15 +5,19 @@
 import json
 from urllib.request import Request, urlopen
 
-REPO = "hubbokobza-lab/gdl-rhino"
+REPO = "hubbokobza-lab/rhinotheque"
 
 
 def get(url):
-    return json.load(urlopen(Request(url, headers={"User-Agent": "gdl-rhino-stats"}), timeout=20))
+    return json.load(urlopen(Request(url, headers={"User-Agent": "rhinotheque-stats"}), timeout=20))
 
 
-p = get("https://yak.rhino3d.com/packages/gdl-rhino")
-print("Paquet Rhino (yak) %s : %d téléchargements" % (p["version"], p["download_count"]))
+for nom in ("rhinotheque", "gdl-rhino"):  # gdl-rhino : ancien nom (0.1)
+    try:
+        p = get("https://yak.rhino3d.com/packages/" + nom)
+        print("Paquet Rhino %s %s : %d téléchargements" % (nom, p["version"], p["download_count"]))
+    except Exception as ex:
+        print("Paquet Rhino %s : %s" % (nom, ex))
 for r in get("https://api.github.com/repos/%s/releases?per_page=100" % REPO):
     print("\nRelease %s" % r["tag_name"])
     for a in r["assets"]:
