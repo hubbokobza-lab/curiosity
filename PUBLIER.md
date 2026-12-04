@@ -14,13 +14,13 @@ Avec ce découpage, ajouter un objet (une nouvelle lampe, par exemple) se fait p
 
 Dépôt public : https://github.com/hubbokobza-lab/curiosity
 
-1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `old/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
+1. Ajouter un `.gitignore` qui exclut `gsm/`, `hsf/`, `travail/`, `cache/`, `__pycache__/` et `editeurs/*/_origine/*.gsm`. La bibliothèque GRAPHISOFT pèse à elle seule 1 Go.
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
 3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et `LICENCE.md`.
 
 ## 2. Release des objets (fait le 04/12/2026)
 
-Première Release : https://github.com/hubbokobza-lab/curiosity/releases/tag/objets-2026.12.04
+Versions publiées : https://github.com/hubbokobza-lab/curiosity/releases
 
 **Pour publier une mise à jour des objets** (nouvel objet, correction) :
 

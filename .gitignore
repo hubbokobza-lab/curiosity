@@ -3,7 +3,6 @@
 /hsf/
 /travail/
 /cache/
-/old/
 *.log
 __pycache__/
 *.pyc
