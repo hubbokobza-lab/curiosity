@@ -71,54 +71,23 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Relecture critique</h2>
 <div class="card">
-  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Les pouces fractionnaires étaient mal lus (46 objets, dont 24 démesurés)</b>
-    <p>Le lexer lisait <code>1/4"</code> comme <code>1 / (4 × 0,0254)</code> = 9,84 m au lieu de 6 mm : Mac Pro 46 m, Barbecue 110 m, Fontaine 380 m. Depuis le 04/12, <code>gdl/lexer.py</code> lit en un seul nombre <code>1/4"</code>, <code>9 7/8"</code>, <code>8'-5/8"</code> et <code>2'-3 1/2"</code>, ainsi que les chaînes entre apostrophes. 33 objets changent : les tailles redeviennent réalistes, les échelles retrouvent leurs barreaux (Echelle bateau : 16 → 190 formes), et les erreurs du Terrain de basket et de la Centrale d'aspiration disparaissent.</p></div></div>
   <div class="finding"><span class="tag g3">Méthode</span><div><b>Le CSV de bugs est trop optimiste</b>
-    <p><code>liste_objets.py</code> ne remonte que les commandes non gérées. Les macros, variables et fonctions non résolues, les tailles aberrantes et les géométries plates passent sous silence : le CSV donne 509 objets « propres », mais beaucoup moins le sont réellement. Autre limite : <code>liste_objets_bugs.csv</code> est une copie exacte de <code>cache/liste_objets.csv</code>, et ses colonnes Statut, Type de bug et Observations sont vides. Cette page les remplace, et le suivi passe dans <code>suivi.csv</code>.</p></div></div>
+    <p><code>liste_objets.py</code> ne remonte que les commandes non gérées. Les macros, variables et fonctions non résolues, les tailles aberrantes et les géométries plates passent sous silence : le CSV donne 509 objets « propres », mais beaucoup moins le sont réellement. Cette page remplace l'ancien <code>liste_objets_bugs.csv</code> (supprimé le 04/12), et le suivi passe dans <code>suivi.csv</code>.</p></div></div>
   <div class="finding"><span class="tag g0">Décidé</span><div><b>Périmètre : une bibliothèque d'essentiels pour l'utilisateur</b>
     <p>La bibliothèque a trois niveaux. <b>Essentiel</b> est affiché par défaut : mobilier, sanitaires, équipement, éclairage, cheminées d'agrément, parc et rue. <b>Avancé</b> n'apparaît qu'avec la coche « Avancé » : éléments de construction, formes basiques, équipements techniques et sports. Ces objets restent utiles, par exemple pour une IA. <b>Écarté</b> regroupe les non-objets (murs-rideaux, RoofMaker, gabarits LPM). Les règles sont dans <code>gdl/niveau.py</code>, qui sert à la fois à cette page et au sélecteur Rhino. Les exceptions objet par objet vont dans <code>tri_manuel.csv</code>.</p></div></div>
-  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Variables globales Archicad absentes</b>
-    <p>Corrigé le 04/12. <code>SYMB_*</code>, <code>WALL_*</code> et <code>WIDO_*</code> ont désormais des valeurs par défaut (<code>GLOBALS</code> dans <code>gdl/interp.py</code>) : un objet posé seul, sans symétrie, et un mur hôte de 30 cm pour les accessoires de mur.</p></div></div>
-  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Macro système <code>Resize_A_B_ZZYZX</code></b>
-    <p>Corrigé le 04/12. La macro a été extraite de <code>BuiltInLibraryParts.lcf</code>, en lecture seule, vers <code>hsf/BuiltIn Macros</code>, et <code>convert.sh</code> le refait. Elle ne pose que des poignées d'étirement et n'a aucun effet sur la géométrie : son absence était un faux signal sur 47 objets.</p></div></div>
-  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Commandes GDL manquantes</b>
-    <p>Presque toutes sont traitées depuis le 04/12 :</p>
-    <ul>
-      <li><code>ARMC</code>, <code>RECT</code>, <code>TUBEA</code>, <code>TEVE</code>, <code>ARME</code>, <code>ROT</code>, <code>LET</code> et <code>EXIT</code> ;</li>
-      <li>lot B : <code>PYRAMID</code>, <code>MESH</code>, <code>COONS</code>, et <code>CIRCLE</code> / <code>ARC</code> en 3D ;</li>
-      <li>les groupes solides (lot D) ;</li>
-      <li><code>HPRISM_</code>, qui lisait ses points trois valeurs trop tôt.</li>
-    </ul>
-    <p>Il reste trois cas isolés :</p>
-    <ul>
-      <li><code>MASS</code> : Chaise design 1, Evénements sport ;</li>
-      <li><code>BINARY</code>, un maillage binaire embarqué : Chaise design 5 ;</li>
-      <li>les codes d'état de polygone 479, 777 et −6.</li>
-    </ul>
-    <p>Certaines commandes sont des approximations :</p>
-    <ul>
-      <li><code>ARMC</code> : le bras est un cylindre ;</li>
-      <li><code>TUBEA</code> : il n'a pas d'onglets ;</li>
-      <li><code>HPRISM_</code> : le chanfrein du dessus est ignoré ;</li>
-      <li><code>MESH</code> : avec un masque, le solide est fermé jusqu'à z = 0.</li>
-    </ul></div></div>
-  <div class="finding"><span class="tag g0">Corrigé</span><div><b>Groupes solides ignorés</b>
-    <p>Corrigé le 04/12 (lot D). <code>GROUP</code>…<code>ENDGROUP</code>, <code>ADDGROUP</code>, <code>SUBGROUP</code> et <code>ISECTGROUP</code> étaient ignorés. Les pièces et leurs outils de découpe étaient donc tous posés comme des solides. Désormais, l'interpréteur produit une forme <code>csg</code> (un arbre booléen), et Rhino calcule les booléens. Si un booléen échoue, la pièce de gauche est conservée.</p></div></div>
   <div class="finding"><span class="tag g1">Fiabilité</span><div><b>Erreurs avalées et validation uniquement numérique</b>
     <p><code>_run</code> ignore chaque instruction qui échoue : la géométrie peut être partielle sans aucun signal. Le batch ne vérifie que des comptes de formes et des boîtes englobantes. Ni les booléens de coupe (faits dans Rhino) ni l'aspect ne sont contrôlés. Pour valider une catégorie à l'œil, il faut passer <code>tools/rhino_planche.py</code> en comparant aux aperçus Archicad.</p></div></div>
-  <div class="finding"><span class="tag g1">Hygiène</span><div><b>Dossier non versionné, et 2,3 Go</b>
-    <p>Le dossier n'est pas un dépôt git, alors que le README parle de fichiers « non versionnés ». <code>tests/</code> est vide, des <code>__pycache__</code> existent en 3.10 et 3.13, et <code>rhino/fauteuil_2.py</code> est un prototype isolé. Il faudrait lancer <code>git init</code> en ignorant <code>gsm/</code>, <code>hsf/</code>, <code>cache/</code> et <code>*.3dm</code>.</p></div></div>
 </div>
 
 <h2>Familles de bugs <span class="sub" style="font-weight:400;font-size:13px">(objets affichés, clic pour filtrer)</span></h2>
 <div class="fam" id="fam"></div>
 
-<h2>Objets</h2>
+<h2>Objets à reprendre</h2>
 <div class="filters">
   <input id="q" placeholder="Rechercher un objet, une catégorie, un bug…">
   <label class="adv" title="Affiche aussi les éléments de construction, équipements techniques et non-objets"><input type="checkbox" id="adv"> Avancé</label>
   <select id="fdec"><option value="">Tous niveaux</option><option>Essentiel</option><option>Avancé</option><option>Écarté</option></select>
-  <select id="fgrav"><option value="">Toutes gravités</option><option value="3">Bloquant</option><option value="2">Majeur</option><option value="1">Mineur</option><option value="0">Sain</option></select>
+  <select id="fgrav"><option value="">Toutes gravités</option><option value="3">Bloquant</option><option value="2">Majeur</option><option value="1">Mineur</option></select>
   <select id="fsec"><option value="">Toutes sections</option></select>
 </div>
 <div class="count" id="count"></div>
@@ -127,9 +96,32 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
   <tbody id="tb"></tbody>
 </table></div>
 
+<h2>Reste à faire</h2>
+<div class="card">
+  <div class="finding"><span class="tag g2">En cours</span><div><b>Familles hors périmètre : une branche chacune</b>
+    <p>Ces familles dépendent d'un hôte qu'Archicad fournit et que Rhino n'a pas : mur, niveau ou ouverture. Chacune avance sur sa propre branche, dans le dossier de l'agence : <code>…/261204 curiosity/branches/&lt;branche&gt;</code>, qui partage <code>hsf/</code>, <code>gsm/</code>, <code>maillages/</code> et <code>travail/</code> avec le dossier principal. Elle ne rejoint <code>main</code> qu'une fois relue.</p>
+    <ul>
+      <li><b>Fenêtres et portes</b> (<code>fenetres-portes</code>). Il faut fournir l'épaisseur du mur et le sens d'ouverture, ou les lire sur un mur choisi, et poser l'objet dans le plan de ce mur. Pas encore commencé.</li>
+      <li><b>Escaliers</b> (<code>escaliers</code>). La bibliothèque Archicad ne contient pas d'escalier complet, seulement ses composants (marches, contremarches, limons, poutre, porte-à-faux, symbole 2D) : l'escalier lui-même est un outil d'Archicad. Il faut donc un générateur qui assemble ces composants à partir de la hauteur à monter, du départ et de la direction. Pas encore commencé.</li>
+      <li><b>Garde-corps</b> (<code>garde-corps</code>). Le contexte d'hôte <code>RAILING*</code> est en place et 12 composants sur 17 sortent en 3D. Restent les tubes et les booléens dans Rhino, la pose le long d'une courbe, le catalogue et le diagnostic.</li>
+      <li><b>Mur-rideau</b> (<code>mur-rideau</code>). C'est un élément système d'Archicad, et les objets n'en sont que les composants. Deux options sont à trancher : poser ces composants un par un, ou générer le mur-rideau sur une surface Rhino.</li>
+    </ul></div></div>
+  <div class="finding"><span class="tag g1">Plugin</span><div><b>Publier la version 0.3.1</b>
+    <p>Elle apportera le tri par provenance et la vérification des nouveaux objets toutes les heures (au lieu d'une fois par jour). Le Gestionnaire de paquets n'est pas relié à GitHub : il faut monter la version dans <code>plugin/manifest.yml</code>, puis lancer <code>tools/paquet.sh --public</code>. Une action GitHub pourrait faire cette publication à chaque version marquée, avec une clé Yak rangée dans les secrets du dépôt. Les objets, eux, se mettent à jour seuls depuis les Releases.</p></div></div>
+  <div class="finding"><span class="tag g1">Test</span><div><b>Tester la version 0.3.0 dans Rhino 7</b>
+    <p>Elle est déjà publiée, mais n'a pas encore été essayée dans Rhino 7 avec le paquet installé. Trois points à vérifier : les modèles Poly Haven dans le sélecteur, la pose par <code>-Insert</code>, et « Changer de type » entre deux modèles.</p></div></div>
+  <div class="finding"><span class="tag g2">Interpréteur</span><div><b>Derniers cas GDL</b>
+    <p>Trois cas restent à traiter : <code>MASS</code> (Chaise design 1, Evénements sport), <code>BINARY</code> (Chaise design 5) et les codes d'état de polygone 479, 777 et −6. Il faut aussi valider à l'œil, catégorie par catégorie, avec <code>tools/rhino_planche.py</code>, car le batch ne compare que des chiffres.</p></div></div>
+  <div class="finding"><span class="tag g1">Sources</span><div><b>D'autres bibliothèques</b>
+    <p>Sketchfab demande un compte et une clé API, à créer par Hubert. Seuls les modèles sous licence CC0 ou CC BY seront retenus. Les bibliothèques Revit et Free3D sont écartées pour des raisons de licence.</p></div></div>
+  <div class="finding"><span class="tag g1">Ménage</span><div><b>Retirer le Fauteuil 2 porté à la main</b>
+    <p>Il faut d'abord qu'un fauteuil posé avec l'ancien module puisse être repris par l'interpréteur. On pourra ensuite supprimer <code>rhino/fauteuil_2.py</code> et l'entrée « Portés à la main » du sélecteur.</p></div></div>
+</div>
+
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
-  <li><b>Prochain chantier</b> : <b>portes, fenêtres, escaliers et garde-corps</b>. Ils sont encore hors du périmètre (174 objets, ni dans le catalogue ni dans l'archive des objets), parce qu'ils dépendent d'un mur ou d'un niveau qu'Archicad leur fournit et que Rhino n'a pas.</li>
+  <li><b>04/12/2026</b> : <b>objets mis à jour toutes les heures</b> : le plugin vérifie au plus une fois par heure s'il existe une nouvelle Release d'objets, au lieu d'une fois par jour, et <code>CuriosityMiseAJour</code> vérifie tout de suite (effectif avec le plugin 0.3.1). Les quatre branches travaillent désormais dans le dossier de l'agence (<code>branches/</code>). Cette page ne liste plus ce qui est sain : seuls restent les objets à reprendre et les constats ouverts.</li>
+  <li><b>04/12/2026</b> : le sélecteur permet de <b>trier par provenance</b> : Archicad (539 objets), Boîte à Part (3) ou Poly Haven (189). Le <b>projet a été nettoyé</b> : <code>old/</code>, <code>tests/</code>, <code>liste_objets_bugs.csv</code>, anciens caches et Releases périmées. Le dossier de l'agence s'appelle désormais <code>261204 curiosity</code>. Quatre branches ont été ouvertes pour les familles hors périmètre, qui comptent 174 objets (voir « Reste à faire »).</li>
   <li><b>04/12/2026</b> : <b>Rhinothèque devient Curiosity</b> (nom définitif, paquet <code>curiosity</code> 0.3.0, dépôt <a href="https://github.com/hubbokobza-lab/curiosity">github.com/hubbokobza-lab/curiosity</a>). <b>189 modèles Poly Haven</b> (CC0) entrent au catalogue, téléchargés à la pose (Release <code>maillages-1</code>, 1,2 Go). Ce sont des modèles figés, hors du diagnostic GDL ci-dessus.</li>
   <li><b>04/12/2026</b> : <b>GDL-Rhino devient Rhinothèque</b>, pour accueillir d'autres bibliothèques. Paquet <code>rhinotheque</code> 0.2.0, dépôt <a href="https://github.com/hubbokobza-lab/curiosity">github.com/hubbokobza-lab/curiosity</a>, commandes <code>Rhinotheque</code> et <code>RhinothequeMiseAJour</code> (<code>GDL</code> reste un raccourci).</li>
   <li><b>04/12/2026</b> : <b>paquet Rhino publié</b>. <code>gdl-rhino</code> 0.1.1 est en ligne dans le Package Manager de Rhino (<a href="https://yak.rhino3d.com/">yak.rhino3d.com</a>) pour Rhino 7, 8 et 9. Un lanceur C# (<code>plugin/</code>, .NET 4.8) ajoute les commandes <code>GDL</code> et <code>GDLMiseAJour</code>, et le code Python tourne aussi sous IronPython 2.7 (Rhino 7). Vérifié dans Rhino 7 et 9.
@@ -202,6 +194,7 @@ try{const t=localStorage.getItem("th");if(t)document.documentElement.dataset.the
 try{document.getElementById("adv").checked=localStorage.getItem("adv")==="1"}catch(e){}
 const adv=()=>document.getElementById("adv").checked;
 const visible=r=>adv()||r.dec==="Essentiel";
+const aFaire=r=>r.grav>0; // les objets sains ne sont pas listés
 function init(){
   document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, garde-corps, murs-rideaux)`;
   const secs=[...new Set(DATA.map(r=>r.sec))];document.getElementById("fsec").innerHTML+=secs.map(s=>`<option>${esc(s)}</option>`).join("");
@@ -229,9 +222,9 @@ function refresh(){
 }
 function render(){
   const q=document.getElementById("q").value.toLowerCase(),fd=document.getElementById("fdec").value,fg=document.getElementById("fgrav").value,fs=document.getElementById("fsec").value;
-  const rows=DATA.filter(r=>visible(r)&&(!fd||r.dec===fd)&&(fg===""||r.grav==fg)&&(!fs||r.sec===fs)&&(!famSel||r.bugs.some(b=>b[1]===famSel))&&
+  const rows=DATA.filter(r=>aFaire(r)&&visible(r)&&(!fd||r.dec===fd)&&(fg===""||r.grav==fg)&&(!fs||r.sec===fs)&&(!famSel||r.bugs.some(b=>b[1]===famSel))&&
     (!q||(r.nom+" "+r.cat+" "+r.why+" "+r.bugs.map(b=>b[2]).join(" ")+" "+r.suivi).toLowerCase().includes(q)));
-  document.getElementById("count").textContent=`${rows.length} objet(s) affiché(s)${adv()?"":" · essentiels seulement, cochez « Avancé » pour tout voir"}`;
+  document.getElementById("count").textContent=`${rows.length} objet(s) à reprendre (les objets sains ne sont pas listés)${adv()?"":" · essentiels seulement, cochez « Avancé » pour tout voir"}`;
   let h="",last="";
   for(const r of rows){
     const g=r.sec+" › "+r.cat;if(g!==last){h+=`<tr class="grp"><td colspan="7">${esc(g)}</td></tr>`;last=g}

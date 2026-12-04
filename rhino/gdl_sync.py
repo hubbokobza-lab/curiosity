@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Synchronisation des objets avec la dernière Release GitHub (tools/release.py).
 
-Au plus une vérification par jour. Hors ligne ou en cas d'erreur, la version déjà
+Au plus une vérification par heure (CuriosityMiseAJour pour vérifier tout de suite). Hors ligne ou en cas d'erreur, la version déjà
 téléchargée reste utilisée. Les objets sont rangés dans :
     macOS   ~/Library/Application Support/Curiosity/
     Windows %APPDATA%/Curiosity/
@@ -21,7 +21,7 @@ REPO = "hubbokobza-lab/curiosity"
 AGENT = "curiosity"
 PREFIXE = "objets-"
 ASSET = "objets.zip"
-INTERVALLE = 24 * 3600
+INTERVALLE = 3600  # 1 h : l'API GitHub sans jeton autorise 60 requêtes par heure et par adresse IP
 
 
 def dossier():

@@ -3,7 +3,6 @@
 /hsf/
 /travail/
 /cache/
-/old/
 *.log
 __pycache__/
 *.pyc
@@ -15,3 +14,4 @@ editeurs/*/_origine/*.gsm
 /plugin/obj/
 /maillages/
 /com/
+/branches/
