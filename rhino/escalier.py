@@ -9,11 +9,12 @@ construite directement avec RhinoCommon : paillasse béton, ou limons, marches e
 Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'escalier).
 """
 from __future__ import division, print_function, absolute_import
-import math
+import math, importlib
 import Rhino.Geometry as rg
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
+(getattr(importlib, "reload", None) or reload)(ep)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
 pt = rg.Point3d
 BETON, LIMONS = "beton", "limons"
@@ -34,6 +35,13 @@ GENERAL = [
 ]
 
 TABS = [
+    ("Ligne de foulée", [
+        P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
+        P("longueur_foulee", "Longueur de la ligne de foulée (courbe, calculée)", "length", 0.0),
+        P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
+        P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
+        P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
+    ]),
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
@@ -70,15 +78,24 @@ def constrain(v, changed=""):
     H = max(float(v["hauteur"]), 0.3)
     v["hauteur"] = H
     r = ep.regle(v.get("reglement", "libre"))
+    courbe = bool(v.get("_foulee"))
+    if courbe:
+        L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
+        v["longueur_foulee"] = round(L, 4)
     if changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
+    elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
+        n = ep.nombre_blondel(H, L, r["hmax"] if r else 0.25, gmin=r["gmin"] if r else 0.0,
+                              gmax=r["gmax"] if r and r["gmax"] else 1.0)
     else:
         n = ep.nombre_hauteurs(H, float(v["h_marche"]))
         if r:  # assez de marches pour rester sous la hauteur maximale du règlement
             n = max(n, int(math.ceil(H / r["hmax"] - 1e-9)))
     h = H / n
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
-    if v.get("blondel"):
+    if courbe:   # le giron découle de la longueur de la ligne de foulée
+        v["giron"] = round(L / max(1, n - 1), 4)
+    elif v.get("blondel"):
         g = max(0.15, 0.63 - 2 * h)
         if r:
             g = max(g, r["gmin"])
@@ -86,13 +103,13 @@ def constrain(v, changed=""):
                 g = min(g, r["gmax"])
         v["giron"] = round(g, 4)
     v["info_blondel"] = round(2 * h + v["giron"], 4)
-    r = ep.calcul(v)
-    xs = [p[0] for m in r["marches"] for p in ep.contour(m)] + [0.0]
+    res = ep.plan(v)
+    xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    if v.get("forme") != ep.DROIT:
+    if v.get("forme") != ep.DROIT and not courbe:
         reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
         v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
-    ecarts = ep.controle(v)
+    ecarts = ep.controle(v, res)
     v["verif"] = "À revoir : " + " ; ".join(ecarts) if ecarts else ("Conforme" if r else "")
     return v
 
@@ -132,7 +149,8 @@ def _volees(marches):
     """Groupes de marches droites consécutives de même direction."""
     out, cur = [], []
     for mc in marches:
-        if mc["type"] == "marche" and cur and _unit(cur[-1]["av_g"], cur[-1]["ar_g"])[0] == _unit(mc["av_g"], mc["ar_g"])[0] \
+        if mc["type"] == "marche" and cur and ep._dist(_unit(cur[-1]["av_g"], cur[-1]["ar_g"])[0],
+                                                    _unit(mc["av_g"], mc["ar_g"])[0]) < 1e-6 \
                 and ep._dist(cur[-1]["ar_g"], mc["av_g"]) < 1e-6:
             cur.append(mc)
             continue
@@ -323,7 +341,7 @@ def _fleche(r):
 
 
 def build(v):
-    r = ep.calcul(v)
+    r = ep.plan(v)
     cm, cs = v["c_marches"], v["c_structure"]
     if v.get("structure") == LIMONS:
         out = _limons(r, v, cm, cs)
@@ -365,3 +383,75 @@ def spec_variante(forme):
     s["general"] = [P(p.name, p.label, p.kind, forme, p.lo, p.hi, p.options) if p.name == "forme" else p
                     for p in GENERAL]
     return s
+
+
+# -- Escalier piloté par une ligne de foulée (commande CuriosityEscalier, Historique de Rhino) -----
+SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du document
+
+
+def spec_courbe():
+    return spec_variante(ep.COURBE)
+
+
+def lire_foulee(doc, crv):
+    """Courbe Rhino -> (point de départ, [(x, y)] en mètres relatifs au départ, en plan)."""
+    k = core.unit_factor(doc)
+    s = crv.PointAtStart
+    pl = None
+    if crv.TryGetPolyline()[0]:
+        pl = list(crv.TryGetPolyline()[1])
+    else:
+        pc = crv.ToPolyline(doc.ModelAbsoluteTolerance * 2, math.radians(3), 0, 0)
+        ok, poly = pc.TryGetPolyline() if pc is not None else (False, None)
+        pl = list(poly) if ok else [crv.PointAtStart, crv.PointAtEnd]
+    return s, [((p.X - s.X) / k, (p.Y - s.Y) / k) for p in pl]
+
+
+def poser_sur_courbe(doc, curve_id):
+    """Fenêtre d'options puis bloc posé au départ de la courbe. Renvoie l'id de l'objet, ou None."""
+    import Rhino.DocObjects as rdo
+    obj = doc.Objects.FindId(curve_id)
+    crv = obj.Geometry if obj is not None else None
+    if not isinstance(crv, rg.Curve):
+        print("Curiosity : la ligne de foulée doit être une courbe.")
+        return None
+    spec = spec_courbe()
+    s, pts = lire_foulee(doc, crv)
+    v = core.defaults_of(spec["tabs"], spec["general"])
+    v["_foulee"] = pts
+    v = constrain(v, "")
+    v = core.ask_options(spec, v, doc)
+    if v is None or v == core.SWAP:
+        return None
+    idx, _n = core.definition_propre(doc, spec, v)
+    attr = rdo.ObjectAttributes()
+    core._tag(attr, spec, v)
+    attr.SetUserString(core.LIEN, str(curve_id))
+    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
+    doc.Views.Redraw()
+    print("Escalier : " + ep.resume(ep.plan(v)) + (" ; " + v["verif"] if v.get("verif") else ""))
+    return oid
+
+
+def recalculer(doc, curve_ids):
+    """Escaliers liés à ces courbes : ligne de foulée relue, géométrie régénérée sur place."""
+    import json
+    import Rhino.DocObjects as rdo
+    ids = set(str(i).lower() for i in curve_ids)
+    spec = spec_courbe()
+    n = 0
+    for o in list(doc.Objects):
+        lien = o.Attributes.GetUserString(core.LIEN)
+        if not lien or lien.lower() not in ids or not isinstance(o, rdo.InstanceObject):
+            continue
+        import System
+        crv = doc.Objects.FindId(System.Guid(lien))
+        if crv is None or not isinstance(crv.Geometry, rg.Curve):
+            continue
+        v = core.defaults_of(spec["tabs"], spec["general"])
+        v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+        _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
+        v = constrain(v, "")
+        if core.modifier_sur_place(doc, o, spec, v):
+            n += 1
+    return n

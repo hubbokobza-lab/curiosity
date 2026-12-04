@@ -22,6 +22,7 @@ FORMES = [
     (QUART, "Quart tournant avec palier"),
     (QUART_BALANCE, "Quart tournant balancé"),
     (DEMI, "Demi-tournant avec palier"),
+    ("courbe", "Sur une ligne de foulée (courbe Rhino)"),
 ]
 GAUCHE, DROITE = "gauche", "droite"
 
@@ -128,6 +129,13 @@ def calcul(v):
 
     return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
             "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+
+
+def plan(v):
+    """Plan de l'escalier : le long de la ligne de foulée si l'objet en a une, sinon selon sa forme."""
+    if v.get("_foulee"):
+        return calcul_courbe(v)
+    return calcul(v)
 
 
 def _sym(p, W):
@@ -240,7 +248,7 @@ def controle(v, res=None):
     r = regle(v.get("reglement", "libre"))
     if not r:
         return []
-    res = res or calcul(v)
+    res = res or plan(v)
     h, g, W = res["h"], res["giron"], res["largeur"]
     cm = lambda x: "%.1f cm" % (x * 100)
     e = []
@@ -250,7 +258,13 @@ def controle(v, res=None):
         e.append("hauteur %s < %s" % (cm(h), cm(r["hmin"])))
     gs = [("giron", g)]
     bal = [m for m in res["marches"] if m["type"] == "balancee"]
-    if bal:
+    longueur = lambda pts: sum(_dist(a, b) for a, b in zip(pts, pts[1:]))
+    if bal and "longueur" in res:
+        # ligne de foulée : giron constant ; côté extérieur : giron maximal des balancées
+        ext = max(max(longueur(m["gauche"]), longueur(m["droite"])) for m in bal)
+        if ext > 0.42 + 1e-6 and r["foulee"] is not None:
+            e.append("giron extérieur des balancées %s > 42 cm" % cm(ext))
+    elif bal:
         # giron des balancées sur la ligne de foulée (arc autour du pivot) et giron extérieur
         df = distance_foulee(r, W)
         ang = math.pi / 2.0 / len(bal)
@@ -276,3 +290,227 @@ def controle(v, res=None):
         if nb < r["vmin"]:
             e.append("volée de %d marches < %d" % (nb, r["vmin"]))
     return e
+
+
+# -- Escalier le long d'une ligne de foulée (courbe dessinée dans Rhino) -------------------------
+# La courbe est la ligne de foulée, en plan, du départ (pied de la 1re contremarche) à l'arrivée
+# (nez du palier d'arrivée). Les marches sont réparties à giron constant sur elle ; dans les
+# tournants, les contremarches sont balancées : du côté où elles se resserreraient, leur pied est
+# reporté sur les marches voisines pour garder un giron minimal (giron_min) côté jour.
+COURBE = "courbe"
+
+
+def _cumul(pts):
+    c = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        c.append(c[-1] + _dist(a, b))
+    return c
+
+
+def _nettoie(pts):
+    out = []
+    for p in pts:
+        if not out or _dist(out[-1], p) > 1e-6:
+            out.append((float(p[0]), float(p[1])))
+    # supprime les sommets alignés
+    res = [out[0]] if out else []
+    for i in range(1, len(out) - 1):
+        a, b, c = res[-1], out[i], out[i + 1]
+        cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        if abs(cr) > 1e-9 * max(1.0, _dist(a, b) * _dist(b, c)):
+            res.append(b)
+    if len(out) > 1:
+        res.append(out[-1])
+    return res
+
+
+def _normales(pts):
+    """Normale gauche de chaque segment."""
+    ns = []
+    for a, b in zip(pts, pts[1:]):
+        d = _dist(a, b) or 1.0
+        ns.append((-(b[1] - a[1]) / d, (b[0] - a[0]) / d))
+    return ns
+
+
+def decale(pts, dist):
+    """Polyligne décalée à gauche de dist (négatif : à droite), sommets en onglet."""
+    ns = _normales(pts)
+    out = []
+    for i, p in enumerate(pts):
+        if i == 0:
+            n = ns[0]
+        elif i == len(pts) - 1:
+            n = ns[-1]
+        else:
+            a, b = ns[i - 1], ns[i]
+            m = (a[0] + b[0], a[1] + b[1])
+            dot = a[0] * b[0] + a[1] * b[1]
+            k = 1.0 / max(0.15, (1.0 + dot) / 2.0) ** 0.5   # 1 / cos(demi-angle), borné
+            lm = math.hypot(m[0], m[1]) or 1.0
+            n = (m[0] / lm * k, m[1] / lm * k)
+        out.append((p[0] + n[0] * dist, p[1] + n[1] * dist))
+    return out
+
+
+def point_a(pts, cum, s):
+    """Point et indice de segment à l'abscisse curviligne s."""
+    s = max(0.0, min(s, cum[-1]))
+    for i in range(len(pts) - 1):
+        if s <= cum[i + 1] + 1e-12 or i == len(pts) - 2:
+            l = cum[i + 1] - cum[i] or 1.0
+            f = (s - cum[i]) / l
+            a, b = pts[i], pts[i + 1]
+            return (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])), i
+    return pts[-1], len(pts) - 2
+
+
+def _projette(pts, cum, p, i_pref):
+    """Abscisse curviligne du point de pts le plus proche de p (segments voisins de i_pref d'abord)."""
+    best = None
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l2 = dx * dx + dy * dy or 1e-12
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2))
+        q = (a[0] + t * dx, a[1] + t * dy)
+        d = _dist(p, q) + 1e-6 * abs(i - i_pref)
+        if best is None or d < best[0]:
+            best = (d, cum[i] + t * (cum[i + 1] - cum[i]))
+    return best[1]
+
+
+def balance(sig, total, dmin, fenetre):
+    """Écarts entre stations ramenés à dmin au moins, en reprenant l'excédent sur les voisines
+    (pondération décroissante sur fenetre marches de part et d'autre). Extrémités fixes."""
+    sig = [max(0.0, min(total, s)) for s in sig]
+    sig[0], sig[-1] = 0.0, total
+    d = [b - a for a, b in zip(sig, sig[1:])]
+    m = len(d)
+    if m == 0:
+        return sig
+    dmin = min(dmin, total / m * 0.999)
+    for _it in range(20 * m):
+        k = min(range(m), key=lambda i: d[i])
+        manque = dmin - d[k]
+        if manque <= 1e-7:
+            break
+        w = fenetre
+        while True:
+            don = [(j, (w + 1 - abs(j - k)) * (d[j] - dmin)) for j in range(max(0, k - w), min(m, k + w + 1))
+                   if j != k and d[j] > dmin + 1e-9]
+            cap = sum(d[j] - dmin for j, _p in don)
+            if cap >= manque - 1e-9 or w >= m:
+                break
+            w += 1
+        poids = sum(p for _j, p in don) or 1.0
+        pris = 0.0
+        for j, p in don:
+            q = min(d[j] - dmin, manque * p / poids)
+            d[j] -= q
+            pris += q
+        d[k] += pris
+        if pris <= 1e-9:
+            break
+    out = [0.0]
+    for x in d:
+        out.append(out[-1] + x)
+    out[-1] = total
+    return out
+
+
+def _coupe(a, p, pts, cum, s_pref):
+    """Intersection de la droite (a, p), au-delà de p, avec la polyligne pts : abscisse la plus
+    proche de s_pref, ou None."""
+    dx, dy = p[0] - a[0], p[1] - a[1]
+    res = []
+    for i in range(len(pts) - 1):
+        q0, q1 = pts[i], pts[i + 1]
+        ex, ey = q1[0] - q0[0], q1[1] - q0[1]
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-12:
+            continue
+        t = ((q0[0] - a[0]) * ey - (q0[1] - a[1]) * ex) / den
+        u = ((q0[0] - a[0]) * dy - (q0[1] - a[1]) * dx) / den
+        if t >= 1.0 - 1e-9 and -1e-9 <= u <= 1.0 + 1e-9:
+            res.append(cum[i] + u * (cum[i + 1] - cum[i]))
+    if not res:
+        return None
+    return min(res, key=lambda s: abs(s - s_pref))
+
+
+def nombre_blondel(H, L, hmax, cible=0.63, gmin=0.0, gmax=1.0):
+    """Nombre de hauteurs n (h = H/n, giron g = L/(n-1)) le plus proche de 2h + g = cible, avec h <= hmax
+    et, si possible, gmin <= g <= gmax."""
+    best = None
+    for n in range(max(2, int(math.ceil(H / hmax - 1e-9))), 120):
+        h, g = H / n, L / (n - 1)
+        hors = 0 if gmin - 1e-6 <= g <= gmax + 1e-6 else 1
+        e = (hors, abs(2 * h + g - cible))
+        if best is None or e < best[0]:
+            best = (e, n)
+    return best[1] if best else 2
+
+
+def calcul_courbe(v):
+    """Comme calcul(), mais le long de la ligne de foulée v["_foulee"] [(x, y)] (repère du bloc)."""
+    H, W = v["hauteur"], v["largeur"]
+    pts = _nettoie(v["_foulee"])
+    if len(pts) < 2:
+        pts = [(0.0, 0.0), (1.0, 0.0)]
+    cum = _cumul(pts)
+    L = cum[-1]
+    n = max(2, int(v["nb_hauteurs"]))
+    h, g = H / n, L / (n - 1)
+    fg = v.get("foulee_g", 0.0) or W / 2.0          # distance de la foulée au bord gauche
+    fg = max(0.05, min(W - 0.05, fg))
+    gpts, dpts = decale(pts, fg), decale(pts, -(W - fg))
+    gcum, dcum = _cumul(gpts), _cumul(dpts)
+    ns = _normales(pts)
+    P, perp_g, perp_d = [], [], []
+    for k in range(n):
+        p, i = point_a(pts, cum, k * g)
+        P.append(p)
+        nrm = ns[i]
+        perp_g.append(_projette(gpts, gcum, (p[0] + nrm[0] * fg, p[1] + nrm[1] * fg), i))
+        perp_d.append(_projette(dpts, dcum, (p[0] - nrm[0] * (W - fg), p[1] - nrm[1] * (W - fg)), i))
+    dmin = max(0.02, v.get("giron_min", 0.10))
+    fen = max(1, int(v.get("nb_balancement", 4)))
+    bal_g = balance(perp_g, gcum[-1], dmin, fen)
+    bal_d = balance(perp_d, dcum[-1], dmin, fen)
+    sg, sd = [], []
+    for k in range(n):
+        mg, md = abs(bal_g[k] - perp_g[k]), abs(bal_d[k] - perp_d[k])
+        a, b = bal_g[k], bal_d[k]
+        if mg > 1e-6 and mg >= md:     # côté gauche balancé : la contremarche passe par son pied et par la foulée
+            x = _coupe(point_a(gpts, gcum, a)[0], P[k], dpts, dcum, perp_d[k])
+            if x is not None:
+                b = x
+        elif md > 1e-6:
+            x = _coupe(point_a(dpts, dcum, b)[0], P[k], gpts, gcum, perp_g[k])
+            if x is not None:
+                a = x
+        sg.append(a)
+        sd.append(b)
+    sg[0], sd[0], sg[-1], sd[-1] = 0.0, 0.0, gcum[-1], dcum[-1]
+    for k in range(1, n):   # garde-fou : pas de contremarches croisées
+        if sg[k] < sg[k - 1] + 1e-4:
+            sg[k] = bal_g[k]
+        if sd[k] < sd[k - 1] + 1e-4:
+            sd[k] = bal_d[k]
+
+    def entre(spts, scum, s0, s1):
+        return [q for q, c in zip(spts, scum) if s0 + 1e-6 < c < s1 - 1e-6]
+
+    marches = []
+    for k in range(n - 1):
+        ag, ad = point_a(gpts, gcum, sg[k])[0], point_a(dpts, dcum, sd[k])[0]
+        rg_, rd = point_a(gpts, gcum, sg[k + 1])[0], point_a(dpts, dcum, sd[k + 1])[0]
+        mg, md = entre(gpts, gcum, sg[k], sg[k + 1]), entre(dpts, dcum, sd[k], sd[k + 1])
+        droite = not mg and not md and abs((sg[k + 1] - sg[k]) - g) < 1e-4 and abs((sd[k + 1] - sd[k]) - g) < 1e-4
+        marches.append(_marche(k + 1, "marche" if droite else "balancee", ag, ad, rg_, rd,
+                               [ag] + mg + [rg_], [ad] + md + [rd]))
+    arrivee = (point_a(gpts, gcum, sg[-1])[0], point_a(dpts, dcum, sd[-1])[0])
+    fl = [(p[0], p[1], h * (1.0 + c / g)) for p, c in zip(pts, cum)]
+    return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": marches,
+            "arrivee": arrivee, "foulee": fl, "longueur": L}

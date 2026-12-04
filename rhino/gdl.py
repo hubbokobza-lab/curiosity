@@ -146,6 +146,11 @@ def main():
     choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
     if not choix:
         return
+    if choix.endswith("|courbe"):
+        # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
+        if not rs.Command("_CuriosityEscalier", False):
+            print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
+        return
     spec = _spec_du_choix(choix)
     if spec is None:
         return
