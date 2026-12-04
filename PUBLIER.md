@@ -37,22 +37,48 @@ Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtr
 - `gdl_lib.mettre_a_jour()` force la vérification ;
 - sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `GDL_RHINO_MODE=sync` permet de tester la version téléchargée.
 
-## 3. Paquet Rhino (Yak)
+## 3. Paquet Rhino (Yak), pour Rhino 7, 8 et 9
 
-Avec Rhino 8, la voie la plus simple pour du Python est l'éditeur de scripts :
+Le paquet est compatible Rhino 7, 8 et 9 :
+- **le code Python** est compatible Python 2.7 (Rhino 7, IronPython) et Python 3 (Rhino 8 et 9) ;
+- **le lanceur** `plugin/GdlRhino.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `GDL` et `GDLMiseAJour` et exécute le code Python installé à côté (`python/`).
 
-1. `_ScriptEditor`, puis *File › Create Project*. Ajouter `rhino/gdl.py` comme commande (`GDL`), et `gdl/` et `rhino/*.py` comme bibliothèques.
-2. Dans *Project › Publish* : nom du paquet (par ex. `gdl-rhino`), version (semver `1.0.0`), auteur, URL du dépôt et icône. L'éditeur produit le `.rhp` et le paquet `.yak`.
-3. En ligne de commande, Yak se trouve dans `"/Applications/Rhino 8.app/Contents/Resources/bin/yak"` sur Mac ou `"C:\Program Files\Rhino 8\System\Yak.exe"` sur Windows :
-   - `yak login` ouvre la connexion avec le compte Rhino (McNeel) ;
-   - `yak push gdl-rhino-1.0.0-rh8-any.yak` publie le paquet ;
-   - pour un essai privé d'abord : `yak push --source https://test.yak.rhino3d.com …`.
-4. Chaque nouvelle version demande d'incrémenter le numéro, puis de refaire *Publish* et `yak push`. Une version publiée ne se remplace pas, on en pousse une nouvelle.
-5. Les utilisateurs installent le paquet par `_PackageManager` en cherchant `gdl-rhino`, et le Gestionnaire leur signale les mises à jour.
+Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon de Rhino 7, puis on empaquette avec le `yak` de Rhino 7.
+
+**Construire** (version lue dans `plugin/manifest.yml`) :
+
+```bash
+tools/paquet.sh
+```
+
+Le paquet est produit dans `dist/paquet/gdl-rhino-<version>-rh7_38-any.yak`.
+
+**Publier** (compte McNeel, `yak login` fait une fois) :
+
+```bash
+tools/paquet.sh --test
+```
+
+```bash
+tools/paquet.sh --public
+```
+
+- `--test` publie sur `test.yak.rhino3d.com`, pour l'essayer chez soi.
+- `--public` publie sur le Package Manager pour tout le monde.
+
+**Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `gdl-rhino` en cochant « Inclure les préversions ».
+
+**Nouvelle version du code** :
+1. incrémenter `version:` dans `plugin/manifest.yml` (`0.1.1`…) ;
+2. lancer `tools/paquet.sh --public`.
+
+Une version publiée ne peut pas être remplacée. Le Package Manager signale la mise à jour aux utilisateurs.
+
+Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier` (section 2).
 
 ## 4. Ordre conseillé
 
 1. ~~Dépôt GitHub (code + `editeurs/`).~~ Fait.
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
-3. Projet ScriptEditor, puis paquet Yak, d'abord sur le serveur de test, ensuite en public.
+3. ~~Paquet Yak construit (0.1.0).~~ Fait. Reste : `tools/paquet.sh --test`, essai dans Rhino 7 et 9, puis `--public`.
 4. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
