@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin, prochaine version
 
 ### Ajouté
+- **Poignées (prototype, branche `poignees`)** : `CuriosityPoignees` montre sur l'objet sélectionné les poignées que son script GDL déclare pour Archicad (les points roses : longueur, largeur, hauteur…). Tirer une poignée change le paramètre et reconstruit l'objet ; un coin règle deux dimensions à la fois. Les objets sans poignée de hauteur en reçoivent une au centre du dessus.
 - **Tri par provenance** dans le sélecteur : un menu à côté de la recherche ne montre que les objets Archicad, ceux d'un éditeur (Boîte à Part) ou les modèles Poly Haven. Le choix est gardé pendant la session Rhino.
 
 ### Modifié

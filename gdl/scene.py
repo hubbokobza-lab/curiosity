@@ -21,6 +21,7 @@ class Shape(object):
 class Scene(object):
     def __init__(self):
         self.shapes = []
+        self.hotspots = []  # HOTSPOT / HOTSPOT2 : voir gdl/poignees.py
         self.report = {"commands": {}, "functions": {}, "variables": {}, "macros": {}, "errors": []}
 
     def add(self, shape):
