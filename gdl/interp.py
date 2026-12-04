@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 """Interpréteur GDL (script 3D) : exécution pas à pas d'instructions déjà découpées."""
+from __future__ import division, print_function, absolute_import
 import math
 import random
 import re
@@ -1420,7 +1422,10 @@ class Interpreter(object):
         n = int(round(v[0]))
         flat = v[2:2 + 6 * n]
         pts = [tuple(flat[i:i + 3]) for i in range(0, len(flat) - 2, 3)]
-        self._emit("ruled", fr, {"top": pts[:n], "bottom": pts[n:2 * n], "mask": v[1]})
+        # RULED n, mask, u1, v1, s1, ..., x1, y1, z1, ... : la 1re courbe est plane (z = 0),
+        # son 3e nombre est le statut de l'arête latérale, pas une cote.
+        top = [(u, w, 0.0) for (u, w, _s) in pts[:n]]
+        self._emit("ruled", fr, {"top": top, "bottom": pts[n:2 * n], "mask": v[1]})
 
     def c_sweep(self, v, fr, s):
         n, m = int(round(v[0])), int(round(v[1]))

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lanceur Rhino : construit pour Rhino 7 (.NET Framework 4.8), chargé aussi par Rhino 8 et 9.
+       Il déclare les commandes et exécute le code Python installé à côté (dossier python/). -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>GdlRhino</AssemblyName>
+    <RootNamespace>GdlRhino</RootNamespace>
+    <Version>0.1.0</Version>
+    <Company>Bouchaud Architectes</Company>
+    <Product>GDL-Rhino</Product>
+    <Description>Objets paramétriques Archicad (GDL) dans Rhino</Description>
+    <LangVersion>latest</LangVersion>
+    <TargetExt>.rhp</TargetExt>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <RhinoCommonPath Condition="'$(RhinoCommonPath)' == ''">/Applications/Rhino 7.app/Contents/Frameworks/RhCore.framework/Resources/RhinoCommon.dll</RhinoCommonPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="RhinoCommon">
+      <HintPath>$(RhinoCommonPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

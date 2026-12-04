@@ -9,6 +9,7 @@ téléchargée reste utilisée. Les objets sont rangés dans :
 
 Ce module n'importe rien de Rhino : il se teste en Python seul.
 """
+from __future__ import division, print_function, absolute_import
 import os, sys, json, time, shutil, zipfile, tempfile
 try:
     from urllib.request import Request, urlopen
@@ -52,14 +53,40 @@ def _sauver(e):
         json.dump(e, f, indent=1)
 
 
+IRONPYTHON = sys.platform == "cli"  # Rhino 7 : IronPython 2.7, on passe par .NET pour HTTPS
+
+
 def _get(url, timeout=10):
     req = Request(url, headers={"User-Agent": "gdl-rhino", "Accept": "application/vnd.github+json"})
     return urlopen(req, timeout=timeout)
 
 
+def _texte(url):
+    if IRONPYTHON:
+        import System
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
+        wc = System.Net.WebClient()
+        wc.Headers.Add("User-Agent", "gdl-rhino")
+        wc.Encoding = System.Text.Encoding.UTF8
+        return wc.DownloadString(url)
+    return _get(url).read().decode("utf-8")
+
+
+def _fichier(url, dest):
+    if IRONPYTHON:
+        import System
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
+        wc = System.Net.WebClient()
+        wc.Headers.Add("User-Agent", "gdl-rhino")
+        wc.DownloadFile(url, dest)
+        return
+    with open(dest, "wb") as f:
+        shutil.copyfileobj(_get(url, timeout=120), f, 1 << 20)
+
+
 def derniere_release():
     """(tag, url du zip) de la Release d'objets la plus récente, ou None."""
-    data = json.loads(_get("https://api.github.com/repos/%s/releases?per_page=20" % REPO).read().decode("utf-8"))
+    data = json.loads(_texte("https://api.github.com/repos/%s/releases?per_page=20" % REPO))
     for r in data:
         if r.get("draft") or r.get("prerelease") or not r.get("tag_name", "").startswith(PREFIXE):
             continue
@@ -75,8 +102,7 @@ def _installer(tag, url, log):
     try:
         zp = os.path.join(tmp, ASSET)
         log("GDL : téléchargement des objets %s…" % tag)
-        with open(zp, "wb") as f:
-            shutil.copyfileobj(_get(url, timeout=120), f, 1 << 20)
+        _fichier(url, zp)
         with zipfile.ZipFile(zp) as z:
             if z.testzip() is not None or "catalogue.json" not in z.namelist():
                 raise ValueError("archive incomplète")

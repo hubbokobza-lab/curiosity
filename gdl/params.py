@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 """Lecture de paramlist.xml (paramètres d'un objet ou d'une macro)."""
+from __future__ import division, print_function, absolute_import
 import xml.etree.ElementTree as ET
 
 

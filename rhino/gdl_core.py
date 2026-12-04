@@ -7,6 +7,7 @@ stockés en JSON dans l'instance (user text). Modifier = régénérer la défini
 et remplacer l'instance en gardant sa position.
 Conventions GDL conservées : noms de paramètres, longueurs en mètres en interne.
 """
+from __future__ import division, print_function, absolute_import
 import json, hashlib, math
 import Rhino
 import Rhino.Geometry as rg

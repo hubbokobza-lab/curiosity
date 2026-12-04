@@ -1,24 +1,27 @@
 #! python 3
+# -*- coding: utf-8 -*-
 """
 Commande unique « GDL » :
   - un objet GDL est sélectionné  -> ouvre ses options et le régénère ;
   - rien n'est sélectionné        -> propose la liste des objets et en crée un.
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
+from __future__ import division, print_function, absolute_import
 import sys, os, importlib
+_reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 d = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.expanduser("~/Desktop/GDL-Rhino/rhino")
 if d not in sys.path:
     sys.path.insert(0, d)
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core
-importlib.reload(gdl_core)
+_reload(gdl_core)
 import gdl_scene
-importlib.reload(gdl_scene)
+_reload(gdl_scene)
 import gdl_lib
-importlib.reload(gdl_lib)
+_reload(gdl_lib)
 import gdl_picker
-importlib.reload(gdl_picker)
+_reload(gdl_picker)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -28,7 +31,7 @@ REGISTRE = {
 
 def spec_of(module_name):
     m = importlib.import_module(module_name)
-    importlib.reload(m)
+    _reload(m)
     return m.SPEC
 
 

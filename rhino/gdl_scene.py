@@ -4,6 +4,7 @@
 Les coupes (cutplane, cutpoly...) sont lues par l'interpréteur mais pas encore
 appliquées ici.
 """
+from __future__ import division, print_function, absolute_import
 import math, colorsys, zlib
 import Rhino.Geometry as rg
 
@@ -170,6 +171,13 @@ def shape_to_geometry(s):
             res = rg.Brep.CreateFromLoft([rg.PolylineCurve(a), rg.PolylineCurve(b)], rg.Point3d.Unset,
                                          rg.Point3d.Unset, rg.LoftType.Straight, False)
             out.extend(res or [])
+            # faces de fermeture demandées par le masque : bit 1 = 1re courbe, bit 2 = 2e courbe
+            mask = int(p.get("mask") or 0)
+            for bit, pts in ((1, a), (2, b)):
+                if mask & bit and len(pts) >= 3:
+                    loop = pts if pts[0].DistanceTo(pts[-1]) < 1e-9 else pts + [pts[0]]
+                    cap = rg.Brep.CreatePlanarBreps([rg.PolylineCurve(loop)], TOL)
+                    out.extend(cap or [])
     elif k == "body":
         m = rg.Mesh()
         for v in p["vertices"]:
@@ -206,6 +214,8 @@ def shape_to_geometry(s):
         res.append(g)
     if s.cuts:
         try:
+            # les découpes ne savent couper que des Breps : on convertit les maillages concernés
+            res = [(_as_brep(g) or g) if isinstance(g, rg.Mesh) else g for g in res]
             res = apply_cuts(res, s.cuts)
         except Exception:
             pass
@@ -221,6 +231,16 @@ def _as_brep(g):
     if isinstance(g, rg.Mesh):
         return rg.Brep.CreateFromMesh(g, True)
     return None
+
+
+def _within(parts, ref):
+    """Morceaux d'un booléen qui restent dans la boîte de la pièce de départ.
+    Une différence ou une intersection ne peut pas en sortir : le reste est un résultat dégénéré."""
+    if not parts:
+        return parts
+    bb = ref.GetBoundingBox(True)
+    bb.Inflate(max(1e-3, bb.Diagonal.Length * 0.01))
+    return [r for r in parts if bb.Contains(r.GetBoundingBox(True), False)]
 
 
 def _inside(x, cutters):
@@ -259,9 +279,10 @@ def _csg(t):
                 res = rg.Brep.CreateBooleanDifference([x], b, TOL)
             except Exception:
                 res = None
-            if res:
-                out.extend(res)
-            elif res is None or not _inside(x, b):
+            ok = _within(list(res), x) if res else []
+            if ok:
+                out.extend(ok)
+            elif res or res is None or not _inside(x, b):
                 out.append(x)   # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce
         return out
     # isect
@@ -271,7 +292,8 @@ def _csg(t):
         res = rg.Brep.CreateBooleanIntersection(a, b, TOL)
     except Exception:
         res = None
-    return list(res) if res else a
+    ok = [r for r in (res or []) if any(_within([r], x) for x in a)]
+    return ok if ok else a
 
 
 def scene_to_geometry(scene):
@@ -369,7 +391,13 @@ def _apply_cut(geo, c):
         pl = _cut_plane(c)
         if pl is None:
             return [geo]
-        pl.Transform(t)
+        # Plane.Transform recalcule la normale par X × Y : une symétrie (mulz -1…) ne la retournerait pas.
+        o = rg.Point3d(pl.Origin); q = o + pl.Normal
+        o.Transform(t); q.Transform(t)
+        n = q - o
+        if n.Length < 1e-12:
+            return [geo]
+        pl = rg.Plane(o, n)
         parts = geo.Trim(pl, TOL)
         if parts is None or len(parts) == 0:
             # entièrement d'un côté : on teste un point
@@ -388,7 +416,8 @@ def _apply_cut(geo, c):
     except Exception:
         res = None
     if res:
-        return list(res)
+        ok = _within(list(res), geo)
+        return ok if ok else [geo]
     # Liste vide : Rhino la rend aussi bien en cas d'échec que quand la découpe ne touche pas la pièce.
     # On ne supprime la pièce que si son centre est bien du côté enlevé.
     inside = _inside(geo, [cutter])

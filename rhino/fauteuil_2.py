@@ -5,6 +5,7 @@ Fauteuil 2 : portage du script 3D GDL de « Fauteuil 2 27 » (Archicad 28, CC BY
 Modifications : géométrie reconstruite avec RhinoCommon (arcs en pans coupés, pas de
 coupes booléennes, macro fa_cushion remplacée par un volume arrondi).
 """
+from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
 import gdl_core as core

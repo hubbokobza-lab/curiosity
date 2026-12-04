@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 """Matrices 4x4 affines, stockées en tuples de 16 flottants (ligne par ligne)."""
+from __future__ import division, print_function, absolute_import
 import math
 
 IDENTITY = (1.0, 0.0, 0.0, 0.0,

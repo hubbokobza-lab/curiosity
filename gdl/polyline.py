@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Contours GDL à codes d'état (segments, arcs) -> polylignes échantillonnées.
 
 Codes gérés (série « status » de PRISM_, EXTRUDE, POLY2_ ...) :
@@ -6,6 +7,7 @@ Codes gérés (série « status » de PRISM_, EXTRUDE, POLY2_ ...) :
   1000+ : arc tangent jusqu'au point ; 2000+ : arc tangent (rayon, angle) ;
   3000+ : arc centre / départ / point sur le rayon final ; 4000+ : arc centre + angle.
 """
+from __future__ import division, print_function, absolute_import
 import math
 
 

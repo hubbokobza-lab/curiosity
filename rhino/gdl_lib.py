@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Objets de la bibliothèque Archicad, interprétés directement depuis leur source GDL (hsf/)."""
+from __future__ import division, print_function, absolute_import
+import io
 import os, sys, re, glob, unicodedata
 try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -8,9 +10,10 @@ except NameError:
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import importlib
+_reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
 for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.interp, gdl.library, gdl.niveau):
-    importlib.reload(_m)
+    _reload(_m)
 from gdl.library import Library
 from gdl.interp import Interpreter
 from gdl.params import ui_layout
@@ -18,7 +21,7 @@ from gdl.niveau import niveau, ECARTE
 import gdl_core as core
 import gdl_scene
 import gdl_sync
-importlib.reload(gdl_sync)
+_reload(gdl_sync)
 
 HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
                   "garde-corps", "railing", "mur-rideau", "curtain")
@@ -154,7 +157,7 @@ def meta_of(part):
     fn = os.path.join(part.path, "libpartdocs.xml")
     txt = ""
     if os.path.exists(fn):
-        with open(fn, encoding="utf-8-sig") as f:
+        with io.open(fn, encoding="utf-8-sig") as f:
             txt = f.read().replace("\r", "\n")
 
     def tag(t):

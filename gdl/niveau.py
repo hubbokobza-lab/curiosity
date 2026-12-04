@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Niveau d'un objet de la bibliothèque, partagé par le sélecteur Rhino et le diagnostic.
 
 - Essentiel : ce qu'un utilisateur humain cherche (mobilier, équipement, éclairage, extérieur).
@@ -8,6 +9,8 @@
 
 Exceptions objet par objet : tri_manuel.csv (Nom;Décision;Motif), à la racine du projet.
 """
+from __future__ import division, print_function, absolute_import
+import io
 import os, re, csv, unicodedata
 
 ESSENTIEL, AVANCE, ECARTE = "Essentiel", "Avancé", "Écarté"
@@ -45,7 +48,7 @@ def manuel():
         _MANUEL = {}
         fn = MANUEL_FILE
         if os.path.exists(fn):
-            with open(fn, encoding="utf-8-sig") as f:
+            with io.open(fn, encoding="utf-8-sig") as f:
                 for r in csv.DictReader(f, delimiter=";"):
                     nom = _clean(r.get("Nom", ""))
                     dec = (r.get("Décision") or "").strip()

@@ -1,0 +1,20 @@
+---
+name: gdl-rhino
+version: 0.1.0
+authors:
+- Bouchaud Architectes
+description: >
+  Objets paramétriques Archicad (GDL) recréés dans Rhino : sièges, tables, rangements,
+  sanitaires, éclairage. Commande GDL. Les objets se mettent à jour automatiquement
+  depuis GitHub. Inclut les lampes Rivage (édition Boîte à Part, design Bouchaud
+  Architectes) ; prescription et devis : manon@boiteapart.com.
+  Objets d'origine (c) GRAPHISOFT, CC BY 4.0.
+url: https://github.com/hubbokobza-lab/gdl-rhino
+keywords:
+- gdl
+- archicad
+- furniture
+- mobilier
+- bibliotheque
+- rivage
+- lighting

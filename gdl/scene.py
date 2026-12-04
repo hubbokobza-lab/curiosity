@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 """Scène neutre : formes avec leur matrice, indépendantes de Rhino."""
+from __future__ import division, print_function, absolute_import
 from . import matrix as M
 
 

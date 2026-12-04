@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 """Analyse lexicale d'un script GDL, ligne par ligne."""
+from __future__ import division, print_function, absolute_import
 import re
 
 

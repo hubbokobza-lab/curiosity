@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Sélecteur d'objets : arbre catégorie > famille, variantes, vignette, recherche."""
+from __future__ import division, print_function, absolute_import
 import Rhino
 import Eto.Forms as ef
 import Eto.Drawing as ed

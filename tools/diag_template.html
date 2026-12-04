@@ -136,7 +136,16 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
       <li>Rivage_29 a été repris et corrigé. Cotes relevées dans les 3dm Malàkio : abat-jour de 10 mm avec chanfrein, bague Ø136 × 50, globe G95. Ajouts : modèles 3D Simple et Esquisse, rotation de la plaque oblongue.</li>
       <li>Contact de prescription <b>manon@boiteapart.com</b> présent à quatre endroits : dans l'objet (paramètres verrouillés, Fabricant et Note de la liste), dans la page Options avec un bouton « Écrire à Manon », dans la documentation de l'objet et dans les attributs de l'objet créé dans Rhino.</li>
     </ul></li>
-  <li><b>04/12/2026</b> : <b>à vérifier dans Rhino</b>. Le serveur Rhino MCP ne répondait pas, donc les booléens des groupes (<code>_csg</code> dans <code>rhino/gdl_scene.py</code>) n'ont pas été testés en vrai. Objets à poser en priorité : MacBook, Projecteur, Traceur, Table de chevet pour hôpital, Baignoire îlot, Table café 09, Lit d'hôpital, Chaise longue design. Si une pièce disparaît, c'est la différence booléenne qui a rendu une liste vide.</li>
+  <li><b>04/12/2026</b> : <b>vérification dans Rhino 9</b>. 13 objets ont été construits, regardés, puis retirés du document. Tous sortent aux bonnes dimensions : MacBook, Projecteur, Traceur, Table de chevet pour hôpital, Baignoire îlot, Lit d'hôpital, Tables basses 07 et café 09, Pouf 04, Canapé-lit 02, Fauteuil, Transat 03, Chaise longue design. La vérification a fait apparaître six défauts, tous corrigés :
+    <ul>
+      <li>Coupes : quand Rhino rendait une liste vide pour une différence booléenne, la pièce entière disparaissait. C'est le cas d'un échec silencieux comme d'une découpe qui ne touche pas la pièce. Le touchpad du MacBook supprimait tout le corps. Désormais, la pièce n'est retirée que si son centre est dans l'outil.</li>
+      <li>Coupes : les morceaux d'outil (jusqu'à 100 m) qu'un booléen dégénéré renvoie sont écartés. C'était le cas sur le Canapé-lit et le Fauteuil.</li>
+      <li>Coupes : <code>CUTPLANE</code> ne s'appliquait pas aux maillages, et se faisait du mauvais côté après une symétrie (<code>MULZ -1</code>). Les pieds pyramidaux des tables basses ne descendent plus sous le sol.</li>
+      <li>Groupes : les découpes ouvertes à l'intérieur d'un groupe sont ramenées dans le repère du groupe (Table de chevet pour hôpital).</li>
+      <li><code>RULED</code> : la première courbe est plane, et son troisième nombre est un code d'état, pas une cote. Tous les coussins de <code>FurnitureCushionMacro</code> flottaient 1 m trop haut. 30 objets retrouvent leur hauteur : Matelas 1,20 → 0,20 m, Pouf 04 1,35 → 0,35 m, Canapés-lits ~1,40 → 0,75 m, Transat 03 1,60 → 0,73 m, Table basse 07 1,60 → 0,40 m.</li>
+      <li><code>RULED</code> : les faces de fermeture demandées par le masque sont posées (dessus des coussins).</li>
+    </ul>
+    Il reste un groupe vide sur le MacBook, une petite pièce.</li>
   <li><b>04/12/2026</b> : <b>lot B</b> terminé. Essentiels sains : 292 → 302 ; avancés sains : 195 → 201. Aucune régression.
     <ul>
       <li>Nouvelles commandes : <code>PYRAMID</code> (pieds de Table basse 07 et de Table café 09, Puits de lumière polygonal), <code>COONS</code> (Lit d'hôpital, Baignoire îlot, Pompe à chaleur), <code>MESH</code> (Chaise longue design), et <code>CIRCLE</code> / <code>ARC</code> en courbes 3D.</li>
@@ -152,7 +161,7 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
   <li><b>04/12/2026</b> : <b>lot C</b> terminé. Les dictionnaires GDL (<code>DICT</code>, <code>a.b[i].c</code>, <code>HASKEY</code>, <code>REMOVEKEY</code>) et les valeurs renvoyées par <code>END</code> dans les macros sont lus. Essentiels sains : 261 → 283.
     <ul>
       <li>Les macros de panneaux remontent : Armoire 02 (12 → 32 formes), Commode, Armoire encadrée, Tables de chevet 02 à 04, Table basse 08.</li>
-      <li>Les coussins ne sont plus plats : Pouf 04 (1,35 m), Matelas (2,0 m), Canapés-lits, Fauteuils, Chaise 2, Transat 03, Chaise de salon 03.</li>
+      <li>Les coussins ne sont plus plats : Pouf 04, Matelas, Canapés-lits, Fauteuils, Chaise 2, Transat 03, Chaise de salon 03. Leur hauteur n'a été juste qu'après la correction de <code>RULED</code> (voir la vérification dans Rhino).</li>
       <li>Chaise de jardin en métal : l'intersection renvoyée par la macro de géométrie est lue.</li>
       <li>Aucune régression. Une variable jamais affectée dans la macro ne remplace plus la valeur de l'appelant : c'était le cas du niveau de détail des portes et fenêtres.</li>
     </ul></li>

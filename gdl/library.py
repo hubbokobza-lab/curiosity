@@ -1,4 +1,6 @@
 """Index des objets et macros convertis en HSF (dossiers contenant scripts/)."""
+from __future__ import division, print_function, absolute_import
+import io
 import os
 import json
 import unicodedata
@@ -18,7 +20,7 @@ class Part(object):
     def script(self, name):
         p = os.path.join(self.path, "scripts", name)
         if os.path.exists(p):
-            with open(p, encoding="utf-8-sig", errors="replace") as f:
+            with io.open(p, encoding="utf-8-sig", errors="replace") as f:
                 return f.read()
         return None
 
@@ -53,7 +55,7 @@ class Library(object):
         paths = None
         if self.cache_file and os.path.exists(self.cache_file):
             try:
-                with open(self.cache_file, encoding="utf-8") as f:
+                with io.open(self.cache_file, encoding="utf-8") as f:
                     data = json.load(f)
                 if data.get("roots") == self.roots:
                     paths = data["paths"]
@@ -63,7 +65,7 @@ class Library(object):
             paths = self._scan()
             if self.cache_file:
                 try:
-                    with open(self.cache_file, "w", encoding="utf-8") as f:
+                    with io.open(self.cache_file, "w", encoding="utf-8") as f:
                         json.dump({"roots": self.roots, "paths": paths}, f)
                 except OSError:
                     pass

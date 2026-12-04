@@ -1,0 +1,27 @@
+#!/bin/bash
+# Construit le paquet Rhino (yak) : lanceur .rhp + code Python. Usage : tools/paquet.sh [--test|--public]
+set -euo pipefail
+W="$(cd "$(dirname "$0")/.." && pwd)"
+DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
+YAK="${YAK:-/Applications/Rhino 7.app/Contents/Resources/bin/yak}"
+OUT="$W/dist/paquet"
+VERSION="$(sed -n 's/^version: *//p' "$W/plugin/manifest.yml")"
+
+sed -i '' "s#<Version>.*</Version>#<Version>$VERSION</Version>#" "$W/plugin/GdlRhino.csproj"
+"$DOTNET" build "$W/plugin/GdlRhino.csproj" -c Release -o "$W/plugin/bin" --nologo -v q
+
+rm -rf "$OUT"; mkdir -p "$OUT/python/gdl" "$OUT/python/rhino"
+cp "$W/plugin/bin/GdlRhino.rhp" "$W/plugin/manifest.yml" "$OUT/"
+cp "$W/gdl/"*.py "$OUT/python/gdl/"
+cp "$W/rhino/"*.py "$OUT/python/rhino/"
+cp "$W/NOTICE" "$OUT/"
+[ -f "$W/plugin/icon.png" ] && cp "$W/plugin/icon.png" "$OUT/" || true
+
+cd "$OUT"
+"$YAK" build --platform any
+ls -la "$OUT"/*.yak
+PKG="$(ls -t "$OUT"/*.yak | head -1)"
+case "${1:-}" in
+  --test)   "$YAK" push --source https://test.yak.rhino3d.com "$PKG" ;;
+  --public) "$YAK" push "$PKG" ;;
+esac
