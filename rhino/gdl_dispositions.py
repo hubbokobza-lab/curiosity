@@ -545,7 +545,11 @@ def _bureaux(pz, v, t):
         pz.poser("chaise", c + a * (Pf / 2 + e), -a, recul=True, i=i, j=r, s=s, t=tt)
         dos = c - a * (Pf / 2)
         pz.poser("ecran", dos + a * _f(v, "ecran_recul", 0.15) + rg.Vector3d(0, 0, dessus), a, i=i, j=r, s=s, t=tt)
-        pz.poser("cloison", dos, a, {"A": L, "ZZYZX": _f(v, "cloison_hauteur", 1.15)}, i=i, j=r, s=s, t=tt)
+        hc = _f(v, "cloison_hauteur", 1.15)
+        # Cloison bureau ne suit pas ZZYZX hors d'Archicad (recalcul sur événement GLOB_MODPAR_NAME) :
+        # on lui donne directement largeur de module, hauteur d'écran et deux modules.
+        pz.poser("cloison", dos, a, {"A": L, "ZZYZX": hc, "modulWidth": L, "screenHeight": hc - 0.01,
+                                     "nModul": 2, "moduleHeight2": hc / 2}, i=i, j=r, s=s, t=tt)
 
 
 def build(t, values):
