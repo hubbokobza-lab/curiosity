@@ -114,6 +114,25 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
     </table>
     <p><b>Consigne du 04/12 : générateurs de « particules ».</b> Garde-corps, mur-rideau et dispositions de mobilier répartissent des éléments (barreau, panneau, cellule, chaise…) qui peuvent être <b>n'importe quel bloc</b> : un objet Curiosity, un bloc Rhino du modèle, ou une géométrie sélectionnée. Les composants Archicad restent les valeurs par défaut, et on peut remplacer l'élément après coup. L'élément répété peut aussi être un <b>objet paramétrique</b> généré, dont un paramètre <b>varie le long de la répétition</b>, comme les modificateurs des profils complexes d'Archicad : loi linéaire, courbe dessinée, sinus, attracteur ou aléatoire. Le cœur commun est le module <code>rhino/gdl_repartition.py</code> (répartition sur une courbe ou sur la trame d'une surface), écrit par la branche garde-corps.</p>
     <p><b>Bloquant commun :</b> le serveur MCP de Rhino 9 n'ouvre pas son port (10500), même après relance. Les sessions ne peuvent donc pas tester dans Rhino, sauf en pilotant la ligne de commande à l'écran, une session à la fois.</p></div></div>
+  <div class="finding"><span class="tag g3">Priorité</span><div><b>Interface des générateurs : des fenêtres claires</b>
+    <p>Pour les générateurs (garde-corps, mur-rideau, dispositions, cuisine, escalier), l'interface compte autant que la géométrie : on doit s'y retrouver du premier coup. Les fenêtres contextuelles d'Archicad servent de contre-exemple, car elles sont trop touffues. Chaque fenêtre d'options :</p>
+    <ul>
+      <li>est groupée par intention (Tracé ou Trame, Éléments, Variation, Finitions) ;</li>
+      <li>montre un aperçu de l'élément choisi et la loi de variation en petit graphe ;</li>
+      <li>a un bouton « Choisir un bloc… » explicite ;</li>
+      <li>utilise des noms français lisibles et les unités du modèle ;</li>
+      <li>replie les réglages avancés.</li>
+    </ul>
+    <p>Les composants de fenêtre sont partagés dans <code>rhino/gdl_repartition.py</code>, pour que tous les générateurs se ressemblent. Consigne transmise aux quatre branches le 04/12.</p></div></div>
+  <div class="finding"><span class="tag g2">À faire</span><div><b>Liaison MCP propre : les paramètres accessibles à Claude</b>
+    <p>Quand on demande à Claude de générer un objet, il ne doit pas tâtonner dans les paramètres. Il faut une interface pour les agents, documentée et stable :</p>
+    <ul>
+      <li>lister le catalogue et chercher un objet par nom, catégorie ou provenance ;</li>
+      <li>lire le schéma des paramètres d'un objet : nom GDL, libellé français, type, unité, valeur par défaut, bornes, liste de valeurs, niveau Essentiel ou Avancé ;</li>
+      <li>poser un objet avec un dictionnaire de paramètres, lire ou modifier ceux d'un objet posé, en recevant un retour d'erreur clair (paramètre inconnu, valeur hors bornes) ;</li>
+      <li>faire de même pour les générateurs : tracé, bloc par rôle, lois de variation.</li>
+    </ul>
+    <p>Elle prendrait la forme de fonctions Python stables (<code>curiosity.api</code>) appelées par le MCP de Rhino, ou d'un petit serveur MCP « Curiosity » qui les expose comme outils. On l'écrira une fois les générateurs stabilisés, pour ne pas figer une interface qui bouge encore. Les schémas de paramètres existent déjà dans le cache (<code>cache/</code>) : il reste à les exposer proprement.</p></div></div>
   <div class="finding"><span class="tag g1">Plugin</span><div><b>Publier la version 0.3.1</b>
     <p>Elle apportera le tri par provenance et la vérification des nouveaux objets toutes les heures (au lieu d'une fois par jour). Le Gestionnaire de paquets n'est pas relié à GitHub : il faut monter la version dans <code>plugin/manifest.yml</code>, puis lancer <code>tools/paquet.sh --public</code>. Une action GitHub pourrait faire cette publication à chaque version marquée, avec une clé Yak rangée dans les secrets du dépôt. Les objets, eux, se mettent à jour seuls depuis les Releases.</p></div></div>
   <div class="finding"><span class="tag g1">Test</span><div><b>Tester la version 0.3.0 dans Rhino 7</b>
@@ -130,6 +149,7 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>04/12/2026</b> : deux exigences ajoutées à la liste. Des <b>fenêtres d'options claires</b> pour les générateurs (consigne transmise aux branches), et une <b>liaison MCP propre</b> pour que Claude accède directement aux paramètres des objets (à faire après les générateurs). Sessions lancées pour les branches <code>dispositions</code> et <code>cuisine</code>.</li>
   <li><b>04/12/2026</b> : <b>générateurs de « particules »</b> : garde-corps, mur-rideau et dispositions de mobilier répartiront n'importe quel bloc (objet Curiosity, bloc Rhino, géométrie). Deux branches ouvertes : <code>dispositions</code> et <code>cuisine</code>.</li>
   <li><b>04/12/2026</b> : <b>garde-corps testé dans Rhino 9</b> (<code>ff6a17f</code>) : les 4 types se posent le long d'une courbe, avec poteaux aux angles. Correction de <code>REVOLVE{2}</code>.</li>
   <li><b>04/12/2026, 17 h</b> : premiers résultats des branches. <b>Escalier sur ligne de foulée</b> avec balancement et Historique (<code>escaliers</code>), <b>poignées GDL dans Rhino</b> en prototype (<code>poignees</code>), <b>112 portes et fenêtres</b> en 3D avec pose dans un mur (<code>fenetres-portes</code>), <b>garde-corps le long d'une courbe</b> (<code>garde-corps</code>). Mur-rideau : option (b) retenue, générateur sur surface. Tests dans Rhino en attente du serveur MCP.</li>
