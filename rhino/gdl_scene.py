@@ -44,9 +44,21 @@ def _cap(b):
     return _solid(c if c is not None else b)
 
 
+def _sans_doublons(pts, fermer=False):
+    """Retire les points consécutifs confondus : un segment nul rend la polyligne invalide."""
+    out = []
+    for q in pts:
+        if not out or q.DistanceTo(out[-1]) > TOL:
+            out.append(q)
+    if fermer and out:
+        if len(out) > 1 and out[-1].DistanceTo(out[0]) <= TOL:
+            out.pop()
+        out.append(out[0])
+    return out
+
+
 def _closed_curve(pts, z=0.0):
-    p3 = [rg.Point3d(x, y, z) for (x, y) in pts]
-    p3.append(p3[0])
+    p3 = _sans_doublons([rg.Point3d(x, y, z) for (x, y) in pts], fermer=True)
     return rg.PolylineCurve(p3)
 
 
@@ -69,7 +81,7 @@ def _extrude_faces(contours, vec):
     return out
 
 
-def _revolution(pts, axis, angle, on_axis):
+def _revolution(pts, axis, angle, on_axis, start=0.0):
     """Brep de révolution d'un contour fermé (liste de Point3d sans répétition du premier).
 
     Un côté du contour posé sur l'axe donnerait une face dégénérée (Brep invalide) : on ouvre
@@ -86,20 +98,20 @@ def _revolution(pts, axis, angle, on_axis):
         crv = rg.PolylineCurve(seq)
     else:
         crv = rg.PolylineCurve(list(pts) + [pts[0]])
-    rs = rg.RevSurface.Create(crv, axis, 0, angle)
+    rs = rg.RevSurface.Create(crv, axis, start, start + angle)
     b = _cap(rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()) if rs is not None else None
     if b is not None and b.IsValid and b.IsSolid:
         return b
     # sinon, construction d'origine (contour fermé) : on garde la meilleure des deux
-    rs0 = rg.RevSurface.Create(rg.PolylineCurve(list(pts) + [pts[0]]), axis, 0, angle)
+    rs0 = rg.RevSurface.Create(rg.PolylineCurve(list(pts) + [pts[0]]), axis, start, start + angle)
     b0 = _cap(rs0.ToBrep()) if rs0 is not None else None
     return b0 if b0 is not None else b
 
 
 def _revolve_z(profile_pts, resol):
-    pts = [rg.Point3d(x, 0, z) for (x, z) in profile_pts]
-    if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
-        pts = pts[:-1]
+    pts = _sans_doublons([rg.Point3d(x, 0, z) for (x, z) in profile_pts], fermer=True)[:-1]
+    if len(pts) < 2:
+        return None
     return _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 2 * math.pi,
                        lambda q: abs(q.X) < 1e-9 and abs(q.Y) < 1e-9)
 
@@ -190,6 +202,17 @@ def shape_to_geometry(s):
         bb = rg.BoundingBox(rg.Point3d(min(0, a), min(0, b), min(0, c)), rg.Point3d(max(0, a), max(0, b), max(0, c)))
         if bb.IsValid and a and b and c:
             out.append(rg.Box(bb).ToBrep())
+        elif [bool(a), bool(b), bool(c)].count(True) == 2:
+            # BLOCK d'épaisseur nulle : Archicad le dessine comme un rectangle plat
+            # (lames des Stores californiens : brick wc, 0, h)
+            if not a:
+                q = [(0, 0, 0), (0, b, 0), (0, b, c), (0, 0, c)]
+            elif not b:
+                q = [(0, 0, 0), (a, 0, 0), (a, 0, c), (0, 0, c)]
+            else:
+                q = [(0, 0, 0), (a, 0, 0), (a, b, 0), (0, b, 0)]
+            pts = [rg.Point3d(*v) for v in q]
+            out.extend(rg.Brep.CreatePlanarBreps([rg.PolylineCurve(pts + [pts[0]])], TOL) or [])
     elif k == "cylind":
         if p["r"] and p["h"]:
             out.append(rg.Cylinder(rg.Circle(rg.Plane.WorldXY, abs(p["r"])), p["h"]).ToBrep(True, True))
@@ -210,13 +233,12 @@ def shape_to_geometry(s):
         out.extend(_extrude_faces(s.contours, p["vec"]))
     elif k == "revolve":
         alpha = math.radians(p["alpha"] or 360)
+        a0 = math.radians(p.get("start") or 0.0)
         for c in s.contours:
-            pts = [rg.Point3d(x, y, 0) for (x, y) in c]
-            if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
-                pts = pts[:-1]
+            pts = _sans_doublons([rg.Point3d(x, y, 0) for (x, y) in c], fermer=True)[:-1]
             if len(pts) >= 2:
                 b = _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), alpha,
-                                lambda q: abs(q.Y) < 1e-9)
+                                lambda q: abs(q.Y) < 1e-9, a0)
                 if b is not None:
                     out.append(b)
     elif k == "tube":
@@ -366,8 +388,14 @@ def _csg(t):
     if not a:
         return []
     if t[0] == "sub":
+        # une surface ouverte ou invalide (bonde d'Evier Belfast) fait échouer toute la différence
+        b = [y for y in b if y.IsValid and y.IsSolid]
         if not b:
             return a
+        enleve = rg.BoundingBox.Empty
+        for y in b:
+            enleve.Union(y.GetBoundingBox(True))
+        enleve.Inflate(TOL)
         out = []
         for x in a:
             try:
@@ -377,8 +405,10 @@ def _csg(t):
             ok = _within(list(res), x) if res else []
             if ok:
                 out.extend(ok)
-            elif res or res is None or not _inside(x, b):
-                out.append(x)   # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce
+            elif res or res is None or not _inside(x, b) or not enleve.Contains(x.GetBoundingBox(True), False):
+                # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce, sauf si elle tient
+                # tout entière dans le volume enlevé (le centre d'une cuve creuse est dans son creux)
+                out.append(x)
         return out
     # isect
     if not b:
