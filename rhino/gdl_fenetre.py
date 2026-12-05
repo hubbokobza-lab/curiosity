@@ -52,6 +52,17 @@ def _sans_plantage(f):
     return g
 
 
+def _lacher_saisie(controle):
+    """Mac : un menu ouvert pendant qu'un champ texte de la fenêtre a le curseur reçoit de macOS
+    les entrées de ce champ (« Remplissage automatique », Services). On retire le curseur avant."""
+    try:
+        fen = controle.ParentWindow
+        if fen is not None and hasattr(fen.ControlObject, "MakeFirstResponder"):
+            fen.ControlObject.MakeFirstResponder(None)
+    except Exception:
+        pass
+
+
 def _libelle_source(source, composants):
     t, nom = R.nature(source)
     if (source or "").startswith(R.SELECTION):
@@ -171,6 +182,7 @@ class ChoixBloc(ef.Panel):
                 sous[groupe].Text = groupe
                 m.Items.Add(sous[groupe])
             sous[groupe].Items.Add(it)
+        _lacher_saisie(self)
         try:
             m.Show(sender)
         except Exception as ex:
