@@ -1277,8 +1277,8 @@ def _analyse(doc, analyses, opt, k, mur_id, source):
     hors = sum(1 for d in devs if d > admis)
     print("Mur-rideau : écart de planéité des panneaux : max %.1f mm, %d sur %d au-delà de %.1f mm"
           % (max(devs) / k * 1000.0, hors, len(devs), admis / k * 1000.0))
-    if not opt.get("analyse", 1):
-        return []
+    if not opt.get("analyse", 1) or not hors:
+        return []     # tous les panneaux sont plans (à l'écart admis près) : rien à colorer
     lay = _calque(doc, "Écart de planéité")
     decal = (opt["epaisseur"] / 2.0 + 0.003) * k
     ids = []
