@@ -145,10 +145,17 @@ Modulation : l'ancienne loi est convertie à l'ouverture en un module + un branc
 - Le branchement dans mur-rideau, dispositions, cuisine se fera après leur fusion dans `main`
   (une ligne chacun). Dans cette branche : objet seul (selon question 1) + garde-corps.
 
-## 10. Questions à Hubert
+## 10. Décisions d'Hubert (05/12)
 
-1. **Objet seul** : a. onglet inactif, ou b. « varier une sélection » d'exemplaires posés ?
-2. Dans les générateurs, Modulation **remplace** l'onglet Variation (recommandé) ou s'y ajoute ?
-3. Par défaut, un branchement **s'ajoute** à la valeur réglée (Bitwig, recommandé) ou la
-   **remplace** de a à b (comme la loi actuelle) ?
-4. Couleur : dégradé entre deux couleurs suffit, ou palette de plusieurs couleurs dès le début ?
+1. **Objet seul** : l'onglet est présent mais inactif (il explique que la modulation agit sur les
+   éléments répétés d'un générateur). Ce qu'Hubert a en tête : la hauteur des poteaux le long d'un
+   garde-corps, un élément de mur-rideau qui varie en cos(u) selon u et autrement selon v.
+   « Varier une sélection » d'exemplaires posés : écarté pour l'instant.
+2. Modulation **remplace** l'onglet Variation des générateurs.
+3. Un branchement **s'ajoute** à la valeur réglée (« remplacer de a à b » en réglage avancé).
+4. Couleur : **dégradé entre deux couleurs** d'abord.
+
+Ajout suite à la réponse 1 : un module **Formule** (expression en u, v, i, j : `cos(2*pi*u)`,
+`0.5*v + 0.1*sin(6*u)`…), évaluée avec les seules fonctions mathématiques, résultat pris tel quel
+(pas ramené entre 0 et 1). Deux modules branchés sur le même paramètre, l'un en u, l'autre en v,
+s'additionnent : c'est le cas « cos selon u et autre chose selon v ».
