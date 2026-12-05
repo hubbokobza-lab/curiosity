@@ -36,6 +36,8 @@ import gdl_picker
 _reload(gdl_picker)
 import gdl_maillage
 _reload(gdl_maillage)
+import gdl_plafond
+_reload(gdl_plafond)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -125,6 +127,8 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
+    elif gdl_plafond.candidat(spec):
+        gdl_plafond.create(spec)   # luminaires suspendus : pose au plafond
     else:
         gdl_core.create_object(spec)
 
