@@ -17,6 +17,11 @@ for d in (os.path.join(ROOT, "rhino"), ROOT):  # ROOT en tête : paquet gdl/ ava
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
+# Rhino garde les modules déjà chargés, parfois depuis un autre dossier (autre branche, paquet installé) :
+# on les oublie pour relire ceux de ce dossier.
+for _n in list(sys.modules):
+    if _n == "gdl" or _n.startswith("gdl.") or _n.startswith("gdl_"):
+        del sys.modules[_n]
 import gdl_lib, gdl_mur, gdl_core
 
 
