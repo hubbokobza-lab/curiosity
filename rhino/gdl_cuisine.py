@@ -227,7 +227,9 @@ class _Pose(object):
                 xf = rg.Transform.Multiply(xf, rg.Transform.Scale(rg.Plane.WorldXY, l / w, 1.0, 1.0))
         else:
             n = C.droite(d)
-            prof = self.r["prof"]
+            # centré dans la case ; plus profond que la case : dos contre le mur (il dépasse devant,
+            # il ne traverse pas le mur)
+            prof = max(self.r["prof"], bb.Max.Y - bb.Min.Y)
             c = (o[0] + d[0] * l / 2.0 + n[0] * prof / 2.0, o[1] + d[1] * l / 2.0 + n[1] * prof / 2.0)
             aj = (l, None, None) if ajuster else None
             xf = R.pose(defn, self.k, _v(c, z), rg.Vector3d(n[0], n[1], 0), aj)
@@ -737,7 +739,8 @@ def _tabs():
         ("Dimensions", [
             core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (meubles Archicad : 90 cm fixes)",
                           "length", 0.9, 0.5, 1.2)),
-            P("profondeur", u"Profondeur des meubles bas", "length", 0.6, 0.3, 1.0),
+            P("profondeur", u"Profondeur des meubles bas (55 cm au moins : électroménager standard)",
+              "length", 0.6, 0.55, 1.0),
             P("ecart_hauts", u"Écart entre le plan de travail et les hauts", "length", 0.6, 0.3, 1.5),
             core.avance(P("cote_angle", u"Longueur des meubles d'angle sur chaque mur", "length", 1.0, 0.6, 1.5)),
         ]),
