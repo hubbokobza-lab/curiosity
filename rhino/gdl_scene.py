@@ -69,10 +69,36 @@ def _extrude_faces(contours, vec):
     return out
 
 
+def _revolution(pts, axis, angle, on_axis):
+    """Brep de révolution d'un contour fermé (liste de Point3d sans répétition du premier).
+
+    Un côté du contour posé sur l'axe donnerait une face dégénérée (Brep invalide) : on ouvre
+    le contour à cet endroit, ses deux bouts sur l'axe deviennent des pôles, que
+    Brep.CreateFromRevSurface sait traiter."""
+    n = len(pts)
+    cut = None
+    for i in range(n):
+        if on_axis(pts[i]) and on_axis(pts[(i + 1) % n]):
+            cut = i
+            break
+    if cut is not None and n >= 3:
+        seq = [pts[(cut + 1 + j) % n] for j in range(n)]   # commence et finit sur l'axe
+        crv = rg.PolylineCurve(seq)
+    else:
+        crv = rg.PolylineCurve(list(pts) + [pts[0]])
+    rs = rg.RevSurface.Create(crv, axis, 0, angle)
+    if rs is None:
+        return None
+    b = rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()
+    return _cap(b)
+
+
 def _revolve_z(profile_pts, resol):
-    crv = rg.PolylineCurve([rg.Point3d(x, 0, z) for (x, z) in profile_pts])
-    rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 0, 2 * math.pi)
-    return _cap(rs.ToBrep()) if rs else None
+    pts = [rg.Point3d(x, 0, z) for (x, z) in profile_pts]
+    if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
+        pts = pts[:-1]
+    return _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 2 * math.pi,
+                       lambda q: abs(q.X) < 1e-9 and abs(q.Y) < 1e-9)
 
 
 def _frame_at(p, t):
@@ -182,10 +208,14 @@ def shape_to_geometry(s):
     elif k == "revolve":
         alpha = math.radians(p["alpha"] or 360)
         for c in s.contours:
-            crv = rg.PolylineCurve([rg.Point3d(x, y, 0) for (x, y) in c] + [rg.Point3d(c[0][0], c[0][1], 0)])
-            rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), 0, alpha)
-            if rs:
-                out.append(_cap(rs.ToBrep()))
+            pts = [rg.Point3d(x, y, 0) for (x, y) in c]
+            if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
+                pts = pts[:-1]
+            if len(pts) >= 2:
+                b = _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), alpha,
+                                lambda q: abs(q.Y) < 1e-9)
+                if b is not None:
+                    out.append(b)
     elif k == "tube":
         path = [rg.Point3d(x, y, z) for (x, y, z, _a) in p["path"]][1:-1]
         for c in s.contours:
@@ -223,14 +253,18 @@ def shape_to_geometry(s):
         if len(a) >= 2 and len(a) == len(b):
             res = rg.Brep.CreateFromLoft([rg.PolylineCurve(a), rg.PolylineCurve(b)], rg.Point3d.Unset,
                                          rg.Point3d.Unset, rg.LoftType.Straight, False)
-            out.extend(res or [])
+            parts = list(res or [])
             # faces de fermeture demandées par le masque : bit 1 = 1re courbe, bit 2 = 2e courbe
             mask = int(p.get("mask") or 0)
             for bit, pts in ((1, a), (2, b)):
                 if mask & bit and len(pts) >= 3:
                     loop = pts if pts[0].DistanceTo(pts[-1]) < 1e-9 else pts + [pts[0]]
                     cap = rg.Brep.CreatePlanarBreps([rg.PolylineCurve(loop)], TOL)
-                    out.extend(cap or [])
+                    parts.extend(cap or [])
+            # bande et couvercles soudés en un seul solide : sinon, dans les coussins empilés
+            # (FurnitureCushionMacro), le couvercle d'une bande et le fond de la suivante font deux pièces confondues
+            joined = rg.Brep.JoinBreps(parts, TOL) if len(parts) > 1 else None
+            out.extend(list(joined) if joined else parts)
     elif k == "body":
         m = rg.Mesh()
         for v in p["vertices"]:
@@ -239,6 +273,7 @@ def shape_to_geometry(s):
             ids = [i - 1 for i in ring]
             for j in range(1, len(ids) - 1):
                 m.Faces.AddFace(ids[0], ids[j], ids[j + 1])
+        m.Faces.CullDegenerateFaces()   # facettes nulles : maillage déclaré invalide (fa_barcelonaCushion…)
         m.Normals.ComputeNormals()
         m.Compact()
         out.append(m)
