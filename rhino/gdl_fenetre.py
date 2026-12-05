@@ -40,6 +40,18 @@ def _p(nom, libelle, fabrique, defaut, pleine_ligne=False):
     return p
 
 
+def _sans_plantage(f):
+    """Gestionnaire d'événement Eto protégé : sous Python 3 (Rhino 8 et 9), une exception non
+    rattrapée dans un gestionnaire ferme Rhino ; on l'affiche dans la ligne de commande à la place."""
+    def g(*a):
+        try:
+            return f(*a)
+        except Exception:
+            import traceback
+            print(traceback.format_exc())
+    return g
+
+
 def _lacher_saisie(controle):
     """Mac : un menu ouvert pendant qu'un champ texte de la fenêtre a le curseur reçoit de macOS
     les entrées de ce champ (« Remplissage automatique », Services). On retire le curseur avant."""
@@ -54,7 +66,7 @@ def _lacher_saisie(controle):
 def _libelle_source(source, composants):
     t, nom = R.nature(source)
     if (source or "").startswith(R.SELECTION):
-        return "Géométrie à sélectionner (après OK)"
+        return "Géométrie à désigner dans le modèle (après OK)"
     if t is None:
         return "Aucun"
     if t == "bloc":
@@ -85,7 +97,7 @@ class ChoixBloc(ef.Panel):
         self.nom.Wrap = ef.WrapMode.Word
         btn = ef.Button()
         btn.Text = "Choisir un bloc…"
-        btn.Click += self._menu
+        btn.Click += _sans_plantage(self._menu)
         col = ef.DynamicLayout()
         col.Spacing = ed.Size(4, 4)
         col.AddRow(self.nom)
@@ -139,39 +151,58 @@ class ChoixBloc(ef.Panel):
         if self.signaler is not None:
             self.signaler(None, None)
 
-    def _item(self, texte, source):
-        it = ef.ButtonMenuItem()
-        it.Text = texte
-        it.Click += (lambda s: (lambda a, b: self._choisir(s)))(source)
-        return it
+    def _entrees(self):
+        """[(groupe, libellé, action)] du menu « Choisir un bloc… » ; groupe None : entrée de premier niveau."""
+        # les éléments proposés au premier niveau (le choix le plus courant : un clic), l'élément en
+        # place coché ; puis les autres sources, dans l'ordre où on les cherche
+        coche = lambda s, lab: ("✓ " + lab) if s == self.source else lab
+        e = []
+        for n, lab in self.composants or []:
+            e.append((None, coche(R.GDL + n, lab), (lambda s: lambda: self._choisir(s))(R.GDL + n)))
+        e.append((None, "Autre objet de la bibliothèque…", self._objet))
+        for n in R._blocs_du_modele(sc.doc):
+            e.append(("Bloc de ce fichier Rhino", coche(R.BLOC + n, n), (lambda s: lambda: self._choisir(s))(R.BLOC + n)))
+        e.append((None, coche(R.SELECTION + self.role, "Géométrie à désigner dans le modèle (après OK)…"),
+                  lambda: self._choisir(R.SELECTION + self.role)))
+        if self.aucun:
+            e.append((None, coche("", self.aucun), lambda: self._choisir("")))
+        return e
 
     def _menu(self, sender, e):
+        entrees = self._entrees()
         m = ef.ContextMenu()
-        if self.composants:
-            sous = ef.ButtonMenuItem()
-            sous.Text = "Composant proposé"
-            for n, lab in self.composants:
-                sous.Items.Add(self._item(lab, R.GDL + n))
-            m.Items.Add(sous)
-        it = ef.ButtonMenuItem()
-        it.Text = "Objet Curiosity…"
-        it.Click += self._objet
-        m.Items.Add(it)
-        blocs = R._blocs_du_modele(sc.doc)
-        sous = ef.ButtonMenuItem()
-        sous.Text = "Bloc du modèle"
-        sous.Enabled = bool(blocs)
-        for n in blocs:
-            sous.Items.Add(self._item(n, R.BLOC + n))
-        m.Items.Add(sous)
-        m.Items.Add(self._item("Géométrie sélectionnée (après OK)…", R.SELECTION + self.role))
-        if self.aucun:
-            m.Items.Add(ef.SeparatorMenuItem())
-            m.Items.Add(self._item(self.aucun, ""))
-        _lacher_saisie(self)
-        m.Show(sender)
+        sous = {}
+        for i, (groupe, lab, action) in enumerate(entrees):
+            it = ef.ButtonMenuItem()
+            it.Text = lab
+            it.Click += _sans_plantage((lambda a: lambda s, ev: a())(action))
+            if groupe is None:
+                if self.aucun and i == len(entrees) - 1:  # « Aucun » à part, en dernier
+                    m.Items.Add(ef.SeparatorMenuItem())
+                m.Items.Add(it)
+                continue
+            if groupe not in sous:
+                sous[groupe] = ef.ButtonMenuItem()
+                sous[groupe].Text = groupe
+                m.Items.Add(sous[groupe])
+            sous[groupe].Items.Add(it)
+        try:
+            _lacher_saisie(self)
+            m.Show(sender)
+        except Exception as ex:
+            # Mac : Eto échoue (NullReferenceException) quand le clic n'est pas un vrai clic de souris
+            # (bouton actionné au clavier ou par l'accessibilité) -> même choix dans une liste.
+            print("Choisir un bloc : menu indisponible (%s), liste à la place." % (str(ex).splitlines() or [""])[0])
+            self._liste(entrees)
 
-    def _objet(self, sender, e):
+    def _liste(self, entrees):
+        import rhinoscriptsyntax as rs
+        libelles = [(g + " : " + lab) if g else lab for g, lab, a in entrees]
+        choix = rs.ListBox(libelles, "Élément à poser", "Choisir un bloc")
+        if choix in libelles:
+            entrees[libelles.index(choix)][2]()
+
+    def _objet(self):
         import gdl_lib, gdl_picker
         choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, None, "Choisir")
         if choix and not choix.startswith(gdl_lib.MAILLAGE):
@@ -245,6 +276,10 @@ class GrapheLoi(ef.Drawable):
         g.DrawText(police, TRAIT, 2, y0 - 10, fmt(lo))
         g.DrawText(police, TRAIT, x0, y0 + 3, "début")
         g.DrawText(police, TRAIT, x1 - 22, y0 + 3, "fin")
+        # ce qui varie, en clair (sans quoi le graphe ne dit pas de quoi il parle)
+        nom = l.get("param") or ""
+        nom = dict(R.TRANSFORMATIONS).get(nom, nom)
+        g.DrawText(police, TRAIT, x0 + 6, 0, nom)
 
 
 def graphe_loi(nom, libelle, lois_de):
