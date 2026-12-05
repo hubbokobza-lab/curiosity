@@ -605,6 +605,11 @@ class PlanCuisine(ef.Drawable):
                 msg = u"Tronçon %d : dépasse de %g cm, réduisez un module" % (i + 1, round(trop * 100, 1))
                 g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
                 y += 14
+        for i in C.coins_serres(pts, r["prof"], r["angle"]):
+            msg = u"Coin %d : mur trop court pour le meuble d'angle (%g cm par mur), coin laissé vide" % (
+                i + 1, round(r["angle"] * 100, 1))
+            g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
+            y += 14
 
     @staticmethod
     def _dedans(pt, poly):

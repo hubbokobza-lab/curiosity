@@ -115,7 +115,8 @@ def coins_du_trace(pts, profondeur=0.6, cote_angle=1.0):
     """Pour chaque sommet intérieur : (nature, retrait sur le segment entrant, retrait sur le sortant).
 
     nature : "angle" (coin rentrant à angle droit : meuble d'angle), "biais" (coin rentrant d'un autre
-    angle : les modules s'arrêtent avant de se toucher), "sortant" (coin saillant : rien à retirer).
+    angle : les modules s'arrêtent avant de se toucher), "serre" (coin droit trop court pour le meuble
+    d'angle : traité comme un biais), "sortant" (coin saillant : rien à retirer).
     Le meuble d'angle occupe cote_angle (m) sur chaque mur."""
     segs = segments(pts)
     out = []
@@ -133,7 +134,29 @@ def coins_du_trace(pts, profondeur=0.6, cote_angle=1.0):
                 out.append(("biais", r, r))
         else:
             out.append(("sortant", 0.0, 0.0))
+    # meuble d'angle sans la place : un mur plus court que ce qu'il prend (deux coins d'un U étroit,
+    # mur d'extrémité court). Le coin devient « serre » : pas de meuble d'angle, les modules s'arrêtent
+    # à la profondeur du mur voisin, comme un coin en biais (le plan de travail le recouvre).
+    for _tour in range(len(out)):
+        change = False
+        for k, (_a, _b, L, _d) in enumerate(segs):
+            avant = out[k - 1] if k > 0 else (out[-1] if ferme(pts) and out else None)
+            apres = out[k] if k < len(out) else None
+            besoin = (avant[2] if avant else 0.0) + (apres[1] if apres else 0.0)
+            if besoin <= L + EPS:
+                continue
+            for c in ((k - 1) % max(1, len(out)) if avant else None, k if apres else None):
+                if c is not None and out[c][0] == "angle":
+                    out[c] = ("serre", profondeur, profondeur)
+                    change = True
+        if not change:
+            break
     return out
+
+
+def coins_serres(pts, profondeur=0.6, cote_angle=1.0):
+    """Numéros des coins droits où le meuble d'angle n'a pas la place (voir coins_du_trace)."""
+    return [i for i, c in enumerate(coins_du_trace(pts, profondeur, cote_angle)) if c[0] == "serre"]
 
 
 def libre(pts, profondeur=0.6, cote_angle=1.0):
@@ -365,8 +388,18 @@ def intervalles_plan(pts, disp, profondeur=0.6, cote_angle=1.0):
     total = sum(s[2] for s in segments(pts))
     if not mods and not coins:
         return []
-    debut = min([m["s0"] for m in mods] or [0.0])
-    fin = max([m["s1"] for m in mods] or [total])
+    # les meubles d'angle portent aussi le plan de travail (même si le tronçon voisin est vide)
+    cum = [0.0]
+    for sg in segments(pts):
+        cum.append(cum[-1] + sg[2])
+    portees = [(m["s0"], m["s1"]) for m in mods]
+    for c, (nat, r0, r1) in zip(coins, coins_du_trace(pts, profondeur, cote_angle)):
+        if nat == "angle" and c["m"].get("type") == "angle" and c["c"] + 1 < len(cum):
+            portees.append((cum[c["c"] + 1] - r0, cum[c["c"] + 1] + r1))
+    if not portees and not ferme(pts):
+        return []  # rien de posé : pas de plan de travail dans le vide
+    debut = min([a for a, _b in portees] or [0.0])
+    fin = max([b for _a, b in portees] or [total])
     if ferme(pts):
         debut, fin = 0.0, total
     trous = sorted((m["s0"], m["s1"]) for m in mods if m["m"]["type"] in GRAND)

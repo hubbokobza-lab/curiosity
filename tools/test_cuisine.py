@@ -65,6 +65,17 @@ S = C.normaliser([(0, 0), (2, 0), (2, 2)])
 verifie(C.coins_du_trace(S)[0][0] == "sortant", "coin saillant : pas de meuble d'angle")
 B = C.normaliser([(0, 0), (2, 0), (3, -2)])
 verifie(C.coins_du_trace(B)[0][0] == "biais", "coin à 63° : les modules s'arrêtent avant le coin")
+# mur plus court que le meuble d'angle : coin « serre », rien ne dépasse du tracé
+L8 = C.normaliser([(0, 0), (0.8, 0), (0.8, -2.0)])
+verifie(C.coins_du_trace(L8)[0][0] == "serre" and C.coins_serres(L8) == [0], "L de 0,80 m : pas de meuble d'angle")
+verifie(all(b >= a and b <= 0.8 + 1e-6 for a, b in C.libre(L8)[:1]), "L de 0,80 m : modules dans le mur")
+U16 = C.normaliser([(0, -2), (0, 0), (1.6, 0), (1.6, -2)])
+verifie([c[0] for c in C.coins_du_trace(U16)] == ["serre", "serre"], "U de 1,60 m : les deux meubles d'angle se chevaucheraient")
+# premier tronçon vide (mur de 1 m = le meuble d'angle) : le plan de travail couvre quand même le coin
+L1 = C.normaliser([(0, 0), (1.0, 0), (1.0, -2.0)])
+verifie(C.intervalles_plan(L1, C.disposition_par_defaut(L1))[0][0] < 1e-6, "mur de 1 m : plan de travail sur le meuble d'angle")
+verifie(C.intervalles_plan(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]), C.disposition_par_defaut(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]))) == [],
+        "rien de posé : pas de plan de travail dans le vide")
 # U fermé, I court
 U = C.normaliser([(0, 0), (3, 0), (3, -2.4), (0, -2.4)])
 dU = C.disposition_par_defaut(U)
