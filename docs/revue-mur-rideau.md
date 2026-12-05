@@ -2,7 +2,18 @@
 
 Générateur de mur-rideau (`rhino/gdl_mur_rideau.py`, commande Mur-rideau) : trame sur une face de surface quelconque (plane, cintrée, à double courbure, détourée), avec des montants, des traverses, des cadres de bord, des panneaux, une porte, des fenêtres et une loi de variation.
 
-**Ce soir, je n'ai pas pu passer dans Rhino.** Le verrou `rhino.lock` a été tenu sans interruption de 20 h 53 à 22 h 15, successivement par garde-corps, modulation, fenetres-portes, garde-corps puis cuisine. Le script de revue est prêt (4 cas, contrôles automatiques et captures dans `travail/revue/mur-rideau/`) : il tourne dès que j'ai un créneau. Seules les vérifications faites dans Rhino 7 plus tôt dans la journée, avant la revue, ont été vues à l'écran. Leurs captures sont dans `travail/revue/mur-rideau/avant-onglets/`.
+**Passage dans Rhino : 22 h 22 à 22 h 27** (Rhino 7, document en cm, par Almond et un script Python). Quatre cas ont été posés loin de l'origine puis entièrement effacés : objets, calques, définitions et groupes. Les captures sont dans `travail/revue/mur-rideau/`.
+
+| Cas | Durée | Pièces | Doublons | Solides ouverts ou invalides | Pièces à plus de 50 cm de la surface |
+|---|---|---|---|---|---|
+| A. Plan 4 × 3 m, réglages par défaut | 14 s | 3 panneaux, 2 montants, 8 cadres de bord | 0 | 0 | 0 |
+| B. Pignon détouré 8 m, égout 4 m, faîtage 6 m, avec porte et fenêtres | 13 s | 10 panneaux, 1 porte, 4 fenêtres, 12 montants, 10 traverses, 17 cadres de bord | 0 | 0 | 0 |
+| C. Quart de cylindre, R = 6 m, h = 6 m | 4 s | 12 panneaux (6 travées × 2 rangs) | 0 | 0 | 0 |
+| D. Paraboloïde hyperbolique 9 × 6 m | 9 s | 24 triangles (12 panneaux gauches coupés en deux) | 0 | 0 | 0 |
+
+Plan 4 × 3 m : on obtient bien 3 travées de 1,333 m et 1 rang. Le cadre fait 4,06 × 3,06 m hors tout (une demi-largeur de 3 cm de chaque côté du contour), et sa boîte part de −0,03 m. Les cadres de bord vont jusqu'aux angles, coupés d'onglet. Les captures `A_coin_haut_gauche.png`, `A_coin_bas_droit_arriere.png` et `B_faitage.png` montrent des onglets nets, sans encoche ni recouvrement. Le chargement des composants a pris 175 s, la première fois seulement, sur le serveur.
+
+Les captures plus anciennes de la voile de type Fondation Vuitton (600 m², 670 pièces en environ 1 min) sont dans `travail/revue/mur-rideau/avant-onglets/`.
 
 ## (a) Défauts trouvés et corrigés
 
@@ -13,13 +24,15 @@ Générateur de mur-rideau (`rhino/gdl_mur_rideau.py`, commande Mur-rideau) : tr
 | Retard sur main (12 commits). | Fusion de origin/main, puis f54fd77. Fichier commun `gdl/library.py` : main avait supprimé `MAITRE_SEUL`, ce qui faisait disparaître 6 cadres et 2 panneaux de mur-rideau (pièces sans `3d.gdl`). Je l'ai rétabli dans `has_3d()`, par-dessus le cache de main. **À reprendre dans main.** | de9695e, b24bd2b |
 | Correctifs communs demandés | Repris : 918f5fd (le_long, angles vifs ; le mur-rideau n'utilise pas `le_long`, sa trame n'est pas touchée), 4002f1a (Remplissage automatique, adapté à la main car en conflit), 44b9ce6 (seule la partie `gdl_repartition.py` : `gdl_dispositions.py` n'existe pas sur cette branche), 110b08c (`gdl_fenetre.py` repris de dispositions, avec a2892bf et 50f02c7 dont il dépend ; a2892bf touche aussi `gdl_core.py`). | 8550ae2, f5e2c58, 5209caf, 74651af |
 
-Contrôle hors Rhino de l'onglet : j'ai exécuté le Cadre 27 dans l'interpréteur avec deux plans à 45°. Le prisme est rallongé de la largeur aux deux bouts, puis coupé par les deux plans attendus, qui passent bien par les extrémités de l'axe. Je n'ai pas encore vu le rendu à l'écran : voir (c).
+| Sur un plan, le vitrage était recouvert de maillages verts d'analyse de planéité, sans utilité puisque tous les panneaux sont plans. | Les maillages ne sont posés que si au moins un panneau dépasse l'écart admis. La ligne de commande donne toujours l'écart maximal. | 1cb7972 |
+| Correctifs communs, suite | Fusion de origin/catalogue (4b6f67d : `_sweep` de `gdl_scene.py`, `tools/controle_rhino.py`). Le Cadre 27 et le Panneau MR 27 sont des prismes, pas des balayages, et n'en profitent pas ; la Jonction, le Panneau persienne MR et la Fenêtre polygonale MR, oui. Repris aussi : garde-corps d936286 (onglet Variation grisé tant que « Aucune variation » est choisi ; la première liste de l'onglet Variation du mur-rideau a bien cette valeur). | ac42642, 7b1f724 |
 
 ## (b) Défauts trouvés et non corrigés
 
 | Défaut | Gravité |
 |---|---|
 | « Incohérence » des niveaux de détail des Panneau MR, Panneau angle MR, Panneau Boîte MR, Jonction et Pare-soleil. Ce n'est pas un défaut du générateur. Il pose les panneaux et les cadres en « Entier » (`iDetlevel3D` = 4) : 3 formes par panneau, aucun doublon (vérifié hors Rhino avec signature matrice et contours). Les portes et fenêtres sont posées en « par options de vue » (1), et sortent 21 et 17 formes à tous les niveaux. Le nombre de formes qui varie vient de la liste de valeurs du Panneau MR : 1 = options de vue (renvoie à Entier par défaut), 2 = Schématique (1 plan), 3 = Simplifié, 4 = Entier, 5 = Ligne (1 plan). Il n'y a pas de valeur « Sans ». | Aucune (explication) |
+| Pignon : un montant qui arrive sur un cadre de bord en pente est coupé droit, ce qui laisse un petit triangle (vide d'un côté, dépassement de l'autre) d'une demi-largeur de cadre fois la pente. On le voit sur `B_faitage.png`, en gros plan seulement. | Faible |
 | Une largeur de cadre plus grande que le pas de la trame fait se chevaucher les cadres, sans message. | Faible |
 | Sur une surface à double courbure, beaucoup de panneaux dépassent l'écart de planéité admis : 104 sur 127 au-delà de 5 mm, 41 mm au maximum sur la voile de 600 m². En mode « triangulés », ils sont bien coupés en triangles, et les écarts sont colorés (vert, jaune, rouge) sur le calque « Écart de planéité ». C'est la géométrie qui veut ça, pas un bug. | Information |
 | En modification d'un mur existant, Échap pendant la pose laisse l'ancien mur supprimé. Ctrl+Z le rend. | Faible |
@@ -27,11 +40,12 @@ Contrôle hors Rhino de l'onglet : j'ai exécuté le Cadre 27 dans l'interpréte
 
 ## (c) Ce que je n'ai PAS pu vérifier
 
-- **Rien de ce qui a changé ce soir n'a été vu dans Rhino** (verrou occupé toute la soirée) : les onglets aux angles, la barre de progression, Échap, et les fenêtres reprises de dispositions et de garde-corps.
-- **Le plan 4 × 3 m avec les réglages par défaut** n'a pas été posé à l'écran ce soir. Je m'attends à 3 travées de 1,33 m, 1 rang, 2 montants, 8 cadres de bord, 3 panneaux et aucune traverse. Le cas plan 12 × 6 m, vu plus tôt aujourd'hui (18 montants, 24 traverses, 7 panneaux, 1 porte, 8 fenêtres), était juste, mais c'était avant les onglets.
-- **La fenêtre d'options n'a jamais été ouverte à l'écran par moi.** Je n'ai donc vérifié que dans le code les libellés, les unités, les réglages avancés repliés, l'aperçu et le menu « Choisir un bloc… ». Libellés en français, longueurs en unités du modèle, « Inverser » et « Permuter » repliés, réglages avancés des lois repliés.
-- **Annulation (Ctrl+Z)** : non testée ce soir.
-- Les captures de `avant-onglets/` montrent la voile détourée (triangulée, cintrée, épousée), le plan et l'analyse de planéité, toutes vues plus tôt dans Rhino 7. Elles datent d'avant les onglets.
+- **La barre de progression et Échap** : le script ne peut pas appuyer sur Échap, et la pose de 4 cas ne dure que quelques secondes. C'est le test 3 pour Hubert.
+- **La fenêtre d'options n'a pas été ouverte à l'écran** (le script appelle directement le générateur avec les valeurs par défaut). Je n'ai donc vérifié que dans le code les libellés, les unités, les réglages avancés repliés, l'aperçu, le menu « Choisir un bloc… » et l'onglet Variation grisé : libellés en français, longueurs en unités du modèle, « Inverser » et « Permuter » repliés. Les fenêtres reprises de dispositions (110b08c) et de garde-corps n'ont pas été vues.
+- **Annulation (Ctrl+Z)** : non testée, puisque le script nettoie lui-même ce qu'il pose.
+- **La voile de 600 m² n'a pas été reposée avec les onglets.** Le contour courbe passe par le même code que le pignon, mais je ne l'ai pas regardé.
+- **Le mode « épouser la courbure » (FlowAlongSrf)** et les blocs remplaçants n'ont été vus que plus tôt dans la journée, avant les onglets.
+- **La fusion de catalogue et d936286** sont arrivées après le passage dans Rhino.
 
 ## (d) Tests pour Hubert
 
