@@ -31,6 +31,8 @@ def nfc(t):
 
 
 # Hors périmètre du sélecteur Rhino ; aucun objet du zip n'appelle leurs macros (vérifié le 04/12/2026).
+# hsf/Stair and Railing est le doublon anglais des composants d'escalier et de garde-corps : les
+# garde-corps utilisent ceux de Bibliothèque Objets 27 (1.9 Garde-corps 27), déjà publiés.
 EXCLUS = ("hsf/Doors and Windows", "hsf/Stair and Railing")
 
 

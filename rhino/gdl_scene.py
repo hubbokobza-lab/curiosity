@@ -175,9 +175,10 @@ def shape_to_geometry(s):
         out.extend(_extrude_faces(s.contours, p["vec"]))
     elif k == "revolve":
         alpha = math.radians(p["alpha"] or 360)
+        a0 = math.radians(p.get("start") or 0.0)
         for c in s.contours:
             crv = rg.PolylineCurve([rg.Point3d(x, y, 0) for (x, y) in c] + [rg.Point3d(c[0][0], c[0][1], 0)])
-            rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), 0, alpha)
+            rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), a0, a0 + alpha)
             if rs:
                 out.append(_cap(rs.ToBrep()))
     elif k == "tube":
