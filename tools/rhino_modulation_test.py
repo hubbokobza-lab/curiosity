@@ -19,7 +19,7 @@ import Rhino
 import Rhino.Geometry as rg
 import scriptcontext as sc
 import System
-for nom in ("gdl_core", "gdl_repartition", "gdl_modulation", "gdl_fenetre", "gdl_modulation_fenetre", "gdl_garde_corps"):
+for nom in ("gdl_core", "gdl_repartition", "gdl_modulation", "gdl_fenetre", "gdl_modulation_fenetre", "gdl_patch", "gdl_patch_fenetre", "gdl_garde_corps"):
     if nom in sys.modules:
         del sys.modules[nom]
 import gdl_core as core
@@ -49,6 +49,21 @@ values["modulation"] = {
               dict(M.nouveau_lien("Rampe 1", "barreau", M.COULEUR), profondeur=1.0,
                    couleur_a=[40, 110, 200], couleur_b=[230, 150, 40])]}
 
+PATCH = {"actif": 1, "version": 2, "modules": [
+    {"id": "lent", "type": "lfo", "nom": "LFO lent", "params": {"freq": 1.0, "phase": 0.0, "largeur": 0.5, "bipolaire": 0}},
+    {"id": "rapide", "type": "lfo", "nom": "LFO rapide", "params": {"freq": 1.5, "phase": 0.0, "largeur": 0.5, "bipolaire": 1}},
+    {"id": "seq", "type": "sequenceur", "nom": "Séquenceur", "params": dict([("pas%d" % k, [0.0, 1.0, 0.5][k % 3]) for k in range(1, 9)], longueur=3)},
+    {"id": "q", "type": "quantifieur", "nom": "Quantifieur", "params": {"pas": 0.05}}],
+    "cables": [{"de": ["lent", "sin"], "vers": ["rapide", "freq"], "att": 3.0},
+               {"de": ["rapide", "sin"], "vers": ["q", "in"], "att": 0.35},
+               {"de": ["q", "out"], "vers": ["objet", "garde-corps/hauteur"], "att": 1.0},
+               {"de": ["seq", "out"], "vers": ["objet", "poteau/couleur"], "att": 1.0}],
+    "cibles": {"garde-corps/hauteur": {"min": 0.6}, "poteau/couleur": {"couleur_a": [40, 110, 200], "couleur_b": [230, 60, 60]}}}
+if os.environ.get("CURIOSITY_PATCH") or os.path.exists(os.path.join(RACINE, "travail", "modulation_patch.flag")):
+    values["modulation"] = PATCH
+    values["entraxe"] = 0.4
+    print("Scénario patch (VCV Rack) : hauteur du garde-corps et couleur des poteaux")
+
 if os.environ.get("CURIOSITY_DIALOGUE"):
     r = core.ask_options(spec, values, doc)
     print("Fenêtre : %s" % ("annulée" if r is None else "OK, modulation = %s" % M.resume((r or {}).get("modulation"))))
@@ -77,10 +92,13 @@ for o in defn.GetObjects():
         c = o.InstanceDefinition.GetObjects()[0].Attributes.ObjectColor
         couleurs.append((c.R, c.G, c.B))
         rot.add(round(o.InstanceXform.M00, 3))
-    elif "Poteau" in n:
+    poteau = "Poteau" in n or "Poteau" in (o.InstanceDefinition.Description or "")
+    if poteau and abs(bb.Min.Z) / k < 0.01:  # poteaux : au sol (les barreaux partent de la lisse basse)
         hauteurs.append(round((bb.Max.Z - bb.Min.Z) / k, 3))
+    elif "main courante" in n.lower() or "Lisse" in n:
+        print("Main courante : z de %.3f à %.3f m" % (bb.Min.Z / k, bb.Max.Z / k))
 print("Hauteurs des poteaux (m) : %s" % hauteurs)
-print("Barreaux : %d, %d couleurs différentes, de %s à %s, %d orientations" %
+print("Éléments teintés : %d, %d couleurs différentes, de %s à %s, %d orientations" %
       (len(couleurs), len(set(couleurs)), couleurs[0] if couleurs else None, couleurs[-1] if couleurs else None, len(rot)))
 
 # Capture
@@ -91,7 +109,8 @@ try:
     vp.ZoomBoundingBox(obj.Geometry.GetBoundingBox(True))
     vue.Redraw()
     dossier = os.path.join(RACINE, "travail")
-    chemin = os.path.join(dossier, "modulation_%s.png" % ("ipy" if sys.platform == "cli" else "py3"))
+    chemin = os.path.join(dossier, "modulation_%s%s.png" % ("patch_" if values["modulation"].get("version") == 2 else "",
+                                                           "ipy" if sys.platform == "cli" else "py3"))
     bmp = vue.CaptureToBitmap(System.Drawing.Size(1200, 700))
     bmp.Save(chemin)
     print("Capture : %s" % chemin)

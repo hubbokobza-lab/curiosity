@@ -263,3 +263,26 @@ Adaptations au cas présent :
 2. Plusieurs câbles sur une même entrée : **somme automatique** (recommandé) ou un seul câble par entrée, comme dans VCV ?
 3. Faut-il aussi des **entrées vers le générateur lui-même** (nombre de barreaux, entraxe, hauteur) ?
    Aujourd'hui, seuls les éléments répétés sont modulés.
+
+### Décisions d'Hubert (05/12, sur le §12)
+
+1. **Les deux vues** restent pour l'essai : liste (première version) et patch, avec un bouton pour
+   passer de l'une à l'autre. Passer en patch convertit la liste ; « Revenir à la liste » rend la
+   liste d'avant (les changements faits dans le patch sont perdus).
+2. **Plusieurs câbles sur une même entrée** : ils s'additionnent.
+3. **Des entrées partout** : les réglages du générateur deviennent aussi des prises du module Objet.
+   Premier essai : la **hauteur du garde-corps** varie le long du tracé (poteaux, barreaux, panneaux
+   et main courante suivent). Les réglages qui ne dépendent pas d'une position (nombre de lisses,
+   entraxe) viendront ensuite : ils demandent de recalculer la répartition elle-même.
+
+### Essais de la vue patch (05/12, Rhino 9, « Untitled », tout retiré, vue rendue)
+
+- Scénario : LFO lent → fréquence du LFO rapide (×3) → quantifieur (pas 0,05) → prise
+  « Garde-corps · Hauteur » (min 0,6 m) ; séquenceur 3 pas → « Poteaux · Couleur » (bleu → rouge).
+- Python 3.13 et IronPython 2.7 donnent les mêmes valeurs : poteaux de 0,90 à 1,35 m, main courante
+  qui suit (z de 0,59 à 1,35 m), 24 poteaux en 3 couleurs. Captures `travail/modulation_patch_py3.png`,
+  `modulation_patch_ipy.png`.
+- Fenêtre d'options : l'onglet Modulation s'ouvre en vue patch (modules, oscilloscopes, câbles
+  colorés, module Objet), l'aperçu montre la hauteur variable. Capture `travail/modulation_vue_patch.jpg`.
+- Pas vérifié : la souris dans la zone de dessin (poser un câble, déplacer, sélectionner un module) :
+  le pilotage en arrière-plan n'y a pas accès. À essayer par Hubert.

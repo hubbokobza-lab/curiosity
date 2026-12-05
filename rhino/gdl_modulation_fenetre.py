@@ -165,7 +165,7 @@ def _courbe_module(m, n=60):
 class EditeurModulation(ef.Panel):
     # IronPython : pas d'argument au constructeur d'un contrôle Eto dérivé -> configurer()
     def configurer(self, v, cibles):
-        self.mod = M.lire(v)
+        self.mod = _lire(v)
         self.cibles_de = cibles
         self.cibles = []
         self.signaler = None
@@ -178,7 +178,7 @@ class EditeurModulation(ef.Panel):
         return json.loads(json.dumps(self.mod))
 
     def definir(self, v):
-        nv = M.lire(v)
+        nv = _lire(v)
         if json.dumps(nv, sort_keys=True) != json.dumps(self.mod, sort_keys=True):
             self.mod = nv
             self._construire()
@@ -203,6 +203,22 @@ class EditeurModulation(ef.Panel):
         if self.signaler is not None:
             self.signaler(None, None)
 
+    def _vers_patch(self):
+        """Liste -> patch (gdl_patch) ; la liste est gardée pour « Revenir à la liste »."""
+        import gdl_patch
+        liste = json.loads(json.dumps(self.mod))
+        self.mod = gdl_patch.depuis_v1(liste)
+        self.mod["actif"] = 1
+        self.mod["liste"] = liste
+        self._change(True)
+
+    def _vers_liste(self):
+        """Patch -> la liste d'avant le passage en patch (les changements du patch sont perdus)."""
+        liste = self.mod.get("liste") if isinstance(self.mod, dict) else None
+        self.mod = M.lire(liste)
+        self.mod["actif"] = 1
+        self._change(True)
+
     def _modules_nommes(self):
         return [m.get("nom") for m in self.mod["modules"]]
 
@@ -225,7 +241,14 @@ class EditeurModulation(ef.Panel):
         lay.AddRow(_label("Des modules font varier les paramètres des éléments répétés selon leur place :\n"
                           "u le long du tracé ou de la trame, v sur la hauteur de la trame (0 à 1).",
                           petit=True, gris=True))
-        if self.mod["actif"]:
+        if self.mod["actif"] and _est_patch(self.mod):
+            import gdl_patch_fenetre as PF
+            lay.AddRow(PF.EditeurPatch().configurer(self.mod, self.cibles, self._change, self._vers_liste))
+        elif self.mod["actif"]:
+            essai = ef.Button()
+            essai.Text = "Essayer la vue patch (à la VCV Rack)"
+            essai.Click += _sans_plantage(lambda s, e: self._vers_patch())
+            lay.AddRow(essai)
             lay.AddRow(self._section_modules())
             lay.AddRow(self._section_liens())
         lay.Add(None)
@@ -490,6 +513,23 @@ class EditeurModulation(ef.Panel):
             x = M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0)[l["param"]]
             out.append(M._borne(x, l) if not l.get("remplacer") else x)
         return "courbe", out
+
+
+def _est_patch(v):
+    return isinstance(v, dict) and v.get("version") == 2
+
+
+def _lire(v):
+    """Réglage de l'onglet : patch (version 2) ou liste (première version)."""
+    if isinstance(v, (str, type(u""))):
+        try:
+            v = json.loads(v) if v.strip() else None
+        except ValueError:
+            v = None
+    if _est_patch(v):
+        import gdl_patch
+        return gdl_patch.lire(v)
+    return M.lire(v)
 
 
 def core_transformations():

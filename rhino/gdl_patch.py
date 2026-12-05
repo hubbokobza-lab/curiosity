@@ -44,7 +44,9 @@ TYPES = {
     "slew":       ("Lissage (slew)", {"montee": 0.1, "descente": 0.1}, ["in"], ["out"]),
     "quantifieur": ("Quantifieur", {"pas": 0.25}, ["in"], ["out"]),
 }
-TEXTES = set(["points", "expression"])  # réglages texte : pas d'entrée câblable
+TEXTES = set(["points", "expression"])
+ORDRE = ["position", "lfo", "courbe", "bruit", "attracteur", "formule", "mixeur", "attenuverteur",
+         "sh", "horloge", "sequenceur", "slew", "quantifieur"]  # ordre du menu « Ajouter un module »  # réglages texte : pas d'entrée câblable
 
 
 def vide():
@@ -67,6 +69,9 @@ def lire(v):
     out["modules"] = [dict(m) for m in v.get("modules") or [] if isinstance(m, dict)]
     out["cables"] = [dict(c) for c in v.get("cables") or [] if isinstance(c, dict)]
     out["cibles"] = dict(v.get("cibles") or {})
+    for cle in ("liste", "pos_objet"):  # vue liste d'avant le passage en patch ; place du module Objet
+        if v.get(cle) is not None:
+            out[cle] = v[cle]
     return out
 
 

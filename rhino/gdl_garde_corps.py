@@ -104,6 +104,7 @@ def _tabs():
     ]
 
 
+GENERATEUR = "garde-corps"  # rôle des réglages du générateur lui-même dans la modulation
 ROLES_VARIABLES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]
 
 
@@ -121,6 +122,8 @@ def cibles(values):
         if t == "gdl":
             params += F.parametres_numeriques(nom)
         out.append((role, lab, params))
+    # « des entrées partout » : réglages du générateur évalués le long du tracé
+    out.append((GENERATEUR, "Garde-corps", [("hauteur", "Hauteur (m)")]))
     return out
 
 
@@ -263,20 +266,52 @@ def build(values):
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
-    pose = _Pose(doc, out, pts, M.loi(values, R.loi(lois(values)), _base(values)))
+    loi = M.loi(values, R.loi(lois(values)), _base(values))
+    pose = _Pose(doc, out, pts, loi)
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
+    h0 = h
+
+    def hauteur(p, i=0):
+        """Hauteur du garde-corps au point p (modulée le long du tracé, sinon h)."""
+        if p is None:
+            return h0
+        v = loi(GENERATEUR, i, 0, pose.abscisse(p), 0.0, {"hauteur": h0}, p).get("hauteur", h0)
+        return max(0.05, round(float(v), 4))
+    h_poteaux = dict(((round(p.X, 6), round(p.Y, 6)), hauteur(p, k)) for k, (p, _d) in enumerate(posts))
+    variable = any(abs(v - h0) > 1e-9 for v in h_poteaux.values())
+
+    def h_travee(a, b, t):
+        """Hauteur sous la main courante, droite d'un poteau à l'autre (t de 0 en a à 1 en b)."""
+        ha = h_poteaux.get((round(a.X, 6), round(a.Y, 6)), h0)
+        hb_ = h_poteaux.get((round(b.X, 6), round(b.Y, 6)), h0)
+        return ha + (hb_ - ha) * t
 
     # Poteaux : un bloc posé à chaque position (un bloc du modèle est mis à la hauteur)
     src = values.get("poteau")
     if R.nature(src)[0]:
-        for p, d in posts:
-            pose.poser("poteau", src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
-                       (X1, rg.Vector3d(0, 0, h), "z"), p, {"ZZYZX": h})
+        for k, (p, d) in enumerate(posts):
+            hp = hauteur(p, k)
+            pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
+                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp})
 
     # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
     # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
     def lisse(source, z, kind, nom):
+        if variable and nom == "main courante":  # hauteur modulée : la main courante suit les poteaux
+            q = [(p.X, p.Y, p.Z + h_poteaux[(round(p.X, 6), round(p.Y, 6))]) for p, _d in posts]
+            if _ferme(pts) and q and q[0] != q[-1]:
+                q.append(q[0])
+            if pose.gdl(source):
+                pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
+                           (nom, [[round(c, 4) for c in t] for t in q]))
+                return
+            for a, b in zip(q, q[1:]):  # bloc : un par travée, à la hauteur moyenne
+                a3, b3 = rg.Point3d(*a), rg.Point3d(*b)
+                v = b3 - a3
+                pose.poser(nom, source, R.repere(rg.Point3d(a3.X, a3.Y, (a3.Z + b3.Z) / 2.0), v),
+                           cellule=(X1 * math.hypot(v.X, v.Y), None, "x"))
+            return
         if pose.gdl(source):
             q = [(p.X, p.Y, p.Z + z) for p in pts]
             pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
@@ -307,6 +342,9 @@ def build(values):
             if L < 0.05:
                 continue
             milieu = a + v * 0.5
+            zh = min(h_travee(a, b, 0.0), h_travee(a, b, 1.0)) - float(values.get("panneau_retrait") or 0.0)
+            if zh <= zb:
+                continue
             if pose.gdl(src):
                 pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v),
                            hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
@@ -324,9 +362,12 @@ def build(values):
                 m = int(v.Length / esp)
                 for j in range(1, m + 1):
                     p = a + v * (j / (m + 1))
+                    hbp = h_travee(a, b, j / (m + 1)) - zbas if variable else hb
+                    if hbp <= 0.05:
+                        continue
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
-                               hote.poteau(hb, hote.POST_BALUSTER), ("barreau", round(hb, 4)),
-                               (X1, rg.Vector3d(0, 0, hb), "z"), p, {"ZZYZX": hb})
+                               hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
+                               (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp})
     return out
 
 
