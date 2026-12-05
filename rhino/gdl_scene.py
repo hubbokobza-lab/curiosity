@@ -44,9 +44,21 @@ def _cap(b):
     return _solid(c if c is not None else b)
 
 
+def _sans_doublons(pts, fermer=False):
+    """Retire les points consécutifs confondus : un segment nul rend la polyligne invalide."""
+    out = []
+    for q in pts:
+        if not out or q.DistanceTo(out[-1]) > TOL:
+            out.append(q)
+    if fermer:
+        if len(out) > 1 and out[-1].DistanceTo(out[0]) <= TOL:
+            out.pop()
+        out.append(out[0])
+    return out
+
+
 def _closed_curve(pts, z=0.0):
-    p3 = [rg.Point3d(x, y, z) for (x, y) in pts]
-    p3.append(p3[0])
+    p3 = _sans_doublons([rg.Point3d(x, y, z) for (x, y) in pts], fermer=True)
     return rg.PolylineCurve(p3)
 
 
@@ -70,7 +82,7 @@ def _extrude_faces(contours, vec):
 
 
 def _revolve_z(profile_pts, resol):
-    crv = rg.PolylineCurve([rg.Point3d(x, 0, z) for (x, z) in profile_pts])
+    crv = rg.PolylineCurve(_sans_doublons([rg.Point3d(x, 0, z) for (x, z) in profile_pts]))
     rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 0, 2 * math.pi)
     return _cap(rs.ToBrep()) if rs else None
 
@@ -182,7 +194,10 @@ def shape_to_geometry(s):
     elif k == "revolve":
         alpha = math.radians(p["alpha"] or 360)
         for c in s.contours:
-            crv = rg.PolylineCurve([rg.Point3d(x, y, 0) for (x, y) in c] + [rg.Point3d(c[0][0], c[0][1], 0)])
+            pts = _sans_doublons([rg.Point3d(x, y, 0) for (x, y) in c], fermer=True)
+            if len(pts) < 3:
+                continue
+            crv = rg.PolylineCurve(pts)
             rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), 0, alpha)
             if rs:
                 out.append(_cap(rs.ToBrep()))
