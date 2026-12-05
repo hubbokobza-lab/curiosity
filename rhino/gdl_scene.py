@@ -81,10 +81,39 @@ def _extrude_faces(contours, vec):
     return out
 
 
+def _revolution(pts, axis, angle, on_axis, start=0.0):
+    """Brep de révolution d'un contour fermé (liste de Point3d sans répétition du premier).
+
+    Un côté du contour posé sur l'axe donnerait une face dégénérée (Brep invalide) : on ouvre
+    le contour à cet endroit, ses deux bouts sur l'axe deviennent des pôles, que
+    Brep.CreateFromRevSurface sait traiter."""
+    n = len(pts)
+    cut = None
+    for i in range(n):
+        if on_axis(pts[i]) and on_axis(pts[(i + 1) % n]):
+            cut = i
+            break
+    if cut is not None and n >= 3:
+        seq = [pts[(cut + 1 + j) % n] for j in range(n)]   # commence et finit sur l'axe
+        crv = rg.PolylineCurve(seq)
+    else:
+        crv = rg.PolylineCurve(list(pts) + [pts[0]])
+    rs = rg.RevSurface.Create(crv, axis, start, start + angle)
+    b = _cap(rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()) if rs is not None else None
+    if b is not None and b.IsValid and b.IsSolid:
+        return b
+    # sinon, construction d'origine (contour fermé) : on garde la meilleure des deux
+    rs0 = rg.RevSurface.Create(rg.PolylineCurve(list(pts) + [pts[0]]), axis, start, start + angle)
+    b0 = _cap(rs0.ToBrep()) if rs0 is not None else None
+    return b0 if b0 is not None else b
+
+
 def _revolve_z(profile_pts, resol):
-    crv = rg.PolylineCurve(_sans_doublons([rg.Point3d(x, 0, z) for (x, z) in profile_pts]))
-    rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 0, 2 * math.pi)
-    return _cap(rs.ToBrep()) if rs else None
+    pts = _sans_doublons([rg.Point3d(x, 0, z) for (x, z) in profile_pts], fermer=True)[:-1]
+    if len(pts) < 2:
+        return None
+    return _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 2 * math.pi,
+                       lambda q: abs(q.X) < 1e-9 and abs(q.Y) < 1e-9)
 
 
 def _frame_at(p, t):
@@ -193,14 +222,14 @@ def shape_to_geometry(s):
         out.extend(_extrude_faces(s.contours, p["vec"]))
     elif k == "revolve":
         alpha = math.radians(p["alpha"] or 360)
+        a0 = math.radians(p.get("start") or 0.0)
         for c in s.contours:
-            pts = _sans_doublons([rg.Point3d(x, y, 0) for (x, y) in c], fermer=True)
-            if len(pts) < 3:
-                continue
-            crv = rg.PolylineCurve(pts)
-            rs = rg.RevSurface.Create(crv, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), 0, alpha)
-            if rs:
-                out.append(_cap(rs.ToBrep()))
+            pts = _sans_doublons([rg.Point3d(x, y, 0) for (x, y) in c], fermer=True)[:-1]
+            if len(pts) >= 2:
+                b = _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), alpha,
+                                lambda q: abs(q.Y) < 1e-9, a0)
+                if b is not None:
+                    out.append(b)
     elif k == "tube":
         path = [rg.Point3d(x, y, z) for (x, y, z, _a) in p["path"]][1:-1]
         for c in s.contours:
@@ -238,14 +267,18 @@ def shape_to_geometry(s):
         if len(a) >= 2 and len(a) == len(b):
             res = rg.Brep.CreateFromLoft([rg.PolylineCurve(a), rg.PolylineCurve(b)], rg.Point3d.Unset,
                                          rg.Point3d.Unset, rg.LoftType.Straight, False)
-            out.extend(res or [])
+            parts = list(res or [])
             # faces de fermeture demandées par le masque : bit 1 = 1re courbe, bit 2 = 2e courbe
             mask = int(p.get("mask") or 0)
             for bit, pts in ((1, a), (2, b)):
                 if mask & bit and len(pts) >= 3:
                     loop = pts if pts[0].DistanceTo(pts[-1]) < 1e-9 else pts + [pts[0]]
                     cap = rg.Brep.CreatePlanarBreps([rg.PolylineCurve(loop)], TOL)
-                    out.extend(cap or [])
+                    parts.extend(cap or [])
+            # bande et couvercles soudés en un seul solide : sinon, dans les coussins empilés
+            # (FurnitureCushionMacro), le couvercle d'une bande et le fond de la suivante font deux pièces confondues
+            joined = rg.Brep.JoinBreps(parts, TOL) if len(parts) > 1 else None
+            out.extend(list(joined) if joined else parts)
     elif k == "body":
         m = rg.Mesh()
         for v in p["vertices"]:
@@ -254,6 +287,7 @@ def shape_to_geometry(s):
             ids = [i - 1 for i in ring]
             for j in range(1, len(ids) - 1):
                 m.Faces.AddFace(ids[0], ids[j], ids[j + 1])
+        m.Faces.CullDegenerateFaces()   # facettes nulles : maillage déclaré invalide (fa_barcelonaCushion…)
         m.Normals.ComputeNormals()
         m.Compact()
         out.append(m)
@@ -281,6 +315,8 @@ def shape_to_geometry(s):
                 g.Transform(t)
             except Exception:
                 continue
+        if isinstance(g, rg.Brep) and t.Determinant < 0:
+            g = _solid(g)   # une symétrie (MUL -1) retourne le solide : normales vers l'intérieur
         res.append(g)
     if s.cuts:
         try:
@@ -487,6 +523,12 @@ def _apply_cut(geo, c):
     if cutter is None:
         return [geo]
     cutter.Transform(t)
+    # symétrie : le solide coupant se retourne, et la différence rendrait alors l'intersection
+    # (Table de chevet 03, Table de billard : tiroirs et plateau remplacés par un coin)
+    cutter = _solid(cutter)
+    geo = _solid(geo)
+    if not geo.IsSolid and cutter.IsSolid:
+        return _split_surface(geo, cutter, bool(c.get("outside")))
     try:
         if c.get("outside"):
             res = rg.Brep.CreateBooleanIntersection(geo, cutter, TOL)
@@ -503,6 +545,32 @@ def _apply_cut(geo, c):
     if c.get("outside"):
         return [geo] if (res is None or inside) else []
     return [] if (res is not None and inside) else [geo]
+
+
+def _split_surface(geo, cutter, outside):
+    """Coupe d'une surface ouverte (PLANE, POLY… : pieds en tôle de la Table de bistrot métallique).
+    Le booléen de Rhino ne sait pas soustraire un volume d'une surface : on la découpe par le
+    volume et on garde les morceaux hors du volume (dedans si la coupe garde l'extérieur)."""
+    try:
+        parts = geo.Split(cutter, TOL)
+    except Exception:
+        parts = None
+    if not parts:
+        # pas d'intersection : la surface est entièrement d'un côté
+        return [geo] if _inside(geo, [cutter]) == outside else []
+    keep = []
+    for p in parts:
+        m = rg.Mesh.CreateFromBrep(p, rg.MeshingParameters.FastRenderMesh)
+        pts = []
+        for mm in (m or []):
+            for i in range(mm.Faces.Count):
+                pts.append(mm.Faces.GetFaceCenter(i))
+        if not pts:
+            continue
+        dedans = sum(1 for q in pts if cutter.IsPointInside(q, TOL, True))
+        if (dedans * 2 > len(pts)) == outside:
+            keep.append(p)
+    return keep
 
 
 def apply_cuts(geos, cuts):
