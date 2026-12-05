@@ -52,7 +52,7 @@ def main(noms=("Fenêtre 27", "Porte 27"), ep=0.25):
         x = (1.5 + 3.0 * i) * k
         r = gdl_mur.mur_solide(brep, rg.Point3d(x, 0, 1.0 * k))  # face y = 0, côté ouverture
         o, n, e = r
-        oid = gdl_mur.poser(spec, values, (rg.Point3d(o.X, o.Y, 0), n, e, wid), allege=0.9 if gdl_mur.est_fenetre(spec["path"]) else 0.0)
+        oid = gdl_mur.poser(spec, values, (rg.Point3d(o.X, o.Y, 0), n, e, wid), allege=0.9 if gdl_mur.est_fenetre(spec.get("path", nom)) else 0.0)
         brep = gdl_mur._brep_of(wid)
         print(nom, "épaisseur mesurée %.3f" % (e / k), "->", oid)
         poses.append(oid)
