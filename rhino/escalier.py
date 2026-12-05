@@ -19,29 +19,24 @@ import escalier_plan as ep
 pt = rg.Point3d
 BETON, LIMONS = "beton", "limons"
 
+FORMES_TYPES = [f for f in ep.FORMES if f[0] != ep.COURBE]   # la courbe a sa propre fenêtre
+LIMITES = ("Non traités : paliers aux angles de la ligne de foulée (les tournants sont balancés), "
+           "hauteur d'échappée (à vérifier sous la trémie)")
+
 GENERAL = [
-    P("forme", "Forme", "choice", ep.DROIT, options=ep.FORMES),
+    P("forme", "Forme", "choice", ep.DROIT, options=FORMES_TYPES),
     P("sens", "Sens du tournant", "choice", ep.GAUCHE, options=[(ep.GAUCHE, "À gauche"), (ep.DROITE, "À droite")]),
-    P("hauteur", "Hauteur à monter", "length", 2.80, 0.3, 12.0),
+    P("hauteur", "Hauteur à franchir (sol fini à sol fini)", "length", 2.80, 0.3, 12.0),
     P("largeur", "Largeur entre murs (emmarchement)", "length", 1.20, 0.5, 4.0),
     P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
     P("h_marche", "Hauteur de marche", "length", 0.165, 0.10, 0.25),
     P("giron", "Giron", "length", 0.28, 0.15, 0.45),
     P("reglement", "Règlement", "choice", "collectif", options=[(k, lab) for k, lab, _r in ep.REGLES]),
     P("blondel", "Giron selon Blondel (2h + g = 63 cm)", "bool", 0),
-    P("info_blondel", "2h + g (calculé)", "length", 0.63),
-    P("info_reculement", "Longueur en plan (calculée)", "length", 4.2),
-    P("verif", "Contrôle", "string", ""),
+    P("verif", "Résultat (calculé)", "string", ""),
 ]
 
 TABS = [
-    ("Ligne de foulée", [
-        P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
-        P("longueur_foulee", "Longueur de la ligne de foulée (courbe, calculée)", "length", 0.0),
-        P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
-        P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
-        P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
-    ]),
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
@@ -110,7 +105,16 @@ def constrain(v, changed=""):
         reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
         v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
     ecarts = ep.controle(v, res)
-    v["verif"] = "À revoir : " + " ; ".join(ecarts) if ecarts else ("Conforme" if r else "")
+    cm = lambda x: ("%.1f" % (x * 100)).replace(".", ",")
+    chiffres = "%d hauteurs de %s cm, giron %s cm, 2h + g = %s cm" % (n, cm(h), cm(v["giron"]), cm(v["info_blondel"]))
+    if courbe:
+        chiffres += ", foulée %s m" % ("%.2f" % L).replace(".", ",")
+    if ecarts:
+        etat = "À revoir : " + " ; ".join(ecarts)
+    else:
+        lab = [l for k, l, _r in ep.REGLES if k == v.get("reglement")]
+        etat = ("Conforme : " + lab[0].lower()) if r and lab else "Aucun contrôle du règlement"
+    v["verif"] = chiffres + ". " + etat + ". Échappée non vérifiée."
     return v
 
 
@@ -379,6 +383,8 @@ SPEC = {
 
 def spec_variante(forme):
     """SPEC dont la forme par défaut est forme (variantes du sélecteur, « Changer de type »)."""
+    if forme == ep.COURBE:
+        return spec_courbe()
     s = dict(SPEC)
     s["general"] = [P(p.name, p.label, p.kind, forme, p.lo, p.hi, p.options) if p.name == "forme" else p
                     for p in GENERAL]
@@ -389,8 +395,22 @@ def spec_variante(forme):
 SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du document
 
 
+# Fenêtre de l'escalier sur courbe : seulement ce qui agit (la forme et le giron viennent de la courbe).
+GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "nb_hauteurs", "h_marche", "reglement", "verif")]
+TAB_FOULEE = ("Ligne de foulée", [
+        P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
+        P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
+        P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
+        P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
+        P("t_limites", LIMITES, "title"),
+    ])
+TABS_COURBE = [TAB_FOULEE] + [t for t in TABS if t[0] != "Forme"]
+
+
 def spec_courbe():
-    return spec_variante(ep.COURBE)
+    s = dict(SPEC)
+    s["general"], s["tabs"] = GENERAL_COURBE, TABS_COURBE
+    return s
 
 
 def lire_foulee(doc, crv):
@@ -418,7 +438,11 @@ def poser_sur_courbe(doc, curve_id):
     spec = spec_courbe()
     s, pts = lire_foulee(doc, crv)
     v = core.defaults_of(spec["tabs"], spec["general"])
+    v["forme"] = ep.COURBE
     v["_foulee"] = pts
+    if ep._cumul(ep._nettoie(pts))[-1] < 0.5:
+        print("Curiosity : ligne de foulée trop courte (moins de 50 cm en plan) ; dessinez-la du bas vers le haut, à plat.")
+        return None
     v = constrain(v, "")
     v = core.ask_options(spec, v, doc)
     if v is None or v == core.SWAP:

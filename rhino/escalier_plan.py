@@ -243,6 +243,9 @@ def volees_de(marches):
     return out
 
 
+TOL = 5e-4   # 0,5 mm : un giron de 27,99 cm affiché 28,0 cm n'est pas signalé
+
+
 def controle(v, res=None):
     """Liste des écarts à la règle choisie (vide : conforme)."""
     r = regle(v.get("reglement", "libre"))
@@ -252,9 +255,9 @@ def controle(v, res=None):
     h, g, W = res["h"], res["giron"], res["largeur"]
     cm = lambda x: "%.1f cm" % (x * 100)
     e = []
-    if h > r["hmax"] + 1e-6:
+    if h > r["hmax"] + TOL:
         e.append("hauteur %s > %s" % (cm(h), cm(r["hmax"])))
-    if h < r["hmin"] - 1e-6:
+    if h < r["hmin"] - TOL:
         e.append("hauteur %s < %s" % (cm(h), cm(r["hmin"])))
     gs = [("giron", g)]
     bal = [m for m in res["marches"] if m["type"] == "balancee"]
@@ -262,7 +265,7 @@ def controle(v, res=None):
     if bal and "longueur" in res:
         # ligne de foulée : giron constant ; côté extérieur : giron maximal des balancées
         ext = max(max(longueur(m["gauche"]), longueur(m["droite"])) for m in bal)
-        if ext > 0.42 + 1e-6 and r["foulee"] is not None:
+        if ext > 0.42 + TOL and r["foulee"] is not None:
             e.append("giron extérieur des balancées %s > 42 cm" % cm(ext))
     elif bal:
         # giron des balancées sur la ligne de foulée (arc autour du pivot) et giron extérieur
@@ -270,19 +273,19 @@ def controle(v, res=None):
         ang = math.pi / 2.0 / len(bal)
         gs.append(("giron balancé sur la foulée", df * ang))
         ext = max(sum(_dist(a, b) for a, b in zip(m["droite"], m["droite"][1:])) for m in bal)
-        if ext > 0.42 + 1e-6 and r["foulee"] is not None:
+        if ext > 0.42 + TOL and r["foulee"] is not None:
             e.append("giron extérieur des balancées %s > 42 cm" % cm(ext))
     for nom, gg in gs:
-        if gg < r["gmin"] - 1e-6:
+        if gg < r["gmin"] - TOL:
             e.append("%s %s < %s" % (nom, cm(gg), cm(r["gmin"])))
-        if r["gmax"] and gg > r["gmax"] + 1e-6:
+        if r["gmax"] and gg > r["gmax"] + TOL:
             e.append("%s %s > %s" % (nom, cm(gg), cm(r["gmax"])))
         b = 2 * h + gg
-        if not (0.60 - 1e-6 <= b <= 0.64 + 1e-6):
+        if not (0.60 - TOL <= b <= 0.64 + TOL):
             e.append("2h + g = %s hors 60-64 cm (%s)" % (cm(b), nom))
-    if W < r["lmin"] - 1e-6:
+    if W < r["lmin"] - TOL:
         e.append("largeur %s < %s entre murs" % (cm(W), cm(r["lmin"])))
-    if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + 1e-6:
+    if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + TOL:
         e.append("débord de nez %s > %s" % (cm(v["nez"]), cm(r["nez"])))
     for nb in volees_de(res["marches"]):
         if r["vmax"] and nb > r["vmax"]:
