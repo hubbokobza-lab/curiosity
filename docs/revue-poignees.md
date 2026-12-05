@@ -58,7 +58,11 @@ l'écart entre la poignée reconstruite et le point lâché.
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-Le verrou `rhino.lock` est resté pris toute la soirée (garde-corps, puis cuisine). **Rien de cette
+Le verrou `rhino.lock` est resté pris toute la soirée (garde-corps, puis cuisine). Je l'ai
+obtenu à 23 h 08, mais Rhino 9 ne répondait plus : `rhinocode` rendait la main sans exécuter le
+script, et Almond a dépassé son délai (60 s), alors que Rhino tournait à 33 % du processeur.
+Rhino était sans doute bloqué par une fenêtre ouverte ou un calcul d'une autre session. Verrou
+rendu sans rien toucher. **Rien de cette
 revue n'a été vu à l'écran.** Le 4 décembre, dans Rhino 9, par script et sans souris, j'avais
 constaté :
 - l'affichage des 4 poignées de la table, même tournée ;
