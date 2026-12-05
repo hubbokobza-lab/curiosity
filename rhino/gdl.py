@@ -8,7 +8,7 @@ Commande « Curiosity » (raccourci « GDL ») :
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
 from __future__ import division, print_function, absolute_import
-import sys, os, importlib
+import sys, os, json, importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 d = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.expanduser("~/Desktop/GDL-Rhino/rhino")
 # Le plugin peut lire le code d'un autre dossier (CuriosityDev : main, recette, une branche) : on met ce
@@ -54,7 +54,9 @@ _reload(gdl_mur)
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
     "GDL_Fauteuil2": "fauteuil_2",
+    "GDL_Escalier": "escalier",
 }
+GENERATEURS = "Curiosity"  # provenance des objets calculés (escaliers…) dans le sélecteur
 
 
 def spec_of(module_name):
@@ -63,14 +65,13 @@ def spec_of(module_name):
     return m.SPEC
 
 
-def _familles():
-    """Objets de la bibliothèque, modèles figés, générateurs (garde-corps, cuisine) et dispositions de
-    mobilier recomposées (à la place de celles d'Archicad)."""
-    fams = gdl_lib.familles()
-    for gen in (gdl_garde_corps, gdl_cuisine):
-        for cat, f in gen.familles().items():
-            fams.setdefault(cat, {}).update(f)
-    return gdl_dispositions.fusionner(fams)
+def spec_main(cle, variante=""):
+    """Spec d'un objet porté en Python ; variante : valeur par défaut de son paramètre « forme »."""
+    m = importlib.import_module(REGISTRE[cle])
+    _reload(m)
+    if variante and hasattr(m, "spec_variante"):
+        return m.spec_variante(variante)
+    return m.SPEC
 
 
 def _spec_du_choix(choix):
@@ -82,14 +83,40 @@ def _spec_du_choix(choix):
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith("MAIN:"):
-        return spec_of(REGISTRE[choix[5:]])
+        cle, _s, var = choix[5:].partition("|")
+        return spec_main(cle, var)
     if choix.startswith(gdl_lib.MAILLAGE):
         return {"maillage": choix[len(gdl_lib.MAILLAGE):], "root_dev": gdl_lib.root_dev()}
     return gdl_lib.spec_for(choix)
 
 
 def _extra():
-    return {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
+    """Objets portés à la main sans catégorie propre (« Portés à la main » dans le sélecteur)."""
+    out = {}
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        if not s.get("categorie"):
+            out[s.get("name", k)] = "MAIN:" + k
+    return out
+
+
+def _familles():
+    """Catalogue de la bibliothèque, générateurs rangés dans leur catégorie (Escaliers, Garde-corps, Cuisine…)
+    et dispositions de mobilier recomposées (à la place de celles d'Archicad)."""
+    fams = gdl_lib.familles()
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        cat = s.get("categorie")
+        if not cat:
+            continue
+        vs = s.get("variantes") or [("", "")]
+        fams.setdefault(cat, {})[s.get("name", k)] = [
+            (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
+            for lab, val in vs]
+    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+        for cat, f in gen.familles().items():
+            fams.setdefault(cat, {}).update(f)
+    return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
 
 
 def choisir_type(spec):
@@ -157,10 +184,19 @@ def main():
             return
         if len(gdl) > 1:
             print("Plusieurs objets de Curiosity sélectionnés : modification du premier seulement.")
-        gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
+        try:  # variante actuelle (forme) : « Changer de type » ne la confond pas avec un réglage
+            forme = json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}").get("forme", "")
+        except ValueError:
+            forme = ""
+        gdl_core.edit_object(spec_main(nom, forme), oid, choisir_type)
         return
     choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
     if not choix:
+        return
+    if choix.endswith("|courbe"):
+        # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
+        if not rs.Command("_CuriosityEscalier", False):
+            print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
         return
     spec = _spec_du_choix(choix)
     if spec is None:

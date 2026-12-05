@@ -195,6 +195,8 @@ class OptionsDialog(ef.Dialog[bool]):
                         c.Checked = bool(v)
                     elif p.kind == "widget":
                         c.definir(v)
+                    elif p.kind == "string" and c.Text != str(v):
+                        c.Text = str(v)
                 except Exception:
                     pass
         finally:
@@ -585,6 +587,42 @@ def ensure_definition(doc, spec, values):
     existing = doc.InstanceDefinitions.Find(name)
     if existing is not None:
         return existing.Index, name
+    geoms, attrs = geometries(doc, spec, values)
+    idx = doc.InstanceDefinitions.Add(name, spec["dialog_title"], rg.Point3d.Origin, geoms, attrs)
+    return idx, name
+
+
+LIEN = "Curiosity Ligne de foulée"  # objet piloté par une courbe (escalier) : id de la courbe
+
+
+def definition_propre(doc, spec, values, oid=None):
+    """Définition de bloc propre à un objet (pas partagée par valeurs) : elle est modifiée sur place
+    quand l'objet change, ce qui garde l'objet et son historique Rhino."""
+    import uuid
+    name = "%s %s" % (spec["id"], str(oid or uuid.uuid4())[:8])
+    while doc.InstanceDefinitions.Find(name) is not None:
+        name = "%s %s" % (spec["id"], str(uuid.uuid4())[:8])
+    geoms, attrs = geometries(doc, spec, values)
+    return doc.InstanceDefinitions.Add(name, spec["dialog_title"], rg.Point3d.Origin, geoms, attrs), name
+
+
+def modifier_sur_place(doc, obj, spec, values):
+    """Régénère la géométrie de l'objet posé dans sa propre définition et met à jour ses paramètres."""
+    idef = obj.InstanceDefinition
+    refs = idef.GetReferences(0)
+    if refs is not None and len(refs) > 1:
+        return False   # définition partagée (objet copié) : remplacement ordinaire
+    geoms, attrs = geometries(doc, spec, values)
+    doc.InstanceDefinitions.ModifyGeometry(idef.Index, geoms, attrs)
+    attr = obj.Attributes.Duplicate()
+    _tag(attr, spec, values)
+    doc.Objects.ModifyAttributes(obj.Id, attr, True)
+    doc.Views.Redraw()
+    return True
+
+
+def geometries(doc, spec, values):
+    """Géométries et attributs de la définition, à l'échelle du document."""
     k = unit_factor(doc)
     scale = rg.Transform.Scale(rg.Point3d.Origin, k)
     geoms, attrs = [], []
@@ -606,8 +644,7 @@ def ensure_definition(doc, spec, values):
                     pass
         geoms.append(g)
         attrs.append(a)
-    idx = doc.InstanceDefinitions.Add(name, spec["dialog_title"], rg.Point3d.Origin, geoms, attrs)
-    return idx, name
+    return geoms, attrs
 
 
 def _tag(attr, spec, values):
@@ -642,11 +679,11 @@ def create_object(spec):
     if values is None:
         return
     idx, _name = ensure_definition(doc, spec, values)
-    pt = rs.GetPoint("Point d'insertion (origine = coin avant gauche)")
+    pt = rs.GetPoint(spec.get("invite_point", "Point d'insertion (origine = coin avant gauche)"))
     if pt is None:
         return
     ang = 0.0
-    p2 = rs.GetPoint("Direction (Entrée = sans rotation)", base_point=pt)
+    p2 = rs.GetPoint(spec.get("invite_direction", "Direction (Entrée = sans rotation)"), base_point=pt)
     if p2 is not None:
         ang = math.atan2(p2[1] - pt[1], p2[0] - pt[0])
     xf = rg.Transform.Multiply(rg.Transform.Translation(pt[0], pt[1], pt[2]),
@@ -724,6 +761,9 @@ def edit_object(spec, oid=None, choisir_type=None):
         values = spec["apres_options"](values, doc)
         if values is None:
             return
+    if spec["id"] == id_initial and obj.Attributes.GetUserString(LIEN) \
+            and modifier_sur_place(doc, obj, spec, values):   # escalier sur courbe : garde l'historique
+        return
     old_name = obj.InstanceDefinition.Name
     idx, name = ensure_definition(doc, spec, values)
     if name == old_name:
