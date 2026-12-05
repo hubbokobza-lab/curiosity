@@ -3,7 +3,7 @@
 """Essai de la modulation dans Rhino (garde-corps), à lancer par _-RunPythonScript.
 
 Pose, 60 m sous l'origine, un garde-corps en L dont les poteaux ondulent en hauteur (LFO sur
-l'échelle en z), les barreaux tournent selon un bruit et passent du bleu à l'ocre (rampe u sur la
+la prise Hauteur ; l'échelle en z des poteaux, hors cibles, est ignorée avec un message), les barreaux tournent selon un bruit et passent du bleu à l'ocre (rampe u sur la
 couleur) ; capture la vue dans travail/modulation_*.png, puis retire tout ce qu'il a ajouté
 (objets et définitions de blocs) et rend la vue telle qu'elle était.
 Variable d'environnement CURIOSITY_DIALOGUE=1 : ouvre aussi la fenêtre d'options (à fermer à la main).
@@ -43,8 +43,9 @@ values["modulation"] = {
                 dict(M.nouveau_module("bruit"), nom="Bruit 1", echelle=0.15, graine=3),
                 dict(M.nouveau_module("rampe"), nom="Rampe 1"),
                 dict(M.nouveau_module("formule"), nom="Formule 1", expression="0.5*cos(2*pi*u)")],
-    "liens": [dict(M.nouveau_lien("LFO 1", "poteau", "echelle_z"), profondeur=0.35),
-              dict(M.nouveau_lien("Formule 1", "poteau", "echelle_z"), profondeur=0.2),
+    "liens": [dict(M.nouveau_lien("LFO 1", GC.GENERATEUR, "hauteur"), profondeur=0.35),
+              dict(M.nouveau_lien("Formule 1", GC.GENERATEUR, "hauteur"), profondeur=0.2),
+              dict(M.nouveau_lien("LFO 1", "poteau", "echelle_z"), profondeur=0.35),  # ignoré, avec message
               dict(M.nouveau_lien("Bruit 1", "barreau", "rotation"), profondeur=40.0),
               dict(M.nouveau_lien("Rampe 1", "barreau", M.COULEUR), profondeur=1.0,
                    couleur_a=[40, 110, 200], couleur_b=[230, 150, 40])]}

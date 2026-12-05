@@ -32,6 +32,11 @@ from gdl import hote
 ID = "GARDE-CORPS"
 PREFIX = ID + ":"
 CATEGORIE = "Garde-corps"
+# Version du générateur : à monter à chaque correction de la géométrie (le nom des blocs change, un
+# garde-corps posé avant est reconstruit à sa prochaine modification).
+# 2 : poteaux répartis le long d'une courbe libre (plus un poteau par sommet du découpage) ;
+#     panneaux qui suivent la pente du tracé.
+VERSION = "2"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -107,6 +112,12 @@ def _tabs():
 HAUTEUR_MODULEE = (0.3, 3.0)  # mêmes limites que le réglage « Hauteur du garde-corps »
 GENERATEUR = "garde-corps"  # rôle des réglages du générateur lui-même dans la modulation
 ROLES_VARIABLES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]
+# Hauteur et altitude des éléments : réglées par le générateur (poteaux, barreaux et panneaux
+# tiennent entre le sol, les lisses et la main courante). Les moduler élément par élément donnait un
+# garde-corps faux (poteaux qui dépassent la main courante ou ne l'atteignent pas, pièces qui
+# flottent) : seule la prise « Hauteur » du garde-corps les fait varier, et tout suit.
+HORS_CIBLES = ("echelle", "echelle_z", "decalage_z", "zzyzx")
+_ignores = set()
 
 
 def cibles(values):
@@ -122,7 +133,7 @@ def cibles(values):
         params = list(R.TRANSFORMATIONS)
         if t == "gdl":
             params += F.parametres_numeriques(nom)
-        out.append((role, lab, params))
+        out.append((role, lab, [c for c in params if c[0].lower() not in HORS_CIBLES]))
     # « des entrées partout » : réglages du générateur évalués le long du tracé
     out.append((GENERATEUR, "Garde-corps", [("hauteur", "Hauteur (m)")]))
     return out
@@ -235,9 +246,10 @@ class _Pose(object):
         if p is not None:
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
         couleur = vals.pop(M.COULEUR, None)  # modulation : couleur de l'élément
-        if (vals.get("decalage_z") or 0.0) < 0.0:  # aucune pièce sous le sol ni sous sa lisse
-            M.noter_borne("decalage_z")
-            vals["decalage_z"] = 0.0
+        for cle in list(vals):  # réglage d'avant la revue qui vise encore la hauteur d'un élément
+            if cle.lower() in HORS_CIBLES:
+                vals.pop(cle)
+                _ignores.add(M.LIBELLES.get(cle, cle))
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:
@@ -274,6 +286,7 @@ def build(values):
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
     M.remettre_bornes()
+    _ignores.clear()
     loi = M.loi(values, R.loi(lois(values)), _base(values))
     pose = _Pose(doc, out, pts, loi)
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
@@ -353,11 +366,17 @@ def build(values):
             zh = min(h_travee(a, b, 0.0), h_travee(a, b, 1.0)) - float(values.get("panneau_retrait") or 0.0)
             if zh <= zb:
                 continue
+            # tracé en pente : le panneau suit la pente de sa travée (cisaillement vertical), au lieu de
+            # rester horizontal et de s'enfoncer dans le sol du côté bas
+            pente = rg.Transform.Shear(rg.Plane.WorldXY, rg.Vector3d(1, 0, (b.Z - a.Z) / L),
+                                       rg.Vector3d(0, 1, 0), rg.Vector3d(0, 0, 1))
             if pose.gdl(src):
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
     src = values.get("barreau")
     if R.nature(src)[0]:
@@ -377,6 +396,10 @@ def build(values):
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp})
     msg = M.message_bornes()
+    if _ignores:
+        msg = (msg + "\n" if msg else "") + ("Modulation : %s des éléments ignoré(e)s dans un garde-corps ; "
+                                              "la hauteur se module par la prise « Garde-corps · Hauteur »."
+                                              % ", ".join(sorted(_ignores)))
     if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
         print(msg)
     _dernier_message[0] = msg
@@ -407,9 +430,11 @@ def spec(preset=None):
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
         "modulation": cibles,
-        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
+        # « Loi » vidée quand on retire la loi (sinon l'ancienne reste sur l'objet modifié)
+        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values)) if lois(values) else ""},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }
