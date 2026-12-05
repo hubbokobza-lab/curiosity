@@ -31,6 +31,11 @@ from gdl import hote
 ID = "GARDE-CORPS"
 PREFIX = ID + ":"
 CATEGORIE = "Garde-corps"
+# Version du générateur : à monter à chaque correction de la géométrie (le nom des blocs change, un
+# garde-corps posé avant est reconstruit à sa prochaine modification).
+# 2 : poteaux répartis le long d'une courbe libre (plus un poteau par sommet du découpage) ;
+#     panneaux qui suivent la pente du tracé.
+VERSION = "2"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -284,11 +289,17 @@ def build(values):
             if L < 0.05:
                 continue
             milieu = a + v * 0.5
+            # tracé en pente : le panneau suit la pente de sa travée (cisaillement vertical), au lieu de
+            # rester horizontal et de s'enfoncer dans le sol du côté bas
+            pente = rg.Transform.Shear(rg.Plane.WorldXY, rg.Vector3d(1, 0, (b.Z - a.Z) / L),
+                                       rg.Vector3d(0, 1, 0), rg.Vector3d(0, 0, 1))
             if pose.gdl(src):
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
     src = values.get("barreau")
     if R.nature(src)[0]:
@@ -321,8 +332,10 @@ def spec(preset=None):
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
-        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
+        # « Loi » vidée quand on retire la loi (sinon l'ancienne reste sur l'objet modifié)
+        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values)) if lois(values) else ""},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }
