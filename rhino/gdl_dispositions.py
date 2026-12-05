@@ -159,7 +159,7 @@ def _tab_disposition(t):
             P("devant", "Chaises devant", "bool", 1),
             P("derriere", "Chaises derrière", "bool", 1),
             P("bout_gauche", "Une chaise au bout gauche", "bool", 1),
-            P("bout_droit", "Une chaise au bout droit", "bool", 0),
+            P("bout_droit", "Une chaise au bout droit", "bool", 1),
             P("place_pmr", "Place PMR", "choice", "",
               options=[("", "Aucune"), ("droite", "Au bout droit"), ("gauche", "Au bout gauche")]),
             core.avance(P("ecart", "Écart entre chaise et table", "length", 0.03, -0.5, 1.0)),
@@ -395,6 +395,100 @@ def _s(i, n):
     return i / (n - 1) if n > 1 else 0.0
 
 
+# ----------------------------------------------------------------------------
+# Places autour d'une table : assez de bord pour que les chaises ne se touchent pas
+# ----------------------------------------------------------------------------
+JEU = 0.10  # écart minimal entre deux chaises voisines, en mètres (une place = chaise + 10 cm)
+_LARGEURS = {}
+
+
+def _largeur_source(doc, source):
+    """Largeur (mètres) de l'élément posé tel quel : côté X de sa boîte. 0 si inconnue."""
+    if not R.nature(source)[0]:
+        return 0.0
+    k = core.unit_factor(doc)
+    cle = (source, k)
+    if cle not in _LARGEURS:
+        w = 0.0
+        try:
+            d = (R.definition(doc, source, lambda nom: _run(nom, {}), [])
+                 if R.nature(source)[0] == "gdl" else R.definition(doc, source))
+            if d is not None:
+                bb = R.boite(d, k)
+                if bb.IsValid:
+                    w = bb.Diagonal.X
+        except Exception as ex:
+            print("Disposition : largeur de %s inconnue (%s)" % (source, ex))
+        if R.nature(source)[0] == "bloc":
+            return w  # un bloc du modèle peut être redéfini : pas de cache
+        _LARGEURS[cle] = w
+    return _LARGEURS[cle]
+
+
+def _largeur_chaise(doc, v):
+    """Largeur de place des chaises : la plus large des deux sources (alternance), plus le jeu."""
+    w = max(_largeur_source(doc, v.get("chaise")), _largeur_source(doc, v.get(_alt("chaise"))))
+    return (w + JEU) if w > 0 else 0.0
+
+
+def _boite_table(doc, v):
+    """Boîte (mètres) de la table quand c'est un bloc du modèle, sinon None."""
+    d = R.definition(doc, v.get("table"))
+    if d is None:
+        return None
+    bb = R.boite(d, core.unit_factor(doc))
+    return bb if bb.IsValid else None
+
+
+def _contraindre_table(t, values, changed=""):
+    """Les chaises d'une table ne doivent ni se chevaucher ni dépasser le plateau : quand on ajoute
+    des chaises (ou qu'on en prend de plus larges), la table s'agrandit ; quand on réduit la table,
+    le nombre de chaises baisse. Une table venue d'un bloc Rhino garde sa taille : on réduit les chaises."""
+    v = dict(values)
+    doc = sc.doc
+    w = _largeur_chaise(doc, v)
+    if w <= 0:
+        return v
+    table_fixe = R.nature(v.get("table"))[0] == "bloc" and not v.get("ajuster", 0)
+    if t == "table_rect":
+        L = _f(v, "longueur", 1.8)
+        bb = _boite_table(doc, v) if table_fixe else None
+        if bb is not None:
+            L = bb.Diagonal.X
+        n = int(v.get("par_cote") or 0)
+        if n <= 0 or L >= n * w - 1e-6:
+            return v
+        if changed == "longueur" or table_fixe:
+            v["par_cote"] = max(1, int(math.floor(L / w + 1e-6)))
+            print("Disposition : %d chaises par côté au plus sur %.2f m (une place : %.2f m)." % (v["par_cote"], L, w))
+        else:
+            v["longueur"] = round(math.ceil(n * w * 100 - 1e-6) / 100.0, 2)
+            print("Disposition : table allongée à %.2f m pour %d chaises par côté." % (v["longueur"], n))
+    elif t == "table_ronde":
+        D = _f(v, "diametre", 1.2)
+        e = _f(v, "ecart", 0.03)
+        bb = _boite_table(doc, v) if table_fixe else None
+        if bb is not None:
+            D = min(bb.Diagonal.X, bb.Diagonal.Y)
+        n = int(v.get("nb_chaises") or 0)
+        if n <= 2:
+            return v
+        # l'avant de chaque chaise est à D/2 + e du centre ; deux voisines ne se touchent pas tant que
+        # la demi-largeur tient dans le demi-angle entre elles : (D/2 + e) tan(pi/n) >= w/2
+        mini = lambda n: 2 * ((w / 2.0) / math.tan(math.pi / n) - e)
+        if D >= mini(n) - 1e-6:
+            return v
+        if changed == "diametre" or table_fixe:
+            while n > 2 and D < mini(n) - 1e-6:
+                n -= 1
+            v["nb_chaises"] = n
+            print("Disposition : %d chaises au plus autour d'une table de %.2f m." % (n, D))
+        else:
+            v["diametre"] = round(math.ceil(mini(n) * 100 - 1e-6) / 100.0, 2)
+            print("Disposition : table agrandie à %.2f m de diamètre pour %d chaises." % (v["diametre"], n))
+    return v
+
+
 def _table_rect(pz, v):
     L, l, h = pz.dimensions("table", (_f(v, "longueur", 1.8), _f(v, "largeur", 0.8), _f(v, "hauteur", 0.75)))
     if pz.actif("table"):
@@ -591,7 +685,8 @@ def spec(t):
     return {
         "id": PREFIX_ID + t, "name": info["famille"],
         "dialog_title": "Options : " + info["famille"].lower(), "general": [], "tabs": tabs,
-        "constrain": lambda values, changed="": values,
+        "constrain": ((lambda values, changed="": _contraindre_table(t, values, changed))
+                      if t in ("table_rect", "table_ronde") else (lambda values, changed="": values)),
         "build": lambda values: build(t, values), "creer": creer, "roles": roles,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, roles),
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
