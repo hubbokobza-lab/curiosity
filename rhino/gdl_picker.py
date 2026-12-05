@@ -41,6 +41,7 @@ class Picker(ef.Dialog[bool]):
 
         self.title = ef.Label()
         self.title.Font = ed.Fonts.Sans(12, ed.FontStyle.Bold)
+        self.origine = ef.Label()  # provenance de la variante choisie
         self.variants = ef.DropDown()
         self.variants.SelectedIndexChanged += self._variant
         self.image = ef.ImageView()
@@ -49,6 +50,7 @@ class Picker(ef.Dialog[bool]):
         right = ef.DynamicLayout()
         right.Spacing = ed.Size(6, 8)
         right.AddRow(self.title)
+        right.AddRow(self.origine)
         lab = ef.Label()
         lab.Text = "Variante"
         right.AddRow(lab, self.variants)
@@ -128,7 +130,9 @@ class Picker(ef.Dialog[bool]):
         i = self.variants.SelectedIndex
         if i < 0 or i >= len(self.cur):
             return
-        path = self.cur[i][2]  # (variante, nom, dossier[, niveau])
+        path = self.cur[i][2]  # (variante, nom, dossier[, niveau[, provenance]])
+        src = self.cur[i][4] if len(self.cur[i]) > 4 else ""
+        self.origine.Text = ("Provenance : " + src) if src else ""
         f = self.vignette(path) if path else None
         self.image.Image = ed.Bitmap(f) if f else None
 
