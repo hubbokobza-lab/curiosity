@@ -120,6 +120,15 @@ def logical_statements(text):
         if cur:
             stmts.append(cur)
         acc = []
+    # « ELSE instruction » sur une même ligne (IF en bloc) : deux instructions
+    out = []
+    for st in stmts:
+        if len(st) > 1 and st[0].type == "ID" and st[0].value == "else":
+            out.append(st[:1])
+            out.append(st[1:])
+        else:
+            out.append(st)
+    stmts = out
     if acc:
         stmts.append(acc)
     return stmts
