@@ -26,7 +26,10 @@ sol, aucun solide ouvert ni invalide, aucun meuble du mauvais côté ni enterré
 | « Hauteur des meubles bas » : les meubles Archicad ne la suivent pas (leurs façades restent à 0,90 m sans le script des paramètres d'Archicad). Le réglage passe en avancé, libellé « (meubles Archicad : 90 cm fixes) ». | f6f202c | interpréteur hors Rhino |
 | « Choisir un bloc… » : macOS ajoutait « Remplissage automatique » au menu (le curseur restait dans un champ texte). Le curseur est retiré avant d'ouvrir le menu. **Fichier commun `gdl_fenetre.py`.** | 0d93012 | **pas à l'écran** (voir c) |
 | Hotte de 90 cm et évier de 81 cm dans des cases de 60 : ils débordaient sur les armoires et meubles voisins (hotte : 15 cm de chaque côté, 15 cm au-delà du bout du tracé). L'électroménager proposé reçoit maintenant la largeur de sa case (paramètre A). | 9f8cbfd | **vu dans Rhino** (2e passage : hotte 0,52 m et évier 0,60 m dans leur case) |
-| Armoire murale de 40 cm sortie à 56 cm (largeur minimale du meuble Archicad) : chevauchait l'armoire d'angle. Un meuble plus large que sa case est maintenant réduit en largeur. | 9f8cbfd | interpréteur hors Rhino ; **réduction pas revue à l'écran** |
+| Armoire murale de 40 cm sortie à 56 cm (largeur minimale du meuble Archicad) : chevauchait l'armoire d'angle. Un meuble plus large que sa case est maintenant réduit en largeur. | 9f8cbfd | voir plus bas |
+| Profondeur réduite : le meuble d'angle bas (60 cm) et la hotte (50 cm) ne suivaient pas et dépassaient du plan de travail au coin. Ils la suivent maintenant (corpusDepthLeft/Right, B). | 84879a6 | **vu dans Rhino** (L de 45 cm : meubles droits et d'angle à 0,45 m) |
+| À 45 cm, évier, plaques et lave-vaisselle (56 à 60 cm de profondeur) centrés dans leur case traversaient le mur de 5 à 8 cm. Un élément plus profond que sa case est maintenant posé dos au mur, et la profondeur réglable commence à 55 cm (libellé « 55 cm au moins : électroménager standard »). | 0e1812f | **vu le défaut dans Rhino** ; correction pas revue à l'écran |
+| Armoire murale de 40 cm : revue à l'écran, elle fait bien 0,40 m et ne chevauche plus l'armoire d'angle. | 9f8cbfd | **vu dans Rhino** (L de 1,40 × 1,20 m) |
 | Correctifs communs repris : fenêtre d'options et onglet Variation 4e1642b ← garde-corps d936286 ; options et sélecteur 6e52c38 ← catalogue a513624 ; TUBE 50458b1 ← catalogue 4b6f67d ; menu « Choisir un bloc… » plus clair et graphe de loi 27a7470 ← dispositions 110b08c, libellés de loi 938a8f9 ← dispositions 44b9ce6 ; fenêtre d'options (aperçu de largeur fixe) 38a98fa ← garde-corps 122eb81 ; `le_long` aux angles vifs b8dd752 ← garde-corps 918f5fd (la cuisine n'utilise pas `le_long` ; détection des coins L et U inchangée, tests). | 38a98fa, b8dd752 | tests unitaires |
 
 Corrigés plus tôt dans la journée (déjà décrits dans `docs/cuisine.md`) : façades des meubles absentes
@@ -39,15 +42,14 @@ tronçon signalé (35495af), largeur choisie annulée par le recalcul.
 |---|---|
 | Hauteur des meubles bas fixe à 90 cm avec les meubles Archicad (voir a). Avec des blocs à soi, le réglage marche. | moyenne |
 | Tracé dessiné en courbe libre : chaque sommet du découpage peut devenir un « coin en biais » (les modules s'arrêtent avant). Non essayé. | moyenne, à vérifier |
-| Profondeur réduite (45 cm) : les meubles droits suivent, mais pas le meuble d'angle Archicad (toujours 60 cm), ni la hotte (50 cm). Au coin, il dépasse du plan de travail (vu sur la capture `L_prof45_dessus.png`). | moyenne |
 | Captures « face » du U et du U étroit prises de dos : la caméra suit le premier mur, qui est un retour. Il faut regarder les vues « dessus ». | faible (outil de revue) |
 | U par défaut sans lave-vaisselle (l'évier est posé seul sur le premier mur de 1,40 m). | faible |
 | Coin « serré » laissé vide : pas de meuble d'angle plus petit proposé. | faible |
 
 ## (c) Ce que je n'ai PAS pu vérifier
 
-- La réduction en largeur de l'armoire trop étroite (9f8cbfd) : elle est venue après la revue à
-  l'écran.
+- La pose « dos au mur » de l'électroménager trop profond et la borne de 55 cm : faites après le
+  deuxième passage à l'écran (22 h 47 – 22 h 51), vérifiées par les tests seulement.
 - Le mur de 0,80 m (coin « serré ») : la capture de face est prise de profil et ne montre pas bien le
   coin laissé vide. Le contrôle géométrique ne signale rien.
 - Le nettoyage d'un premier passage, interrompu par une erreur de mon script : il a peut-être laissé
@@ -79,8 +81,10 @@ tronçon signalé (35495af), largeur choisie annulée par le recalcul.
    les meubles proposés (celui en place coché), « Autre objet de la bibliothèque… », « Bloc de ce
    fichier Rhino », « Géométrie à désigner dans le modèle (après OK)… », sans « Remplissage
    automatique ».
-5. **Profondeur.** Onglet Dimensions, profondeur 45 cm, OK. Les meubles bas et le plan de travail
-   ont la même profondeur (le plan déborde de 2 cm devant).
+5. **Profondeur.** Onglet Dimensions : la profondeur ne descend pas sous 55 cm. La régler à 70 cm,
+   OK. Les meubles bas, le meuble d'angle et le plan de travail ont la même profondeur (le plan
+   déborde de 2 cm devant). L'évier, les plaques et le lave-vaisselle touchent le mur sans le
+   traverser.
 6. **Clic dans le plan puis Annuler.** Cliquer un meuble bas dans le plan, changer sa largeur,
    Annuler : le plan ne change pas. Recommencer avec OK : le module change et porte un point bleu
    (épinglé).
