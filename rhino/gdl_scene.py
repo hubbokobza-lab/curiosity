@@ -44,9 +44,21 @@ def _cap(b):
     return _solid(c if c is not None else b)
 
 
+def _sans_doublons(pts, fermer=False):
+    """Retire les points consécutifs confondus : un segment nul rend la polyligne invalide."""
+    out = []
+    for q in pts:
+        if not out or q.DistanceTo(out[-1]) > TOL:
+            out.append(q)
+    if fermer:
+        if len(out) > 1 and out[-1].DistanceTo(out[0]) <= TOL:
+            out.pop()
+        out.append(out[0])
+    return out
+
+
 def _closed_curve(pts, z=0.0):
-    p3 = [rg.Point3d(x, y, z) for (x, y) in pts]
-    p3.append(p3[0])
+    p3 = _sans_doublons([rg.Point3d(x, y, z) for (x, y) in pts], fermer=True)
     return rg.PolylineCurve(p3)
 
 
@@ -97,9 +109,9 @@ def _revolution(pts, axis, angle, on_axis, start=0.0):
 
 
 def _revolve_z(profile_pts, resol):
-    pts = [rg.Point3d(x, 0, z) for (x, z) in profile_pts]
-    if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
-        pts = pts[:-1]
+    pts = _sans_doublons([rg.Point3d(x, 0, z) for (x, z) in profile_pts], fermer=True)[:-1]
+    if len(pts) < 2:
+        return None
     return _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(0, 0, 1)), 2 * math.pi,
                        lambda q: abs(q.X) < 1e-9 and abs(q.Y) < 1e-9)
 
@@ -212,9 +224,7 @@ def shape_to_geometry(s):
         alpha = math.radians(p["alpha"] or 360)
         a0 = math.radians(p.get("start") or 0.0)
         for c in s.contours:
-            pts = [rg.Point3d(x, y, 0) for (x, y) in c]
-            if len(pts) > 1 and pts[0].DistanceTo(pts[-1]) < 1e-12:
-                pts = pts[:-1]
+            pts = _sans_doublons([rg.Point3d(x, y, 0) for (x, y) in c], fermer=True)[:-1]
             if len(pts) >= 2:
                 b = _revolution(pts, rg.Line(rg.Point3d.Origin, rg.Point3d(1, 0, 0)), alpha,
                                 lambda q: abs(q.Y) < 1e-9, a0)
