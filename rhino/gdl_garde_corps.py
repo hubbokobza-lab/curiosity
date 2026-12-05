@@ -35,7 +35,8 @@ CATEGORIE = "Garde-corps"
 # garde-corps posé avant est reconstruit à sa prochaine modification).
 # 2 : poteaux répartis le long d'une courbe libre (plus un poteau par sommet du découpage) ;
 #     panneaux qui suivent la pente du tracé.
-VERSION = "2"
+# 3 : barreaux arrêtés sous la main courante (bosses du type Fonte).
+VERSION = "3"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -161,6 +162,21 @@ def _run(nom, ctx, parametres=None):
         print("Garde-corps %s : %d formes, non converties %s, erreurs %d"
               % (nom, len(scene.shapes), failed, len(scene.report["errors"])))
     return [g for g in geos if g[2] != "guide"]
+
+
+_EPAISSEUR = {}
+
+
+def _epaisseur(source):
+    """Hauteur (m) d'une main courante GDL sous sa ligne d'appui : la lisse est tracée sous les
+    points qu'on lui donne. Mesurée une fois par composant sur une lisse droite de 1 m."""
+    nom = R.nature(source)[1]
+    if nom not in _EPAISSEUR:
+        bb = rg.BoundingBox.Empty
+        for g in _run(nom, hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], hote.RAILING_TOPRAIL)):
+            bb.Union(g[0].GetBoundingBox(True))
+        _EPAISSEUR[nom] = max(0.0, -bb.Min.Z) if bb.IsValid else 0.0
+    return _EPAISSEUR[nom]
 
 
 def _points(values):
@@ -305,7 +321,9 @@ def build(values):
     if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
         zbas = float(values.get("z_lisses") or 0.0) if n > 0 else zb
-        hb = h - zbas  # du bas jusque sous la main courante (le haut du barreau s'y engage)
+        # du bas jusque sous la main courante. Le haut d'un barreau orné (poteau fer coulé : bouton,
+        # chapiteau) dépassait d'une main courante profilée et faisait une bosse à chaque barreau.
+        hb = h - zbas - (_epaisseur(values["main_courante"]) if pose.gdl(values.get("main_courante")) else 0.0)
         if hb > 0.05:
             for a, b in _travees(pts, posts):
                 v = b - a

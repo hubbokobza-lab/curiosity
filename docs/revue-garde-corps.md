@@ -52,6 +52,25 @@ Il prend aussi une capture par cas, en vue ombrée. Les captures sont dans
    - Libellés avec unité : « Décalage vertical (m) », « Linéaire (du début à la fin) ».
    - Repris de dispositions (`44b9ce6`), identique dans `gdl_repartition.py`.
    - Non vérifié à l'écran.
+7. **Type Fonte : une bosse sur la main courante à chaque barreau. Moyen.** Commit `FONTE_SHA`.
+   - Origine : les barreaux montaient jusqu'au dessus de la main courante, à 1,00 m, comme les
+     lisses. Un barreau simple y disparaît, mais le barreau du type Fonte est un poteau fer coulé
+     dont le haut est orné. Ce haut dépassait de la lisse profilée, arrondie, et faisait une bosse
+     à chaque barreau, tous les 11 cm environ.
+   - Ce n'était ni un raccord de la main courante, ni un embout : la main courante est une seule
+     lisse continue sur tout le tracé, comme dans le type Lisses.
+   - Correction : quand la main courante est un composant, les barreaux s'arrêtent sous elle. La
+     hauteur de la lisse est mesurée une fois par composant. Version du générateur : `gc3`, donc
+     les garde-corps déjà posés sont reconstruits à leur prochaine modification.
+   - Vérifié par la mesure, pas à l'écran. Avant correction, la main courante occupe 0,93 à
+     1,00 m et les barreaux montent jusqu'à 1,00 m. Après correction, ils doivent s'arrêter à
+     0,93 m. Le créneau Rhino a expiré avant la capture de contrôle (test 6 ci-dessous).
+8. **Onglet Variation actif sans variation. Faible.** Commit `d936286`, module commun
+   `rhino/gdl_core.py`. Les champs de l'onglet sont grisés tant que « Aucune variation » est
+   choisi ; la règle vaut pour tous les générateurs dont l'onglet commence par ce choix. Non vu
+   à l'écran.
+9. **Menu « Choisir un bloc… ».** Correction commune de dispositions (`110b08c`), reprise telle
+   quelle : commit `6beb772`.
 
 Mesures après correction, pour les 16 cas :
 - aucune pièce en double, ni au raccord de deux tronçons, ni à l'angle ;
@@ -65,21 +84,30 @@ Mesures après correction, pour les 16 cas :
 
 | Gravité | Défaut |
 |---|---|
-| Faible | **Type Fonte : petites bosses régulières le long du dessus de la main courante** (`fonte_L.png`, `fonte_droite.png`). Les boîtes mesurées ne dépassent pas : barreaux et main courante finissent tous à 1,00 m, et le barreau brut s'arrête à 0,88 m, juste sous la main courante. Ce n'est donc pas un barreau trop haut. L'origine est à chercher dans la « Lisse profilée 27 » ou dans l'ornement du poteau fer coulé. Je n'ai pas trouvé, et je n'ai rien changé. |
 | Faible | **Panneaux sur une courbe libre.** Chaque panneau est plan, tendu entre deux poteaux, donc légèrement en retrait de la main courante, qui suit la courbe (`panneaux_libre.png`). Comportement attendu pour des panneaux plans. |
 | Faible | **Pose lente du type Fonte sur une droite : 29 s.** Le temps passe dans la première exécution du poteau fer coulé (REVOLVE et CSG). Les poses suivantes réutilisent le bloc et prennent 1 à 3 s. |
 | Faible (fenêtre) | **« Écart entre barreaux » affiché même quand il n'y a pas de barreau.** Le champ est alors sans effet. |
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-- **Ctrl+Z (annulation).**
-  - Dans Rhino 9, une modification faite par un script lancé avec `_-RunPythonScript` n'est jamais
-    annulable, même l'ajout d'un seul point : « Nothing to undo ». `doc.BeginUndoRecord` renvoie 0
-    dans ce contexte.
-  - Je n'ai donc pas pu tester l'annulation de la pose, du remplacement ou de la loi par ce chemin.
-    Il faut la tester avec la commande Curiosity du plugin (test 4 ci-dessous).
-  - Si Ctrl+Z n'annule rien non plus par la commande, il faudra lancer les scripts depuis le plugin
-    avec un enregistrement d'annulation.
+- **Ctrl+Z (annulation).** Je n'ai pas pu le tester, et la lecture du code donne une raison de
+  s'en inquiéter.
+  - Ce que fait le code : aucun fichier de `rhino/` ni `plugin/Curiosity.cs` n'appelle
+    `BeginUndoRecord` ou `EndUndoRecord`. La commande `Curiosity` est de style ScriptRunner et
+    lance `_-RunPythonScript gdl.py`. La pose et la modification reposent donc entièrement sur
+    l'enregistrement d'annulation de cette commande imbriquée.
+  - Cela tient en une seule exécution du script : la fenêtre d'options est modale, et la
+    modification ajoute le nouvel objet, supprime l'ancien et supprime l'ancien bloc s'il ne sert
+    plus. Si Rhino enregistre l'annulation, une pose et une modification font chacune un seul pas.
+  - Ce qui inquiète : dans Rhino 9, tout ce que fait un script lancé avec `_-RunPythonScript`
+    est inannulable, même l'ajout d'un seul point (« Nothing to undo »). Pendant le script,
+    `doc.BeginUndoRecord` renvoie 0, parce qu'un enregistrement est déjà ouvert, et pourtant rien
+    n'est annulable après. Ouvrir un enregistrement depuis Python ne changerait donc rien ; je ne
+    l'ai pas fait.
+  - Correction probable, si le test 4 confirme le défaut : exécuter le script Python dans la
+    commande `Curiosity` elle-même, une commande ordinaire et non ScriptRunner, par exemple avec
+    `Rhino.Runtime.PythonScript`. L'enregistrement de la commande couvrirait alors toute la pose.
+    Cela demande de recompiler le plugin et de l'essayer : pas fait sans validation.
 - **Remplacement puis loi : seulement en script, pas dans la fenêtre.**
   - Vérifié par le même chemin que la fenêtre, sans la fenêtre :
     - barreau remplacé par un bloc du modèle ;
@@ -109,20 +137,35 @@ Mesures après correction, pour les 16 cas :
    - Gestes : `_Polyline` en L de 4 m puis 3 m, Garde-corps > Barreaux.
    - À voir : un poteau exactement à l'angle, des barreaux réguliers sur chaque côté, aucun barreau
      doublé à l'angle.
-4. **Remplacement, loi et Ctrl+Z.**
+4. **Remplacement, loi et Ctrl+Z.** Avec la commande `Curiosity`, pas avec un script.
    - Gestes :
-     1. Créer un bloc quelconque (`_Block`).
-     2. Sélectionner le garde-corps du test 3, lancer `Curiosity`, onglet Éléments, Barreaux >
-        « Choisir un bloc… » > Bloc du modèle > ce bloc, puis OK.
-     3. Rouvrir et, dans l'onglet Variation, choisir Barreaux, Rotation, Sinus, de 0 à 90, puis OK.
-     4. Faire Ctrl+Z une fois, puis une deuxième fois.
+     1. Fichier neuf. `_Polyline` de (0,0,0) à (4,0,0), puis `Curiosity`, Garde-corps >
+        Barreaux, cliquer la ligne, OK.
+     2. Ctrl+Z une fois.
+     3. Ctrl+Y (refaire), ou reposer le garde-corps.
+     4. Créer un bloc quelconque (`_Block`, avec un petit cylindre par exemple).
+     5. Sélectionner le garde-corps, `Curiosity`, onglet Éléments, Barreaux > « Choisir un
+        bloc… » > Bloc du modèle > ce bloc, puis OK.
+     6. Rouvrir et, dans l'onglet Variation, choisir Barreaux, Rotation, Sinus, de 0 à 90, puis
+        OK.
+     7. Ctrl+Z une fois, puis une deuxième fois.
    - À voir :
-     - après l'étape 2, les barreaux remplacés par le bloc ;
-     - après l'étape 3, les barreaux tournés en ondulant ;
-     - au premier Ctrl+Z, la rotation disparaît et le bloc reste ;
-     - au deuxième Ctrl+Z, les barreaux d'origine reviennent.
-   - Ce test n'a pas pu être fait ce soir : voir (c).
+     - à l'étape 2, le garde-corps disparaît en entier, et la ligne reste ;
+     - après l'étape 5, les barreaux remplacés par le bloc ;
+     - après l'étape 6, les barreaux tournés en ondulant ;
+     - au premier Ctrl+Z de l'étape 7, la rotation disparaît et le bloc reste ;
+     - au deuxième, les barreaux d'origine reviennent.
+   - Si Rhino répond « Nothing to undo » / « Rien à annuler » à l'étape 2, c'est le défaut décrit
+     en (c) : le dire, la correction est dans le plugin.
+   - Si un Ctrl+Z ne défait qu'une partie (garde-corps disparu sans que l'ancien revienne, ou
+     deux garde-corps superposés), le noter aussi.
 5. **Garde-corps posé avant cette version.**
    - Gestes : sélectionner un garde-corps posé avant ce soir sur une courbe libre, `Curiosity`, OK
      sans rien changer.
    - À voir : il est reconstruit avec les poteaux répartis du test 1.
+6. **Fonte : plus de bosses.**
+   - Gestes : `_Polyline` droite de 5 m, `Curiosity`, Garde-corps > Fonte, OK. Regarder le dessus
+     de la main courante de près, en vue ombrée.
+   - À voir : une main courante lisse, avec les têtes ornées des barreaux juste en dessous.
+   - Puis onglet Variation : avec « Aucune variation », les autres champs doivent être grisés ;
+     ils redeviennent actifs dès qu'on choisit un élément.
