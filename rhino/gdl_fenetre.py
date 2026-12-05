@@ -55,7 +55,7 @@ def _sans_plantage(f):
 def _libelle_source(source, composants):
     t, nom = R.nature(source)
     if (source or "").startswith(R.SELECTION):
-        return "Géométrie à sélectionner (après OK)"
+        return "Géométrie à désigner dans le modèle (après OK)"
     if t is None:
         return "Aucun"
     if t == "bloc":
@@ -142,15 +142,19 @@ class ChoixBloc(ef.Panel):
 
     def _entrees(self):
         """[(groupe, libellé, action)] du menu « Choisir un bloc… » ; groupe None : entrée de premier niveau."""
+        # les éléments proposés au premier niveau (le choix le plus courant : un clic), l'élément en
+        # place coché ; puis les autres sources, dans l'ordre où on les cherche
+        coche = lambda s, lab: ("✓ " + lab) if s == self.source else lab
         e = []
         for n, lab in self.composants or []:
-            e.append(("Composant proposé", lab, (lambda s: lambda: self._choisir(s))(R.GDL + n)))
-        e.append((None, "Objet Curiosity…", self._objet))
+            e.append((None, coche(R.GDL + n, lab), (lambda s: lambda: self._choisir(s))(R.GDL + n)))
+        e.append((None, "Autre objet de la bibliothèque…", self._objet))
         for n in R._blocs_du_modele(sc.doc):
-            e.append(("Bloc du modèle", n, (lambda s: lambda: self._choisir(s))(R.BLOC + n)))
-        e.append((None, "Géométrie sélectionnée (après OK)…", lambda: self._choisir(R.SELECTION + self.role)))
+            e.append(("Bloc de ce fichier Rhino", coche(R.BLOC + n, n), (lambda s: lambda: self._choisir(s))(R.BLOC + n)))
+        e.append((None, coche(R.SELECTION + self.role, "Géométrie à désigner dans le modèle (après OK)…"),
+                  lambda: self._choisir(R.SELECTION + self.role)))
         if self.aucun:
-            e.append((None, self.aucun, lambda: self._choisir("")))
+            e.append((None, coche("", self.aucun), lambda: self._choisir("")))
         return e
 
     def _menu(self, sender, e):
@@ -260,6 +264,10 @@ class GrapheLoi(ef.Drawable):
         g.DrawText(police, TRAIT, 2, y0 - 10, fmt(lo))
         g.DrawText(police, TRAIT, x0, y0 + 3, "début")
         g.DrawText(police, TRAIT, x1 - 22, y0 + 3, "fin")
+        # ce qui varie, en clair (sans quoi le graphe ne dit pas de quoi il parle)
+        nom = l.get("param") or ""
+        nom = dict(R.TRANSFORMATIONS).get(nom, nom)
+        g.DrawText(police, TRAIT, x0 + 6, 0, nom)
 
 
 def graphe_loi(nom, libelle, lois_de):
