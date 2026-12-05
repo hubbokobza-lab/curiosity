@@ -87,10 +87,13 @@ def _revolution(pts, axis, angle, on_axis):
     else:
         crv = rg.PolylineCurve(list(pts) + [pts[0]])
     rs = rg.RevSurface.Create(crv, axis, 0, angle)
-    if rs is None:
-        return None
-    b = rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()
-    return _cap(b)
+    b = _cap(rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()) if rs is not None else None
+    if b is not None and b.IsValid and b.IsSolid:
+        return b
+    # sinon, construction d'origine (contour fermé) : on garde la meilleure des deux
+    rs0 = rg.RevSurface.Create(rg.PolylineCurve(list(pts) + [pts[0]]), axis, 0, angle)
+    b0 = _cap(rs0.ToBrep()) if rs0 is not None else None
+    return b0 if b0 is not None else b
 
 
 def _revolve_z(profile_pts, resol):
@@ -301,6 +304,8 @@ def shape_to_geometry(s):
                 g.Transform(t)
             except Exception:
                 continue
+        if isinstance(g, rg.Brep) and t.Determinant < 0:
+            g = _solid(g)   # une symétrie (MUL -1) retourne le solide : normales vers l'intérieur
         res.append(g)
     if s.cuts:
         try:
@@ -507,6 +512,12 @@ def _apply_cut(geo, c):
     if cutter is None:
         return [geo]
     cutter.Transform(t)
+    # symétrie : le solide coupant se retourne, et la différence rendrait alors l'intersection
+    # (Table de chevet 03, Table de billard : tiroirs et plateau remplacés par un coin)
+    cutter = _solid(cutter)
+    geo = _solid(geo)
+    if not geo.IsSolid and cutter.IsSolid:
+        return _split_surface(geo, cutter, bool(c.get("outside")))
     try:
         if c.get("outside"):
             res = rg.Brep.CreateBooleanIntersection(geo, cutter, TOL)
@@ -523,6 +534,32 @@ def _apply_cut(geo, c):
     if c.get("outside"):
         return [geo] if (res is None or inside) else []
     return [] if (res is not None and inside) else [geo]
+
+
+def _split_surface(geo, cutter, outside):
+    """Coupe d'une surface ouverte (PLANE, POLY… : pieds en tôle de la Table de bistrot métallique).
+    Le booléen de Rhino ne sait pas soustraire un volume d'une surface : on la découpe par le
+    volume et on garde les morceaux hors du volume (dedans si la coupe garde l'extérieur)."""
+    try:
+        parts = geo.Split(cutter, TOL)
+    except Exception:
+        parts = None
+    if not parts:
+        # pas d'intersection : la surface est entièrement d'un côté
+        return [geo] if _inside(geo, [cutter]) == outside else []
+    keep = []
+    for p in parts:
+        m = rg.Mesh.CreateFromBrep(p, rg.MeshingParameters.FastRenderMesh)
+        pts = []
+        for mm in (m or []):
+            for i in range(mm.Faces.Count):
+                pts.append(mm.Faces.GetFaceCenter(i))
+        if not pts:
+            continue
+        dedans = sum(1 for q in pts if cutter.IsPointInside(q, TOL, True))
+        if (dedans * 2 > len(pts)) == outside:
+            keep.append(p)
+    return keep
 
 
 def apply_cuts(geos, cuts):
