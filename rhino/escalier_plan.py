@@ -253,7 +253,7 @@ def controle(v, res=None):
         return []
     res = res or plan(v)
     h, g, W = res["h"], res["giron"], res["largeur"]
-    cm = lambda x: "%.1f cm" % (x * 100)
+    cm = lambda x: ("%.1f cm" % (x * 100)).replace(".", ",")
     e = []
     if h > r["hmax"] + TOL:
         e.append("hauteur %s > %s" % (cm(h), cm(r["hmax"])))
@@ -577,7 +577,8 @@ def segment_min_entre_angles(pts):
 def _retourne(pts, off):
     """Vrai si un segment du décalage est retourné ou si le décalage se recoupe : les marches se croisent."""
     for (a, b), (c, d) in zip(zip(pts, pts[1:]), zip(off, off[1:])):
-        if (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0:
+        # segment réduit à un point (U sans jour, foulée au milieu) : admis ; retourné : les marches se croisent
+        if _dist(c, d) > 1e-3 and (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) < 0:
             return True
     return se_recoupe(off)
 
@@ -601,6 +602,8 @@ def bloquants(v):
         gref = max(GIRON_IMPOSSIBLE, r["gmin"] if r else 0.0)
         out.append("ligne de foulée trop courte pour monter %s en %d hauteurs : longueur disponible %s, "
                    "il en faut %s au moins (%d girons de %s)" % (m(H), n, m(L), m((n - 1) * gref), n - 1, cm(gref)))
+    if H / n > 0.25 + TOL:
+        out.append("hauteur de marche %s : infranchissable (25 cm au plus) ; augmentez le nombre de hauteurs" % cm(H / n))
     fg = v.get("foulee_g", 0.0) or W / 2.0
     fg = max(0.05, min(W - 0.05, fg))
     if out and "recoupe" in out[0]:

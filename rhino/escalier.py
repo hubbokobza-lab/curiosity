@@ -98,6 +98,8 @@ def constrain(v, changed=""):
                 g = min(g, r["gmax"])
         v["giron"] = round(g, 4)
     v["info_blondel"] = round(2 * h + v["giron"], 4)
+    if courbe and v.get("foulee_g", 0.0) > float(v["largeur"]) - 0.05:   # foulée hors de l'escalier : ramenée dedans
+        v["foulee_g"] = round(float(v["largeur"]) - 0.05, 4)
     bloque = ep.bloquants(v) if courbe else []
     v["_bloque"] = " ; ".join(bloque)
     if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
@@ -128,6 +130,13 @@ def constrain(v, changed=""):
 # -- Géométrie ---------------------------------------------------------------------
 def _prisme(poly2, z0, z1):
     """Prisme vertical d'un contour plan [(x, y)] entre z0 et z1."""
+    propre = []
+    for p in poly2:   # sommets confondus (marche balancée qui finit en pointe au pivot) : solide ouvert sinon
+        if not propre or ep._dist(propre[-1], p) > 1e-5:
+            propre.append(p)
+    if len(propre) > 1 and ep._dist(propre[0], propre[-1]) <= 1e-5:
+        propre.pop()
+    poly2 = propre
     if z1 - z0 < 1e-6 or len(poly2) < 3:
         return None
     return core.prism([pt(p[0], p[1], z0) for p in poly2], rg.Vector3d(0, 0, z1 - z0))
@@ -268,14 +277,19 @@ def _limon(pts, interieur, v, col):
             continue
         pente = (b[2] - a[2]) / l
         d = ((b[0] - a[0]) / l, (b[1] - a[1]) / l)
-        if seg and abs(seg[-1][2] - pente) < 1e-6 and abs(seg[-1][3][0] - d[0]) < 1e-6 \
-                and abs(seg[-1][3][1] - d[1]) < 1e-6 and seg[-1][1] == a:
-            seg[-1] = (seg[-1][0], b, pente, d)
+        if seg and seg[-1][1] == a and abs(seg[-1][2] - pente) < 1e-3 \
+                and seg[-1][3][0] * d[0] + seg[-1][3][1] * d[1] > math.cos(math.radians(6)):
+            # même pente, direction à moins de 6° du début du tronçon : un seul prisme sur la corde
+            # (sur une courbe, sinon un prisme par sommet de la polyligne : des centaines de pièces)
+            a0 = seg[-1][0]
+            lc = math.hypot(b[0] - a0[0], b[1] - a0[1])
+            seg[-1] = (a0, b, (b[2] - a0[2]) / lc, seg[-1][3])
         else:
             seg.append((a, b, pente, d))
     out = []
-    for a, b, pente, d in seg:
+    for a, b, pente, _d in seg:
         l = math.hypot(b[0] - a[0], b[1] - a[1])
+        d = ((b[0] - a[0]) / l, (b[1] - a[1]) / l)
         Dv = D * math.sqrt(1 + pente * pente)   # hauteur verticale du limon
         prof = [(0.0, a[2] + c), (l, b[2] + c), (l, b[2] + c - Dv), (0.0, a[2] + c - Dv)]
         prof = _clip_bas(prof)
