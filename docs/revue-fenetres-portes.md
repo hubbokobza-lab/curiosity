@@ -48,7 +48,7 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 | Test : Rhino gardait les modules d'une autre branche (`KeyError: 'path'`) | `tools/rhino_mur_test.py` relit les modules de ce dossier | b9f3071 |
 | Porte tambour : 5 pièces invalides (vitrages courbes et chapeau), à cause de points consécutifs confondus dans les contours | Points confondus retirés avant REVOLVE et avant les faces planes (`rhino/gdl_scene.py`), puis révolutions du catalogue reprises (43ffbb1, b72dcc0, identiques à `recette`). Pas encore revu dans Rhino | 0d49ac5, 7898abc, 94035a4 |
 | Porte garage au-dessus tête : 30 pièces en double. La macro `sectGar_3d` est appelée 4 fois, une par section, chaque appel limité par des CUTPOLY posés sous symétrie (`MULZ -1`). Les coupes ne prenaient pas : tout le tablier sortait 4 fois | Cause traitée par la correction des coupes sous symétrie du catalogue (b72dcc0). **À confirmer dans Rhino** | 94035a4 |
-| Montant du dormant ouvert et invalide sur les portes battantes : CPRISM de la macro `DoorFrame` recoupé par 3 CUTPLANE et un CUTFORM ; la coupe laisse une couture mal codée | Une pièce invalide après une coupe passe par `Brep.Repair` (sans effet sur les pièces valides). **À confirmer dans Rhino** | voir le commit ci-dessous |
+| Montant du dormant ouvert et invalide sur les portes battantes : CPRISM de la macro `DoorFrame` recoupé par 3 CUTPLANE et un CUTFORM ; la coupe laisse une couture mal codée | Une pièce invalide après une coupe passe par `Brep.Repair` (sans effet sur les pièces valides). **À confirmer dans Rhino** | 37744d2 |
 
 ## (b) Défauts trouvés et non corrigés
 
