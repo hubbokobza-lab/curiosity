@@ -46,7 +46,9 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 | Inversion gauche / droite : seulement par la commande Miroir | Option « Ouverture : Normale / Inversee » à la question de l'allège | fb027c4 |
 | Le trou du mur ne suit pas une modification : rien ne le disait | Message dans la ligne de commande à la pose et après une modification de l'objet | fb027c4 |
 | Test : Rhino gardait les modules d'une autre branche (`KeyError: 'path'`) | `tools/rhino_mur_test.py` relit les modules de ce dossier | b9f3071 |
-| Porte tambour : 5 pièces invalides (vitrages courbes et chapeau), à cause de points consécutifs confondus dans les contours | Points confondus retirés avant REVOLVE et avant les faces planes (`rhino/gdl_scene.py`). Pas encore revu dans Rhino | 0d49ac5 |
+| Porte tambour : 5 pièces invalides (vitrages courbes et chapeau), à cause de points consécutifs confondus dans les contours | Points confondus retirés avant REVOLVE et avant les faces planes (`rhino/gdl_scene.py`), puis révolutions du catalogue reprises (43ffbb1, b72dcc0, identiques à `recette`). Pas encore revu dans Rhino | 0d49ac5, 7898abc, 94035a4 |
+| Porte garage au-dessus tête : 30 pièces en double. La macro `sectGar_3d` est appelée 4 fois, une par section, chaque appel limité par des CUTPOLY posés sous symétrie (`MULZ -1`). Les coupes ne prenaient pas : tout le tablier sortait 4 fois | Cause traitée par la correction des coupes sous symétrie du catalogue (b72dcc0). **À confirmer dans Rhino** | 94035a4 |
+| Montant du dormant ouvert et invalide sur les portes battantes : CPRISM de la macro `DoorFrame` recoupé par 3 CUTPLANE et un CUTFORM ; la coupe laisse une couture mal codée | Une pièce invalide après une coupe passe par `Brep.Repair` (sans effet sur les pièces valides). **À confirmer dans Rhino** | voir le commit ci-dessous |
 
 ## (b) Défauts trouvés et non corrigés
 
@@ -56,14 +58,20 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 | Les 3 portes coulissantes « avec tierce vitrée » sans imposte (côtés 1 et 2) font 2,44 m de haut, comme les variantes avec imposte. À vérifier à l'œil : soit l'imposte apparaît alors qu'elle ne devrait pas, soit la hauteur est celle d'Archicad | À voir |
 | Porte garage au-dessus tête : 2,64 m de profondeur. C'est le rail du plafond, ce qui est plausible | Faible, à confirmer à l'œil |
 | Construction lente : 3 à 7 s par objet dans Rhino (première pose) | Faible |
-| Contrôle Rhino : sur toutes les portes battantes (Porte et ses ~25 variantes, Porte d'entrée, Porte métallique et leurs doubles), un montant du dormant de 2,06 m sort ouvert et invalide (couture de surface mal codée par Rhino, 8 faces) | Faible à moyenne : la pièce s'affiche, mais un booléen ou un export la refusera |
-| Porte garage au-dessus tête : 30 pièces en double (les rails et les panneaux sont émis trois fois) | Faible : invisible à l'écran, fichier plus lourd |
+| Porte double, Porte double asymétrique : à l'œil, un seul panneau, sans montant central entre les deux vantaux (vue de face, ouverture 0) | À voir : peut-être le rendu fermé d'Archicad, à comparer |
 | Devantures et Porte double métallique : 1 à 3 doublons (une face plate de largeur nulle, des panneaux répétés) | Faible |
 | Porte double à galandage : le caisson du galandage (12 faces) n'est pas fermé | Faible |
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-- **La revue à l'œil des 112 objets n'est pas faite.** Les 130 objets sont posés dans Rhino 9
+- **Revue à l'œil : 34 objets sur 112 regardés** (Devantures, Portes d'entrée, toutes les Portes battantes,
+  Porte double métallique, Porte métallique). Captures : `travail/revue/fenetres-portes/objets/p_000.png`
+  à `p_032.png`. Classement : tous **justes** (tailles, arcs, impostes, tierces du bon côté), sauf la
+  réserve sur les Portes doubles en (b). Aucun n'est à retirer. La vue « derrière » de ces captures
+  est en fait la même que la vue « devant » (script corrigé depuis). Les 78 suivants (portes coulissantes,
+  garage, tambour, fenêtres, oriels) ne sont pas regardés : le script reprend à l'objet 34 dès que
+  Rhino est libre.
+- Ancien constat, avant ces captures : **la revue à l'œil des 112 objets n'était pas faite.** Les 130 objets sont posés dans Rhino 9
   (calque « Revue fenetres-portes », à x = 500 m) et leurs dimensions sont relevées. Mais les
   captures par rangée sont illisibles, parce que les étiquettes cachent les objets. Quant à la
   capture objet par objet, elle a échoué sur une erreur de mon script
