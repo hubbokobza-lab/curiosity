@@ -704,7 +704,9 @@ def loi_identite(role, i, j, s, t, vals, p=None):
     return vals
 
 
-def _cadre(nom, p0, p1, normale, opt, k, cat):
+def _cadre(nom, p0, p1, normale, opt, k, cat, coupe0=None, coupe1=None):
+    """coupe0, coupe1 : normale (repère du monde) du plan de coupe passant par p0 ou p1, tournée vers
+    le cadre (coupe d'onglet) ; None : coupe droite."""
     a = p1 - p0
     L = a.Length
     if L < 1e-6:
@@ -725,6 +727,19 @@ def _cadre(nom, p0, p1, normale, opt, k, cat):
         "CWFRAME_TOP_CUTTYPE": 0, "CWFRAME_TOP_CUTPLANE": [0, 0, -1, _r(Lm)],
         "CWFRAME_BOTTOM_CUTTYPE": 0, "CWFRAME_BOTTOM_CUTPLANE": [0, 0, 1, 0],
     }
+
+    def local(v, sens):
+        v = rg.Vector3d(v)
+        if not v.Unitize():
+            return None
+        d = [v * x, v * n, v * a]
+        return d if d[2] * sens > 0.2 else None     # plan presque parallèle à l'axe : coupe droite
+    d = local(coupe0, 1) if coupe0 is not None else None
+    if d:
+        vals["CWFRAME_BOTTOM_CUTPLANE"] = [_r(d[0], 6), _r(d[1], 6), _r(d[2], 6), 0]
+    d = local(coupe1, -1) if coupe1 is not None else None
+    if d:
+        vals["CWFRAME_TOP_CUTPLANE"] = [_r(d[0], 6), _r(d[1], 6), _r(d[2], 6), _r(-d[2] * Lm, 6)]
     return (cat, nom, vals, _plane_xf(p0, x, n))
 
 
@@ -830,8 +845,10 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
         vals = R.parametres_gdl(vals)
         out.append((cat, nom, vals, xf, cle, morph, extra or {}))
 
-    def cadre(nom, a, b, cat, role, i, j, court0, court1):
-        """Cadre droit entre les points a et b de W, raccourci d'une demi-largeur aux bouts indiqués."""
+    def cadre(nom, a, b, cat, role, i, j, court0, court1, avant=None, apres=None):
+        """Cadre droit entre les points a et b de W, raccourci d'une demi-largeur aux bouts indiqués.
+        avant, apres : points de W du cadre voisin (début du précédent, fin du suivant) ; les bouts
+        sont alors coupés d'onglet sur la bissectrice de l'angle."""
         mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
         pre = None
         if plat:
@@ -847,7 +864,18 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             p0 = p0 + ax * hw
         if court1:
             p1 = p1 - ax * hw
-        ajoute(_cadre(nom, p0, p1, n, opt, k, cat), role, i, j, mx / Lh, my / Lv, plat, pre)
+        c0 = c1 = None
+        if avant is not None or apres is not None:
+            P = (lambda q: rg.Point3d(q[0] * sx, q[1] * sy, 0)) if plat else (lambda q: pt3(*q))
+            if avant is not None:
+                v = p0 - P(avant)
+                if v.Unitize() and v * ax > -0.5:      # angle de moins de 120° : onglet
+                    c0 = v + ax
+            if apres is not None:
+                v = P(apres) - p1
+                if v.Unitize() and v * ax > -0.5:
+                    c1 = -(v + ax)
+        ajoute(_cadre(nom, p0, p1, n, opt, k, cat, c0, c1), role, i, j, mx / Lh, my / Lv, plat, pre)
 
     lerp = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
@@ -901,16 +929,19 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             for q in range(0, len(pts), pas):
                 noeuds[q] = True
         idx = [q for q in range(len(pts)) if noeuds[q]]
-        m = 0
+        segs = []
         for a_i, b_i in zip(idx, idx[1:] + [idx[0] + len(pts)]):
             run = [pts[q % len(pts)] for q in range(a_i, b_i + 1)]
             run3 = [pt3(*p) for p in run]
             garde = _dp(run3, hw)
             for g0, g1 in zip(garde[:-1], garde[1:]):
-                a, b = run[g0], run[g1]
-                vertical = abs(b[1] - a[1]) / Lv > abs(b[0] - a[0]) / Lh
-                cadre(opt["bord"], a, b, "Montants" if vertical else "Traverses", "bord", L, m, False, False)
-                m += 1
+                segs.append((run[g0], run[g1]))
+        # le contour est fermé : chaque cadre est coupé d'onglet avec ses deux voisins
+        for m, (a, b) in enumerate(segs):
+            vertical = abs(b[1] - a[1]) / Lv > abs(b[0] - a[0]) / Lh
+            avant, apres = (segs[m - 1][0], segs[(m + 1) % len(segs)][1]) if len(segs) > 1 else (None, None)
+            cadre(opt["bord"], a, b, "Montants" if vertical else "Traverses", "bord", L, m, False, False,
+                  avant, apres)
 
     # panneaux, porte, fenêtres
     porte_i = (opt.get("porteTravee") or 0) - 1
@@ -1080,6 +1111,44 @@ def _xf_bloc(doc, idef, cat, vals, k):
     return rg.Transform.Multiply(rg.Transform.Scale(rg.Plane.WorldXY, sx, sy, 1.0), t)
 
 
+class _Progression(object):
+    """Barre de progression de Rhino et arrêt par Échap (sans effet hors de Rhino)."""
+
+    def __init__(self, n, texte):
+        self.n, self.i, self.ok = max(1, n), 0, False
+        try:
+            import Rhino.UI
+            Rhino.UI.StatusBar.ShowProgressMeter(0, self.n, texte, True, True)
+            self.ok = True
+        except Exception:
+            pass
+
+    def avance(self):
+        """Rend True si l'utilisateur a appuyé sur Échap."""
+        self.i += 1
+        if self.i % 5:
+            return False
+        if self.ok:
+            try:
+                import Rhino.UI
+                Rhino.UI.StatusBar.UpdateProgressMeter(self.i, True)
+            except Exception:
+                pass
+        try:
+            import scriptcontext
+            return bool(scriptcontext.escape_test(False, True))
+        except Exception:
+            return False
+
+    def fin(self):
+        if self.ok:
+            try:
+                import Rhino.UI
+                Rhino.UI.StatusBar.HideProgressMeter()
+            except Exception:
+                pass
+
+
 def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     """Pose le mur-rideau ; rend (identifiant du mur, nombre de pièces par catégorie, ids)."""
     k = core.unit_factor(doc)
@@ -1099,82 +1168,97 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
         morph.QuickPreview = False
         morph.Tolerance = doc.ModelAbsoluteTolerance
     cache = {}
-    for cat, nom, vals, xf, role, plat, extra in liste:
-        if nom.lower().startswith("gdl:"):   # préfixes de rhino/gdl_repartition.py
-            nom = nom[4:]
-        if nom.lower().startswith("bloc:"):
-            nom = BLOC + nom[5:]
-        if nom.startswith(BLOC):
-            idef = doc.InstanceDefinitions.Find(nom[len(BLOC):])
-            xb = _xf_bloc(doc, idef, cat, vals, k) if idef is not None else None
-            if xb is None:
-                print("Mur-rideau : bloc introuvable ou vide « %s »" % nom[len(BLOC):])
-                continue
-            compte[cat] = compte.get(cat, 0) + 1
-            attr = rdo.ObjectAttributes()
-            attr.LayerIndex = _calque(doc, cat)
-            _marquer(attr, mur_id, opt, source)
-            attr.SetUserString(MR_ROLE, role)
-            for cle_, val_ in extra.items():
-                attr.SetUserString(cle_, val_)
-            xg = rg.Transform.Multiply(xf, xb)
-            if not plat:
-                ids.append(doc.Objects.AddInstanceObject(idef.Index, xg, attr))
-                continue
-            for o in idef.GetObjects():
-                g = _morphable(o.Geometry)
-                g.Transform(xg)
-                if morph.Morph(g):
-                    ids.append(doc.Objects.Add(g, attr))
-            continue
-        spec = _spec(nom)
-        if spec is None:
-            print("Mur-rideau : composant introuvable « %s »" % nom)
-            continue
-        values = _valeurs(spec, vals)
-        lay = _calque(doc, cat)
-        compte[cat] = compte.get(cat, 0) + 1
-        if not plat:
-            idx, _n = core.ensure_definition(doc, spec, values)
-            attr = rdo.ObjectAttributes()
-            attr.LayerIndex = lay
-            core._tag(attr, spec, values)
-            _marquer(attr, mur_id, opt, source)
-            attr.SetUserString(MR_ROLE, role)
-            for cle_, val_ in extra.items():
-                attr.SetUserString(cle_, val_)
-            ids.append(doc.Objects.AddInstanceObject(idx, xf, attr))
-            continue
-        key = json.dumps([nom, values], sort_keys=True, ensure_ascii=not IRONPYTHON)
-        if key not in cache:
-            cache[key] = spec["build"](values)
-        for geo, rgb, kind in cache[key]:
-            if geo is None or kind == "guide":
-                continue
-            g = _morphable(geo)
-            g.Transform(rg.Transform.Scale(rg.Point3d.Origin, k))
-            g.Transform(xf)
-            if not morph.Morph(g):
-                m = None
-                if isinstance(g, rg.Brep):
-                    ms = rg.Mesh.CreateFromBrep(g, rg.MeshingParameters.Default)
-                    if ms:
-                        m = rg.Mesh()
-                        for x in ms:
-                            m.Append(x)
-                if m is None or not morph.Morph(m):
+    prog = _Progression(len(liste), "Mur-rideau : pose (Échap pour arrêter)")
+    interrompu = False
+    try:
+        for cat, nom, vals, xf, role, plat, extra in liste:
+            if prog.avance():
+                interrompu = True
+                break
+            if nom.lower().startswith("gdl:"):   # préfixes de rhino/gdl_repartition.py
+                nom = nom[4:]
+            if nom.lower().startswith("bloc:"):
+                nom = BLOC + nom[5:]
+            if nom.startswith(BLOC):
+                idef = doc.InstanceDefinitions.Find(nom[len(BLOC):])
+                xb = _xf_bloc(doc, idef, cat, vals, k) if idef is not None else None
+                if xb is None:
+                    print("Mur-rideau : bloc introuvable ou vide « %s »" % nom[len(BLOC):])
                     continue
-                g = m
-            attr = rdo.ObjectAttributes()
-            attr.LayerIndex = lay
-            attr.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
-            attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
-            attr.SetUserString("Curiosity Nom", _court(nom))
-            _marquer(attr, mur_id, opt, source)
-            attr.SetUserString(MR_ROLE, role)
-            for cle_, val_ in extra.items():
-                attr.SetUserString(cle_, val_)
-            ids.append(doc.Objects.Add(g, attr))
+                compte[cat] = compte.get(cat, 0) + 1
+                attr = rdo.ObjectAttributes()
+                attr.LayerIndex = _calque(doc, cat)
+                _marquer(attr, mur_id, opt, source)
+                attr.SetUserString(MR_ROLE, role)
+                for cle_, val_ in extra.items():
+                    attr.SetUserString(cle_, val_)
+                xg = rg.Transform.Multiply(xf, xb)
+                if not plat:
+                    ids.append(doc.Objects.AddInstanceObject(idef.Index, xg, attr))
+                    continue
+                for o in idef.GetObjects():
+                    g = _morphable(o.Geometry)
+                    g.Transform(xg)
+                    if morph.Morph(g):
+                        ids.append(doc.Objects.Add(g, attr))
+                continue
+            spec = _spec(nom)
+            if spec is None:
+                print("Mur-rideau : composant introuvable « %s »" % nom)
+                continue
+            values = _valeurs(spec, vals)
+            lay = _calque(doc, cat)
+            compte[cat] = compte.get(cat, 0) + 1
+            if not plat:
+                idx, _n = core.ensure_definition(doc, spec, values)
+                attr = rdo.ObjectAttributes()
+                attr.LayerIndex = lay
+                core._tag(attr, spec, values)
+                _marquer(attr, mur_id, opt, source)
+                attr.SetUserString(MR_ROLE, role)
+                for cle_, val_ in extra.items():
+                    attr.SetUserString(cle_, val_)
+                ids.append(doc.Objects.AddInstanceObject(idx, xf, attr))
+                continue
+            key = json.dumps([nom, values], sort_keys=True, ensure_ascii=not IRONPYTHON)
+            if key not in cache:
+                cache[key] = spec["build"](values)
+            for geo, rgb, kind in cache[key]:
+                if geo is None or kind == "guide":
+                    continue
+                g = _morphable(geo)
+                g.Transform(rg.Transform.Scale(rg.Point3d.Origin, k))
+                g.Transform(xf)
+                if not morph.Morph(g):
+                    m = None
+                    if isinstance(g, rg.Brep):
+                        ms = rg.Mesh.CreateFromBrep(g, rg.MeshingParameters.Default)
+                        if ms:
+                            m = rg.Mesh()
+                            for x in ms:
+                                m.Append(x)
+                    if m is None or not morph.Morph(m):
+                        continue
+                    g = m
+                attr = rdo.ObjectAttributes()
+                attr.LayerIndex = lay
+                attr.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+                attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
+                attr.SetUserString("Curiosity Nom", _court(nom))
+                _marquer(attr, mur_id, opt, source)
+                attr.SetUserString(MR_ROLE, role)
+                for cle_, val_ in extra.items():
+                    attr.SetUserString(cle_, val_)
+                ids.append(doc.Objects.Add(g, attr))
+    finally:
+        prog.fin()
+    if interrompu:
+        for i in ids:
+            if i is not None:
+                doc.Objects.Delete(i, True)
+        print("Mur-rideau : pose arrêtée par Échap, rien n'a été posé.")
+        doc.Views.Redraw()
+        return mur_id, {}, []
     if analyses:
         ids += _analyse(doc, analyses, opt, k, mur_id, source)
     ids = [i for i in ids if i is not None and str(i) != "00000000-0000-0000-0000-000000000000"]
