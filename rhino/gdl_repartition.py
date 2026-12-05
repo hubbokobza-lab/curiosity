@@ -355,11 +355,11 @@ def remplacer(doc, oid, spec, role, source):
 # ----------------------------------------------------------------------------
 # Lois de variation
 # ----------------------------------------------------------------------------
-LOIS = [("lineaire", "Linéaire de a à b"), ("graphe", "Courbe (graphe)"), ("sinus", "Sinus"),
+LOIS = [("lineaire", "Linéaire (du début à la fin)"), ("graphe", "Courbe (graphe)"), ("sinus", "Sinus"),
         ("attracteur", "Distance à un point"), ("aleatoire", "Aléatoire")]
 # Paramètres valables pour tout bloc (appliqués à la pose) ; les autres vont au composant GDL.
 TRANSFORMATIONS = [("rotation", "Rotation (°)"), ("echelle", "Échelle"), ("echelle_x", "Échelle en x"),
-                   ("echelle_y", "Échelle en y"), ("echelle_z", "Échelle en z"), ("decalage_z", "Décalage vertical")]
+                   ("echelle_y", "Échelle en y"), ("echelle_z", "Échelle en z"), ("decalage_z", "Décalage vertical (m)")]
 _TRANSFO = set(n for n, _l in TRANSFORMATIONS)
 
 
