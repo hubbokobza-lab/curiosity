@@ -246,10 +246,10 @@ class _Pose(object):
         if p is not None:
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
         couleur = vals.pop(M.COULEUR, None)  # modulation : couleur de l'élément
-        for cle in list(vals):  # réglage d'avant la revue qui vise encore la hauteur d'un élément
-            if cle.lower() in HORS_CIBLES:
-                vals.pop(cle)
-                _ignores.add(M.LIBELLES.get(cle, cle))
+        for nom_p in list(vals):  # réglage d'avant la revue qui vise encore la hauteur d'un élément
+            if nom_p.lower() in HORS_CIBLES:  # (pas « cle » : c'est la clé du bloc, paramètre de poser)
+                vals.pop(nom_p)
+                _ignores.add(M.LIBELLES.get(nom_p, nom_p))
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:

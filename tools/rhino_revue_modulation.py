@@ -85,6 +85,9 @@ spec = GC.spec("Barreaux")
 base = core.defaults_of(spec["tabs"], spec["general"])
 base["courbe"] = [[0, 0, 0], [6, 0, 0], [6, 3, 0]]
 lignes = []
+if hasattr(GC, "cibles"):
+    for role, lab, params in GC.cibles(base):
+        print("Cibles %s : %s" % (lab, ", ".join(c[0] for c in params)))
 # 1. Neutralité : sans clé (comme sans la branche), puis avec l'onglet laissé tel quel (valeur par défaut)
 l, _bb = poser(dict(base), 0, "sans onglet")
 lignes.append(l)
@@ -99,7 +102,7 @@ with io.open(os.path.join(SORTIE, "neutre.txt"), "a", encoding="utf-8") as f:
 if M is not None:
     lfo = lambda **kw: dict(M.nouveau_module("lfo"), nom="LFO", **kw)
     cas = [
-        ("échelle z énorme", {"actif": 1, "modules": [lfo(periodes=2.0)],
+        ("échelle z énorme (hors cibles : ignorée)", {"actif": 1, "modules": [lfo(periodes=2.0)],
                               "liens": [dict(M.nouveau_lien("LFO", "poteau", "echelle_z"), profondeur=1e6),
                                         dict(M.nouveau_lien("LFO", "barreau", "echelle_z"), profondeur=-1e6)]}),
         ("fréquence nulle, décalage -50 m", {"actif": 1, "modules": [lfo(periodes=0.0, phase=0.25)],
