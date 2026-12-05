@@ -98,6 +98,11 @@ def constrain(v, changed=""):
                 g = min(g, r["gmax"])
         v["giron"] = round(g, 4)
     v["info_blondel"] = round(2 * h + v["giron"], 4)
+    bloque = ep.bloquants(v) if courbe else []
+    v["_bloque"] = " ; ".join(bloque)
+    if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
+        v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
+        return v
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
@@ -109,6 +114,8 @@ def constrain(v, changed=""):
     chiffres = "%d hauteurs de %s cm, giron %s cm, 2h + g = %s cm" % (n, cm(h), cm(v["giron"]), cm(v["info_blondel"]))
     if courbe:
         chiffres += ", foulée %s m" % ("%.2f" % L).replace(".", ",")
+    if not r and not (0.60 - ep.TOL <= v["info_blondel"] <= 0.64 + ep.TOL):
+        ecarts.append("pente hors de la règle de Blondel (2h + g = %s cm, 60 à 64 cm)" % cm(v["info_blondel"]))
     if ecarts:
         etat = "À revoir : " + " ; ".join(ecarts)
     else:
@@ -345,6 +352,8 @@ def _fleche(r):
 
 
 def build(v):
+    if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
+        return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
     r = ep.plan(v)
     cm, cs = v["c_marches"], v["c_structure"]
     if v.get("structure") == LIMONS:
@@ -413,18 +422,35 @@ def spec_courbe():
     return s
 
 
-def lire_foulee(doc, crv):
-    """Courbe Rhino -> (point de départ, [(x, y)] en mètres relatifs au départ, en plan)."""
+def lire_foulee(doc, crv, notes=None):
+    """Courbe Rhino -> (point de départ, [(x, y)] en mètres relatifs au départ, en plan).
+    Toute courbe ouverte : droite, polyligne, arc, NURBS de degré 2 ou 3, polycourbe. Une courbe qui
+    n'est pas à plat est projetée sur le plan horizontal de son départ (notes reçoit la remarque)."""
     k = core.unit_factor(doc)
     s = crv.PointAtStart
-    pl = None
-    if crv.TryGetPolyline()[0]:
-        pl = list(crv.TryGetPolyline()[1])
+    tol = doc.ModelAbsoluteTolerance
+    bb = crv.GetBoundingBox(False)
+    if bb.Max.Z - bb.Min.Z > tol:
+        crv = crv.DuplicateCurve()
+        crv.Transform(rg.Transform.PlanarProjection(rg.Plane(s, rg.Vector3d.ZAxis)))
+        if notes is not None:
+            notes.append("courbe mise à plat sur le plan horizontal de son départ (écart de hauteur %.0f cm)"
+                         % ((bb.Max.Z - bb.Min.Z) / k * 100))
+    ok, poly = crv.TryGetPolyline()
+    if ok:
+        pl = list(poly)
     else:
-        pc = crv.ToPolyline(doc.ModelAbsoluteTolerance * 2, math.radians(3), 0, 0)
+        pc = crv.ToPolyline(tol * 2, math.radians(3), 0, 0)
         ok, poly = pc.TryGetPolyline() if pc is not None else (False, None)
         pl = list(poly) if ok else [crv.PointAtStart, crv.PointAtEnd]
     return s, [((p.X - s.X) / k, (p.Y - s.Y) / k) for p in pl]
+
+
+def refus_courbe(crv):
+    """Cause qui interdit d'utiliser cette courbe comme ligne de foulée, ou None."""
+    if crv.IsClosed:
+        return "la courbe est fermée ; une ligne de foulée va du départ (bas) à l'arrivée (haut)"
+    return None
 
 
 def poser_sur_courbe(doc, curve_id):
@@ -436,16 +462,23 @@ def poser_sur_courbe(doc, curve_id):
         print("Curiosity : la ligne de foulée doit être une courbe.")
         return None
     spec = spec_courbe()
-    s, pts = lire_foulee(doc, crv)
+    refus = refus_courbe(crv)
+    if refus:
+        print("Curiosity : escalier impossible : " + refus + ".")
+        return None
+    notes = []
+    s, pts = lire_foulee(doc, crv, notes)
+    for n_ in notes:
+        print("Curiosity : " + n_ + ".")
     v = core.defaults_of(spec["tabs"], spec["general"])
     v["forme"] = ep.COURBE
     v["_foulee"] = pts
-    if ep._cumul(ep._nettoie(pts))[-1] < 0.5:
-        print("Curiosity : ligne de foulée trop courte (moins de 50 cm en plan) ; dessinez-la du bas vers le haut, à plat.")
-        return None
     v = constrain(v, "")
     v = core.ask_options(spec, v, doc)
     if v is None or v == core.SWAP:
+        return None
+    if v.get("_bloque"):
+        print("Curiosity : escalier non posé, impossible : " + v["_bloque"] + ".")
         return None
     idx, _n = core.definition_propre(doc, spec, v)
     attr = rdo.ObjectAttributes()
@@ -474,8 +507,14 @@ def recalculer(doc, curve_ids):
             continue
         v = core.defaults_of(spec["tabs"], spec["general"])
         v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
-        _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
-        v = constrain(v, "")
+        refus = refus_courbe(crv.Geometry)
+        if not refus:
+            _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
+            v = constrain(v, "")
+            refus = v.get("_bloque")
+        if refus:   # l'escalier garde sa forme précédente : on ne construit pas un escalier faux
+            print("Curiosity : escalier non recalculé, impossible : " + refus + ". Annulez (Ctrl+Z) ou corrigez la courbe.")
+            continue
         if core.modifier_sur_place(doc, o, spec, v):
             n += 1
     return n
