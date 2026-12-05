@@ -82,6 +82,8 @@ def classify(rec):
         return None
     # --- niveau
     dec, why = niveau(rec["path"])
+    if dec == "Supprimé":
+        return None
     if dec == "Essentiel" and any(v.startswith(CTX) for v in rec.get("variables", {})):
         why = "Lit le contexte Archicad (mur / ouverture)"
     # --- bugs

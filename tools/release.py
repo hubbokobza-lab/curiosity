@@ -58,9 +58,12 @@ def tag_du_jour():
 def construire(tag):
     os.makedirs(DIST, exist_ok=True)
     lib = Library(sources())
-    objets = []
+    objets, supprimes = [], set()
     for p in sorted(lib.objects(), key=lambda q: nfc(q.path)):
         niv, motif = niveau(p.path)
+        if niv == "Supprimé":
+            supprimes.add(nfc(p.path).replace(os.sep, "/"))
+            continue
         objets.append({"nom": nfc(p.name), "chemin": nfc(p.path), "niveau": niv})
     cat = {"version": tag, "date": datetime.datetime.now().isoformat(timespec="seconds"),
            "depot": REPO, "objets": objets,
@@ -73,6 +76,9 @@ def construire(tag):
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for src in sources():
             for dp, _dn, fns in os.walk(src):
+                d = nfc(dp).replace(os.sep, "/")
+                if any(d == s or d.startswith(s + "/") for s in supprimes):
+                    continue
                 for fn in fns:
                     if fn.startswith("."):
                         continue

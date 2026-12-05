@@ -9,6 +9,8 @@ from . import matrix as M
 from .lexer import logical_statements
 import copy
 from .params import GArray, GDict, garray_of
+from . import binaire
+from .polyops import PolyOps
 from .polyline import contours_from_status
 from .scene import Scene, Shape
 
@@ -191,6 +193,13 @@ LIBRARYGLOBALS = {
     ("lg_dwsymbsettings", "idoormvodetlevel3d"): 2.0,
 }
 
+# Globales GLOB_ dont 0 ne convient pas. Options de vue du modèle : murs-rideaux en 3D détaillé
+# (DETLEVEL3D_DETAILED = 4) ; à 0, panneaux et cadres sortaient en simple plan.
+GLOB_DEFAUTS = {
+    "glob_mvo_cwpanel_detlevel": 4.0, "glob_mvo_cwframe_detlevel": 4.0,
+    "glob_mvo_cwacc_detlevel": 4.0, "glob_mvo_cwjunct_detlevel": 4.0,
+}
+
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
     "working_length_unit": ["%.2m"], "calc_length_unit": ["%.2m"], "calc_area_unit": ["%.2sqm"],
@@ -221,7 +230,7 @@ def _gdl_number_format(fmt, x):
         out = out.rjust(int(m.group(2)), "0" if "0" in m.group(1) else " ")
     return out
 
-CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until",
+CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until", "do",
            "gosub", "goto", "return", "end", "del", "dim", "call", "parameters")
 IGNORED = ("hotspot", "unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
            "style", "status", "sect_attrs", "rem", "text2", "richtext", "coor", "set",
@@ -298,7 +307,12 @@ class Script(object):
                         if st[j].jump is None:
                             st[j].jump = i
                         break
-            elif s.kind in ("for", "while", "repeat"):
+            elif s.kind == "while" and stack and stack[-1][0] == "do" and not (
+                    s.toks[-1].type == "ID" and s.toks[-1].value == "do"):
+                # DO … WHILE condition : boucle à test final (le WHILE à boucle initiale finit par DO)
+                j = stack.pop()[1]
+                s.kind, s.jump = "dowhile", j
+            elif s.kind in ("for", "while", "repeat", "do"):
                 stack.append((s.kind, i))
             elif s.kind in ("next", "endwhile", "until"):
                 want = {"next": "for", "endwhile": "while", "until": "repeat"}[s.kind]
@@ -373,7 +387,18 @@ class Interpreter(object):
             # Archicad la tire de l'épaisseur de cadre de la porte ou fenêtre : on prend gs_frame_thk
             self.ctx["wido_frame_thickness"] = env["gs_frame_thk"]
         self._run_scripts(part, env)
+        self._epaisseur_probable()
         return self.scene
+
+    EPAISSEUR_PROBABLE = 0.01  # m
+
+    def _epaisseur_probable(self):
+        # Objet fait seulement de contours à plat (POLY_ : Tapis…) : Archicad le montre sans épaisseur.
+        # Dans Rhino on lui donne une épaisseur probable de 1 cm, pour qu'il soit un solide visible.
+        sh = self.scene.shapes
+        if sh and all(s.kind == "poly" for s in sh):
+            for s in sh:
+                s.kind, s.params = "prism", dict(s.params, h=self.EPAISSEUR_PROBABLE)
 
     def run_ui(self, part, values=None, modpar=""):
         """Exécute script maître + script des valeurs (vl.gdl).
@@ -444,6 +469,7 @@ class Interpreter(object):
             if sc is None:
                 continue
             fr = Frame(sc, env, part.name, len(self.tf))
+            fr.dossier = getattr(part, "path", None)
             cut_base = len(self.cuts)
             mesh_saved, self.mesh = self.mesh, {"v": [], "e": [], "p": []}
             try:
@@ -487,7 +513,7 @@ class Interpreter(object):
         if name == "nsp":
             return float(len(self.put))
         if name.startswith("glob_"):
-            return getattr(self, "globs", {}).get(name, 0.0)
+            return getattr(self, "globs", {}).get(name, GLOB_DEFAUTS.get(name, 0.0))
         if name in GLOBALS:
             return getattr(self, "ctx", {}).get(name, GLOBALS[name])
         if name in self.hote:
@@ -663,6 +689,25 @@ class Interpreter(object):
             for target in args[2:3]:
                 self._assign_var(target, v, env)
             return 1.0
+        if name == "initaddonscope":
+            vals = [self.ev(a, env) for a in args[:1]]
+            if vals and str(vals[0]).lower() == "polyoperations":
+                self.addons = getattr(self, "addons", {})
+                ch = float(len(self.addons) + 1)
+                self.addons[ch] = PolyOps()
+                return ch
+            return 0.0
+        if name == "callfunction":
+            vals = [self.ev(a, env) for a in args[:3]]
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is None or len(vals) < 3:
+                return 0.0
+            res, sorties = ext.appeler(str(vals[1]), vals[2])
+            for target, v in zip(args[3:], sorties):
+                if isinstance(v, list):
+                    v = garray_of(v) if v else GArray()
+                self._assign_var(target, v, env)
+            return res
         if name in FUNCS:
             vals = [self.ev(a, env) for a in args]
             try:
@@ -797,7 +842,7 @@ class Interpreter(object):
     # -- exécution d'une instruction ------------------------------------------
     def _exec(self, s, fr):
         env, k = fr.env, s.kind
-        if k == "label" or k == "endif" or k == "repeat":
+        if k == "label" or k == "endif" or k == "repeat" or k == "do":
             return
         if k == "assign":
             return self._assign(s, env)
@@ -854,6 +899,10 @@ class Interpreter(object):
         if k == "endwhile":
             if s.jump is not None:
                 fr.pc = s.jump
+            return
+        if k == "dowhile":
+            if self.ev(Parser(s.toks, 1).expr(), env) and s.jump is not None:
+                fr.pc = s.jump + 1
             return
         if k == "until":
             p = Parser(s.toks, 1)
@@ -1214,6 +1263,13 @@ class Interpreter(object):
                 elif name == "set" and vals:
                     self.style = self.styles.get(str(vals[0]), self.style)
             return
+        if name == "preparefunction":
+            # PREPAREFUNCTION canal, fonction, paramètre, valeurs… : extension PolyOperations
+            vals = self.values(self._args(s), env)
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is not None and len(vals) >= 3:
+                ext.preparer(str(vals[1]), vals[2], vals[3:])
+            return
         if name in IGNORED:
             # commande sans objet hors Archicad (WALLHOLE, POLY2_…) : ses GET / USE vident quand même
             # le tampon PUT, sinon les valeurs restantes décalent les prismes suivants
@@ -1406,6 +1462,22 @@ class Interpreter(object):
         if verts and polys:
             self._emit("body", fr, {"vertices": [M.apply(self.m, q) for q in verts], "polygons": polys},
                        matrix=M.IDENTITY)
+
+    def c_binary(self, v, fr, s):
+        # BINARY mode, section[, corps] : maillage enregistré dans binaries/binary3d.bin de l'objet (mode 0).
+        # Sans 3e valeur, tous les corps ; sinon le corps n° (Chaise design 5 : 1 assise, 2 piètement).
+        if v and int(v[0]) != 0:
+            self.warn("commands", "binary")
+            return
+        dossier = getattr(fr, "dossier", None)
+        tous = binaire.corps(dossier) if dossier else []
+        if not tous:
+            self.warn("commands", "binary")
+            return
+        choix = int(round(v[2])) if len(v) > 2 else 0
+        for i, (verts, polys) in enumerate(tous):
+            if choix in (0, i + 1):
+                self._body(fr, verts, polys)
 
     def c_pyramid(self, v, fr, s):
         # PYRAMID n, h, mask, x1, y1, s1, ... : base polygonale en z = 0, sommet en (0, 0, h)
