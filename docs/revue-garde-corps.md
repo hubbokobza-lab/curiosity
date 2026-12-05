@@ -149,12 +149,12 @@ Mesures après correction, pour les 16 cas :
    - À voir : un poteau exactement à l'angle, des barreaux réguliers sur chaque côté, aucun barreau
      doublé à l'angle.
 4. **Remplacement, loi et Ctrl+Z.** Avec la commande `Curiosity`, pas avec un script.
-   - Préparation, dans Rhino 7 :
+   - Préparation, dans Rhino 7. Pour voir le défaut, faire d'abord les gestes avec le plugin
+     installé aujourd'hui, puis installer le plugin corrigé :
      1. Installer le plugin corrigé : faire glisser
         `branches/garde-corps/plugin/bin/Curiosity.rhp` dans la fenêtre de Rhino 7, ou passer par
         `_PluginManager` > Installer. Relancer Rhino si l'ancien Curiosity était chargé.
      2. `CuriosityDev` > Branche > `garde-corps`.
-     3. Faire d'abord le test sans le plugin corrigé : il montre le défaut.
    - Gestes :
      1. Fichier neuf. `_Polyline` de (0,0,0) à (4,0,0), puis `Curiosity`, Garde-corps >
         Barreaux, cliquer la ligne, OK.
