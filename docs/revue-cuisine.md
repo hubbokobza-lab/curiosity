@@ -50,9 +50,9 @@ tronçon signalé (35495af), largeur choisie annulée par le recalcul.
   l'écran.
 - Le mur de 0,80 m (coin « serré ») : la capture de face est prise de profil et ne montre pas bien le
   coin laissé vide. Le contrôle géométrique ne signale rien.
-- Les captures de 18 éléments de définitions restées d'un premier passage interrompu par une erreur
-  de mon script : ces définitions, sans aucun objet posé, sont peut-être encore dans le document
-  d'Hubert. Elles portent un nom « Curiosity élément … » et partent avec _Purge.
+- Le nettoyage d'un premier passage, interrompu par une erreur de mon script : il a peut-être laissé
+  dans le document d'Hubert quelques définitions « Curiosity élément … » sans aucun objet posé.
+  _Purge les retire.
 - Le correctif « Remplissage automatique » (0d93012) : il faut un vrai clic de souris sur
   « Choisir un bloc… » après avoir cliqué dans un champ de la fenêtre.
 - Changer un module par clic dans le plan puis Annuler : lu dans le code seulement. La fenêtre du
