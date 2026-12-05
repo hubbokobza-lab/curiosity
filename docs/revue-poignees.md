@@ -58,7 +58,14 @@ l'écart entre la poignée reconstruite et le point lâché.
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-Le verrou `rhino.lock` est resté pris toute la soirée (garde-corps, puis cuisine). **Rien de cette
+Le verrou `rhino.lock` est resté pris toute la soirée (garde-corps, puis cuisine). Je l'ai
+obtenu à 23 h 08, mais la séance a échoué, **par ma faute**. Mon script de test a ouvert un
+document neuf, écrit au format Rhino 8 : Rhino 9 a affiché l'alerte « fichier d'une version
+précédente » et attend un clic. Mon script s'est arrêté avant de poser quoi que ce soit, puisque le
+document actif n'était pas le sien, et le document non enregistré n'a pas été touché. Mais Rhino est
+resté bloqué sur cette alerte, ce qui explique pourquoi les scripts suivants (`rhinocode`, Almond)
+ne s'exécutaient plus. Verrou rendu. Pour la prochaine séance, il faut écrire le document de test au
+format de la version en cours (`File3dm.Write(chemin, 0)`) ou le créer avec `_-New`. **Rien de cette
 revue n'a été vu à l'écran.** Le 4 décembre, dans Rhino 9, par script et sans souris, j'avais
 constaté :
 - l'affichage des 4 poignées de la table, même tournée ;
