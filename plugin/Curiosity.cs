@@ -24,6 +24,14 @@ namespace Curiosity
         public static CuriosityPlugIn Instance { get; private set; }
         public CuriosityPlugIn() { Instance = this; }
 
+        protected override LoadReturnCode OnLoad(ref string errorMessage)
+        {
+            Rhino.DocObjects.Custom.CustomObjectGrips.RegisterGripsEnabler(CuriosityGrips.Enabler, typeof(CuriosityGrips));
+            return LoadReturnCode.Success;
+        }
+
+        public override PlugInLoadTime LoadTime => PlugInLoadTime.AtStartup;
+
         /// Dossier python/ installé à côté du .rhp par le Package Manager.
         public static string PythonDir
         {

@@ -764,15 +764,26 @@ def edit_object(spec, oid=None, choisir_type=None):
     if spec["id"] == id_initial and obj.Attributes.GetUserString(LIEN) \
             and modifier_sur_place(doc, obj, spec, values):   # escalier sur courbe : garde l'historique
         return
+    new_id = remplacer_instance(obj, spec, values, spec["id"] != id_initial)
+    if new_id is None:
+        return
+    rs.SelectObject(new_id)
+    doc.Views.Redraw()
+
+
+def remplacer_instance(obj, spec, values, autre_type=False):
+    """Reconstruit l'objet posé obj avec ces valeurs, à la même place. Rend le nouvel id (None si inchangé)."""
+    doc = sc.doc
     old_name = obj.InstanceDefinition.Name
     idx, name = ensure_definition(doc, spec, values)
     if name == old_name:
-        return
+        return None
     xf = obj.InstanceXform
     attr = obj.Attributes.Duplicate()
-    if spec["id"] != id_initial:  # autre type : on repart des attributs du nouvel objet
+    if autre_type:  # autre type : on repart des attributs du nouvel objet
         attr.DeleteAllUserStrings()
     _tag(attr, spec, values)
+    attr.SetUserString("GDL_POIGNEES", None)  # positions périmées : recalculées par gdl_poignees
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Objects.Delete(obj, True)
     try:
@@ -780,5 +791,4 @@ def edit_object(spec, oid=None, choisir_type=None):
             rs.DeleteBlock(old_name)
     except Exception:
         pass
-    rs.SelectObject(new_id)
-    doc.Views.Redraw()
+    return new_id

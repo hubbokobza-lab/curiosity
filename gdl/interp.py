@@ -238,11 +238,11 @@ def _gdl_number_format(fmt, x):
 
 CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until", "do",
            "gosub", "goto", "return", "end", "del", "dim", "call", "parameters")
-IGNORED = ("hotspot", "unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
+IGNORED = ("unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
            "style", "status", "sect_attrs", "rem", "text2", "richtext", "coor", "set",
            "define", "ac_show2dhotspotsin3d", "building_material", "sect_fill",
            "file_dependence", "wallniche", "wallhole", "wallblock", "light",
-           "toler", "hotline", "hotarc", "closeaddonscope", "preparefunction", "vardim", "request", "hotspot2", "line2", "rect2",
+           "toler", "hotline", "hotarc", "closeaddonscope", "preparefunction", "vardim", "request", "line2", "rect2",
            "poly2", "poly2_", "circle2", "arc2", "project2", "fragment2", "drawing2",
            # découpes du mur ou du toit hôte : sans objet hors Archicad
            "cwall_", "xwall_", "xwall_{2}", "cwall_{2}", "croof_", "bwall_", "bwall_{2}")
@@ -406,6 +406,30 @@ class Interpreter(object):
             for s in sh:
                 s.kind, s.params = "prism", dict(s.params, h=self.EPAISSEUR_PROBABLE)
 
+    def run_2d(self, part, overrides=None):
+        """Exécute script maître + script 2D, pour les HOTSPOT2 (scene.hotspots, z = 0).
+
+        Les commandes de dessin 2D sont ignorées ; ADD2 / ROT2 / MUL2 déplacent le repère.
+        """
+        self.scene = Scene()
+        self.m, self.tf = M.IDENTITY, []
+        self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
+        self.material, self.pen, self.resol = 0, 1, 18
+        self.mesh = {"v": [], "e": [], "p": []}
+        self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
+        self.seen_warn = set()
+        self.rng = random.Random(part.name)
+        env = self._new_env(part)
+        for k, v in (overrides or {}).items():
+            env[k.lower()] = v
+        self._mode2d = True
+        try:
+            self._run_scripts(part, env)
+        finally:
+            self._mode2d = False
+        self.scene.shapes = []  # le 2D ne produit pas de volumes
+        return self.scene
+
     def run_ui(self, part, values=None, modpar=""):
         """Exécute script maître + script des valeurs (vl.gdl).
 
@@ -464,9 +488,10 @@ class Interpreter(object):
         return env
 
     def _script3d(self, part):
-        key = (part.path, "1d+3d")
+        nom = "2d" if getattr(self, "_mode2d", False) else "3d"
+        key = (part.path, "1d+" + nom)
         if key not in self.scripts:
-            m, t = part.script("1d.gdl") or "", part.script("3d.gdl") or ""
+            m, t = part.script("1d.gdl") or "", part.script(nom + ".gdl") or ""
             self.scripts[key] = Script(m + "\n" + t) if (m or t) else None
         return self.scripts[key]
 
@@ -1332,6 +1357,38 @@ class Interpreter(object):
 
     def c_xform(self, v, fr, s):
         self._push(M.xform(v))
+
+    # transformations 2D (script 2D : poignées HOTSPOT2)
+    def c_add2(self, v, fr, s):
+        self._push(M.translate(*(list(v) + [0, 0])[:2] + [0]))
+
+    def c_rot2(self, v, fr, s):
+        self._push(M.rotz(v[0]))
+
+    def c_mul2(self, v, fr, s):
+        self._push(M.scale(*(list(v) + [1, 1])[:2] + [1]))
+
+    # poignées : HOTSPOT x, y, z [, unID [, paramReference, flags [, displayParam]]]
+    def _hotspot(self, s, fr, v, pos, n):
+        args = self._args(s)
+        def nom(i):
+            if len(args) > i and args[i][0] in ("var", "idx", "path"):
+                return args[i][1]
+            return None
+        h = {"pos": M.apply(self.m, pos), "id": v[n] if len(v) > n else None,
+             "param": nom(n + 1), "flags": int(v[n + 2]) if len(v) > n + 2 else 0,
+             "display": nom(n + 3), "plan": n == 2, "src": fr.part}
+        if h["param"] and len(args) > n + 1 and args[n + 1][0] == "idx":
+            h["index"] = [self.ev(i, fr.env) for i in args[n + 1][2]]
+        # repère local de l'objet : sert aux poignées d'angle (axe Z courant)
+        h["axez"] = (self.m[2], self.m[6], self.m[10])
+        self.scene.hotspots.append(h)
+
+    def c_hotspot(self, v, fr, s):
+        self._hotspot(s, fr, v, tuple((list(v) + [0, 0, 0])[:3]), 3)
+
+    def c_hotspot2(self, v, fr, s):
+        self._hotspot(s, fr, v, tuple((list(v) + [0, 0])[:2]) + (0.0,), 2)
 
     # attributs
     def c_material(self, v, fr, s):
