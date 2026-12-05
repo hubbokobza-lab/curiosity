@@ -667,6 +667,24 @@ def build(t, values):
 # ----------------------------------------------------------------------------
 # Spec, sélecteur, pose
 # ----------------------------------------------------------------------------
+# Valeurs de début et de fin proposées quand on choisit ce qui varie : avec 0 -> 1, une rotation
+# d'un degré ou un décalage d'un mètre ne disent rien ; on part d'un effet visible et raisonnable.
+_PLAGES = {"rotation": (0.0, 30.0), "echelle": (1.0, 1.2), "echelle_x": (1.0, 1.2), "echelle_y": (1.0, 1.2),
+           "echelle_z": (1.0, 1.2), "decalage_z": (0.0, 0.1)}
+
+
+def _contraindre(t, values, changed=""):
+    v = dict(values)
+    if changed == "loi_param" and v.get("loi_param") in _PLAGES:
+        # seulement si l'utilisateur n'a pas déjà réglé ses propres valeurs
+        ab = (round(_f(v, "loi_a", 0.0), 6), round(_f(v, "loi_b", 1.0), 6))
+        if ab == (0.0, 1.0) or ab in _PLAGES.values():
+            v["loi_a"], v["loi_b"] = _PLAGES[v["loi_param"]]
+    if t in ("table_rect", "table_ronde"):
+        v = _contraindre_table(t, v, changed)
+    return v
+
+
 def tous_les_roles(t):
     roles = list(TYPES[t]["roles"])
     return tuple(roles + [_alt(TYPES[t]["repete"])])
@@ -685,8 +703,7 @@ def spec(t):
     return {
         "id": PREFIX_ID + t, "name": info["famille"],
         "dialog_title": "Options : " + info["famille"].lower(), "general": [], "tabs": tabs,
-        "constrain": ((lambda values, changed="": _contraindre_table(t, values, changed))
-                      if t in ("table_rect", "table_ronde") else (lambda values, changed="": values)),
+        "constrain": lambda values, changed="": _contraindre(t, values, changed),
         "build": lambda values: build(t, values), "creer": creer, "roles": roles,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, roles),
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
