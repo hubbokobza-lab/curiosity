@@ -90,6 +90,12 @@ def _frame_at(p, t):
 
 
 def _sweep(profile, path_pts):
+    # points consécutifs confondus (fréquents dans les TUBE) : segment nul, le balayage échoue
+    pts = []
+    for q in path_pts:
+        if not pts or q.DistanceTo(pts[-1]) > TOL:
+            pts.append(q)
+    path_pts = pts
     if len(path_pts) < 2 or len(profile) < 2:
         return []
     rail = rg.PolylineCurve(path_pts)
