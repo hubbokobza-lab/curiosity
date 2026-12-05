@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Rhino;
 using Rhino.Commands;
+using Rhino.Input;
+using Rhino.Input.Custom;
 using Rhino.PlugIns;
 
 // Identifiant propre à Curiosity (0.3.0), distinct de ceux de gdl-rhino (0.1) et rhinotheque (0.2).
@@ -29,14 +31,52 @@ namespace Curiosity
             }
         }
 
+        /// Plugin de développement : dossier du code choisi par CuriosityDev (fichier ~/.curiosity_dev),
+        /// vide = code du paquet installé.
+        static string FichierDev => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".curiosity_dev");
+
+        public static string DossierDev
+        {
+            get
+            {
+                try { return File.Exists(FichierDev) ? File.ReadAllText(FichierDev).Trim() : ""; }
+                catch (IOException) { return ""; }
+            }
+            set
+            {
+                if (string.IsNullOrEmpty(value)) { if (File.Exists(FichierDev)) File.Delete(FichierDev); }
+                else File.WriteAllText(FichierDev, value);
+            }
+        }
+
+        /// Chemin d'un script : dossier de développement s'il est choisi, sinon python/rhino/ du paquet installé,
+        /// sinon rhino/ du dépôt (plugin construit dans plugin/bin/ d'un dépôt).
+        public static string ScriptPath(string script)
+        {
+            var dev = DossierDev;
+            if (dev.Length > 0)
+            {
+                var p = Path.Combine(dev, "rhino", script);
+                if (File.Exists(p)) return p;
+                RhinoApp.WriteLine("Curiosity : dossier de développement sans {0} ({1}), code du paquet utilisé.", script, dev);
+            }
+            var path = Path.Combine(PythonDir, "rhino", script);
+            if (File.Exists(path)) return path;
+            var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "";
+            var depot = Path.GetFullPath(Path.Combine(dir, "..", "..", "rhino", script));
+            return File.Exists(depot) ? depot : path;
+        }
+
         public static Result RunPython(string script)
         {
-            var path = Path.Combine(PythonDir, "rhino", script);
+            var path = ScriptPath(script);
             if (!File.Exists(path))
             {
                 RhinoApp.WriteLine("Curiosity : script introuvable ({0}). Réinstaller le paquet.", path);
                 return Result.Failure;
             }
+            if (!path.StartsWith(PythonDir))
+                RhinoApp.WriteLine("Curiosity (développement) : code lu dans {0}", Path.GetDirectoryName(Path.GetDirectoryName(path)));
             return RhinoApp.RunScript("_-RunPythonScript \"" + path + "\"", false) ? Result.Success : Result.Failure;
         }
     }
@@ -63,5 +103,46 @@ namespace Curiosity
     {
         public override string EnglishName => "CuriosityMiseAJour";
         protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl_maj.py");
+    }
+
+    /// CuriosityDev : choisit le dossier dont le plugin lit le code Python (essais avant publication).
+    /// Paquet = code installé ; Main, Recette ou une branche = dossiers du serveur de l'agence.
+    [CommandStyle(Style.ScriptRunner)]
+    public class DevCommand : Command
+    {
+        public override string EnglishName => "CuriosityDev";
+        const string Serveur = "/Volumes/PartageBouchaud/04-PRODUCTION/HORSPISTE/HORSPISTE-BOA/En-cours/BRAINSTORM/IA/261204 curiosity";
+
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var actuel = CuriosityPlugIn.DossierDev;
+            RhinoApp.WriteLine("Curiosity : code lu dans {0}", actuel.Length > 0 ? actuel : "le paquet installé");
+            var go = new GetOption();
+            go.SetCommandPrompt("Code à essayer");
+            int paquet = go.AddOption("Paquet"), main = go.AddOption("Main"), recette = go.AddOption("Recette"),
+                branche = go.AddOption("Branche"), autre = go.AddOption("Autre");
+            if (go.Get() != GetResult.Option) return Result.Cancel;
+            int i = go.OptionIndex();
+            string dossier = "";
+            if (i == main) dossier = Serveur;
+            else if (i == recette) dossier = Path.Combine(Serveur, "branches", "recette");
+            else if (i == branche || i == autre)
+            {
+                var gs = new GetString();
+                gs.SetCommandPrompt(i == branche ? "Nom de la branche (escaliers, mur-rideau…)" : "Dossier du dépôt (contient rhino/ et gdl/)");
+                if (gs.Get() != GetResult.String) return Result.Cancel;
+                var t = gs.StringResult().Trim().Trim('"');
+                if (t.StartsWith("~")) t = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + t.Substring(1);
+                dossier = i == branche ? Path.Combine(Serveur, "branches", t) : t;
+            }
+            if (dossier.Length > 0 && !File.Exists(Path.Combine(dossier, "rhino", "gdl.py")))
+            {
+                RhinoApp.WriteLine("Curiosity : pas de code Curiosity dans {0} (serveur monté ?).", dossier);
+                return Result.Failure;
+            }
+            CuriosityPlugIn.DossierDev = dossier;
+            RhinoApp.WriteLine("Curiosity : code lu désormais dans {0}", dossier.Length > 0 ? dossier : "le paquet installé");
+            return Result.Success;
+        }
     }
 }
