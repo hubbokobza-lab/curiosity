@@ -86,7 +86,7 @@ print("Barreaux : %d, %d couleurs différentes, de %s à %s, %d orientations" %
 # Capture
 vue = doc.Views.ActiveView
 vp = vue.ActiveViewport
-vp.PushViewProjection()
+camera = (vp.CameraLocation, vp.CameraTarget, vp.Camera35mmLensLength)  # rendue telle quelle à la fin
 try:
     vp.ZoomBoundingBox(obj.Geometry.GetBoundingBox(True))
     vue.Redraw()
@@ -96,7 +96,8 @@ try:
     bmp.Save(chemin)
     print("Capture : %s" % chemin)
 finally:
-    vp.PopViewProjection()
+    vp.SetCameraLocations(camera[1], camera[0])
+    vp.Camera35mmLensLength = camera[2]
 
 # Nettoyage : tout ce que l'essai a ajouté
 if not os.environ.get("CURIOSITY_GARDER"):

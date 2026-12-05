@@ -21,6 +21,16 @@ TRAIT = ed.Color.FromArgb(90, 90, 90)
 ACCENT = ed.Color.FromArgb(40, 110, 200)
 CLAIR = ed.Color.FromArgb(150, 150, 150)
 PARAMS_TOUT_BLOC = [(M.COULEUR, "Couleur de l'élément")]
+PAS = {"periodes": 0.5, "phase": 0.05, "largeur": 0.05, "echelle": 0.05, "x": 0.5, "y": 0.5, "z": 0.5,
+       "rayon": 0.5, "profondeur": 0.05, "decalage": 0.05}  # incréments des champs numériques
+HAUTEUR = 560  # hauteur de l'onglet Modulation (défile au-delà)
+
+
+def _haut(c):
+    """Bouton calé en haut de sa ligne (sinon il prend la hauteur du graphe voisin)."""
+    s = ef.StackLayout()
+    s.Items.Add(ef.StackLayoutItem(c))
+    return s
 
 
 def _sans_plantage(f):
@@ -219,7 +229,17 @@ class EditeurModulation(ef.Panel):
             lay.AddRow(self._section_modules())
             lay.AddRow(self._section_liens())
         lay.Add(None)
-        self.Content = lay
+        # la fenêtre d'options n'est pas redimensionnable et s'agrandit à la taille de l'onglet le plus
+        # grand : avec plusieurs modules, elle dépassait l'écran -> zone défilante de hauteur fixe
+        zone = ef.Scrollable()
+        zone.Content = lay
+        zone.ExpandContentWidth = True
+        for nom in ("None", "None_"):  # « None » : nom réservé en Python 3 (pythonnet)
+            if hasattr(ef.BorderType, nom):
+                zone.Border = getattr(ef.BorderType, nom)
+                break
+        zone.Size = ed.Size(900, HAUTEUR)
+        self.Content = zone
 
     def _section_modules(self):
         t = ef.DynamicLayout()
@@ -277,7 +297,7 @@ class EditeurModulation(ef.Panel):
         if genre in ("real", "int"):
             c = ef.NumericStepper()
             c.DecimalPlaces = 0 if genre == "int" else 2
-            c.Increment = 1.0 if genre == "int" else 0.05
+            c.Increment = 1.0 if genre == "int" else PAS.get(cle, 0.1)
             c.Value = float(v or 0.0)
             c.Width = 70
 
@@ -365,7 +385,7 @@ class EditeurModulation(ef.Panel):
         suppr.Click += _sans_plantage(retirer)
         gr = Graphe().configurer(lambda m=m: _courbe_module(m))
         self.graphes.append(gr)
-        t.AddSeparateRow(_label(m.get("nom") or "", gras=True), typ, None, gr, suppr)
+        t.AddSeparateRow(_label(m.get("nom") or "", gras=True), typ, None, gr, _haut(suppr))
         champs = CHAMPS.get(m.get("type"), [])
         base = [c for c in champs if not c[4]]
         plus = [c for c in champs if c[4]]
@@ -431,12 +451,14 @@ class EditeurModulation(ef.Panel):
         haut.Orientation = ef.Orientation.Horizontal
         haut.Spacing = 6
         haut.VerticalContentAlignment = ef.VerticalAlignment.Center
-        for c in (self._champ(l, "module", "choice", mods), _label("→"),
-                  self._champ(l, "role", "choice", roles), self._champ(l, "param", "choice", params)):
+        cm, cr, cp = (self._champ(l, "module", "choice", mods), self._champ(l, "role", "choice", roles),
+                      self._champ(l, "param", "choice", params))
+        cm.Width, cr.Width, cp.Width = 110, 130, 250  # sinon la liste prend la largeur du plus long nom GDL
+        for c in (cm, _label("→"), cr, cp):
             haut.Items.Add(ef.StackLayoutItem(c))
         gr = Graphe().configurer(lambda l=l: self._courbe_lien(l), 150, 40)
         self.graphes.append(gr)
-        t.AddSeparateRow(haut, None, gr, suppr)
+        t.AddSeparateRow(haut, None, gr, _haut(suppr))
         if l.get("param") == M.COULEUR:
             t.AddRow(self._rangee(l, [("couleur_a", "De", "color", None, False), ("couleur_b", "à", "color", None, False),
                                       ("profondeur", "Profondeur", "real", None, False),
