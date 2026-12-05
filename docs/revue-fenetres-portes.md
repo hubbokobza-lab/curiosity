@@ -49,12 +49,43 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 
 ## (b) Défauts trouvés et non corrigés
 
-À compléter après la planche visuelle.
+| Défaut | Gravité |
+|---|---|
+| Le trou du mur est percé une fois pour toutes. S'il faut déplacer l'objet ou changer sa taille : Ctrl+Z, puis reposer. Un message le dit désormais, mais le trou ne se recalcule pas | Moyenne : surprend, mais rien de faux n'est produit |
+| Les 3 portes coulissantes « avec tierce vitrée » sans imposte (côtés 1 et 2) font 2,44 m de haut, comme les variantes avec imposte. À vérifier à l'œil : soit l'imposte apparaît alors qu'elle ne devrait pas, soit la hauteur est celle d'Archicad | À voir |
+| Porte garage au-dessus tête : 2,64 m de profondeur. C'est le rail du plafond, ce qui est plausible | Faible, à confirmer à l'œil |
+| Construction lente : 3 à 7 s par objet dans Rhino (première pose) | Faible |
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-À compléter.
+- **La revue à l'œil des 112 objets n'est pas faite.** Les 130 objets sont posés dans Rhino 9
+  (calque « Revue fenetres-portes », à x = 500 m) et leurs dimensions sont relevées. Mais les
+  captures par rangée sont illisibles, parce que les étiquettes cachent les objets. Quant à la
+  capture objet par objet, elle a échoué sur une erreur de mon script
+  (`DisplayModeDescription`, corrigée), et elle a laissé une fenêtre d'erreur ouverte dans Rhino.
+  Rien n'est donc classé « juste / défaut mineur / à retirer » à l'œil, et rien n'est retiré du
+  sélecteur au-delà des 18 ouvertures vides.
+- `tools/controle_rhino.py` (doublons, solides ouverts, pièces sous le sol) n'est pas passé sur les
+  portes et fenêtres. Le lanceur est prêt ; il construit les objets par `spec["build"]` pour
+  garder le repère tourné.
+- L'option « Ouverture inversée » et le message sur le trou n'ont pas été vus dans Rhino.
+  `tools/rhino_mur_test.py` pose maintenant une troisième porte, inversée, pour les vérifier.
+- Les variantes (autres largeurs, nombre de vantaux, ouvrant) et la fenêtre d'options.
+- Rhino 7.
 
 ## (d) Tests pour Hubert
 
-À compléter.
+1. **Fenêtre et porte dans un mur.** Dessiner une boîte de 4 × 0,25 × 2,7 m. Lancer `Curiosity`,
+   choisir Fenêtres basiques → Fenêtre, valider les options. Cliquer la boîte, puis un point de
+   sa grande face. Valider l'allège de 0,90. On doit voir la fenêtre dans l'épaisseur du mur, le
+   mur percé, et dans la ligne de commande le message sur le trou.
+2. **Porte inversée.** Même chose avec Portes battantes → Porte. À la question de l'allège,
+   cliquer l'option « Ouverture » pour la passer à « Inversee », puis valider 0. On doit voir le
+   battant s'ouvrir de l'autre côté, avec la même largeur et le même trou.
+3. **Oriel.** Poser Oriels → Oriel dans un mur. On doit voir une avancée d'environ 3 m de large,
+   et pas un disque de 8 m.
+4. **Porte en arche.** Poser Portes battantes → Porte arche double. Elle doit faire environ
+   1,9 m de large sur 2,1 m de haut, avec un arc régulier.
+5. **Modification.** Sélectionner la fenêtre posée au test 1, lancer `Curiosity`, changer sa
+   largeur. L'objet change, mais le trou reste à l'ancienne taille, et un message le dit.
+   Ctrl+Z annule.
