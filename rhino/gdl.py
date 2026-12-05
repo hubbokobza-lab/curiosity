@@ -178,6 +178,9 @@ def main():
                 rs.MessageBox("Source GDL introuvable pour « %s »." % nom)
                 return
             gdl_core.edit_object(spec, oid, choisir_type)
+            if spec.get("mur"):
+                print("Curiosity : le trou du mur n'a pas été recalculé. Si la largeur ou la hauteur a changé, "
+                      "annuler (Ctrl+Z) puis reposer la porte ou fenêtre.")
             return
         if nom not in REGISTRE:
             rs.MessageBox("Objet « %s » inconnu : module absent du registre." % nom)

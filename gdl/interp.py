@@ -204,7 +204,7 @@ SCRIPT_TYPE = 3
 
 # GLOB_* : contexte d'exécution. run_part simule la vue 3D (script 3D, GLOB_CONTEXT 3) ;
 # les autres GLOB_* valent GLOB_DEFAUTS, sinon 0 (sauf ceux qu'un script affecte lui-même).
-GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_scale": 100.0}
+GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_view_type": 3.0, "glob_scale": 100.0}
 
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
