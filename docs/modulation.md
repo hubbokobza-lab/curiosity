@@ -159,3 +159,24 @@ Ajout suite à la réponse 1 : un module **Formule** (expression en u, v, i, j :
 `0.5*v + 0.1*sin(6*u)`…), évaluée avec les seules fonctions mathématiques, résultat pris tel quel
 (pas ramené entre 0 et 1). Deux modules branchés sur le même paramètre, l'un en u, l'autre en v,
 s'additionnent : c'est le cas « cos selon u et autre chose selon v ».
+
+## 11. Essais (05/12, Rhino 9, document « Untitled », tout retiré après)
+
+`tools/rhino_modulation_test.py` : garde-corps en L (barreaux), LFO sinus + formule
+`0.5*cos(2*pi*u)` sur l'échelle en z des poteaux, bruit sur la rotation des barreaux, rampe u
+sur leur couleur (bleu → ocre).
+
+| Moteur | Résultat |
+|---|---|
+| Python 3.13 (Rhino 9) | poteaux de 0,59 à 1,42 m, 52 barreaux, 52 couleurs, 42 orientations ; capture `travail/modulation_py3.png` |
+| IronPython 2.7 (Rhino 9, moteur de Rhino 7) | mêmes hauteurs et couleurs ; capture `travail/modulation_ipy.png` |
+| Fenêtre d'options | onglet Modulation affiché, graphes et aperçu 3D suivent les réglages, OK rend la modulation ; captures `travail/modulation_onglet_*.jpg` |
+| Objet seul (Table rectangulaire 01) | fenêtre ouverte sans erreur, pas de clé « modulation » dans les valeurs |
+
+Corrigé pendant l'essai : la fenêtre dépassait l'écran (1184 px) -> onglet défilant de hauteur fixe ;
+listes de paramètres trop larges ; caméra de la vue rendue telle quelle.
+
+Pas vérifié : Rhino 7 lui-même (seul son moteur IronPython l'a été) ; ajout et retrait de modules
+et de branchements à la souris (les listes déroulantes ne s'ouvrent pas en pilotage en arrière-plan) ;
+l'onglet de l'objet seul n'a pas été affiché : avec dix onglets, il est caché dans le débordement
+des onglets sur Mac.
