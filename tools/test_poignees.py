@@ -47,6 +47,26 @@ def test_table(lib, nom, a, b, h):
     print("  OK", nom)
 
 
+def test_verifier(lib):
+    """Canapé 01 : certaines poignées ne disent pas la valeur de leur paramètre ; on les écarte,
+    et chacune de celles qu'on garde, tirée de 10 cm, se retrouve là où on l'a lâchée."""
+    part = lib.find("Canapé 01 27")
+    env = dict((k.lower(), v) for k, v in part.params.defaults.items())
+    brutes = P.prises(P.hotspots_objet(Interpreter, lib, part, {}))
+    prises, ecartees = P.verifier(brutes, env)
+    assert ecartees and len(prises) < len(brutes), (len(prises), ecartees)
+    for i, (pos, l) in enumerate(prises):
+        for pg in l:
+            if pg["kind"] != P.LONGUEUR:
+                continue
+            cible = tuple(pos[k] + 0.1 * pg["dir"][k] for k in range(3))
+            vals = dict(env)
+            vals.update(P.nouvelles_valeurs(prises, {i: cible}, env))
+            apres = P.prises(P.hotspots_objet(Interpreter, lib, part, vals))
+            assert any(all(proche(p2[k], cible[k], 1e-3) for k in range(3)) for p2, _l in apres), (pg["param"], pos)
+    print("  OK Canapé 01 27 : %d prises gardées, %d poignées écartées" % (len(prises), len(ecartees)))
+
+
 def hs(pos, param, flags, plan=True):
     return {"pos": pos, "id": None, "param": param, "flags": flags, "display": None,
             "plan": plan, "axez": (0.0, 0.0, 1.0)}
@@ -79,4 +99,5 @@ if __name__ == "__main__":
     test_angle()
     test_table(lib, "Table rectangulaire 01 27", 1.0, 1.0, 0.75)
     test_table(lib, "Table 01 27", 0.8, 0.6, 0.52)
+    test_verifier(lib)
     print("Poignées : tout est bon.")

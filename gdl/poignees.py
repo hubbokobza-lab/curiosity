@@ -99,6 +99,43 @@ def prises(hotspots):
     return [(par_pos[k][0]["mobile"], par_pos[k]) for k in ordre]
 
 
+TOL_LONGUEUR = 0.001  # m
+TOL_ANGLE = 0.5  # degrés
+
+
+def verifier(liste_prises, values):
+    """Écarte les poignées qui ne disent pas la valeur actuelle de leur paramètre.
+
+    Une poignée juste, lue à sa propre position, rend la valeur du paramètre (c'est ainsi
+    qu'Archicad la place). Sinon le triplet a été mal apparié, ou le script place sa poignée
+    autrement : la tirer donnerait un résultat faux. Rend (prises gardées, [(param, raison)]).
+    """
+    env = dict((k.lower(), v) for k, v in (values or {}).items())
+    gardees, ecartees = [], []
+    for pos, l in liste_prises:
+        bonnes = []
+        for pg in l:
+            cur = env.get(pg["param"])
+            v = valeur(pg, pos)
+            if not isinstance(cur, (int, float)) or isinstance(cur, bool):
+                ecartees.append((pg["param"], "pas un paramètre numérique de l'objet"))
+            elif v is None:
+                ecartees.append((pg["param"], "axe indéfini"))
+            elif pg["kind"] == ANGLE:
+                d = abs((v - float(cur) + 180.0) % 360.0 - 180.0)
+                if d > TOL_ANGLE:
+                    ecartees.append((pg["param"], "lit %.1f° au lieu de %.1f°" % (v, cur)))
+                else:
+                    bonnes.append(pg)
+            elif abs(v - float(cur)) > TOL_LONGUEUR:
+                ecartees.append((pg["param"], "lit %.3f m au lieu de %.3f m" % (v, cur)))
+            else:
+                bonnes.append(pg)
+        if bonnes:
+            gardees.append((pos, bonnes))
+    return gardees, ecartees
+
+
 def valeur(pg, pos):
     """Valeur du paramètre quand la poignée pg est amenée en pos (repère local, mètres)."""
     if pg["kind"] == LONGUEUR:

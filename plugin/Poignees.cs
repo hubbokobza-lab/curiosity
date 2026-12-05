@@ -154,7 +154,10 @@ namespace Curiosity
             }
             CuriosityPlugIn.RunPython("gdl_poignees_on.py");
             int n = CuriosityGrips.Activer(doc, doc.Objects.GetSelectedObjects(false, false));
-            RhinoApp.WriteLine("Curiosity : poignées affichées sur {0} objet(s). Tirer une poignée change le paramètre.", n);
+            if (n > 0)
+                RhinoApp.WriteLine("Curiosity : poignées affichées sur {0} objet(s). Tirer une poignée change le paramètre ; Échap annule le glissement.", n);
+            else
+                RhinoApp.WriteLine("Curiosity : aucune poignée utilisable sur la sélection (voir les messages ci-dessus).");
             doc.Views.Redraw();
             return n > 0 ? Result.Success : Result.Nothing;
         }

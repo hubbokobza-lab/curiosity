@@ -38,18 +38,31 @@ def _valeurs(obj, spec):
     return vals
 
 
-def prises_de(part_name, values):
+def prises_de(part_name, values, ecartees=None):
+    """Prises utilisables ; les poignées fausses (voir P.verifier) vont dans la liste ecartees."""
     lib = gdl_lib.library()
     part = lib.find(part_name)
     if part is None:
         return []
-    return P.prises(P.hotspots_objet(Interpreter, lib, part, values))
+    env = dict((k.lower(), v) for k, v in part.params.defaults.items())
+    env.update(dict((k.lower(), v) for k, v in (values or {}).items()))
+    gardees, rejet = P.verifier(P.prises(P.hotspots_objet(Interpreter, lib, part, values)), env)
+    if ecartees is not None:
+        ecartees.extend(rejet)
+    return gardees
 
 
 def _ecrire(obj, prises):
     attr = obj.Attributes.Duplicate()
     attr.SetUserString(USER_PRISES, P.serialiser(prises))
     sc.doc.Objects.ModifyAttributes(obj, attr, True)
+
+
+def _effacer(obj):
+    if obj.Attributes.GetUserString(USER_PRISES):
+        attr = obj.Attributes.Duplicate()
+        attr.SetUserString(USER_PRISES, None)
+        sc.doc.Objects.ModifyAttributes(obj, attr, True)
 
 
 def preparer(ids=None):
@@ -62,9 +75,14 @@ def preparer(ids=None):
         spec = gdl_lib.spec_for(nom)
         if spec is None:
             continue
-        prises = prises_de(nom, _valeurs(obj, spec))
+        ecartees = []
+        prises = prises_de(nom, _valeurs(obj, spec), ecartees)
+        if ecartees:
+            print("Curiosity : %s, %d poignée(s) écartée(s), elles ne correspondent pas à leur paramètre : %s." % (
+                spec["name"], len(ecartees), ", ".join(sorted(set(p for p, _r in ecartees)))))
         if not prises:
-            print("Curiosity : « %s » ne déclare pas de poignée éditable." % spec["name"])
+            _effacer(obj)
+            print("Curiosity : « %s » n'a pas de poignée utilisable ; régler ses dimensions dans la fenêtre d'options." % spec["name"])
             continue
         _ecrire(obj, prises)
         n += 1
@@ -111,16 +129,17 @@ def appliquer():
             print("Curiosity : %s %.4g -> %.4g %s" % (p, (avant or 0) * k, v * k, core.unit_label(sc.doc)))
         vals[p] = v
     vals = spec["constrain"](vals, sorted(nouv)[0])
-    # lancé hors commande (à la fin du glissement) : sans ceci, Ctrl+Z ne revient pas en arrière
+    # lancé hors commande : tout (reconstruction et nouvelles prises) dans un seul enregistrement,
+    # pour qu'un seul Ctrl+Z revienne à l'objet d'avant
     undo = sc.doc.BeginUndoRecord("Curiosity : poignée")
     try:
         new_id = core.remplacer_instance(obj, spec, vals)
+        if new_id is not None:
+            _ecrire(sc.doc.Objects.FindId(new_id), prises_de(nom, vals))
     finally:
         if undo:
             sc.doc.EndUndoRecord(undo)
     if new_id is not None:
-        nobj = sc.doc.Objects.FindId(new_id)
-        _ecrire(nobj, prises_de(nom, vals))
         rs.SelectObject(new_id)
     sc.doc.Views.Redraw()
     return new_id
