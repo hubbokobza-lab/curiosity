@@ -42,6 +42,8 @@ import gdl_fenetre
 _reload(gdl_fenetre)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
+import gdl_dispositions
+_reload(gdl_dispositions)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -56,17 +58,20 @@ def spec_of(module_name):
 
 
 def _familles():
-    """Objets de la bibliothèque, modèles figés et garde-corps assemblés (catégorie Garde-corps)."""
+    """Objets de la bibliothèque, modèles figés, garde-corps assemblés (catégorie Garde-corps) et
+    dispositions de mobilier recomposées (à la place de celles d'Archicad)."""
     fams = gdl_lib.familles()
     for cat, f in gdl_garde_corps.familles().items():
         fams.setdefault(cat, {}).update(f)
-    return fams
+    return gdl_dispositions.fusionner(fams)
 
 
 def _spec_du_choix(choix):
     """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
     if choix.startswith(gdl_garde_corps.PREFIX):
         return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
+    if choix.startswith(gdl_dispositions.PREFIX):
+        return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
     if choix.startswith("MAIN:"):
         return spec_of(REGISTRE[choix[5:]])
     if choix.startswith(gdl_lib.MAILLAGE):
@@ -87,7 +92,7 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if "creer" in new:  # un garde-corps se pose le long d'une courbe, pas à la place d'un objet
+    if new.get("id") == gdl_garde_corps.ID:  # un garde-corps se pose le long d'une courbe, pas à la place d'un objet
         rs.MessageBox("Un garde-corps se pose le long d'une courbe : lancez Curiosity sans sélection.")
         return None
     if "maillage" in new:
@@ -125,6 +130,9 @@ def main():
         if nom == gdl_garde_corps.ID:
             gdl_core.edit_object(gdl_garde_corps.spec(), oid)
             return
+        if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
+            gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
+            return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
             if spec is None:
@@ -147,7 +155,7 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
-    elif "creer" in spec:  # objet posé autrement qu'en un point (garde-corps : le long d'une courbe)
+    elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
         spec["creer"](spec)
     else:
         gdl_core.create_object(spec)
