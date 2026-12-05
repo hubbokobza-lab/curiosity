@@ -189,8 +189,9 @@ def demander_mur(path):
     return rg.Point3d(p1), n, e, None
 
 
-def poser(spec, values=None, mur=None, allege=None):
-    """Pose une porte ou fenêtre. mur : (origine, normale, épaisseur, id) et allege (m) évitent les questions."""
+def poser(spec, values=None, mur=None, allege=None, inverse=False):
+    """Pose une porte ou fenêtre. mur : (origine, normale, épaisseur, id) et allege (m) évitent les questions ;
+    inverse : symétrie gauche / droite (sens d'ouverture)."""
     doc = sc.doc
     k = core.unit_factor(doc)
     path = spec.get("path", "")
@@ -206,9 +207,10 @@ def poser(spec, values=None, mur=None, allege=None):
     o, n, e, mur_id = mur
     if allege is None:
         defaut = 0.9 if est_fenetre(path) else 0.0
-        allege = rs.GetReal("Hauteur d'allège depuis le bas du mur (%s)" % core.unit_label(doc), defaut * k)
-        if allege is None:
+        r = demander_allege(doc, defaut * k, inverse)
+        if r is None:
             return None
+        allege, inverse = r
     else:
         allege *= k
     values = dict(values)
@@ -216,6 +218,8 @@ def poser(spec, values=None, mur=None, allege=None):
         values[key] = round(e / k, 6)
     idx, _name = core.ensure_definition(doc, spec, values)
     xf = repere(rg.Point3d(o.X, o.Y, o.Z + allege), n)
+    if inverse:  # symétrie gauche / droite : la porte s'ouvre de l'autre côté (mêmes dimensions)
+        xf = xf * rg.Transform.Mirror(rg.Plane.WorldYZ)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec, values)
     oid = doc.Objects.AddInstanceObject(idx, xf, attr)
@@ -228,4 +232,28 @@ def poser(spec, values=None, mur=None, allege=None):
         if mur_id is not None:
             print("Curiosity : percement du mur impossible, volume d'ouverture posé sur le calque « %s »." % OUVERTURES)
     doc.Views.Redraw()
+    print("Curiosity : %s posée%s. Le trou du mur ne suit pas les modifications de l'objet : "
+          "pour le déplacer ou changer sa taille, annuler (Ctrl+Z) puis reposer."
+          % (spec.get("name", "ouverture"), ", ouverture inversée" if inverse else ""))
     return oid
+
+
+def demander_allege(doc, defaut, inverse=False):
+    """Hauteur d'allège, avec l'option Ouverture (normale / inversée). Renvoie (allège, inversé) ou None."""
+    import Rhino.Input.Custom as ric
+    gn = ric.GetNumber()
+    gn.SetCommandPrompt("Hauteur d'allège depuis le bas du mur (%s)" % core.unit_label(doc))
+    gn.SetDefaultNumber(defaut)
+    gn.AcceptNothing(True)
+    opt = Rhino.Input.Custom.OptionToggle(bool(inverse), "Normale", "Inversee")
+    while True:
+        gn.ClearCommandOptions()
+        gn.AddOptionToggle("Ouverture", opt)
+        r = gn.Get()
+        if r == Rhino.Input.GetResult.Option:
+            continue
+        if r == Rhino.Input.GetResult.Number:
+            return gn.Number(), opt.CurrentValue
+        if r == Rhino.Input.GetResult.Nothing:
+            return defaut, opt.CurrentValue
+        return None

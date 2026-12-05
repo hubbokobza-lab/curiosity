@@ -182,9 +182,11 @@ GLOBALS = {
     "wido_frame_thickness": 0.0, "wido_reveal_on": 0.0, "wido_right_jamb": 0.0, "wido_left_jamb": 0.0,
 }
 
-# GLOB_* : contexte d'exécution. run_part simule la vue 3D (script 3D, GLOB_CONTEXT 3) ;
-# les autres GLOB_* valent 0 (sauf ceux qu'un script affecte lui-même).
-GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_scale": 100.0}
+# GLOB_* : contexte d'exécution. run_part simule la fenêtre 3D d'Archicad (script 3D, contexte 3D,
+# vue 3D, échelle 1/100) ; les autres GLOB_* valent 0 (sauf ceux qu'un script affecte lui-même).
+# À n'utiliser qu'avec LIBRARYGLOBALS ci-dessous : en contexte 3D, les portes et fenêtres lisent leur
+# niveau de détail par LIBRARYGLOBAL, et sans réponse elles coupent leur 3D (0 forme).
+GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_view_type": 3.0, "glob_scale": 100.0}
 
 # LIBRARYGLOBAL(objet de réglages, paramètre) : réglages de vue du modèle (MVO) hors Archicad.
 # Portes et fenêtres : 3D détaillée (2 = DETLEVEL_DW3D_DETAILED).
