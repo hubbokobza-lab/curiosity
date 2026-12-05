@@ -411,9 +411,13 @@ class Interpreter(object):
 
         Les commandes de dessin 2D sont ignorées ; ADD2 / ROT2 / MUL2 déplacent le repère.
         """
+        from .hote import contexte_defaut
+        self.hote = dict((k.lower(), v) for k, v in contexte_defaut(part).items())
         self.scene = Scene()
         self.m, self.tf = M.IDENTITY, []
         self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
+        self.style = {"font": "Arial", "size": 3.0, "anchor": 1}
+        self.styles = {}
         self.material, self.pen, self.resol = 0, 1, 18
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
@@ -421,7 +425,7 @@ class Interpreter(object):
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (overrides or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         self._mode2d = True
         try:
             self._run_scripts(part, env)
