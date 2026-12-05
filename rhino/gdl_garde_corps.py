@@ -26,6 +26,7 @@ from gdl_core import P
 import gdl_lib
 import gdl_scene
 import gdl_repartition as R
+import gdl_modulation as M
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -62,7 +63,7 @@ VIGNETTE = {"Panneaux": "Panneau de garde-corps 27", "Lisses": "Lisse 27", "Barr
             "Fonte": "Poteau fer coulé 27"}
 
 
-GENERAL = []  # tout est dans les onglets : Tracé / Éléments / Variation / Finitions
+GENERAL = []  # tout est dans les onglets : Tracé / Éléments / Finitions (+ Modulation, ajouté par gdl_core)
 
 
 def _vignette(role):
@@ -101,22 +102,6 @@ def _tabs():
             F.choix_bloc("barreau", "Barreaux", POTEAUX, _vignette("barreau"), "Aucun barreau", AUCUN),
             P("espacement", "Écart entre barreaux", "length", 0.11, 0.05, 1.0),
         ]),
-        ("Variation", [
-            P("loi_role", "Élément qui varie", "choice", "",
-              options=[("", "Aucune variation"), ("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]),
-            F.parametre_loi("loi_param", "Paramètre qui varie", _source_variee),
-            P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
-            P("loi_a", "Valeur au début", "real", 0.0),
-            P("loi_b", "Valeur à la fin", "real", 1.0),
-            F.graphe_loi("loi_apercu", "Évolution le long du garde-corps", lois),
-            core.avance(P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
-            core.avance(P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
-            core.avance(P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
-            core.avance(P("loi_x", "Point attracteur : x depuis le départ", "length", 0.0, -1000.0, 1000.0)),
-            core.avance(P("loi_y", "Point attracteur : y depuis le départ", "length", 0.0, -1000.0, 1000.0)),
-            core.avance(P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
-            core.avance(P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999)),
-        ]),
         ("Finitions", [
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.1, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
@@ -125,8 +110,51 @@ def _tabs():
     ]
 
 
+HAUTEUR_MODULEE = (0.3, 3.0)  # mêmes limites que le réglage « Hauteur du garde-corps »
+GENERATEUR = "garde-corps"  # rôle des réglages du générateur lui-même dans la modulation
+ROLES_VARIABLES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]
+# Hauteur et altitude des éléments : réglées par le générateur (poteaux, barreaux et panneaux
+# tiennent entre le sol, les lisses et la main courante). Les moduler élément par élément donnait un
+# garde-corps faux (poteaux qui dépassent la main courante ou ne l'atteignent pas, pièces qui
+# flottent) : seule la prise « Hauteur » du garde-corps les fait varier, et tout suit.
+HORS_CIBLES = ("echelle", "echelle_z", "decalage_z", "zzyzx")
+_ignores = set()
+
+
+def cibles(values):
+    """Ce que la modulation peut faire varier : pour chaque rôle posé élément par élément, les
+    transformations (tout bloc) puis les paramètres numériques de son composant GDL."""
+    import gdl_fenetre as F
+    out = []
+    for role, lab in ROLES_VARIABLES:
+        src = values.get(role) or ""
+        t, nom = R.nature(src)
+        if not t:
+            continue
+        params = list(R.TRANSFORMATIONS)
+        if t == "gdl":
+            params += F.parametres_numeriques(nom)
+        out.append((role, lab, [c for c in params if c[0].lower() not in HORS_CIBLES]))
+    # « des entrées partout » : réglages du générateur évalués le long du tracé
+    out.append((GENERATEUR, "Garde-corps", [("hauteur", "Hauteur (m)")]))
+    return out
+
+
+def _base(values):
+    """Valeur réglée d'un paramètre de composant GDL (son défaut), pour la modulation additive."""
+    def f(role, param):
+        t, nom = R.nature(values.get(role) or "")
+        if t != "gdl":
+            return None
+        part = gdl_lib.library().find(nom)
+        v = part.params.defaults.get(param.lower()) if part is not None else None
+        return v if isinstance(v, (int, float)) else None
+    return f
+
+
 def lois(values):
-    """La loi réglée dans l'onglet Variation, au format de gdl_repartition (liste, extensible)."""
+    """Ancienne loi de l'onglet Variation (remplacé par Modulation le 05/12/2026) : lue pour les
+    garde-corps posés avant, convertie en modulation à la prochaine ouverture des options."""
     role = values.get("loi_role") or ""
     param = values.get("loi_param") or ""
     if param == AUTRE:
@@ -233,6 +261,11 @@ class _Pose(object):
         vals = {}
         if p is not None:
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
+        couleur = vals.pop(M.COULEUR, None)  # modulation : couleur de l'élément
+        for nom_p in list(vals):  # réglage d'avant la revue qui vise encore la hauteur d'un élément
+            if nom_p.lower() in HORS_CIBLES:  # (pas « cle » : c'est la clé du bloc, paramètre de poser)
+                vals.pop(nom_p)
+                _ignores.add(M.LIBELLES.get(nom_p, nom_p))
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:
@@ -242,15 +275,22 @@ class _Pose(object):
             d = R.definition(self.doc, source, lambda nom: _run(nom, ctx, param),
                              [cle, sorted(param.items())] if param else cle)
             if d is not None:
+                if couleur:
+                    d = M.teinter(self.doc, d, couleur)
                 self.out.append(R.reference(d, xf, self.k))
             return
         d = R.definition(self.doc, source)
         if d is None:
             return
+        if couleur:
+            d = M.teinter(self.doc, d, couleur)
         if cellule is not None:
             X, Z, mode = cellule
             xf = rg.Transform.Multiply(xf, R.ajuste(d, self.k, rg.Point3d.Origin, X, rg.Vector3d(0, 1, 0), Z, mode))
         self.out.append(R.reference(d, xf, self.k))
+
+
+_dernier_message = [""]
 
 
 def build(values):
@@ -261,20 +301,54 @@ def build(values):
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
-    pose = _Pose(doc, out, pts, R.loi(lois(values)))
+    M.remettre_bornes()
+    _ignores.clear()
+    loi = M.loi(values, R.loi(lois(values)), _base(values))
+    pose = _Pose(doc, out, pts, loi)
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
+    h0 = h
+
+    def hauteur(p, i=0):
+        """Hauteur du garde-corps au point p (modulée le long du tracé, sinon h)."""
+        if p is None:
+            return h0
+        v = loi(GENERATEUR, i, 0, pose.abscisse(p), 0.0, {"hauteur": h0}, p).get("hauteur", h0)
+        return round(M.garde_fou("hauteur", float(v), HAUTEUR_MODULEE), 4)
+    h_poteaux = dict(((round(p.X, 6), round(p.Y, 6)), hauteur(p, k)) for k, (p, _d) in enumerate(posts))
+    variable = any(abs(v - h0) > 1e-9 for v in h_poteaux.values())
+
+    def h_travee(a, b, t):
+        """Hauteur sous la main courante, droite d'un poteau à l'autre (t de 0 en a à 1 en b)."""
+        ha = h_poteaux.get((round(a.X, 6), round(a.Y, 6)), h0)
+        hb_ = h_poteaux.get((round(b.X, 6), round(b.Y, 6)), h0)
+        return ha + (hb_ - ha) * t
 
     # Poteaux : un bloc posé à chaque position (un bloc du modèle est mis à la hauteur)
     src = values.get("poteau")
     if R.nature(src)[0]:
         for p, d in posts:
-            pose.poser("poteau", src, R.repere(p, d), hote.poteau(h), ("poteau", round(h, 4)),
-                       (X1, rg.Vector3d(0, 0, h), "z"), p, {"ZZYZX": h})
+            hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
+            pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
+                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp})
 
     # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
     # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
     def lisse(source, z, kind, nom):
+        if variable and nom == "main courante":  # hauteur modulée : la main courante suit les poteaux
+            q = [(p.X, p.Y, p.Z + h_poteaux[(round(p.X, 6), round(p.Y, 6))]) for p, _d in posts]
+            if _ferme(pts) and q and q[0] != q[-1]:
+                q.append(q[0])
+            if pose.gdl(source):
+                pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
+                           (nom, [[round(c, 4) for c in t] for t in q]))
+                return
+            for a, b in zip(q, q[1:]):  # bloc : un par travée, à la hauteur moyenne
+                a3, b3 = rg.Point3d(*a), rg.Point3d(*b)
+                v = b3 - a3
+                pose.poser(nom, source, R.repere(rg.Point3d(a3.X, a3.Y, (a3.Z + b3.Z) / 2.0), v),
+                           cellule=(X1 * math.hypot(v.X, v.Y), None, "x"))
+            return
         if pose.gdl(source):
             q = [(p.X, p.Y, p.Z + z) for p in pts]
             pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
@@ -305,6 +379,9 @@ def build(values):
             if L < 0.05:
                 continue
             milieu = a + v * 0.5
+            zh = min(h_travee(a, b, 0.0), h_travee(a, b, 1.0)) - float(values.get("panneau_retrait") or 0.0)
+            if zh <= zb:
+                continue
             # tracé en pente : le panneau suit la pente de sa travée (cisaillement vertical), au lieu de
             # rester horizontal et de s'enfoncer dans le sol du côté bas
             pente = rg.Transform.Shear(rg.Plane.WorldXY, rg.Vector3d(1, 0, (b.Z - a.Z) / L),
@@ -330,14 +407,21 @@ def build(values):
                 m = int(v.Length / esp)
                 for j in range(1, m + 1):
                     p = a + v * (j / (m + 1))
+                    hbp = h_travee(a, b, j / (m + 1)) - zbas if variable else hb
+                    if hbp <= 0.05:
+                        continue
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
-                               hote.poteau(hb, hote.POST_BALUSTER), ("barreau", round(hb, 4)),
-                               (X1, rg.Vector3d(0, 0, hb), "z"), p, {"ZZYZX": hb})
+                               hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
+                               (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp})
+    msg = M.message_bornes()
+    if _ignores:
+        msg = (msg + "\n" if msg else "") + ("Modulation : %s des éléments ignoré(e)s dans un garde-corps ; "
+                                              "la hauteur se module par la prise « Garde-corps · Hauteur »."
+                                              % ", ".join(sorted(_ignores)))
+    if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
+        print(msg)
+    _dernier_message[0] = msg
     return out
-
-
-_PLAGES = {"rotation": (0.0, 30.0), "echelle": (1.0, 1.2), "echelle_x": (1.0, 1.2), "echelle_y": (1.0, 1.2),
-           "echelle_z": (1.0, 1.2), "decalage_z": (0.0, 0.1)}
 
 
 def spec(preset=None):
@@ -348,14 +432,17 @@ def spec(preset=None):
             p.default = base[p.name]
 
     def constrain(values, changed=""):
-        v = dict(values)
-        # valeurs de début et de fin proposées quand on choisit ce qui varie (comme dispositions) :
-        # avec 0 -> 1, une rotation d'un degré ou un décalage d'un mètre ne disent rien
-        if changed == "loi_param" and v.get("loi_param") in _PLAGES:
-            ab = (round(float(v.get("loi_a") or 0.0), 6), round(float(v.get("loi_b") if v.get("loi_b") is not None else 1.0), 6))
-            if ab == (0.0, 1.0) or ab in _PLAGES.values():
-                v["loi_a"], v["loi_b"] = _PLAGES[v["loi_param"]]
-        return v
+        l = lois(values)
+        if l and not M.lire(values.get("modulation"))["actif"]:  # ancienne Variation -> Modulation
+            values = dict(values)
+            values["modulation"] = M.depuis_loi(l[0])
+            values["loi_role"] = ""
+        mod = values.get("modulation")
+        if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
+                and not mod.get("liens"):  # onglet laissé tel quel : mêmes valeurs (et même bloc) que sans lui
+            values = dict(values)
+            values.pop("modulation")
+        return values
 
     return {
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
@@ -363,6 +450,7 @@ def spec(preset=None):
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
+        "modulation": cibles,
         # « Loi » vidée quand on retire la loi (sinon l'ancienne reste sur l'objet modifié)
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values)) if lois(values) else ""},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",

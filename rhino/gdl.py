@@ -40,6 +40,10 @@ import gdl_repartition
 _reload(gdl_repartition)
 import gdl_fenetre
 _reload(gdl_fenetre)
+import gdl_modulation
+_reload(gdl_modulation)
+import gdl_modulation_fenetre
+_reload(gdl_modulation_fenetre)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
 import gdl_dispositions
