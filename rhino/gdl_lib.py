@@ -239,6 +239,17 @@ def meta_of(part):
             "keywords": tag("Keywords").rstrip(", "), "comment": tag("CommentSection")}
 
 
+def categorie_of(nom):
+    """Catégorie d'un objet de la bibliothèque (dossier parent, sans « 27 »), comme dans catalogue()."""
+    p = library().find(nom)
+    if p is None:
+        return ""
+    parts = p.path.split(os.sep)
+    cat = parts[-2] if len(parts) > 1 else ""
+    cat = cat[:-3] if cat.endswith(" 27") else cat
+    return unicodedata.normalize("NFC", u"%s" % cat)   # dossiers macOS : accents décomposés
+
+
 def _clean(n):
     return n[:-3] if n.endswith(" 27") else n
 

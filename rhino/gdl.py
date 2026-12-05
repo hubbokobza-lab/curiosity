@@ -54,6 +54,8 @@ import gdl_cuisine
 _reload(gdl_cuisine)
 import gdl_mur
 _reload(gdl_mur)
+import gdl_plafond
+_reload(gdl_plafond)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -214,6 +216,8 @@ def main():
         spec["creer"](spec)
     elif spec.get("mur"):
         gdl_mur.poser(spec)  # porte ou fenêtre : posée dans un mur
+    elif gdl_plafond.candidat(spec):
+        gdl_plafond.create(spec)   # luminaires suspendus : pose au plafond
     else:
         gdl_core.create_object(spec)
 

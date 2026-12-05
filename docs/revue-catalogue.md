@@ -61,7 +61,22 @@ Les formes non converties qui restent sont dégénérées : prisme de hauteur 0,
 | Mobilier de bureau (Bureaux linéaires, Îlot de bureaux, Chaise de bureau 1/2/5) | Encore 8 à 40 pièces invalides par objet (révolutions de `officeChair_m`). À l'écran, l'ensemble est juste (capture g2). | Mineur |
 | Stores californiens | Seul le rail sort : les 18 lames sont des blocs de cote 0 avec les valeurs par défaut | À vérifier : réglage par défaut ou défaut ? |
 
-**Proposition pour les luminaires de plafond** (pas codée : on ne touche pas à la géométrie) : une pose « au plafond ». Le point d'insertion de ces objets serait leur point haut. Lors de la pose, Curiosity demanderait la hauteur sous plafond (2,50 m par défaut) et poserait l'objet à cette cote, comme Archicad le fait avec son élévation. Ainsi le luminaire ne s'enfonce plus quand on le pose sur un plan au sol.
+**Luminaires de plafond : pose « au plafond » codée** (accord d'Hubert, 05/12 au soir ; `rhino/gdl_plafond.py`, appelé par `rhino/gdl.py`).
+
+Règle vérifiable, appliquée à la pose sur les valeurs choisies, sans liste de noms. Un objet est posé au plafond s'il remplit les quatre conditions :
+1. il vient d'Archicad (les objets d'éditeurs, comme Rivage, gardent leur convention) ;
+2. il est rangé dans la catégorie Lampes Intérieures ou Éclairage ;
+3. son nom ne contient pas « mural » : Applique murale et Lampe fluorescente murale se posent au mur, pas au plafond ;
+4. sa géométrie est tout entière à la cote de l'origine ou dessous : point haut à 1 cm près de z = 0, point bas sous z = 0.
+
+Les trois premières conditions retiennent 17 objets :
+- Halogène 01 à 04 et Halogène encastré ;
+- Lampe de bureau 01 à 05 ;
+- Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond.
+
+La 4ᵉ condition doit écarter les lampes de bureau et les halogènes posés sur un meuble. Liste attendue : Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond. Elle n'est **pas encore confirmée dans Rhino** (voir c).
+
+À la pose, Curiosity demande la hauteur sous plafond en mètres (2,50 m par défaut, retenue pendant la session). On clique le point au sol sous le luminaire, puis la direction. Le point haut de l'objet est placé à cette hauteur au-dessus du point cliqué. La géométrie n'est pas modifiée. La reprise par `Curiosity` (Options) garde la position, donc la cote. `gdl_core.py` et `plugin/Curiosity.cs` ne sont pas modifiés.
 
 ## Classement des objets regardés à l'écran
 
@@ -75,6 +90,8 @@ Les formes non converties qui restent sont dégénérées : prisme de hauteur 0,
 - Table ronde 03 passe de 12 à 17 pièces avec la correction 9 (coupe d'une surface ouverte), sans capture.
 - Fenêtre d'options et sélecteur (corrections 1 à 4) : vérifiés seulement hors Rhino, en comptant les champs produits. Je n'ai pas ouvert la fenêtre à l'écran, ni testé l'aperçu ou l'annulation (Ctrl+Z).
 - Variantes réalistes (autres valeurs que celles par défaut) : non essayées.
+- Pose au plafond : rien n'est vu à l'écran. La règle (quels objets sont retenus), la cote obtenue, la question posée à la pose, la reprise par Options et Ctrl+Z restent à vérifier ; la sonde est prête pour la prochaine séance Rhino.
+- Evier Belfast (correction `_csg`), Stores californiens (BLOCK d'épaisseur nulle) et les apports de la recette dans `gdl_scene.py` (commit ca33282) : codés hors Rhino, pas encore contrôlés.
 - Captures : un document partagé contenait des garde-corps d'une autre branche, visibles en arrière-plan sur les captures.
 
 ## (d) Tests pour Hubert
@@ -99,3 +116,9 @@ Prérequis : `CuriosityDev` → `Branche` → `catalogue`.
 6. **Objets déclassés.**
    - Gestes : `Curiosity`, rechercher « dentiste ». Cocher « Avancé ».
    - On doit voir : rien sans la case cochée, puis le Fauteuil de dentiste une fois « Avancé » coché. Pareil pour « photocopieur » et « Belfast ».
+7. **Lustre posé au plafond.**
+   - Gestes : dans un document en mètres, vue Perspective. `Curiosity` → rechercher « lustre » → Lustre → Créer → OK. À la question « Hauteur sous plafond », taper `2.7` puis Entrée. Cliquer un point sur le plan XY (z = 0), puis Entrée pour la direction.
+   - On doit voir : le lustre suspendu, son point haut (la rosace) à 2,70 m et son point bas vers 1,83 m ; rien sous le plan XY.
+   - Ensuite : `Curiosity` → Lustre → Créer. La question propose 2.7 : la valeur est retenue.
+   - Ensuite : sélectionner le premier lustre, `Curiosity`, changer une option, OK. Le lustre reste à la même hauteur. Ctrl+Z annule la modification en une fois ; un second Ctrl+Z retire le second lustre en une fois.
+   - Contre-épreuve : Applique murale et Lampe de bureau 01 se posent comme avant, sans question de hauteur.
