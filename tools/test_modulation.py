@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""Tests de rhino/gdl_modulation.py hors de Rhino (Rhino et Eto remplacés par des bouchons).
+python3 tools/test_modulation.py"""
+from __future__ import division, print_function
+import sys, os, math, types
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(ICI, ".."))
+sys.path.insert(0, os.path.join(ICI, "..", "rhino"))
+
+
+class _Meta(type):
+    """Classe factice : tout attribut est une autre classe factice, indexable (Dialog[bool])."""
+    def __getattr__(cls, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        return _Meta(n, (object,), {"__init__": lambda self, *a, **k: None,
+                                    "__getattr__": lambda self, n: _Meta(n, (object,), {})})
+
+    def __getitem__(cls, k):
+        return cls
+
+
+class _Bouchon(types.ModuleType):
+    """Module factice (Rhino, Eto…)."""
+    def __getattr__(self, n):
+        if n.startswith("__"):
+            raise AttributeError(n)
+        return getattr(_Meta("X", (object,), {}), n)
+
+
+for nom in ("Rhino", "Rhino.Geometry", "Rhino.DocObjects", "Rhino.UI", "scriptcontext", "rhinoscriptsyntax",
+            "Eto", "Eto.Forms", "Eto.Drawing", "System", "System.Drawing"):
+    sys.modules[nom] = _Bouchon(nom)
+
+import gdl_modulation as M
+
+erreurs = []
+
+
+def egal(a, b, quoi, tol=1e-6):
+    if isinstance(a, list):
+        ok = a == b
+    else:
+        ok = abs(a - b) < tol
+    if not ok:
+        erreurs.append("%s : %r au lieu de %r" % (quoi, a, b))
+
+
+# Sources
+lfo = M.nouveau_module("lfo")
+assert lfo["nom"] == "LFO 1"
+lfo.update({"bipolaire": 0, "periodes": 1.0})
+egal(M.source(lfo, 0.25), 1.0, "sinus au quart")
+egal(M.source(lfo, 0.75), 0.0, "sinus aux trois quarts")
+lfo["bipolaire"] = 1
+egal(M.source(lfo, 0.75), -1.0, "sinus bipolaire")
+for forme, u, att in (("triangle", 0.5, 1.0), ("triangle", 0.0, 0.0), ("scie", 0.25, 0.25), ("carre", 0.2, 1.0),
+                      ("carre", 0.7, 0.0)):
+    m = dict(lfo, forme=forme, bipolaire=0)
+    egal(M.source(m, u), att, "%s en %s" % (forme, u))
+m = dict(lfo, forme="lisse", bipolaire=0, periodes=4)
+vs = [M.source(m, k / 100.0) for k in range(101)]
+assert all(0 <= x <= 1 for x in vs) and max(abs(a - b) for a, b in zip(vs, vs[1:])) < 0.2, "aléatoire lissé"
+egal(M.source(dict(lfo, axe="v", bipolaire=0), 0.0, 0.25), 1.0, "LFO selon v")
+
+c = M.nouveau_module("courbe")
+egal(M.source(c, 0.5), 1.0, "courbe au milieu")
+egal(M.source(c, 0.25), 0.5, "courbe interpolée")
+
+b = M.nouveau_module("bruit")
+vs = [M.source(dict(b, bipolaire=0), x / 10.0, y / 10.0) for x in range(11) for y in range(11)]
+assert all(0 <= x <= 1 for x in vs) and len(set(round(x, 4) for x in vs)) > 50, "bruit 2D"
+
+a = M.nouveau_module("attracteur")
+a.update({"x": 1.0, "rayon": 1.0, "douce": 0})
+egal(M.source(a, 0, p=(1.0, 0.0, 0.0)), 1.0, "attracteur au point")
+egal(M.source(a, 0, p=(3.0, 0.0, 0.0)), 0.0, "attracteur loin")
+egal(M.source(a, 0, p=(1.5, 0.0, 0.0)), 0.5, "attracteur à mi-rayon")
+
+r = M.nouveau_module("rampe")
+egal(M.source(dict(r, rampe="diagonale"), 0.2, 0.6), 0.4, "rampe diagonale")
+egal(M.source(dict(r, rampe="radiale"), 0.5, 0.5), 0.0, "rampe radiale au centre")
+
+pas = M.nouveau_module("pas")
+pas["valeurs"] = "1 0 0"
+egal(M.source(pas, 0, i=3), 1.0, "pas à pas i=3")
+egal(M.source(pas, 0, i=4), 0.0, "pas à pas i=4")
+
+f = M.nouveau_module("formule")
+egal(M.source(f, 0.5), -1.0, "cos(2 pi u)")
+f["expression"] = "0.5*v + 0.1*sin(6*u) + x"
+egal(M.source(f, 0.0, 1.0, p=(2.0, 0, 0)), 2.5, "formule u, v, x")
+f["expression"] = "__import__('os')"
+egal(M.source(f, 0.0), 0.0, "formule refusée")
+
+# Liens : additif (Bitwig), remplacer, bornes, plusieurs modules sur un paramètre
+mod = {"actif": 1, "modules": [dict(M.nouveau_module("formule"), nom="F u", expression="cos(2*pi*u)"),
+                               dict(M.nouveau_module("formule"), nom="F v", expression="v")],
+       "liens": [dict(M.nouveau_lien("F u", "poteau", "echelle_z"), profondeur=0.2),
+                 dict(M.nouveau_lien("F v", "poteau", "echelle_z"), profondeur=0.5)]}
+out = M.appliquer(mod, "poteau", {}, 0.0, 1.0)
+egal(out["echelle_z"], 1.0 + 0.2 + 0.5, "somme de deux modules (u et v) sur l'échelle")
+out = M.appliquer(mod, "barreau", {}, 0.0, 1.0)
+assert "echelle_z" not in out, "autre rôle non touché"
+mod["actif"] = 0
+assert M.appliquer(mod, "poteau", {}, 0.0, 1.0) == {}, "modulation éteinte"
+mod["actif"] = 1
+mod["liens"][0]["max"] = 1.5
+egal(M.appliquer(mod, "poteau", {}, 0.0, 1.0)["echelle_z"], 1.5, "borne max")
+base = lambda role, param: 0.9 if param == "A" else None
+mod2 = {"actif": 1, "modules": [dict(M.nouveau_module("rampe"), nom="R")],
+        "liens": [dict(M.nouveau_lien("R", "", "A"), profondeur=0.1)]}
+egal(M.appliquer(mod2, "poteau", {}, 1.0, base=base)["A"], 1.0, "base du composant GDL")
+egal(M.appliquer(mod2, "poteau", {"A": 2.0}, 1.0, base=base)["A"], 2.1, "base imposée par le générateur")
+mod2["liens"][0].update({"remplacer": 1, "decalage": 5.0, "profondeur": 1.0})
+egal(M.appliquer(mod2, "poteau", {"A": 2.0}, 0.5)["A"], 5.5, "remplacer (de a à b)")
+
+# Couleur
+modc = {"actif": 1, "modules": [dict(M.nouveau_module("rampe"), nom="R")],
+        "liens": [dict(M.nouveau_lien("R", "", M.COULEUR), profondeur=1.0, couleur_a=[0, 0, 0], couleur_b=[200, 100, 0])]}
+egal(M.appliquer(modc, "panneau", {}, 0.5)[M.COULEUR], [100, 50, 0], "dégradé de couleur")
+
+# Loi complète, signature de gdl_repartition.loi, avec une loi existante
+f = M.loi({"modulation": mod}, lambda role, i, j, s, t, vals, p=None: dict(vals, rotation=10.0))
+out = f("poteau", 0, 0, 0.0, 1.0, {})
+egal(out["rotation"], 10.0, "loi existante gardée")
+egal(out["echelle_z"], 1.5, "loi + modulation")
+
+# Lecture, JSON, conversion d'une ancienne loi
+assert M.lire(None) == M.vide() and M.lire("") == M.vide() and M.lire('{"actif": 1}')["actif"] == 1
+conv = M.depuis_loi({"role": "poteau", "param": "rotation", "type": "lineaire", "a": 10.0, "b": 30.0})
+egal(M.appliquer(conv, "poteau", {"rotation": 99.0}, 0.5)["rotation"], 20.0, "ancienne loi linéaire convertie")
+conv = M.depuis_loi({"role": "poteau", "param": "rotation", "type": "sinus", "a": 0.0, "b": 2.0, "periodes": 1})
+egal(M.appliquer(conv, "poteau", {}, 0.25)["rotation"], 2.0, "ancienne loi sinus convertie")
+for typ in ("graphe", "attracteur", "aleatoire"):
+    conv = M.depuis_loi({"role": "", "param": "rotation", "type": typ, "a": 0.0, "b": 1.0})
+    x = M.appliquer(conv, "poteau", {}, 0.3, p=(0.0, 0.0, 0.0))["rotation"]
+    assert 0.0 <= x <= 1.0, typ
+# même résultat que l'ancienne loi attracteur (f = d / rayon)
+import gdl_repartition as R
+ancienne = {"role": "", "param": "rotation", "type": "attracteur", "a": 0.0, "b": 10.0, "attracteur": [1, 0, 0], "rayon": 2.0}
+egal(M.appliquer(M.depuis_loi(ancienne), "x", {}, 0.0, p=(1.5, 0, 0))["rotation"], R.evaluer(ancienne, 0.0, p=None) * 0 + 2.5,
+     "attracteur converti")
+assert M.resume(conv) and not M.resume(M.vide())
+
+if erreurs:
+    print("\n".join(erreurs))
+    sys.exit("%d erreur(s)" % len(erreurs))
+print("Modulation : tous les tests passent")

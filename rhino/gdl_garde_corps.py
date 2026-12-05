@@ -26,6 +26,7 @@ from gdl_core import P
 import gdl_lib
 import gdl_scene
 import gdl_repartition as R
+import gdl_modulation as M
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -56,7 +57,7 @@ VIGNETTE = {"Panneaux": "Panneau de garde-corps 27", "Lisses": "Lisse 27", "Barr
             "Fonte": "Poteau fer coulé 27"}
 
 
-GENERAL = []  # tout est dans les onglets : Tracé / Éléments / Variation / Finitions
+GENERAL = []  # tout est dans les onglets : Tracé / Éléments / Finitions (+ Modulation, ajouté par gdl_core)
 
 
 def _vignette(role):
@@ -95,22 +96,6 @@ def _tabs():
             F.choix_bloc("barreau", "Barreaux", POTEAUX, _vignette("barreau"), "Aucun barreau", AUCUN),
             P("espacement", "Écart entre barreaux", "length", 0.11, 0.05, 1.0),
         ]),
-        ("Variation", [
-            P("loi_role", "Élément qui varie", "choice", "",
-              options=[("", "Aucune variation"), ("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]),
-            F.parametre_loi("loi_param", "Paramètre qui varie", _source_variee),
-            P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
-            P("loi_a", "Valeur au début", "real", 0.0),
-            P("loi_b", "Valeur à la fin", "real", 1.0),
-            F.graphe_loi("loi_apercu", "Évolution le long du garde-corps", lois),
-            core.avance(P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
-            core.avance(P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
-            core.avance(P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
-            core.avance(P("loi_x", "Point attracteur : x depuis le départ", "length", 0.0, -1000.0, 1000.0)),
-            core.avance(P("loi_y", "Point attracteur : y depuis le départ", "length", 0.0, -1000.0, 1000.0)),
-            core.avance(P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
-            core.avance(P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999)),
-        ]),
         ("Finitions", [
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.1, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
@@ -119,8 +104,41 @@ def _tabs():
     ]
 
 
+ROLES_VARIABLES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]
+
+
+def cibles(values):
+    """Ce que la modulation peut faire varier : pour chaque rôle posé élément par élément, les
+    transformations (tout bloc) puis les paramètres numériques de son composant GDL."""
+    import gdl_fenetre as F
+    out = []
+    for role, lab in ROLES_VARIABLES:
+        src = values.get(role) or ""
+        t, nom = R.nature(src)
+        if not t:
+            continue
+        params = list(R.TRANSFORMATIONS)
+        if t == "gdl":
+            params += F.parametres_numeriques(nom)
+        out.append((role, lab, params))
+    return out
+
+
+def _base(values):
+    """Valeur réglée d'un paramètre de composant GDL (son défaut), pour la modulation additive."""
+    def f(role, param):
+        t, nom = R.nature(values.get(role) or "")
+        if t != "gdl":
+            return None
+        part = gdl_lib.library().find(nom)
+        v = part.params.defaults.get(param.lower()) if part is not None else None
+        return v if isinstance(v, (int, float)) else None
+    return f
+
+
 def lois(values):
-    """La loi réglée dans l'onglet Variation, au format de gdl_repartition (liste, extensible)."""
+    """Ancienne loi de l'onglet Variation (remplacé par Modulation le 05/12/2026) : lue pour les
+    garde-corps posés avant, convertie en modulation à la prochaine ouverture des options."""
     role = values.get("loi_role") or ""
     param = values.get("loi_param") or ""
     if param == AUTRE:
@@ -212,6 +230,7 @@ class _Pose(object):
         vals = {}
         if p is not None:
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
+        couleur = vals.pop(M.COULEUR, None)  # modulation : couleur de l'élément
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:
@@ -221,11 +240,15 @@ class _Pose(object):
             d = R.definition(self.doc, source, lambda nom: _run(nom, ctx, param),
                              [cle, sorted(param.items())] if param else cle)
             if d is not None:
+                if couleur:
+                    d = M.teinter(self.doc, d, couleur)
                 self.out.append(R.reference(d, xf, self.k))
             return
         d = R.definition(self.doc, source)
         if d is None:
             return
+        if couleur:
+            d = M.teinter(self.doc, d, couleur)
         if cellule is not None:
             X, Z, mode = cellule
             xf = rg.Transform.Multiply(xf, R.ajuste(d, self.k, rg.Point3d.Origin, X, rg.Vector3d(0, 1, 0), Z, mode))
@@ -240,7 +263,7 @@ def build(values):
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
-    pose = _Pose(doc, out, pts, R.loi(lois(values)))
+    pose = _Pose(doc, out, pts, M.loi(values, R.loi(lois(values)), _base(values)))
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
 
@@ -315,6 +338,11 @@ def spec(preset=None):
             p.default = base[p.name]
 
     def constrain(values, changed=""):
+        l = lois(values)
+        if l and not M.lire(values.get("modulation"))["actif"]:  # ancienne Variation -> Modulation
+            values = dict(values)
+            values["modulation"] = M.depuis_loi(l[0])
+            values["loi_role"] = ""
         return values
 
     return {
@@ -322,6 +350,7 @@ def spec(preset=None):
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
+        "modulation": cibles,
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},

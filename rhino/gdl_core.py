@@ -479,7 +479,13 @@ class PreviewView(ef.Drawable):
 
 def ask_options(spec, values, doc, type_label=None):
     """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type."""
-    dlg = OptionsDialog(spec["dialog_title"], spec["general"], spec["tabs"], values,
+    tabs = list(spec["tabs"])
+    try:  # onglet Modulation, dans toutes les fenêtres (voir docs/modulation.md)
+        import gdl_modulation_fenetre
+        tabs.append(gdl_modulation_fenetre.onglet(spec))
+    except Exception as ex:
+        print("modulation : onglet indisponible (%s)" % ex)
+    dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
                         unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"),
                         type_label)
     ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
@@ -615,6 +621,10 @@ def _tag(attr, spec, values):
     attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
     for role in spec.get("roles", ()):  # générateurs (gdl_repartition) : quel bloc joue quel rôle
         attr.SetUserString(u"Rôle " + role, values.get(role) or "")
+    if values.get("modulation"):  # réglage de l'onglet Modulation, lisible dans les propriétés
+        import gdl_modulation
+        r = gdl_modulation.resume(values["modulation"])
+        attr.SetUserString("Modulation", r)
     if spec.get("texte_utilisateur"):  # ex. loi de variation d'un générateur, en JSON
         for cle, val in spec["texte_utilisateur"](values).items():
             attr.SetUserString(cle, val)
