@@ -85,6 +85,12 @@ spec = GC.spec("Barreaux")
 base = core.defaults_of(spec["tabs"], spec["general"])
 base["courbe"] = [[0, 0, 0], [6, 0, 0], [6, 3, 0]]
 lignes = []
+# règle d936286 (gdl_core) : onglets dont les champs sont grisés tant que « Aucune variation » est choisi
+import gdl_modulation_fenetre as MF
+onglets = list(spec["tabs"]) + [t for t in [MF.onglet(spec)] if t]
+inter = [t for t, ps in onglets if ps and ps[0].kind == "choice" and any(
+    v == "" and str(l).startswith("Aucune variation") for v, l in (ps[0].options or []))]
+print("Onglets : %s ; grisables par « Aucune variation » : %s" % ([t for t, _p in onglets], inter))
 if hasattr(GC, "cibles"):
     for role, lab, params in GC.cibles(base):
         print("Cibles %s : %s" % (lab, ", ".join(c[0] for c in params)))
