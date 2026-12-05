@@ -50,6 +50,8 @@ COMPOSANTS = {
               (u"Réfrigérateur 2 portes 27", u"Réfrigérateur deux portes")],
 }
 DEFAUT = dict((r, G + c[0][0]) for r, c in COMPOSANTS.items())
+ELECTROMENAGER = set(n for r in ("evier", "plaques", "hotte", "lave_vaisselle", "frigo")
+                     for n, _l in COMPOSANTS[r] if not n.startswith("Colonne"))
 LIBELLE_ROLE = {"bas": u"Meubles bas", "haut": u"Meubles hauts", "colonne": u"Colonnes",
                 "angle_bas": u"Angles (bas)", "angle_haut": u"Angles (hauts)", "evier": u"Évier",
                 "plaques": u"Plaques de cuisson", "hotte": u"Hotte", "lave_vaisselle": u"Lave-vaisselle",
@@ -94,12 +96,29 @@ def _run(nom, parametres=None):
     return [g for g in geos if g[2] != "guide"]
 
 
-def _parametres(nom, largeur=None, cote_angle=None):
-    """Réglages imposés à un meuble de cuisine Archicad pour sa place dans le linéaire."""
+# Façade des meubles bas et colonnes Archicad devant le caisson (corpusDepth) : 4,8 cm.
+FACADE = 0.048
+
+
+def _parametres(nom, largeur=None, cote_angle=None, profondeur=None):
+    """Réglages imposés à un meuble de cuisine Archicad pour sa place dans le linéaire. La profondeur
+    passe par corpusDepth (vérifié : 0,38 donne un meuble de 0,43 m, façade comprise) ; la hauteur
+    n'est pas transmise : sans le script des paramètres d'Archicad, les façades ne la suivent pas."""
     if not _meuble(nom):
-        return {}
+        # électroménager proposé : largeur A = celle de la case (sinon la hotte de 90 cm et l'évier de
+        # 81 cm débordaient de leur case de 60 sur les voisins ; vérifié : A les met à la largeur)
+        p = {"a": largeur} if largeur and nom in ELECTROMENAGER else {}
+        if profondeur and nom.startswith("Hotte"):
+            p["b"] = round(min(0.5, max(0.3, profondeur - 0.1)), 4)  # 0,50 m au-dessus de 0,60
+        return p
     p = {"bcounter": 0}
+    if profondeur and not _angle(nom) and not nom.startswith("Armoire murale"):
+        p["corpusdepth"] = round(max(0.2, profondeur - FACADE), 4)
     if _angle(nom):
+        if profondeur and not nom.startswith("Armoire murale"):
+            # ailes du meuble d'angle bas : corpusDepthLeft/Right (0,58 pour 0,60 ; vérifié : 0,38 -> 0,38)
+            q = round(max(0.2, profondeur - 0.02), 4)
+            p.update({"corpusdepthleft": q, "corpusdepthright": q})
         if cote_angle:
             p.update({"corpuslengthleft": cote_angle, "corpuslengthright": cote_angle,
                       "cabinetlengthleft": cote_angle, "cabinetlengthright": cote_angle})
@@ -171,10 +190,10 @@ class _Pose(object):
     def source(self, role, propre=""):
         return propre or self.values.get(role) or DEFAUT.get(role, "")
 
-    def definition(self, source, largeur=None, angle=None):
+    def definition(self, source, largeur=None, angle=None, profondeur=None):
         t, nom = R.nature(source)
         if t == "gdl":
-            par = _parametres(nom, largeur, angle)
+            par = _parametres(nom, largeur, angle, profondeur)
             return R.definition(self.doc, source, lambda n: _run(n, par), sorted(par.items()))
         if t == "bloc":
             return R.definition(self.doc, source)
@@ -188,7 +207,9 @@ class _Pose(object):
         if t is None:
             return None
         meuble = t == "gdl" and _meuble(nom)
-        defn = self.definition(source, l if meuble else None, self.r["angle"] if meuble else None)
+        defn = self.definition(source, l if meuble or nom in ELECTROMENAGER else None,
+                               self.r["angle"] if meuble else None,
+                               self.r["prof"] if meuble or nom in ELECTROMENAGER else None)
         if defn is None:
             return None
         bb = _boite_xf(defn, self.k)
@@ -199,6 +220,11 @@ class _Pose(object):
         if meuble:
             xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d[0], d[1], 0)),
                                        rg.Transform.Translation(0, 0, z - bb.Min.Z))
+            w = bb.Max.X - bb.Min.X
+            if w > l + 0.005:
+                # meuble Archicad plus large que sa case (l'armoire murale ne descend pas sous 0,556 m) :
+                # réduit en largeur plutôt que de déborder sur le voisin
+                xf = rg.Transform.Multiply(xf, rg.Transform.Scale(rg.Plane.WorldXY, l / w, 1.0, 1.0))
         else:
             n = C.droite(d)
             prof = self.r["prof"]
@@ -212,7 +238,7 @@ class _Pose(object):
         t, nom = R.nature(source)
         if t is None:
             return
-        defn = self.definition(source, None, self.r["angle"])
+        defn = self.definition(source, None, self.r["angle"], self.r["prof"])
         if defn is None:
             return
         bb = _boite_xf(defn, self.k)
@@ -605,6 +631,11 @@ class PlanCuisine(ef.Drawable):
                 msg = u"Tronçon %d : dépasse de %g cm, réduisez un module" % (i + 1, round(trop * 100, 1))
                 g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
                 y += 14
+        for i in C.coins_serres(pts, r["prof"], r["angle"]):
+            msg = u"Coin %d : mur trop court pour le meuble d'angle (%g cm par mur), coin laissé vide" % (
+                i + 1, round(r["angle"] * 100, 1))
+            g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
+            y += 14
 
     @staticmethod
     def _dedans(pt, poly):
@@ -704,7 +735,8 @@ def _tabs():
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
         ]),
         ("Dimensions", [
-            P("hauteur_bas", u"Hauteur des meubles bas (sous le plan)", "length", 0.9, 0.5, 1.2),
+            core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (meubles Archicad : 90 cm fixes)",
+                          "length", 0.9, 0.5, 1.2)),
             P("profondeur", u"Profondeur des meubles bas", "length", 0.6, 0.3, 1.0),
             P("ecart_hauts", u"Écart entre le plan de travail et les hauts", "length", 0.6, 0.3, 1.5),
             core.avance(P("cote_angle", u"Longueur des meubles d'angle sur chaque mur", "length", 1.0, 0.6, 1.5)),
