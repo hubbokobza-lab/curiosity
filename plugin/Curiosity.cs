@@ -97,6 +97,14 @@ namespace Curiosity
         protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl.py");
     }
 
+    /// CuriosityMurRideau : construit un mur-rideau (montants, traverses, panneaux) sur une surface.
+    [CommandStyle(Style.ScriptRunner)]
+    public class MurRideauCommand : Command
+    {
+        public override string EnglishName => "CuriosityMurRideau";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("mur_rideau.py");
+    }
+
     /// CuriosityMiseAJour : vérifie tout de suite la dernière version des objets sur GitHub.
     [CommandStyle(Style.ScriptRunner)]
     public class MiseAJourCommand : Command

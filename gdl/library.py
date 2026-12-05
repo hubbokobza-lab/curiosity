@@ -98,8 +98,9 @@ class Library(object):
                                              or self.maitre_seul(p))]
 
     # Objets dont la 3D vient du script maître (1d.gdl appelle une macro 3D), sans 3d.gdl.
-    # Garde-corps (lisses, extrémités de lisse) et meubles de cuisine (KitchenGeneralMacro).
-    MAITRE_SEUL = ("garde-corps", u"el\u00e9ments de cuisine")
+    # Garde-corps (lisses, extrémités de lisse), meubles de cuisine (KitchenGeneralMacro) et murs-rideaux
+    # (6 cadres, 2 panneaux).
+    MAITRE_SEUL = ("garde-corps", u"el\u00e9ments de cuisine", "murs rideaux")
 
     def maitre_seul(self, part):
         low = unicodedata.normalize("NFC", part.path).lower()
