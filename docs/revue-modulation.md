@@ -7,6 +7,16 @@ Essais dans Rhino 9 (Python 3.13, document « Untitled » partagé, verrou pris 
 piloté par Almond et la ligne de commande). Tout ce qui a été posé a été retiré
 (11 objets avant, 11 après, aucune définition restante). Captures : `travail/revue/modulation/`.
 
+**Deuxième passe (22 h 45).**
+- Fusions et reprises :
+  - fusion de garde-corps, `ace0d7e` : 918f5fd, c5232d3, 4002f1a, et f7baccd, qui reprend la partie
+    gdl_repartition de dispositions 44b9ce6 ;
+  - dispositions 110b08c reprise en `835b3ed` ;
+  - garde-corps d936286 reprise en `1d20246`.
+- Point 8 de la revue corrigé (`ace0d7e`, puis `a68226e`).
+- Vérifié dans Rhino 9 entre 22 h 33 et 22 h 44, verrou tenu, document propre : 144 objets avant,
+  144 après.
+
 ## Quel moteur est branché aujourd'hui
 
 - **Fenêtre** : la vue **liste** (premier modèle, `gdl_modulation.py` + `gdl_modulation_fenetre.py`).
@@ -42,29 +52,30 @@ Fichiers communs touchés :
   rien à reprendre, car ces lignes n'existent que sur `modulation`.
 - `gdl/library.py` : seulement la résolution du conflit de fusion.
 
+| Poteaux modulés en « Échelle en z » : la main courante restait à 1 m, des poteaux la dépassaient (0,59 à 1,42 m) | Sur un garde-corps, « Échelle », « Échelle en z », « Décalage vertical » et ZZYZX sortent des cibles des poteaux, barreaux et panneaux. Seule la prise « Garde-corps · Hauteur » fait varier la hauteur, et tout suit. Un réglage ancien qui les vise est ignoré, avec le message « … ignoré(e)s dans un garde-corps ; la hauteur se module par la prise « Garde-corps · Hauteur » » (`ace0d7e`) | Rhino : les cibles proposées n'ont plus ces paramètres ; échelle en z énorme ignorée (poteaux à 1,000 m), message vu |
+| Bug introduit par cette correction : la boucle des réglages ignorés écrasait la clé du bloc, et tous les poteaux sortaient à 1,1 m alors que la main courante ondulait | Variable renommée (`a68226e`) | Rhino, réglage d'essai complet : poteaux de 0,59 à 1,42 m, main courante de 0,55 à 1,42 m, barreaux et teintes qui suivent (`travail/modulation_py3.png`) |
+| Règle commune d936286 (champs grisés par « Aucune variation ») | Reprise ; l'onglet Modulation n'est pas concerné (son premier champ n'est pas un choix) | Rhino : aucun onglet du garde-corps n'est grisable par cette règle ; Modulation reste actif |
+
 Tests unitaires ajoutés (`tools/test_modulation.py`) : amplitude ±10⁶, fréquence nulle, formule
 infinie, couleur d'une valeur infinie, hauteur négative ou énorme, échelle négative dans le patch.
 
 ## (b) Défauts trouvés et non corrigés
 
-1. **Moyen : poteaux modulés en « Échelle en z », main courante fixe.** Avec le réglage d'essai
-   (LFO + formule sur l'échelle en z des poteaux), les poteaux vont de 0,59 à 1,42 m mais la main
-   courante reste à 1 m : des poteaux la dépassent, d'autres ne l'atteignent pas. La prise
-   « Garde-corps · Hauteur » fait la même chose proprement, puisque tout suit. Correction possible :
-   retirer l'échelle en z des cibles des poteaux et des barreaux, ou la réserver aux réglages
-   avancés.
-2. **Faible : nom du bloc différent de la branche garde-corps** (`…6058801f09` au lieu de
-   `…7052205a7c`), à géométrie égale : l'onglet Variation a disparu des réglages. Un garde-corps posé
+1. **Faible : nom du bloc différent de la branche garde-corps** à géométrie égale : l'onglet Variation a disparu des réglages, et le nom dépend aussi
+   de la version du générateur (c5232d3). Un garde-corps posé
    avec la branche garde-corps seule aura une nouvelle définition à sa prochaine modification. Rien ne
    change à l'écran.
-3. **Faible : paramètres GDL modulés non bornés.** Les dimensions d'un composant (A, B, ZZYZX…) ne
+2. **Faible : paramètres GDL modulés non bornés.** Les dimensions d'un composant (A, B, ZZYZX…) ne
    suivent que les min et max du lien. Une profondeur énorme donne un composant énorme, sans message.
-4. **Faible : borne haute large.** Une échelle bornée à 20 donne encore des barreaux de 20 m qui
-   traversent la main courante. C'est borné, mais pas « juste ».
-5. **Interface : le message des valeurs bornées n'apparaît que dans la ligne de commande,** pas dans
+3. **Interface : le message des valeurs bornées n'apparaît que dans la ligne de commande,** pas dans
    la fenêtre.
 
 ## (c) Ce que je n'ai PAS pu vérifier
+
+- **Incident (22 h 00)** : un essai Rhino est parti sans verrou. J'ai voulu reprendre un verrou
+  garde-corps de plus de 15 minutes ; l'écriture a été refusée, mais l'appel Almond, lancé en même
+  temps, a tourné. Il n'a rien laissé dans le document (141 objets avant, 141 après), et c'est lui
+  qui a révélé le bug des poteaux. Ensuite, le verrou n'a été pris que quand le fichier était absent.
 
 - **Les gestes à la souris dans l'onglet** : ajouter ou retirer un module, ouvrir les listes
   déroulantes, brancher un module. Les listes ne s'ouvrent pas quand on pilote Rhino en arrière-plan.
@@ -91,7 +102,10 @@ infinie, couleur d'une valeur infinie, hauteur négative ou énorme, échelle n�
    « Modulation : valeurs trop fortes ramenées dans les limites (hauteur : …) ».
 4. **Fréquence nulle.** Dans l'essai 2, mettre « Périodes » du LFO à 0. Tous les poteaux ont la même
    hauteur, sans erreur.
-5. **Objet seul.** Poser une table (ou tout objet de la bibliothèque) et ouvrir ses options : pas
+5. **Plus d'échelle en z pour les poteaux.** Dans « Brancher un module », choisir « Poteaux » : la
+   liste des paramètres ne propose ni « Échelle », ni « Échelle en z », ni « Décalage vertical ».
+   La hauteur se règle par « Garde-corps » → « Hauteur (m) ».
+6. **Objet seul.** Poser une table (ou tout objet de la bibliothèque) et ouvrir ses options : pas
    d'onglet Modulation.
-6. **Annulation.** Après l'essai 2, faire Ctrl+Z une fois. Le garde-corps modulé disparaît en entier,
+7. **Annulation.** Après l'essai 2, faire Ctrl+Z une fois. Le garde-corps modulé disparaît en entier,
    et il ne reste aucun bloc « Curiosity teinte … » dans le gestionnaire de blocs (à purger sinon).
