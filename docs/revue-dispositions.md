@@ -12,7 +12,7 @@ Branche `dispositions`. `origin/main` y est intégré (fusion `592b0ee`). Le seu
 | **Graphe de loi muet** : il ne disait pas ce qui varie. | Le graphe affiche en tête le nom de ce qui varie, par exemple « Rotation (°) ». | `110b08c` |
 | **Variation invisible au premier essai.** Le début et la fin valaient 0 et 1 : choisir « Rotation » donnait 1° d'écart, et on croyait que rien ne marchait. | Quand on choisit ce qui varie, la fenêtre propose une plage visible : rotation 0 → 30°, échelles 1 → 1,2, décalage 0 → 0,1 m. Les valeurs déjà réglées à la main restent. Libellés : « Linéaire (du début à la fin) » au lieu de « Linéaire de a à b », « Décalage vertical (m) ». | `44b9ce6` |
 
-Repris des autres branches : cuisine `0d93012` (« Remplissage automatique » retiré du menu « Choisir un bloc… », commit `f654352` ici) et garde-corps `918f5fd` (`le_long`, commit `9013335` ici ; aucune disposition n'appelle `le_long`).
+Repris des autres branches : catalogue (fusion `5214585` : correctif TUBE du moteur, fenêtre d'options allégée, `tools/controle_rhino.py`), garde-corps `d936286` (champs de Variation grisés, `1fb0bb7` ici), cuisine `0d93012` (« Remplissage automatique » retiré du menu « Choisir un bloc… », commit `f654352` ici) et garde-corps `918f5fd` (`le_long`, commit `9013335` ici ; aucune disposition n'appelle `le_long`).
 
 Fichiers communs modifiés, à faire reprendre par les autres branches :
 
@@ -23,7 +23,7 @@ Fichiers communs modifiés, à faire reprendre par les autres branches :
 
 | Défaut | Gravité |
 |---|---|
-| **Onglet Variation encore actif sans variation.** Avec « Aucune variation », les champs Paramètre, Loi, Début et Fin restent actifs alors qu'ils n'ont aucun effet. Il faudrait que `gdl_core` sache griser un champ selon un autre ; c'est un changement d'interface commune, non fait. | moyenne (gêne, ne casse rien) |
+| **Onglet Variation encore actif sans variation.** Corrigé dans le code commun par garde-corps (`d936286`, repris ici en `1fb0bb7`) : les champs sont grisés tant que « Aucune variation » est choisi. Pas encore vu à l'écran. | réglé, à voir |
 | **Rangs de sièges sans contrôle d'espacement.** Une « largeur d'une place » plus petite que le siège (par exemple 0,40 m pour une chaise pliante de 0,46 m) fait chevaucher les sièges sans message. Même chose pour l'écart entre rangs. | moyenne |
 | **Liste « Paramètre qui varie » sans regroupement.** Les transformations et les paramètres de l'objet GDL y sont mélangés (« Largeur (A) »…), sans séparateur. | faible |
 | **Menu sans séparateur** entre les éléments proposés et les autres sources. Il n'y en a qu'un, avant « Aucun ». | faible |
