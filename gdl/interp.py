@@ -9,6 +9,7 @@ from . import matrix as M
 from .lexer import logical_statements
 import copy
 from .params import GArray, GDict, garray_of
+from . import binaire
 from .polyline import contours_from_status
 from .scene import Scene, Shape
 
@@ -178,6 +179,13 @@ GLOBALS = {
     "wall_comps_name": "", "wall_direction": 0.0,
     "wido_sill": 0.0, "wido_reveal_side": 0.0, "wido_orig_dist": 0.0, "wido_position": 0.0,
     "wido_frame_thickness": 0.0, "wido_reveal_on": 0.0, "wido_right_jamb": 0.0, "wido_left_jamb": 0.0,
+}
+
+# Globales GLOB_ dont 0 ne convient pas. Options de vue du modèle : murs-rideaux en 3D détaillé
+# (DETLEVEL3D_DETAILED = 4) ; à 0, panneaux et cadres sortaient en simple plan.
+GLOB_DEFAUTS = {
+    "glob_mvo_cwpanel_detlevel": 4.0, "glob_mvo_cwframe_detlevel": 4.0,
+    "glob_mvo_cwacc_detlevel": 4.0, "glob_mvo_cwjunct_detlevel": 4.0,
 }
 
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
@@ -353,7 +361,18 @@ class Interpreter(object):
         for k, v in (overrides or {}).items():
             env[k.lower()] = garray_of(v)
         self._run_scripts(part, env)
+        self._epaisseur_probable()
         return self.scene
+
+    EPAISSEUR_PROBABLE = 0.01  # m
+
+    def _epaisseur_probable(self):
+        # Objet fait seulement de contours à plat (POLY_ : Tapis…) : Archicad le montre sans épaisseur.
+        # Dans Rhino on lui donne une épaisseur probable de 1 cm, pour qu'il soit un solide visible.
+        sh = self.scene.shapes
+        if sh and all(s.kind == "poly" for s in sh):
+            for s in sh:
+                s.kind, s.params = "prism", dict(s.params, h=self.EPAISSEUR_PROBABLE)
 
     def run_ui(self, part, values=None, modpar=""):
         """Exécute script maître + script des valeurs (vl.gdl).
@@ -423,6 +442,7 @@ class Interpreter(object):
             if sc is None:
                 continue
             fr = Frame(sc, env, part.name, len(self.tf))
+            fr.dossier = getattr(part, "path", None)
             cut_base = len(self.cuts)
             mesh_saved, self.mesh = self.mesh, {"v": [], "e": [], "p": []}
             try:
@@ -466,7 +486,7 @@ class Interpreter(object):
         if name == "nsp":
             return float(len(self.put))
         if name.startswith("glob_"):
-            return 0.0
+            return GLOB_DEFAUTS.get(name, 0.0)
         if name in GLOBALS:
             return GLOBALS[name]
         if name in self.hote:
@@ -1377,6 +1397,22 @@ class Interpreter(object):
         if verts and polys:
             self._emit("body", fr, {"vertices": [M.apply(self.m, q) for q in verts], "polygons": polys},
                        matrix=M.IDENTITY)
+
+    def c_binary(self, v, fr, s):
+        # BINARY mode, section[, corps] : maillage enregistré dans binaries/binary3d.bin de l'objet (mode 0).
+        # Sans 3e valeur, tous les corps ; sinon le corps n° (Chaise design 5 : 1 assise, 2 piètement).
+        if v and int(v[0]) != 0:
+            self.warn("commands", "binary")
+            return
+        dossier = getattr(fr, "dossier", None)
+        tous = binaire.corps(dossier) if dossier else []
+        if not tous:
+            self.warn("commands", "binary")
+            return
+        choix = int(round(v[2])) if len(v) > 2 else 0
+        for i, (verts, polys) in enumerate(tous):
+            if choix in (0, i + 1):
+                self._body(fr, verts, polys)
 
     def c_pyramid(self, v, fr, s):
         # PYRAMID n, h, mask, x1, y1, s1, ... : base polygonale en z = 0, sommet en (0, 0, h)
