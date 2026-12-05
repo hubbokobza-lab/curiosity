@@ -23,6 +23,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,
 main{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
 h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}
 h2{font-size:17px;margin:34px 0 10px}
+h3{font-size:14.5px;margin:20px 0 8px}
+ol{margin:6px 0;padding-left:20px;color:var(--mute)}
 .sub{color:var(--mute)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:18px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
@@ -69,6 +71,60 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 <div class="sub">Versions précédentes, sur le serveur de l'agence : <a href="archives-diag/index.html">archives-diag/</a> (une copie datée à chaque mise à jour).</div>
 <div class="kpis" id="kpis"></div>
 <div class="bar" id="bar"></div>
+
+<h2>Recette avant publication</h2>
+<div class="card">
+  <div class="finding"><span class="tag g2">Hubert</span><div><b>Tout essayer dans Rhino 7 avant de publier le plugin</b>
+    <p>Le code de l'interpréteur et de Rhino est dans le paquet du plugin : les corrections ci-dessous n'arrivent chez les utilisateurs qu'avec une nouvelle version (0.3.1). Pour les essayer sans rien publier :</p>
+    <ol>
+      <li>Dans <b>Rhino 7</b> (Curiosity n'y est pas installé), glisser <code>~/Desktop/GDL-Rhino-main/plugin/bin/Curiosity.rhp</code> dans la fenêtre. C'est le plugin de développement.</li>
+      <li>Taper <code>CuriosityDev</code> et choisir <b>Main</b> (ce qui sera publié) ou <b>Recette</b> (main et toutes les branches réunies). <b>Paquet</b> revient au code installé ; <b>Branche</b> lit une seule branche.</li>
+      <li>Lancer <code>Curiosity</code> : la ligne de commande indique le dossier lu.</li>
+    </ol>
+    <p>La branche <code>recette</code> réunit <code>main</code> et les sept branches de famille. Elle sert seulement à vérifier que tout cohabite et ne rejoint jamais <code>main</code>. Les cases cochées restent dans ce navigateur : dis-moi ce qui est vérifié pour que je l'inscrive au journal.</p></div></div>
+</div>
+<h3>Main : ce que la version 0.3.1 apportera</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>Vérifié</th><th>Objet ou fonction</th><th>Ce qu'on doit voir</th></tr></thead>
+  <tbody>
+      <tr><td><input type="checkbox" class="rec" data-id="tri"></td><td><b>Tri par provenance</b></td><td>Sélecteur : le menu à côté de la recherche ne montre que Archicad, Boîte à Part ou Poly Haven.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="vitrine"></td><td><b>Objets disproportionnés</b></td><td>Vitrine, Lave-linge, Hotte, Berceau, Transat à leur taille réelle (moins de 2 m).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="cuisson"></td><td><b>Table de cuisson à gaz</b></td><td>Environ 60 à 90 cm, et non 91 m.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="rivage"></td><td><b>Lampes Rivage</b></td><td>Rivage 29 : 29 cm de diamètre ; Rivage 22 : 22 cm.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="complets"></td><td><b>Panneau angle MR, Poutre à treillis, Terrain de football</b></td><td>Entiers, sans pièce manquante.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="chaise5"></td><td><b>Chaise design 5</b></td><td>Coque, assise et piètement (75 × 68 × 75 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="chaise1"></td><td><b>Chaise design 1</b></td><td>Assise et pieds bois (50 × 53 × 71 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="mr"></td><td><b>Éléments de mur-rideau</b></td><td>Panneaux et cadres en volume, pas en simple plan.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="tapis"></td><td><b>Tapis</b></td><td>1 cm d'épaisseur.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="coupes"></td><td><b>Coupes à trois valeurs</b></td><td>Chevron courbe RM visible ; receveur de la Cabine de douche entier ; Persienne sans pièce flottante.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="table"></td><td><b>Table ronde</b></td><td>Cadre évidé sous le plateau (120 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="tole"></td><td><b>Tôle profilée</b></td><td>A une épaisseur.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="gc"></td><td><b>Panneau de garde-corps</b></td><td>Se construit.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="texte"></td><td><b>Texte 3D</b></td><td>Le texte apparaît en volume.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="reconst"></td><td><b>Objets posés avant la mise à jour</b></td><td>Modifier un objet posé avec la 0.3.0 : il est reconstruit avec la nouvelle géométrie.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="r7"></td><td><b>Rhino 7</b></td><td>Ouvrir le catalogue et poser trois objets sans erreur.</td></tr>
+  </tbody>
+</table></div>
+<h3>Recette : les branches ensemble</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>Vérifié</th><th>Branche</th><th>Essai</th></tr></thead>
+  <tbody>
+      <tr><td><input type="checkbox" class="rec" data-id="b-gc"></td><td><b>Garde-corps</b></td><td>Poser un garde-corps le long d'une courbe ; changer le barreau pour un bloc ; faire varier un paramètre.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-disp"></td><td><b>Dispositions</b></td><td>Chaises autour d'une table ; remplacer la chaise ; fenêtre d'options.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-cuisine"></td><td><b>Cuisine</b></td><td>Cuisine sur un tracé en L ; changer un module ; clic dans le plan.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-mr"></td><td><b>Mur-rideau</b></td><td>CuriosityMurRideau sur une surface plane, puis sur une surface à double courbure détourée ; carte d'écart de planéité.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-fp"></td><td><b>Fenêtres et portes</b></td><td>Poser Fenêtre 27 et Porte 27 dans un mur : le mur est percé.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-esc"></td><td><b>Escaliers</b></td><td>CuriosityEscalier sur une polyligne en L ; déplacer un point de la courbe : l'escalier suit (Historique).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-poi"></td><td><b>Poignées</b></td><td>CuriosityPoignees sur la Table rectangulaire 01 ; tirer une poignée change la longueur ; Ctrl+Z.</td></tr>
+  </tbody>
+</table></div>
+<script>
+document.querySelectorAll("input.rec").forEach(function(c){
+  var k="curiosity-recette:"+c.dataset.id;
+  c.checked=localStorage.getItem(k)==="1";
+  c.addEventListener("change",function(){localStorage.setItem(k,c.checked?"1":"0")});
+});
+</script>
 
 <h2>Relecture critique</h2>
 <div class="card">
@@ -148,6 +204,7 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>05/12/2026</b> : <b>recette avant publication.</b> Nouvelle commande <code>CuriosityDev</code> : le plugin de développement lit le code de main, de la recette ou d'une branche du serveur, sans rien publier (Rhino 7). Branche <code>recette</code> : main et les sept branches de famille réunies. Conflits résolus en gardant les deux côtés : générateurs dans le sélecteur, fenêtre d'options, interpréteur (globales des portes et fenêtres, cuisine, mur-rideau), plugin (escalier et <code>CuriosityDev</code>). Liste de recette en tête de cette page.</li>
   <li><b>05/12/2026</b> : <b>tableau de bord archivé à chaque étape.</b> Une copie datée de cette page est gardée sur le serveur dans <code>archives-diag/</code> (non versionné), avec un index des versions. La tenue de la page suit désormais un skill commun à Curiosity et Paris-graphie (<code>tableau-de-bord</code>).</li>
   <li><b>05/12/2026</b> : <b>point des branches</b>. Mur-rideau : pose sur n'importe quelle surface, testée sur une voile de 600 m² dans Rhino 7. Fenêtres et portes : pose dans un mur percé, testée dans Rhino 9. Les deux branches ont repris <code>main</code>. Fenêtres et portes signalait que le calcul des arcs de <code>main</code> réduisait un cercle complet à rien (arc dont le point final retombe sur le départ). Correction reportée dans <code>main</code> (<code>gdl/polyline.py</code>) : aucun objet du diagnostic ne change, le cas ne se présente que dans les portes et fenêtres.</li>
   <li><b>05/12/2026</b> : <b>les 20 objets bloquants sont supprimés</b>, après vérification dans Archicad 28. Archicad refuse de poser seuls le Conduit cheminée (rond, rectangulaire) et la Niche mur rectangulaire : ce sont des suppléments de mur. Posés dans un mur, ils n'ont aucune forme 3D propre : ils ne font que creuser le mur, et le conduit rond se réduit à deux rectangles sur ses faces. Les Têtes de mur enrobée, enveloppée et retournée habillent la fin d'un mur composite. Les deux Cadres profilés de mur-rideau tracent un profil du Gestionnaire de profils du projet. Les 12 Modèles LPM sont des gabarits vides. Rien de tout cela n'a de forme sans le mur ou le projet Archicad. Le nouveau niveau « Supprimé » (<code>tri_manuel.csv</code>, <code>gdl/niveau.py</code>) les retire du catalogue, des objets publiés et de ce diagnostic. <b>PolyOperations</b> est refait en Python (<code>gdl/polyops.py</code>) : la Table ronde a son cadre évidé, la Tôle profilée son épaisseur. La boucle <code>DO … WHILE</code> est prise en charge (Panneau de garde-corps). Il ne reste aucun objet bloquant.</li>
