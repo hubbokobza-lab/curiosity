@@ -16,6 +16,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Modifié
 - **Nouveaux objets toutes les heures** au lieu d'une fois par jour : le plugin regarde s'il existe une nouvelle version des objets au plus une fois par heure. `CuriosityMiseAJour` vérifie tout de suite.
 
+- **20 objets retirés** des objets publiés : suppléments de mur (conduits de cheminée, niche), trois têtes de mur, deux cadres profilés de mur-rideau et les gabarits vides « Modèles LPM ». Ils n'ont aucune forme sans un mur ou un projet Archicad ; ils n'étaient de toute façon jamais proposés.
+
 ### Corrigé
 - **Objets disproportionnés** : 25 objets retrouvent leur taille réelle (Vitrine, Lave-linge, Sèche-linge, Hotte, Berceau, Transat, Chaise de bureau 1…), grâce à une meilleure lecture des arcs.
 - **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.

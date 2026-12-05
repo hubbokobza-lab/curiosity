@@ -2,10 +2,12 @@ Nom;Décision;Motif
 Conduit 27;Avancé;Conduit de cheminée : élément de construction
 Tête de mur chanfreinée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
 Tête de mur courbe 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
-Tête de mur enrobée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
-Tête de mur enveloppée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur enrobée 27;Supprimé;Tête de mur : habille la fin d'un mur composite, aucune forme hors d'Archicad
+Tête de mur enveloppée 27;Supprimé;Tête de mur : habille la fin d'un mur composite, aucune forme hors d'Archicad
 Tête de mur pointue 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
-Tête de mur retournée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
-Niche mur rectangulaire 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
-Conduit cheminée rectangulaire 27;Écarté;Dépend d'un mur Archicad (supplément de mur)
-Conduit cheminée rond 27;Écarté;Dépend d'un mur Archicad (supplément de mur)
+Tête de mur retournée 27;Supprimé;Tête de mur : habille la fin d'un mur composite, aucune forme hors d'Archicad
+Niche mur rectangulaire 27;Supprimé;Supplément de mur : creuse le mur, aucune forme 3D propre (vérifié dans Archicad 28)
+Conduit cheminée rectangulaire 27;Supprimé;Supplément de mur : creuse le mur, aucune forme 3D propre (vérifié dans Archicad 28)
+Conduit cheminée rond 27;Supprimé;Supplément de mur : creuse le mur, aucune forme 3D propre (vérifié dans Archicad 28)
+Cadre profilé 27;Supprimé;Cadre de mur-rideau tracé d'après un profil du Gestionnaire de profils d'Archicad
+Cadre profilé vitrage bout à bout́ 27;Supprimé;Cadre de mur-rideau tracé d'après un profil du Gestionnaire de profils d'Archicad
