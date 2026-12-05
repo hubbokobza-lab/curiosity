@@ -39,7 +39,7 @@ CAS = [
 
 try:
     import scriptcontext as sc
-    import Rhino, Rhino.Geometry as rg, Rhino.DocObjects as rdo
+    import Rhino, Rhino.Geometry as rg, Rhino.DocObjects as rdo, System
     import gdl_core as core, gdl_cuisine as K, gdl_cuisine_plan as C, gdl_repartition as R
     doc = sc.doc
     log("document :", doc.Name, "objets :", doc.Objects.Count, "unité :", doc.ModelUnitSystem)
@@ -80,7 +80,11 @@ try:
                 best = (dist, s)
         return best[1]
 
-    attr = rdo.ObjectAttributes()
+    k = core.unit_factor(doc)  # unités du document par mètre
+    calque = doc.Layers.FindName("REVUE_CUISINE")
+    li = calque.Index if calque is not None else doc.Layers.Add("REVUE_CUISINE", System.Drawing.Color.Black)
+    defs_avant = set(d.Id for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted)
+    Y0 = -800.0  # loin des objets des autres sessions (m)
     ox = 0.0
     poses = []
     for nom, var in CAS:
@@ -157,11 +161,12 @@ try:
         idx, name = core.ensure_definition(doc, sp, v)
         a = rdo.ObjectAttributes()
         core._tag(a, sp, v)
-        oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(ox, 0, 0), a)
+        a.LayerIndex = li
+        oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(ox * k, Y0 * k, 0), a)
         bb = doc.Objects.FindId(oid).Geometry.GetBoundingBox(True)
         n0 = C.droite(C.segments(pts)[0][3])
         poses.append((nom, oid, bb, n0))
-        ox += 10.0
+        ox += 12.0
     doc.Views.Redraw()
 
     # captures
@@ -191,6 +196,10 @@ try:
             if bmp is not None:
                 bmp.Save(f)
                 log("capture", f)
+    nouv = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Id not in defs_avant]
+    log("définitions créées :", len(nouv))
+    with open(os.path.join(RACINE, "cache", "revue_cuisine_defs.json"), "w") as f:
+        json.dump(nouv, f)
     log("")
     log("OK")
 except Exception:
