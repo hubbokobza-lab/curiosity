@@ -19,29 +19,24 @@ import escalier_plan as ep
 pt = rg.Point3d
 BETON, LIMONS = "beton", "limons"
 
+FORMES_TYPES = [f for f in ep.FORMES if f[0] != ep.COURBE]   # la courbe a sa propre fenêtre
+LIMITES = ("Non traités : paliers aux angles de la ligne de foulée (les tournants sont balancés), "
+           "hauteur d'échappée (à vérifier sous la trémie)")
+
 GENERAL = [
-    P("forme", "Forme", "choice", ep.DROIT, options=ep.FORMES),
+    P("forme", "Forme", "choice", ep.DROIT, options=FORMES_TYPES),
     P("sens", "Sens du tournant", "choice", ep.GAUCHE, options=[(ep.GAUCHE, "À gauche"), (ep.DROITE, "À droite")]),
-    P("hauteur", "Hauteur à monter", "length", 2.80, 0.3, 12.0),
+    P("hauteur", "Hauteur à franchir (sol fini à sol fini)", "length", 2.80, 0.3, 12.0),
     P("largeur", "Largeur entre murs (emmarchement)", "length", 1.20, 0.5, 4.0),
     P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
     P("h_marche", "Hauteur de marche", "length", 0.165, 0.10, 0.25),
     P("giron", "Giron", "length", 0.28, 0.15, 0.45),
     P("reglement", "Règlement", "choice", "collectif", options=[(k, lab) for k, lab, _r in ep.REGLES]),
     P("blondel", "Giron selon Blondel (2h + g = 63 cm)", "bool", 0),
-    P("info_blondel", "2h + g (calculé)", "length", 0.63),
-    P("info_reculement", "Longueur en plan (calculée)", "length", 4.2),
-    P("verif", "Contrôle", "string", ""),
+    P("verif", "Résultat (calculé)", "string", ""),
 ]
 
 TABS = [
-    ("Ligne de foulée", [
-        P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
-        P("longueur_foulee", "Longueur de la ligne de foulée (courbe, calculée)", "length", 0.0),
-        P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
-        P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
-        P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
-    ]),
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
@@ -103,6 +98,11 @@ def constrain(v, changed=""):
                 g = min(g, r["gmax"])
         v["giron"] = round(g, 4)
     v["info_blondel"] = round(2 * h + v["giron"], 4)
+    bloque = ep.bloquants(v) if courbe else []
+    v["_bloque"] = " ; ".join(bloque)
+    if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
+        v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
+        return v
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
@@ -110,7 +110,18 @@ def constrain(v, changed=""):
         reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
         v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
     ecarts = ep.controle(v, res)
-    v["verif"] = "À revoir : " + " ; ".join(ecarts) if ecarts else ("Conforme" if r else "")
+    cm = lambda x: ("%.1f" % (x * 100)).replace(".", ",")
+    chiffres = "%d hauteurs de %s cm, giron %s cm, 2h + g = %s cm" % (n, cm(h), cm(v["giron"]), cm(v["info_blondel"]))
+    if courbe:
+        chiffres += ", foulée %s m" % ("%.2f" % L).replace(".", ",")
+    if not r and not (0.60 - ep.TOL <= v["info_blondel"] <= 0.64 + ep.TOL):
+        ecarts.append("pente hors de la règle de Blondel (2h + g = %s cm, 60 à 64 cm)" % cm(v["info_blondel"]))
+    if ecarts:
+        etat = "À revoir : " + " ; ".join(ecarts)
+    else:
+        lab = [l for k, l, _r in ep.REGLES if k == v.get("reglement")]
+        etat = ("Conforme : " + lab[0].lower()) if r and lab else "Aucun contrôle du règlement"
+    v["verif"] = chiffres + ". " + etat + ". Échappée non vérifiée."
     return v
 
 
@@ -341,6 +352,8 @@ def _fleche(r):
 
 
 def build(v):
+    if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
+        return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
     r = ep.plan(v)
     cm, cs = v["c_marches"], v["c_structure"]
     if v.get("structure") == LIMONS:
@@ -379,6 +392,8 @@ SPEC = {
 
 def spec_variante(forme):
     """SPEC dont la forme par défaut est forme (variantes du sélecteur, « Changer de type »)."""
+    if forme == ep.COURBE:
+        return spec_courbe()
     s = dict(SPEC)
     s["general"] = [P(p.name, p.label, p.kind, forme, p.lo, p.hi, p.options) if p.name == "forme" else p
                     for p in GENERAL]
@@ -389,22 +404,53 @@ def spec_variante(forme):
 SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du document
 
 
+# Fenêtre de l'escalier sur courbe : seulement ce qui agit (la forme et le giron viennent de la courbe).
+GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "nb_hauteurs", "h_marche", "reglement", "verif")]
+TAB_FOULEE = ("Ligne de foulée", [
+        P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
+        P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
+        P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
+        P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
+        P("t_limites", LIMITES, "title"),
+    ])
+TABS_COURBE = [TAB_FOULEE] + [t for t in TABS if t[0] != "Forme"]
+
+
 def spec_courbe():
-    return spec_variante(ep.COURBE)
+    s = dict(SPEC)
+    s["general"], s["tabs"] = GENERAL_COURBE, TABS_COURBE
+    return s
 
 
-def lire_foulee(doc, crv):
-    """Courbe Rhino -> (point de départ, [(x, y)] en mètres relatifs au départ, en plan)."""
+def lire_foulee(doc, crv, notes=None):
+    """Courbe Rhino -> (point de départ, [(x, y)] en mètres relatifs au départ, en plan).
+    Toute courbe ouverte : droite, polyligne, arc, NURBS de degré 2 ou 3, polycourbe. Une courbe qui
+    n'est pas à plat est projetée sur le plan horizontal de son départ (notes reçoit la remarque)."""
     k = core.unit_factor(doc)
     s = crv.PointAtStart
-    pl = None
-    if crv.TryGetPolyline()[0]:
-        pl = list(crv.TryGetPolyline()[1])
+    tol = doc.ModelAbsoluteTolerance
+    bb = crv.GetBoundingBox(False)
+    if bb.Max.Z - bb.Min.Z > tol:
+        crv = crv.DuplicateCurve()
+        crv.Transform(rg.Transform.PlanarProjection(rg.Plane(s, rg.Vector3d.ZAxis)))
+        if notes is not None:
+            notes.append("courbe mise à plat sur le plan horizontal de son départ (écart de hauteur %.0f cm)"
+                         % ((bb.Max.Z - bb.Min.Z) / k * 100))
+    ok, poly = crv.TryGetPolyline()
+    if ok:
+        pl = list(poly)
     else:
-        pc = crv.ToPolyline(doc.ModelAbsoluteTolerance * 2, math.radians(3), 0, 0)
+        pc = crv.ToPolyline(tol * 2, math.radians(3), 0, 0)
         ok, poly = pc.TryGetPolyline() if pc is not None else (False, None)
         pl = list(poly) if ok else [crv.PointAtStart, crv.PointAtEnd]
     return s, [((p.X - s.X) / k, (p.Y - s.Y) / k) for p in pl]
+
+
+def refus_courbe(crv):
+    """Cause qui interdit d'utiliser cette courbe comme ligne de foulée, ou None."""
+    if crv.IsClosed:
+        return "la courbe est fermée ; une ligne de foulée va du départ (bas) à l'arrivée (haut)"
+    return None
 
 
 def poser_sur_courbe(doc, curve_id):
@@ -416,12 +462,23 @@ def poser_sur_courbe(doc, curve_id):
         print("Curiosity : la ligne de foulée doit être une courbe.")
         return None
     spec = spec_courbe()
-    s, pts = lire_foulee(doc, crv)
+    refus = refus_courbe(crv)
+    if refus:
+        print("Curiosity : escalier impossible : " + refus + ".")
+        return None
+    notes = []
+    s, pts = lire_foulee(doc, crv, notes)
+    for n_ in notes:
+        print("Curiosity : " + n_ + ".")
     v = core.defaults_of(spec["tabs"], spec["general"])
+    v["forme"] = ep.COURBE
     v["_foulee"] = pts
     v = constrain(v, "")
     v = core.ask_options(spec, v, doc)
     if v is None or v == core.SWAP:
+        return None
+    if v.get("_bloque"):
+        print("Curiosity : escalier non posé, impossible : " + v["_bloque"] + ".")
         return None
     idx, _n = core.definition_propre(doc, spec, v)
     attr = rdo.ObjectAttributes()
@@ -450,8 +507,14 @@ def recalculer(doc, curve_ids):
             continue
         v = core.defaults_of(spec["tabs"], spec["general"])
         v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
-        _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
-        v = constrain(v, "")
+        refus = refus_courbe(crv.Geometry)
+        if not refus:
+            _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
+            v = constrain(v, "")
+            refus = v.get("_bloque")
+        if refus:   # l'escalier garde sa forme précédente : on ne construit pas un escalier faux
+            print("Curiosity : escalier non recalculé, impossible : " + refus + ". Annulez (Ctrl+Z) ou corrigez la courbe.")
+            continue
         if core.modifier_sur_place(doc, o, spec, v):
             n += 1
     return n

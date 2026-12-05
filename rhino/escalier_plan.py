@@ -243,6 +243,9 @@ def volees_de(marches):
     return out
 
 
+TOL = 5e-4   # 0,5 mm : un giron de 27,99 cm affiché 28,0 cm n'est pas signalé
+
+
 def controle(v, res=None):
     """Liste des écarts à la règle choisie (vide : conforme)."""
     r = regle(v.get("reglement", "libre"))
@@ -252,9 +255,9 @@ def controle(v, res=None):
     h, g, W = res["h"], res["giron"], res["largeur"]
     cm = lambda x: "%.1f cm" % (x * 100)
     e = []
-    if h > r["hmax"] + 1e-6:
+    if h > r["hmax"] + TOL:
         e.append("hauteur %s > %s" % (cm(h), cm(r["hmax"])))
-    if h < r["hmin"] - 1e-6:
+    if h < r["hmin"] - TOL:
         e.append("hauteur %s < %s" % (cm(h), cm(r["hmin"])))
     gs = [("giron", g)]
     bal = [m for m in res["marches"] if m["type"] == "balancee"]
@@ -262,7 +265,7 @@ def controle(v, res=None):
     if bal and "longueur" in res:
         # ligne de foulée : giron constant ; côté extérieur : giron maximal des balancées
         ext = max(max(longueur(m["gauche"]), longueur(m["droite"])) for m in bal)
-        if ext > 0.42 + 1e-6 and r["foulee"] is not None:
+        if ext > 0.42 + TOL and r["foulee"] is not None:
             e.append("giron extérieur des balancées %s > 42 cm" % cm(ext))
     elif bal:
         # giron des balancées sur la ligne de foulée (arc autour du pivot) et giron extérieur
@@ -270,19 +273,19 @@ def controle(v, res=None):
         ang = math.pi / 2.0 / len(bal)
         gs.append(("giron balancé sur la foulée", df * ang))
         ext = max(sum(_dist(a, b) for a, b in zip(m["droite"], m["droite"][1:])) for m in bal)
-        if ext > 0.42 + 1e-6 and r["foulee"] is not None:
+        if ext > 0.42 + TOL and r["foulee"] is not None:
             e.append("giron extérieur des balancées %s > 42 cm" % cm(ext))
     for nom, gg in gs:
-        if gg < r["gmin"] - 1e-6:
+        if gg < r["gmin"] - TOL:
             e.append("%s %s < %s" % (nom, cm(gg), cm(r["gmin"])))
-        if r["gmax"] and gg > r["gmax"] + 1e-6:
+        if r["gmax"] and gg > r["gmax"] + TOL:
             e.append("%s %s > %s" % (nom, cm(gg), cm(r["gmax"])))
         b = 2 * h + gg
-        if not (0.60 - 1e-6 <= b <= 0.64 + 1e-6):
+        if not (0.60 - TOL <= b <= 0.64 + TOL):
             e.append("2h + g = %s hors 60-64 cm (%s)" % (cm(b), nom))
-    if W < r["lmin"] - 1e-6:
+    if W < r["lmin"] - TOL:
         e.append("largeur %s < %s entre murs" % (cm(W), cm(r["lmin"])))
-    if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + 1e-6:
+    if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + TOL:
         e.append("débord de nez %s > %s" % (cm(v["nez"]), cm(r["nez"])))
     for nb in volees_de(res["marches"]):
         if r["vmax"] and nb > r["vmax"]:
@@ -514,3 +517,103 @@ def calcul_courbe(v):
     fl = [(p[0], p[1], h * (1.0 + c / g)) for p, c in zip(pts, cum)]
     return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": marches,
             "arrivee": arrivee, "foulee": fl, "longueur": L}
+
+
+# -- Blocages : cas où l'escalier ne peut pas être construit (message, et pas d'escalier faux) -----
+GIRON_IMPOSSIBLE = 0.15   # en dessous, on ne pose pas le pied : pas d'escalier
+
+
+def _seg_coupe(a, b, c, d):
+    def cr(o, p, q):
+        return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+    d1, d2, d3, d4 = cr(c, d, a), cr(c, d, b), cr(a, b, c), cr(a, b, d)
+    return ((d1 > 1e-12 and d2 < -1e-12) or (d1 < -1e-12 and d2 > 1e-12)) and \
+           ((d3 > 1e-12 and d4 < -1e-12) or (d3 < -1e-12 and d4 > 1e-12))
+
+
+def se_recoupe(pts):
+    """Vrai si deux segments non voisins de la polyligne se coupent."""
+    n = len(pts) - 1
+    for i in range(n):
+        for j in range(i + 2, n):
+            if _seg_coupe(pts[i], pts[i + 1], pts[j], pts[j + 1]):
+                return True
+    return False
+
+
+def _tourne(a, b, c):
+    """Angle (radians) dont tourne la polyligne au sommet b."""
+    u, w = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+    return abs(math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1]))
+
+
+def rayon_min(pts):
+    """Rayon de courbure approché (cercle par trois sommets voisins), sur les parties lisses seulement
+    (sommet qui tourne de moins de 20°). None si la ligne n'a que des angles vifs."""
+    best = None
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        if _tourne(a, b, c) > math.radians(20):
+            continue
+        ab, bc, ca = _dist(a, b), _dist(b, c), _dist(c, a)
+        aire2 = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        if aire2 < 1e-12:
+            continue
+        r = ab * bc * ca / (2.0 * aire2)
+        best = r if best is None else min(best, r)
+    return best
+
+
+def segment_min_entre_angles(pts):
+    """Plus court segment dont les deux bouts sont des angles vifs (>= 20°)."""
+    best = None
+    for i in range(1, len(pts) - 2):
+        if _tourne(pts[i - 1], pts[i], pts[i + 1]) >= math.radians(20) and \
+                _tourne(pts[i], pts[i + 1], pts[i + 2]) >= math.radians(20):
+            d = _dist(pts[i], pts[i + 1])
+            best = d if best is None else min(best, d)
+    return best
+
+
+def _retourne(pts, off):
+    """Vrai si un segment du décalage est retourné ou si le décalage se recoupe : les marches se croisent."""
+    for (a, b), (c, d) in zip(zip(pts, pts[1:]), zip(off, off[1:])):
+        if (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0:
+            return True
+    return se_recoupe(off)
+
+
+def bloquants(v):
+    """Causes qui empêchent de construire l'escalier sur la ligne de foulée v["_foulee"] (liste vide : possible)."""
+    cm = lambda x: ("%.0f cm" % (x * 100))
+    m = lambda x: ("%.2f m" % x).replace(".", ",")
+    pts = _nettoie(v.get("_foulee") or [])
+    L = _cumul(pts)[-1] if len(pts) > 1 else 0.0
+    if L < 0.5:
+        return ["ligne de foulée trop courte (%s en plan, 50 cm au moins)" % cm(L)]
+    out = []
+    if se_recoupe(pts):
+        out.append("la ligne de foulée se recoupe en plan")
+    H, W = float(v["hauteur"]), float(v["largeur"])
+    n = max(2, int(v["nb_hauteurs"]))
+    g = L / (n - 1)
+    if g < GIRON_IMPOSSIBLE - TOL:
+        r = regle(v.get("reglement", "libre"))
+        gref = max(GIRON_IMPOSSIBLE, r["gmin"] if r else 0.0)
+        out.append("ligne de foulée trop courte pour monter %s en %d hauteurs : longueur disponible %s, "
+                   "il en faut %s au moins (%d girons de %s)" % (m(H), n, m(L), m((n - 1) * gref), n - 1, cm(gref)))
+    fg = v.get("foulee_g", 0.0) or W / 2.0
+    fg = max(0.05, min(W - 0.05, fg))
+    if out and "recoupe" in out[0]:
+        return out
+    rmin, smin = rayon_min(pts), segment_min_entre_angles(pts)
+    for cote, dist in (("gauche", fg), ("droit", -(W - fg))):
+        if _retourne(pts, decale(pts, dist)):
+            if rmin is not None and rmin < abs(dist) + 0.05:
+                cause = "rayon de courbure mini %s" % cm(rmin)
+            elif smin is not None:
+                cause = "segment de %s entre deux angles" % cm(smin)
+            else:
+                cause = "rayon de courbure mini %s" % (cm(rmin) if rmin else "?")
+            out.append("courbe trop serrée pour la largeur : %s, alors que la foulée est à %s du bord %s "
+                       "(largeur %s) ; les marches se recoupent de ce côté" % (cause, cm(abs(dist)), cote, cm(W)))
+    return out

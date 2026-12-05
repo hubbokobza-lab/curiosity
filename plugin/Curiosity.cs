@@ -195,14 +195,32 @@ namespace Curiosity
 
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
+            // Courbe déjà sélectionnée, sinon choix d'une courbe du modèle, ou dessin d'une nouvelle courbe.
             var go = new GetObject();
-            go.SetCommandPrompt("Ligne de foulée de l'escalier (courbe en plan, dessinée du bas vers le haut)");
+            go.SetCommandPrompt("Ligne de foulée (courbe ouverte du modèle, du bas vers le haut)");
             go.GeometryFilter = ObjectType.Curve;
             go.SubObjectSelect = false;
-            if (go.Get() != GetResult.Object) return Result.Cancel;
-            var oref = go.Object(0);
+            go.EnablePreSelect(true, true);
+            int optPoly = go.AddOption("DessinerPolyligne");
+            int optCourbe = go.AddOption("DessinerCourbe");
+            ObjRef oref = null;
+            var r = go.Get();
+            if (r == GetResult.Object) oref = go.Object(0);
+            else if (r == GetResult.Option)
+            {
+                var avant = doc.Objects.MostRecentObject();
+                var cmd = go.OptionIndex() == optPoly ? "_Polyline" : "_InterpCrv";
+                RhinoApp.WriteLine("Curiosity : dessinez la ligne de foulée du bas vers le haut.");
+                RhinoApp.RunScript(cmd, false);
+                var dernier = doc.Objects.MostRecentObject();
+                if (dernier == null || (avant != null && dernier.Id == avant.Id) || !(dernier.Geometry is Curve))
+                    return Result.Cancel;
+                oref = new ObjRef(dernier);
+            }
+            else return Result.Cancel;
             var crv = oref.Curve();
             if (crv == null) return Result.Failure;
+            doc.Objects.UnselectAll();
 
             doc.Strings.SetString(Section, "escalier_courbe", oref.ObjectId.ToString());
             doc.Strings.SetString(Section, "escalier_objet", "");
