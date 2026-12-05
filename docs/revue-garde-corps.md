@@ -104,10 +104,21 @@ Mesures après correction, pour les 16 cas :
     `doc.BeginUndoRecord` renvoie 0, parce qu'un enregistrement est déjà ouvert, et pourtant rien
     n'est annulable après. Ouvrir un enregistrement depuis Python ne changerait donc rien ; je ne
     l'ai pas fait.
-  - Correction probable, si le test 4 confirme le défaut : exécuter le script Python dans la
-    commande `Curiosity` elle-même, une commande ordinaire et non ScriptRunner, par exemple avec
-    `Rhino.Runtime.PythonScript`. L'enregistrement de la commande couvrirait alors toute la pose.
-    Cela demande de recompiler le plugin et de l'essayer : pas fait sans validation.
+  - Correction faite dans le plugin, commit `356c1d3`, qui ne touche que `plugin/Curiosity.cs`.
+    Les commandes `Curiosity` et `GDL` ouvrent un enregistrement d'annulation en C# autour de toute
+    l'exécution du script. La commande reste ScriptRunner, car la pose d'un maillage lance
+    `_-Insert`.
+  - Compilé, avec `tools/paquet.sh` sans publication : 0 erreur, paquet `curiosity-0.3.0-rh7_38-any.yak`.
+    Non vérifié dans Rhino.
+  - Ce que j'ai essayé :
+    - Dans Rhino 9, par Almond : ce contexte a déjà un enregistrement ouvert, donc `_Undo` n'y
+      défait rien et l'essai ne prouve rien.
+    - Avec la vraie commande `Curiosity` sur un garde-corps sélectionné : Rhino était bloqué
+      par la fenêtre d'erreur du script d'une autre session, pendant mon créneau. Je n'y ai pas
+      touché.
+  - Le test 4 dit comment essayer le plugin corrigé. Si Ctrl+Z ne défait toujours rien, il faudra
+    exécuter le Python dans la commande elle-même (`Rhino.Runtime.PythonScript`, disponible dans
+    Rhino 9) et remplacer le `_-Insert` des maillages.
 - **Remplacement puis loi : seulement en script, pas dans la fenêtre.**
   - Vérifié par le même chemin que la fenêtre, sans la fenêtre :
     - barreau remplacé par un bloc du modèle ;
@@ -138,6 +149,12 @@ Mesures après correction, pour les 16 cas :
    - À voir : un poteau exactement à l'angle, des barreaux réguliers sur chaque côté, aucun barreau
      doublé à l'angle.
 4. **Remplacement, loi et Ctrl+Z.** Avec la commande `Curiosity`, pas avec un script.
+   - Préparation, dans Rhino 7 :
+     1. Installer le plugin corrigé : faire glisser
+        `branches/garde-corps/plugin/bin/Curiosity.rhp` dans la fenêtre de Rhino 7, ou passer par
+        `_PluginManager` > Installer. Relancer Rhino si l'ancien Curiosity était chargé.
+     2. `CuriosityDev` > Branche > `garde-corps`.
+     3. Faire d'abord le test sans le plugin corrigé : il montre le défaut.
    - Gestes :
      1. Fichier neuf. `_Polyline` de (0,0,0) à (4,0,0), puis `Curiosity`, Garde-corps >
         Barreaux, cliquer la ligne, OK.
