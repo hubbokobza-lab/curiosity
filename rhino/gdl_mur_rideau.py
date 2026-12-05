@@ -406,6 +406,37 @@ def _inset(poly, d):
     return out
 
 
+def _sans_petits_cotes(poly, d):
+    """Retire les sommets qui font un côté plus court que d (bords de face détourée) : un côté
+    minuscule ferait partir le retrait à l'infini."""
+    pts = list(poly)
+    change = True
+    while change and len(pts) > 3:
+        change = False
+        n = len(pts)
+        for i in range(n):
+            a, b = pts[i], pts[(i + 1) % n]
+            if math.hypot(b[0] - a[0], b[1] - a[1]) < d:
+                # garde le sommet le plus « anguleux » des deux : on retire b
+                del pts[(i + 1) % n]
+                change = True
+                break
+    return pts
+
+
+def _retrait(poly, d):
+    """Contour décalé vers l'intérieur de d ; si un angle trop aigu fait sortir un sommet du
+    contour, homothétie vers le centre à la place (panneau de bord en pointe)."""
+    out = _inset(poly, d)
+    if _aire(out) > 0 and all(_dedans([poly], x, y) for x, y in out):
+        return out
+    n = len(poly)
+    cx, cy = sum(p[0] for p in poly) / n, sum(p[1] for p in poly) / n
+    r = min(math.hypot(p[0] - cx, p[1] - cy) for p in poly) or 1.0
+    f = max(0.0, 1.0 - d / r)
+    return [(cx + (x - cx) * f, cy + (y - cy) * f) for x, y in poly]
+
+
 def _sans_doublons(poly, eps):
     out = []
     for p in poly:
@@ -713,8 +744,11 @@ def _panneau(nom, pts, normale, opt, k, cat, detail=4):
         proj.reverse()
     hw = opt["largeur"] / 2.0
     feuillure = min(0.015, hw * 0.6)
-    libre = _inset(proj, hw)
-    pan = _inset(proj, hw - feuillure)
+    proj = _sans_petits_cotes(proj, hw * 0.5)
+    if len(proj) < 3 or _aire(proj) <= 1e-4:
+        return None
+    libre = _retrait(proj, hw)
+    pan = _retrait(proj, hw - feuillure)
     if _aire(pan) <= 1e-4 or _aire(libre) <= 0:
         return None
     ox, oy = min(p[0] for p in pan), min(p[1] for p in pan)
@@ -883,7 +917,17 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
     if porte_i < 0 or porte_i >= ni:
         porte_i = ni // 2
 
-    def panneau(poly, nom, cat, det, role, i, j, triangulable):
+    def panneau(poly, nom, cat, det, role, i, j, triangulable, bord=False):
+        if bord and len(poly) > 4:
+            # panneau de bord : contour simplifié comme les cadres de bord (écart d'une demi-largeur),
+            # sinon un bord courbe donnerait une multitude de sommets et des triangles effilés
+            Q0 = [pt3(*p) for p in poly]
+            far = max(range(len(poly)), key=lambda q: Q0[0].DistanceTo(Q0[q]))
+            g1 = _dp(Q0[:far + 1], hw)
+            g2 = _dp(Q0[far:] + [Q0[0]], hw)
+            garde = g1 + [far + q for q in g2[1:-1]]
+            if len(garde) >= 3:
+                poly = [poly[q] for q in garde]
         Q = [pt3(*p) for p in poly]
         dev = _ecart(Q)
         analyses.append((Q, dev, "%s|%d|%d" % (role, i, j)))
@@ -935,7 +979,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                         nom, cat, det, role = opt["fenetre"], "Fenêtres", 1, "fenetre"
                 else:
                     poly = _debut_bas(poly)
-                panneau(poly, nom, cat, det, role, i, j, role == "panneau")
+                panneau(poly, nom, cat, det, role, i, j, role == "panneau", etat != "plein")
     return out, (ni + 1, nj + 1), analyses
 
 
