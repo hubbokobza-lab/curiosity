@@ -41,6 +41,15 @@ Il prend aussi une capture par cas, en vue ombrée. Les captures sont dans
    - Problème : ils réutilisaient l'ancien bloc, car le nom ne dépend que des valeurs.
    - Correction : `spec["version"]` vaut maintenant version du moteur + `gc2`, comme les objets de
      `gdl_lib`. Un garde-corps déjà posé est reconstruit à sa prochaine modification.
+6. **Loi de variation peu parlante. Faible.**
+   - Problème : avec 0 → 1 par défaut, une rotation d'un degré ou un décalage d'un mètre ne disent
+     rien, et l'unité n'apparaissait pas.
+   - Correction : quand on choisit ce qui varie, la fenêtre propose une plage visible, par exemple
+     0 → 30° pour une rotation ou 1 → 1,2 pour une échelle, si l'utilisateur n'a pas déjà réglé ses
+     valeurs.
+   - Libellés avec unité : « Décalage vertical (m) », « Linéaire (du début à la fin) ».
+   - Repris de dispositions (`44b9ce6`), identique dans `gdl_repartition.py`.
+   - Non vérifié à l'écran.
 5. **Entrée « Remplissage automatique » de macOS dans le menu « Choisir un bloc… ».** Correction de
    la branche cuisine (`0d93012`), reprise telle quelle : commit `4002f1a`.
 
@@ -59,7 +68,6 @@ Mesures après correction, pour les 16 cas :
 | Faible | **Type Fonte : petites bosses régulières le long du dessus de la main courante** (`fonte_L.png`, `fonte_droite.png`). Les boîtes mesurées ne dépassent pas : barreaux et main courante finissent tous à 1,00 m, et le barreau brut s'arrête à 0,88 m, juste sous la main courante. Ce n'est donc pas un barreau trop haut. L'origine est à chercher dans la « Lisse profilée 27 » ou dans l'ornement du poteau fer coulé. Je n'ai pas trouvé, et je n'ai rien changé. |
 | Faible | **Panneaux sur une courbe libre.** Chaque panneau est plan, tendu entre deux poteaux, donc légèrement en retrait de la main courante, qui suit la courbe (`panneaux_libre.png`). Comportement attendu pour des panneaux plans. |
 | Faible | **Pose lente du type Fonte sur une droite : 29 s.** Le temps passe dans la première exécution du poteau fer coulé (REVOLVE et CSG). Les poses suivantes réutilisent le bloc et prennent 1 à 3 s. |
-| Faible (fenêtre) | **« Valeur au début » et « Valeur à la fin » sans unité.** C'est en degrés pour une rotation, en rapport pour une échelle, en mètres pour un décalage. La branche dispositions a une correction (`44b9ce6`, libellés avec unités), à reprendre après la fusion. |
 | Faible (fenêtre) | **« Écart entre barreaux » affiché même quand il n'y a pas de barreau.** Le champ est alors sans effet. |
 
 ## (c) Ce que je n'ai pas pu vérifier

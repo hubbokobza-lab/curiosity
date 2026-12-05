@@ -318,6 +318,10 @@ def build(values):
     return out
 
 
+_PLAGES = {"rotation": (0.0, 30.0), "echelle": (1.0, 1.2), "echelle_x": (1.0, 1.2), "echelle_y": (1.0, 1.2),
+           "echelle_z": (1.0, 1.2), "decalage_z": (0.0, 0.1)}
+
+
 def spec(preset=None):
     tabs = _tabs()
     base = PRESETS.get(preset or "", {})
@@ -326,7 +330,14 @@ def spec(preset=None):
             p.default = base[p.name]
 
     def constrain(values, changed=""):
-        return values
+        v = dict(values)
+        # valeurs de début et de fin proposées quand on choisit ce qui varie (comme dispositions) :
+        # avec 0 -> 1, une rotation d'un degré ou un décalage d'un mètre ne disent rien
+        if changed == "loi_param" and v.get("loi_param") in _PLAGES:
+            ab = (round(float(v.get("loi_a") or 0.0), 6), round(float(v.get("loi_b") if v.get("loi_b") is not None else 1.0), 6))
+            if ab == (0.0, 1.0) or ab in _PLAGES.values():
+                v["loi_a"], v["loi_b"] = _PLAGES[v["loi_param"]]
+        return v
 
     return {
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
