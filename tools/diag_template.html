@@ -72,6 +72,32 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 <div class="kpis" id="kpis"></div>
 <div class="bar" id="bar"></div>
 
+<h2>Revue qualité en cours</h2>
+<div class="card">
+  <div class="finding"><span class="tag g3">Bloquant</span><div><b>Hubert a essayé l'ensemble le 05/12 au soir : trop de défauts pour publier</b>
+    <p>Constat d'Hubert : beaucoup de bugs de modélisation dans les objets posés, et des fenêtres d'options peu commodes. Décision : on n'ajoute plus rien, on fiabilise. Une session de coordination a relu le projet et confié une revue à chaque branche. La consigne commune est dans <code>CONSIGNE-REVUE.md</code>, à la racine du dossier de l'agence.</p>
+    <p><b>Ce qui a été mesuré avant de distribuer le travail</b> (sur <code>main</code>, hors Rhino) :</p>
+    <ul>
+      <li>Hypothèse « les niveaux de détail d'Archicad sont tous superposés » : <b>non</b> pour les objets standards. Sur 523 objets qui ont un niveau de détail 3D, le moteur ne sort que le niveau « Entier », et « Sans » ne sort rien. Exceptions : Cône et Cylindre (rien en « Entier »), et cinq pièces de mur-rideau dont le nombre de formes varie sans logique selon le niveau (Panneau MR, Panneau angle MR, Panneau Boîte MR, Jonction, Pare-soleil).</li>
+      <li>Les globales qui disent à un objet « tu es dessiné en 3D » (<code>GLOB_SCRIPT_TYPE</code>, <code>GLOB_CONTEXT</code>, <code>GLOB_VIEW_TYPE</code>) ne sont jamais définies : elles valent 0, alors qu'Archicad donne 3. Sans effet sur le mobilier ; 47 portes, fenêtres et pièces de mur-rideau changent quand on les corrige (Porte tambour 44 → 0 forme, Bow Window 3 → 41). Confié à la branche fenêtres et portes.</li>
+      <li>Les défauts qu'Hubert voit ne se lisent donc pas dans les chiffres : ils doivent être cherchés à l'œil, dans Rhino. C'est la mission de chaque branche.</li>
+      <li>Non fait : aucun objet n'a été regardé dans Rhino par la coordination (le serveur MCP de Rhino 9 n'ouvre toujours pas son port).</li>
+    </ul>
+    <p><b>Ce que chaque branche doit rendre</b> : <code>main</code> intégré, revue à l'œil de sa famille dans Rhino (captures dans <code>travail/revue/</code>), revue de sa fenêtre d'options, corrections poussées sur sa branche, et un fichier <code>docs/revue-&lt;branche&gt;.md</code> avec les défauts corrigés, les défauts restants, ce qui n'a pas pu être vérifié, et 3 à 6 essais pour Hubert. Rien n'est fusionné dans <code>main</code> ni publié.</p></div></div>
+</div>
+<table><thead><tr><th>Session</th><th>Mission de revue (lancée le 05/12 à 20 h 45)</th><th>Rapport</th></tr></thead><tbody>
+<tr><td>Catalogue <code>catalogue</code> (nouvelle branche)</td><td>Les 300 objets Essentiel en planches, classés juste / défaut mineur / faux ; outil <code>tools/controle_rhino.py</code> (solides ouverts, pièces en double, pièces flottantes) ; sélecteur et fenêtre d'options d'un objet. Ce qui reste faux quitte le sélecteur.</td><td>attendu</td></tr>
+<tr><td>Garde-corps <code>garde-corps</code></td><td>Les 4 types sur droite, L, courbe et pente ; raccords sans doublon ; remplacement de bloc et annulation. Passe en premier : les autres générateurs en dépendent.</td><td>attendu</td></tr>
+<tr><td>Dispositions <code>dispositions</code></td><td>Fenêtres communes relues comme un débutant, 5 améliorations au plus ; chaises autour d'une table de 2 à 12 places.</td><td>attendu</td></tr>
+<tr><td>Cuisine <code>cuisine</code></td><td>Entrée « AutoFill » parasite du menu « Choisir un bloc… » ; tracés droit, L, U ; angles, plan de travail, façades.</td><td>attendu</td></tr>
+<tr><td>Mur-rideau <code>mur-rideau</code></td><td>Niveau de détail réellement posé, panneaux en double ; onglets des cadres ; progression et interruption d'une pose longue.</td><td>attendu</td></tr>
+<tr><td>Fenêtres et portes <code>fenetres-portes</code></td><td>Globales de script ; les 112 objets en planche, classés ; Oriel de 7,85 m ; trou et inversion.</td><td>attendu</td></tr>
+<tr><td>Escaliers <code>escaliers</code></td><td>Droite, L, U, courbe à 2,80 et 3,50 m ; paliers ; valeurs impossibles ; Historique.</td><td>attendu</td></tr>
+<tr><td>Poignées <code>poignees</code></td><td>Ne rien casser pour qui ne s'en sert pas ; 5 objets courants ; annulation.</td><td>attendu</td></tr>
+<tr><td>Modulation <code>modulation</code></td><td>Nouveautés en pause ; quel moteur est branché, code mort ; valeurs extrêmes.</td><td>attendu</td></tr>
+</tbody></table>
+<p class="sub">La liste d'essais ci-dessous date d'avant cette revue. Elle sera réécrite à partir des rapports des branches : inutile de la dérouler maintenant.</p>
+
 <h2>Recette avant publication</h2>
 <div class="card">
   <div class="finding"><span class="tag g2">Hubert</span><div><b>Tout essayer dans Rhino 7 avant de publier le plugin</b>
@@ -206,6 +232,7 @@ document.querySelectorAll("input.rec").forEach(function(c){
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>05/12/2026, 20 h 45</b> : <b>revue qualité lancée</b>. Hubert a essayé l'ensemble : trop de bugs de modélisation et des fenêtres peu commodes. Une session de coordination a relu le projet, vérifié l'hypothèse des niveaux de détail superposés (fausse pour les objets standards, vraie pour Cône, Cylindre et cinq pièces de mur-rideau), relevé que les globales de script 3D ne sont jamais définies (47 portes, fenêtres et pièces de mur-rideau concernées), puis confié une revue à l'œil dans Rhino à neuf sessions, une par branche, plus une nouvelle branche <code>catalogue</code> pour les objets de <code>main</code>. Voir « Revue qualité en cours » en tête de page. Aucune correction n'est encore faite.</li>
   <li><b>05/12/2026, soir</b> : <b>démarrage lent corrigé</b>. Lancé depuis le serveur (recette, <code>CuriosityDev</code>), Curiosity semblait bloquer Rhino 7 et Rhino 9 : il vérifiait un par un, à travers le réseau, que chacun des 1 081 objets avait une 3D, à environ 70 ms la vérification. Résultat gardé désormais dans le cache de l'index (<code>gdl/library.py</code>) : chargement du catalogue de la recette 100 s → 0,1 s, cache déjà construit sur le serveur. <b>Provenance</b> affichée sous le nom de l'objet dans le sélecteur (<code>rhino/gdl_picker.py</code>, pas encore vu dans Rhino).</li>
   <li><b>05/12/2026</b> : <b>23 objets sans forme propre classés « Supprimé »</b> (<code>tri_manuel.csv</code>) : les 18 Ouvertures vides de porte et de fenêtre ne font que percer le mur, comme la Niche ; les 5 pièces du garde-corps profilé (poteau, lisse, embouts) suivent un profil du Gestionnaire de profils d'Archicad, comme les Cadres profilés. Sans effet sur main, où ces objets sont hors périmètre ; la recette les retire du sélecteur.</li>
   <li><b>05/12/2026</b> : <b>diagnostic complet de la branche <code>recette</code></b> (main + sept branches, relancé sur tous les objets). 743 objets dans le périmètre au lieu de 570 : les portes, fenêtres, escaliers et murs-rideaux y entrent. <b>Aucune régression</b> sur les 570 objets de main ; deux s'améliorent (Fenêtre polygonale MR, Panneau persienne MR). Sur les 173 nouveaux, 23 ne produisent aucune forme 3D, et c'est attendu : les 18 « Ouvertures » de porte et de fenêtre ne font que percer le mur, et les 5 pièces du garde-corps profilé (poteau, lisse, embouts) sont dessinées par l'objet maître. À classer « Écarté » ou « Supprimé » avant la fusion dans main. Plugin de développement essayé dans Rhino 7 : <code>CuriosityDev</code> bascule bien entre Paquet, Main et Recette, et <code>CuriosityMiseAJour</code> lit le dossier choisi.</li>
