@@ -50,7 +50,7 @@ def _sans_doublons(pts, fermer=False):
     for q in pts:
         if not out or q.DistanceTo(out[-1]) > TOL:
             out.append(q)
-    if fermer:
+    if fermer and out:
         if len(out) > 1 and out[-1].DistanceTo(out[0]) <= TOL:
             out.pop()
         out.append(out[0])
@@ -202,6 +202,17 @@ def shape_to_geometry(s):
         bb = rg.BoundingBox(rg.Point3d(min(0, a), min(0, b), min(0, c)), rg.Point3d(max(0, a), max(0, b), max(0, c)))
         if bb.IsValid and a and b and c:
             out.append(rg.Box(bb).ToBrep())
+        elif [bool(a), bool(b), bool(c)].count(True) == 2:
+            # BLOCK d'épaisseur nulle : Archicad le dessine comme un rectangle plat
+            # (lames des Stores californiens : brick wc, 0, h)
+            if not a:
+                q = [(0, 0, 0), (0, b, 0), (0, b, c), (0, 0, c)]
+            elif not b:
+                q = [(0, 0, 0), (a, 0, 0), (a, 0, c), (0, 0, c)]
+            else:
+                q = [(0, 0, 0), (a, 0, 0), (a, b, 0), (0, b, 0)]
+            pts = [rg.Point3d(*v) for v in q]
+            out.extend(rg.Brep.CreatePlanarBreps([rg.PolylineCurve(pts + [pts[0]])], TOL) or [])
     elif k == "cylind":
         if p["r"] and p["h"]:
             out.append(rg.Cylinder(rg.Circle(rg.Plane.WorldXY, abs(p["r"])), p["h"]).ToBrep(True, True))
@@ -377,8 +388,14 @@ def _csg(t):
     if not a:
         return []
     if t[0] == "sub":
+        # une surface ouverte ou invalide (bonde d'Evier Belfast) fait échouer toute la différence
+        b = [y for y in b if y.IsValid and y.IsSolid]
         if not b:
             return a
+        enleve = rg.BoundingBox.Empty
+        for y in b:
+            enleve.Union(y.GetBoundingBox(True))
+        enleve.Inflate(TOL)
         out = []
         for x in a:
             try:
@@ -388,8 +405,10 @@ def _csg(t):
             ok = _within(list(res), x) if res else []
             if ok:
                 out.extend(ok)
-            elif res or res is None or not _inside(x, b):
-                out.append(x)   # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce
+            elif res or res is None or not _inside(x, b) or not enleve.Contains(x.GetBoundingBox(True), False):
+                # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce, sauf si elle tient
+                # tout entière dans le volume enlevé (le centre d'une cuve creuse est dans son creux)
+                out.append(x)
         return out
     # isect
     if not b:
