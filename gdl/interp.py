@@ -8,7 +8,9 @@ import collections
 from . import matrix as M
 from .lexer import logical_statements
 import copy
-from .params import GArray, GDict
+from .params import GArray, GDict, garray_of
+from . import binaire
+from .polyops import PolyOps
 from .polyline import contours_from_status
 from .scene import Scene, Shape
 
@@ -180,6 +182,13 @@ GLOBALS = {
     "wido_frame_thickness": 0.0, "wido_reveal_on": 0.0, "wido_right_jamb": 0.0, "wido_left_jamb": 0.0,
 }
 
+# Globales GLOB_ dont 0 ne convient pas. Options de vue du modèle : murs-rideaux en 3D détaillé
+# (DETLEVEL3D_DETAILED = 4) ; à 0, panneaux et cadres sortaient en simple plan.
+GLOB_DEFAUTS = {
+    "glob_mvo_cwpanel_detlevel": 4.0, "glob_mvo_cwframe_detlevel": 4.0,
+    "glob_mvo_cwacc_detlevel": 4.0, "glob_mvo_cwjunct_detlevel": 4.0,
+}
+
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
     "working_length_unit": ["%.2m"], "calc_length_unit": ["%.2m"], "calc_area_unit": ["%.2sqm"],
@@ -210,10 +219,10 @@ def _gdl_number_format(fmt, x):
         out = out.rjust(int(m.group(2)), "0" if "0" in m.group(1) else " ")
     return out
 
-CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until",
+CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until", "do",
            "gosub", "goto", "return", "end", "del", "dim", "call", "parameters")
 IGNORED = ("unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
-           "style", "status", "sect_attrs", "rem", "text", "text2", "richtext", "coor", "set",
+           "style", "status", "sect_attrs", "rem", "text2", "richtext", "coor", "set",
            "define", "ac_show2dhotspotsin3d", "building_material", "sect_fill",
            "file_dependence", "wallniche", "wallhole", "wallblock", "light",
            "toler", "hotline", "hotarc", "closeaddonscope", "preparefunction", "vardim", "request", "line2", "rect2",
@@ -287,7 +296,12 @@ class Script(object):
                         if st[j].jump is None:
                             st[j].jump = i
                         break
-            elif s.kind in ("for", "while", "repeat"):
+            elif s.kind == "while" and stack and stack[-1][0] == "do" and not (
+                    s.toks[-1].type == "ID" and s.toks[-1].value == "do"):
+                # DO … WHILE condition : boucle à test final (le WHILE à boucle initiale finit par DO)
+                j = stack.pop()[1]
+                s.kind, s.jump = "dowhile", j
+            elif s.kind in ("for", "while", "repeat", "do"):
                 stack.append((s.kind, i))
             elif s.kind in ("next", "endwhile", "until"):
                 want = {"next": "for", "endwhile": "while", "until": "repeat"}[s.kind]
@@ -309,35 +323,75 @@ class StopScript(Exception):
     pass
 
 
+def _aplatir(v, cible):
+    """Valeur renvoyée par une macro. Un tableau 2D reçu dans une variable déclarée 1D
+    est aplati ligne par ligne, comme dans Archicad (CWPolygonalCount, Panneau angle MR)."""
+    v = copy.deepcopy(v)
+    if isinstance(v, GArray) and v.d2 and isinstance(cible, GArray) and not cible.d2:
+        plat = GArray()
+        for i in range(1, v.d1 + 1):
+            for j in range(1, v.d2 + 1):
+                plat.set([(i - 1) * v.d2 + j], v.data.get((i, j), 0.0))
+        return plat
+    return v
+
+
 class Interpreter(object):
     def __init__(self, library):
         self.lib = library
         self.scripts = {}
+        self.hote = {}
 
     # -- API ---------------------------------------------------------------
-    def run_part(self, part, overrides=None, resol=18):
+    def run_part(self, part, overrides=None, resol=18, hote=None):
+        """hote : globales fournies par l'élément hôte Archicad (ex. RAILINGPOST_TOP_COORD pour un
+        poteau de garde-corps), noms en minuscules. Par défaut : contexte type (gdl/hote.py)."""
+        if hote is None:
+            from .hote import contexte_defaut
+            hote = contexte_defaut(part)
+        self.hote = dict((k.lower(), v) for k, v in hote.items())
         self.scene = Scene()
         self.m, self.tf = M.IDENTITY, []
         self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
+        self.style = {"font": "Arial", "size": 3.0, "anchor": 1}
+        self.styles = {}
         self.material, self.pen, self.resol = 0, 1, resol
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.seen_warn = set()
         self.rng = random.Random(part.name)
         env = self._new_env(part)
+        if env.get("idetlevel3d") == 2:
+            # 3D « selon échelle » n'existe pas (Archicad le retire des valeurs permises) : par options de vue
+            env["idetlevel3d"] = 1.0
         for k, v in (overrides or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         self._run_scripts(part, env)
+        self._epaisseur_probable()
         return self.scene
+
+    EPAISSEUR_PROBABLE = 0.01  # m
+
+    def _epaisseur_probable(self):
+        # Objet fait seulement de contours à plat (POLY_ : Tapis…) : Archicad le montre sans épaisseur.
+        # Dans Rhino on lui donne une épaisseur probable de 1 cm, pour qu'il soit un solide visible.
+        sh = self.scene.shapes
+        if sh and all(s.kind == "poly" for s in sh):
+            for s in sh:
+                s.kind, s.params = "prism", dict(s.params, h=self.EPAISSEUR_PROBABLE)
 
     def run_2d(self, part, overrides=None):
         """Exécute script maître + script 2D, pour les HOTSPOT2 (scene.hotspots, z = 0).
 
         Les commandes de dessin 2D sont ignorées ; ADD2 / ROT2 / MUL2 déplacent le repère.
         """
+        from .hote import contexte_defaut
+        self.hote = dict((k.lower(), v) for k, v in contexte_defaut(part).items())
         self.scene = Scene()
         self.m, self.tf = M.IDENTITY, []
         self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
+        self.style = {"font": "Arial", "size": 3.0, "anchor": 1}
+        self.styles = {}
         self.material, self.pen, self.resol = 0, 1, 18
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
@@ -345,7 +399,7 @@ class Interpreter(object):
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (overrides or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         self._mode2d = True
         try:
             self._run_scripts(part, env)
@@ -368,10 +422,11 @@ class Interpreter(object):
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.lists, self.hidden = {}, set()
+        self.hote = {}
         self.rng = random.Random(part.name)
         env = self._new_env(part)
         for k, v in (values or {}).items():
-            env[k.lower()] = v
+            env[k.lower()] = garray_of(v)
         env["glob_modpar_name"] = modpar
         key = (part.path, "1d+vl")
         if key not in self.scripts:
@@ -422,6 +477,7 @@ class Interpreter(object):
             if sc is None:
                 continue
             fr = Frame(sc, env, part.name, len(self.tf))
+            fr.dossier = getattr(part, "path", None)
             cut_base = len(self.cuts)
             mesh_saved, self.mesh = self.mesh, {"v": [], "e": [], "p": []}
             try:
@@ -465,9 +521,12 @@ class Interpreter(object):
         if name == "nsp":
             return float(len(self.put))
         if name.startswith("glob_"):
-            return 0.0
+            return GLOB_DEFAUTS.get(name, 0.0)
         if name in GLOBALS:
             return GLOBALS[name]
+        if name in self.hote:
+            v = self.hote[name]
+            return copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
         self.warn("variables", name)
         return 0.0
 
@@ -479,6 +538,8 @@ class Interpreter(object):
             return self.getvar(n[1], env)
         if k == "idx":
             arr = env.get(n[1])
+            if arr is None:
+                arr = self.hote.get(n[1])
             idx = [self.ev(i, env) for i in n[2]]
             if isinstance(arr, GArray):
                 return arr.get(idx, 0.0)
@@ -564,6 +625,8 @@ class Interpreter(object):
             arr = None
             if args and args[0][0] == "var":
                 arr = env.get(args[0][1])
+                if arr is None:
+                    arr = self.hote.get(args[0][1])
             elif args and args[0][0] == "path":
                 arr = self._path_get(args[0], env, warn=False)
             if isinstance(arr, GArray):
@@ -586,6 +649,10 @@ class Interpreter(object):
                 return ("%.*f" % (frac, float(x))).rjust(width)
             except (TypeError, ValueError):
                 return str(x)
+        if name == "stw":
+            # largeur du texte dans le style courant, en mm (approchée : 0,6 x hauteur par caractère)
+            t = str(self.ev(args[0], env)) if args else ""
+            return float(len(t)) * self.style["size"] * 0.6
         if name == "strlen":
             return float(len(str(self.ev(args[0], env)))) if args else 0.0
         if name == "strstr":
@@ -623,6 +690,25 @@ class Interpreter(object):
             return 0.0
         if name == "libraryglobal":
             return 0.0
+        if name == "initaddonscope":
+            vals = [self.ev(a, env) for a in args[:1]]
+            if vals and str(vals[0]).lower() == "polyoperations":
+                self.addons = getattr(self, "addons", {})
+                ch = float(len(self.addons) + 1)
+                self.addons[ch] = PolyOps()
+                return ch
+            return 0.0
+        if name == "callfunction":
+            vals = [self.ev(a, env) for a in args[:3]]
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is None or len(vals) < 3:
+                return 0.0
+            res, sorties = ext.appeler(str(vals[1]), vals[2])
+            for target, v in zip(args[3:], sorties):
+                if isinstance(v, list):
+                    v = garray_of(v) if v else GArray()
+                self._assign_var(target, v, env)
+            return res
         if name in FUNCS:
             vals = [self.ev(a, env) for a in args]
             try:
@@ -706,8 +792,15 @@ class Interpreter(object):
             return 0.0
         text, fmt = str(self.ev(args[0], env)), str(self.ev(args[1], env))
         pos, n = 0, 0
-        for spec, target in zip(re.findall(r"%(n|s)", fmt), args[2:]):
-            if spec == "n":
+        specs = re.findall(r"%(n|s)", fmt)
+        for k, (spec, target) in enumerate(zip(specs, args[2:])):
+            if spec == "s" and k + 1 < len(specs) and specs[k + 1] == "n":
+                # mot suivi d'un nombre : il s'arrête au nombre (« %.2m » -> « %. », 2, « m »)
+                m = re.compile(r"\s*(\S+?)(?=[-+]?\d|\s|$)").match(text, pos)
+                if not m:
+                    break
+                self._assign_var(target, m.group(1), env)
+            elif spec == "n":
                 m = re.compile(r"\s*([-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?)").match(text, pos)
                 if not m:
                     break
@@ -750,7 +843,7 @@ class Interpreter(object):
     # -- exécution d'une instruction ------------------------------------------
     def _exec(self, s, fr):
         env, k = fr.env, s.kind
-        if k == "label" or k == "endif" or k == "repeat":
+        if k == "label" or k == "endif" or k == "repeat" or k == "do":
             return
         if k == "assign":
             return self._assign(s, env)
@@ -807,6 +900,10 @@ class Interpreter(object):
         if k == "endwhile":
             if s.jump is not None:
                 fr.pc = s.jump
+            return
+        if k == "dowhile":
+            if self.ev(Parser(s.toks, 1).expr(), env) and s.jump is not None:
+                fr.pc = s.jump + 1
             return
         if k == "until":
             p = Parser(s.toks, 1)
@@ -1051,7 +1148,7 @@ class Interpreter(object):
         if ret is not None:
             for r, v in zip(returned, ret):
                 if v is not None:
-                    env[r] = copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
+                    env[r] = _aplatir(v, env.get(r)) if isinstance(v, (GArray, GDict)) else v
             return
         for r in returned:
             if r in menv:
@@ -1140,6 +1237,38 @@ class Interpreter(object):
         name = s.name
         env = fr.env
         if name is None:
+            return
+        if name in ("define", "set"):
+            t1 = s.toks[1] if len(s.toks) > 1 else None
+            if (name == "define" and t1 is not None and t1.type == "ID" and t1.value == "material"
+                    and len(s.toks) > 2 and s.toks[2].type == "STR"):
+                # DEFINE MATERIAL "nom" … : le nom sert ensuite sans guillemets (MATERIAL nom)
+                nom = s.toks[2].value
+                if nom.lower() not in env:
+                    env[nom.lower()] = nom
+                return
+            if t1 is not None and t1.type == "ID" and t1.value == "style":
+                # le nom du style n'est pas toujours suivi d'une virgule : on le lit à part
+                t2 = s.toks[2] if len(s.toks) > 2 else None
+                if t2 is not None and t2.type == "STR":
+                    deb = 4 if len(s.toks) > 3 and s.toks[3].type == "OP" and s.toks[3].value == "," else 3
+                    vals = [t2.value] + (self.values(self._args(s, deb), env) if len(s.toks) > deb else [])
+                else:
+                    vals = self.values(self._args(s, 2), env)
+                if name == "define" and vals:
+                    # DEFINE STYLE nom police, taille (mm), ancrage, style
+                    self.styles[str(vals[0])] = {"font": str(vals[1]) if len(vals) > 1 else "Arial",
+                                                 "size": float(vals[2]) if len(vals) > 2 else 3.0,
+                                                 "anchor": int(vals[3]) if len(vals) > 3 else 1}
+                elif name == "set" and vals:
+                    self.style = self.styles.get(str(vals[0]), self.style)
+            return
+        if name == "preparefunction":
+            # PREPAREFUNCTION canal, fonction, paramètre, valeurs… : extension PolyOperations
+            vals = self.values(self._args(s), env)
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is not None and len(vals) >= 3:
+                ext.preparer(str(vals[1]), vals[2], vals[3:])
             return
         if name in IGNORED:
             return
@@ -1282,6 +1411,17 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
+        var = s.toks[0].variant or 1
+        if var >= 2:
+            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
+            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
+            off = 3 if var == 2 else 4
+            n, h = int(round(v[off])), v[off + 1]
+            pts = v[off + 2:off + 2 + 5 * n]
+            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
+            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
+            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
+            return
         off = 3
         self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
 
@@ -1296,15 +1436,28 @@ class Interpreter(object):
 
     def c_revolve(self, v, fr, s):
         n = int(round(v[0]))
-        tr = self._triples(v, 3, n)
+        if (s.toks[0].variant or 1) >= 2:
+            # REVOLVE{2} n, angle de départ, angle, masque, matériau, puis 4 valeurs par point (x, y, statut, matériau)
+            flat = v[5:5 + 4 * n]
+            tr = [tuple(flat[i:i + 3]) for i in range(0, len(flat) - 3, 4)]
+            start, alpha, mask = v[1], v[2], v[3]
+        else:
+            tr = self._triples(v, 3, n)
+            start, alpha, mask = 0.0, v[1], v[2]
         cont = contours_from_status(tr, self.resol)
-        self._emit("revolve", fr, {"alpha": v[1], "mask": v[2], "resol": self.resol}, cont)
+        self._emit("revolve", fr, {"alpha": alpha, "start": start, "mask": mask, "resol": self.resol}, cont)
 
     def c_tube(self, v, fr, s):
+        k = 3
+        if (s.toks[0].variant or 1) >= 2:
+            # TUBE{2} : matériaux du dessus, du dessous et de la coupe en tête,
+            # puis points de section à 4 valeurs (u, w, statut, matériau de l'arête)
+            v, k = v[3:], 4
         n, m = int(round(v[0])), int(round(v[1]))
-        tr = self._triples(v, 3, n)
+        sec = v[3:3 + k * n]
+        tr = [tuple(sec[i:i + 3]) for i in range(0, len(sec) - k + 1, k)]
         cont = contours_from_status(tr, self.resol)
-        flat = v[3 + 3 * n:3 + 3 * n + 4 * m]
+        flat = v[3 + k * n:3 + k * n + 4 * m]
         path = [tuple(flat[i:i + 4]) for i in range(0, len(flat) - 3, 4)]
         self._emit("tube", fr, {"path": path, "mask": v[2], "resol": self.resol}, cont)
 
@@ -1342,6 +1495,22 @@ class Interpreter(object):
             self._emit("body", fr, {"vertices": [M.apply(self.m, q) for q in verts], "polygons": polys},
                        matrix=M.IDENTITY)
 
+    def c_binary(self, v, fr, s):
+        # BINARY mode, section[, corps] : maillage enregistré dans binaries/binary3d.bin de l'objet (mode 0).
+        # Sans 3e valeur, tous les corps ; sinon le corps n° (Chaise design 5 : 1 assise, 2 piètement).
+        if v and int(v[0]) != 0:
+            self.warn("commands", "binary")
+            return
+        dossier = getattr(fr, "dossier", None)
+        tous = binaire.corps(dossier) if dossier else []
+        if not tous:
+            self.warn("commands", "binary")
+            return
+        choix = int(round(v[2])) if len(v) > 2 else 0
+        for i, (verts, polys) in enumerate(tous):
+            if choix in (0, i + 1):
+                self._body(fr, verts, polys)
+
     def c_pyramid(self, v, fr, s):
         # PYRAMID n, h, mask, x1, y1, s1, ... : base polygonale en z = 0, sommet en (0, 0, h)
         n, h = int(round(v[0])), v[1]
@@ -1376,6 +1545,58 @@ class Interpreter(object):
             for q, (i, j) in enumerate(ring):
                 i2, j2 = ring[(q + 1) % len(ring)]
                 polys.append([idx(i, j), low(i, j), low(i2, j2), idx(i2, j2)])
+        self._body(fr, verts, polys)
+
+    def c_text(self, v, fr, s):
+        # TEXT d, 0, texte : texte 3D dans le plan XY, épaisseur d selon z, dans le style courant
+        if len(v) < 3:
+            return
+        t = v[2] if isinstance(v[2], str) else ('%g' % v[2])
+        if not t.strip():
+            return
+        st = self.style
+        h = st["size"] / 1000.0
+        self._emit("text", fr, {"text": t, "height": h, "thick": float(v[0] or 0), "font": st["font"],
+                                "anchor": st["anchor"], "width": len(t) * h * 0.6})
+
+    def c_mass(self, v, fr, s):
+        # MASS mat_haut, mat_bas, mat_côtés, n, m, mask, h, x1, y1, z1, s1, ... (n points du contour,
+        # puis m points intérieurs) : surface libre (outil Maillage d'Archicad). Dessus triangulé en plan,
+        # dessous plan en z = h si mask & 1, jupe de côté si mask & 4. Les trous (s = -1) sont ignorés.
+        n, m, mask, h = int(round(v[3])), int(round(v[4])), int(v[5]), v[6]
+        pts = [tuple(v[7 + 4 * i:11 + 4 * i]) for i in range(n + m)]
+        pts = [q for q in pts if len(q) == 4]
+        contour = []
+        for q in pts[:n]:
+            contour.append((q[0], q[1], q[2]))
+            if q[3] == -1:
+                break
+        if len(contour) > 1 and abs(contour[0][0] - contour[-1][0]) < 1e-9 and abs(contour[0][1] - contour[-1][1]) < 1e-9:
+            contour = contour[:-1]
+        k = len(contour)
+        if k < 3:
+            return
+        if _aire2(contour) < 0:
+            contour = contour[::-1]
+        tris = _oreilles(contour)
+        verts = list(contour)
+        for q in pts[n:n + m]:  # point intérieur : on coupe le triangle qui le contient
+            for t, (a, b, c) in enumerate(tris):
+                if _dans_triangle(q, verts[a], verts[b], verts[c]):
+                    verts.append((q[0], q[1], q[2]))
+                    d = len(verts) - 1
+                    tris[t:t + 1] = [(a, b, d), (b, c, d), (c, a, d)]
+                    break
+        polys = [[a + 1, b + 1, c + 1] for (a, b, c) in tris]
+        if mask & 5:
+            off = len(verts)
+            verts += [(x, y, h) for (x, y, _z) in contour]
+            if mask & 1:
+                polys.append([off + i for i in range(k, 0, -1)])
+            if mask & 4:
+                for i in range(k):
+                    j = (i + 1) % k
+                    polys.append([j + 1, i + 1, off + i + 1, off + j + 1])
         self._body(fr, verts, polys)
 
     def c_coons(self, v, fr, s):
@@ -1430,10 +1651,13 @@ class Interpreter(object):
     def c_sprism_(self, v, fr, s):
         n = int(round(v[3]))
         if (s.toks[0].variant or 1) >= 2:
+            # SPRISM_{2} : x, y, s, mat par sommet
             zb, zt, start = v[14], v[8], 16
+            flat = v[start:start + 4 * n]
+            tr = [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 3, 4)]
         else:
             zb, zt, start = 0.0, v[8], 10
-        tr = self._triples(v, start, n)
+            tr = self._triples(v, start, n)
         cont = contours_from_status(tr, self.resol)
         self._push(M.translate(0, 0, zb))
         self._emit("prism", fr, {"h": zt - zb, "n": n, "approx": "sprism"}, cont)
@@ -1627,3 +1851,40 @@ class Interpreter(object):
     def c_cutend(self, v, fr, s):
         if self.cuts:
             self.cuts.pop()
+
+
+def _aire2(c):
+    return sum(c[i][0] * c[(i + 1) % len(c)][1] - c[(i + 1) % len(c)][0] * c[i][1] for i in range(len(c)))
+
+
+def _dans_triangle(p, a, b, c):
+    def cote(p1, p2, p3):
+        return (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1])
+    d1, d2, d3 = cote(p, a, b), cote(p, b, c), cote(p, c, a)
+    return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
+
+def _oreilles(c):
+    """Triangulation par oreilles d'un polygone simple anti-horaire (plan XY) : indices des triangles."""
+    idx = list(range(len(c)))
+    tris = []
+    garde = 0
+    while len(idx) > 3 and garde < 10000:
+        garde += 1
+        coupe = False
+        for i in range(len(idx)):
+            a, b, d = idx[i - 1], idx[i], idx[(i + 1) % len(idx)]
+            pa, pb, pd = c[a], c[b], c[d]
+            if (pb[0] - pa[0]) * (pd[1] - pa[1]) - (pb[1] - pa[1]) * (pd[0] - pa[0]) <= 1e-15:
+                continue
+            if any(_dans_triangle(c[j], pa, pb, pd) for j in idx if j not in (a, b, d)):
+                continue
+            tris.append((a, b, d))
+            idx.pop(i)
+            coupe = True
+            break
+        if not coupe:  # polygone dégénéré : éventail sur ce qui reste
+            break
+    for i in range(1, len(idx) - 1):
+        tris.append((idx[0], idx[i], idx[i + 1]))
+    return tris

@@ -458,8 +458,14 @@ def xf_mul(*xs):
 # ----------------------------------------------------------------------------
 # Blocs
 # ----------------------------------------------------------------------------
-def _def_name(obj_id, values):
-    h = hashlib.md5(json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON).encode("utf-8")).hexdigest()[:10]
+def _def_name(obj_id, values, version=""):
+    """Nom de définition : id + hash des paramètres et de la version du moteur qui construit le bloc
+    (spec["version"]). Après une correction de l'interpréteur le nom change : un objet posé avant
+    est reconstruit à sa prochaine modification, une nouvelle pose ne réutilise pas l'ancien bloc."""
+    txt = json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON)
+    if version:
+        txt += "|" + version
+    h = hashlib.md5(txt.encode("utf-8")).hexdigest()[:10]
     return "%s_%s" % (obj_id, h)
 
 
@@ -474,7 +480,7 @@ def _guide_layer_index(doc):
 
 
 def ensure_definition(doc, spec, values):
-    name = _def_name(spec["id"], values)
+    name = _def_name(spec["id"], values, spec.get("version", ""))
     existing = doc.InstanceDefinitions.Find(name)
     if existing is not None:
         return existing.Index, name

@@ -16,6 +16,22 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ### Modifié
 - **Nouveaux objets toutes les heures** au lieu d'une fois par jour : le plugin regarde s'il existe une nouvelle version des objets au plus une fois par heure. `CuriosityMiseAJour` vérifie tout de suite.
+- **20 objets retirés** des objets publiés : suppléments de mur (conduits de cheminée, niche), trois têtes de mur, deux cadres profilés de mur-rideau et les gabarits vides « Modèles LPM ». Ils n'ont aucune forme sans un mur ou un projet Archicad ; ils n'étaient de toute façon jamais proposés.
+
+### Corrigé
+- **Objets disproportionnés** : 25 objets retrouvent leur taille réelle (Vitrine, Lave-linge, Sèche-linge, Hotte, Berceau, Transat, Chaise de bureau 1…), grâce à une meilleure lecture des arcs.
+- **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.
+- **Environ 100 objets à la bonne taille** : fenêtres historiques et cintrées, oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau, Modèle maison. Les lampes Rivage ont leur diamètre exact.
+- **Panneau angle MR**, **Poutre à treillis** et **Terrain de football** se construisent entièrement.
+- **Chaise design 5** : l'assise et le piètement apparaissent. La commande `BINARY` lit le maillage enregistré dans l'objet.
+- **Éléments de mur-rideau** (panneaux, cadres, couronnement) : en volume au lieu d'un simple plan, au niveau de détail « détaillé ».
+- **Tapis** : 1 cm d'épaisseur. Un objet fait seulement de contours à plat reçoit cette épaisseur probable.
+- **Coupes à trois valeurs** (`CUTPLANE 1,0,1`…) : le Chevron courbe RM apparaît (il était vide), le receveur de la Cabine de douche est entier, et la Persienne perd une pièce qui flottait au-dessus du cadre.
+- **Chaise design 1** : l'assise apparaît.
+- **Table ronde** : le cadre sous le plateau est évidé, comme dans Archicad. **Tôle profilée** : elle a son épaisseur. Les décalages de contours de l'extension Archicad `PolyOperations` sont refaits en Python.
+- **Panneau de garde-corps** : il se construit de nouveau, grâce à la prise en charge des boucles `DO … WHILE`.
+- **Texte 3D** : le texte apparaît en volume.
+- Après une mise à jour, les objets déjà posés sont reconstruits à leur prochaine modification au lieu de garder l'ancienne géométrie.
 
 ## Plugin 0.3.0 (2026-12-04)
 
