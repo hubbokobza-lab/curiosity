@@ -132,8 +132,9 @@ _MATH.update({"abs": abs, "min": min, "max": max, "round": round, "tau": 2 * mat
 _COMPILES = {}
 
 
-def formule(expr, u, v, i=0, j=0, p=None):
-    """Valeur d'une expression en u, v, i, j, x, y, z (fonctions mathématiques seules)."""
+def formule(expr, u, v, i=0, j=0, p=None, autres=None):
+    """Valeur d'une expression en u, v, i, j, x, y, z (et autres : entrées a, b, c d'un module du
+    patch), avec les seules fonctions mathématiques et bruit1(x, graine)."""
     expr = (expr or "0").strip() or "0"
     code = _COMPILES.get(expr)
     if code is None:
@@ -141,7 +142,8 @@ def formule(expr, u, v, i=0, j=0, p=None):
         _COMPILES[expr] = code
     q = p or (0.0, 0.0, 0.0)
     env = dict(_MATH)
-    env.update({"u": u, "v": v, "i": i, "j": j, "x": q[0], "y": q[1], "z": q[2]})
+    env.update({"u": u, "v": v, "i": i, "j": j, "x": q[0], "y": q[1], "z": q[2], "bruit1": _bruit1})
+    env.update(autres or {})
     return float(eval(code, {"__builtins__": {}}, env))
 
 
@@ -281,14 +283,23 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
 def loi(values, loi_existante=None, base=None):
     """f(role, i, j, s, t, vals, p=None) -> vals, même signature que gdl_repartition.loi :
     la loi existante (onglet Variation des anciens réglages) puis la modulation."""
-    mod = lire((values or {}).get("modulation"))
+    brut = (values or {}).get("modulation")
+    if isinstance(brut, dict) and brut.get("version") == 2:  # patch à la VCV Rack (gdl_patch)
+        import gdl_patch
+        patch = gdl_patch.Patch(brut)
+        actif = patch.patch["actif"]
+        appl = lambda role, out, s, t, i, j, q: patch.appliquer(role, out, s, t, i, j, q, base)
+    else:
+        mod = lire(brut)
+        actif = mod["actif"]
+        appl = lambda role, out, s, t, i, j, q: appliquer(mod, role, out, s, t, i, j, q, base)
 
     def f(role, i, j, s, t, vals, p=None):
         out = loi_existante(role, i, j, s, t, vals, p) if loi_existante else dict(vals or {})
-        if not mod["actif"]:
+        if not actif:
             return out
         q = (p.X, p.Y, p.Z) if p is not None and hasattr(p, "X") else p
-        return appliquer(mod, role, out, s, t, i, j, q, base)
+        return appl(role, out, s, t, i, j, q)
     return f
 
 
@@ -325,6 +336,13 @@ def depuis_loi(loi_):
 
 def resume(mod):
     """Texte court pour le texte utilisateur « Modulation » de l'objet."""
+    if isinstance(mod, dict) and mod.get("version") == 2:
+        if not mod.get("actif"):
+            return ""
+        noms = dict((m.get("id"), m.get("nom") or m.get("id")) for m in mod.get("modules") or [])
+        return "; ".join("%s.%s -> %s.%s" % (noms.get(c["de"][0], c["de"][0]), c["de"][1],
+                                             noms.get(c["vers"][0], c["vers"][0]), c["vers"][1])
+                         for c in mod.get("cables") or [] if c.get("de") and c.get("vers"))
     mod = lire(mod)
     if not mod["actif"] or not mod["liens"]:
         return ""

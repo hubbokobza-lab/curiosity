@@ -180,3 +180,86 @@ Pas vérifié : Rhino 7 lui-même (seul son moteur IronPython l'a été) ; ajout
 et de branchements à la souris (les listes déroulantes ne s'ouvrent pas en pilotage en arrière-plan) ;
 l'onglet de l'objet seul n'a pas été affiché : avec dix onglets, il est caché dans le débordement
 des onglets sur Mac.
+
+## 12. Vers VCV Rack (demande d'Hubert du 05/12 : « c'est limite plus VCV rack qu'il faut que tu ailles voir »)
+
+### Ce que fait VCV Rack
+
+- Des **modules** côte à côte dans un rack ; chacun a des boutons, des **entrées** et des **sorties** (prises).
+- Des **câbles** tirés à la souris d'une sortie vers une entrée, **n'importe laquelle** : un LFO peut
+  régler la fréquence d'un autre LFO, une enveloppe le gain d'un mixeur, etc. Une sortie part vers
+  autant d'entrées qu'on veut.
+- À côté de chaque bouton, une **entrée CV** et un petit **atténuverteur** : la valeur réelle = bouton +
+  atténuverteur × câble. L'atténuverteur dose, et inverse s'il est négatif. Le module 8VERT en fait huit d'un coup.
+- Les modules utilitaires font tout le langage : **échantillonneur-bloqueur** (S&H : fige une valeur à
+  chaque impulsion), **horloge** et **séquenceur** (SEQ-3 : une valeur par pas), **slew** (lisse les
+  sauts), **mixeur**, **quantifieur**, **atténuverteurs**, **oscilloscope** (voir le signal).
+- Polyphonie : un câble porte jusqu'à 16 voies. Ici, c'est déjà le cas : chaque élément répété est une « voie ».
+
+### Ce qui change par rapport à aeb1ed9
+
+| aeb1ed9 (version 1) | Patch (version 2, `rhino/gdl_patch.py`) |
+|---|---|
+| modules = sources seules, sans entrées | chaque réglage d'un module est une **entrée** (bouton + câbles) |
+| « branchement » module → paramètre de l'objet, avec profondeur et décalage | **câble** de n'importe quelle sortie vers n'importe quelle entrée, avec atténuverteur (= profondeur) ; décalage = câble depuis une constante, ou bouton de l'atténuverteur |
+| u, v implicites dans chaque module | module **Position** (sorties u, v, i, j, x, y, z) : on peut câbler v dans un LFO, déformer u par une courbe avant un bruit… |
+| 7 sources | + **mixeur**, **atténuverteur**, **S&H**, **horloge**, **séquenceur 8 pas**, **slew**, **quantifieur** ; LFO à 4 sorties (sin, tri, scie, carré) et entrée « pos » |
+| liste de cartes dans l'onglet | **patch visuel** : modules, prises, câbles (proposition ci-dessous) |
+
+Le moteur v2 est écrit et testé : un LFO qui module la fréquence d'un autre LFO, atténuverteur
+négatif, mixeur, séquenceur, S&H, slew, quantifieur, boucle de câbles. Les réglages version 1
+sont convertis en patch. Sur 300 réglages tirés au hasard, les deux moteurs donnent les mêmes
+valeurs (`tools/test_modulation.py`). `gdl_modulation.loi()` lit les deux formats : les garde-corps
+déjà posés et l'onglet actuel continuent de marcher.
+
+Adaptations au cas présent :
+- le « temps » du patch est la position de l'élément (u le long du tracé, v sur la trame). Les modules
+  à mémoire (S&H, séquenceur sur horloge câblée, slew) relisent leur entrée le long de u, de 0 jusqu'à
+  l'élément, en 128 pas : le résultat ne dépend pas de l'ordre de calcul ;
+- plusieurs câbles sur une même entrée **s'additionnent**. VCV n'accepte qu'un câble par entrée et
+  passe par un mixeur ; ici, c'est plus direct ;
+- une boucle de câbles ne plante pas : le câble qui la ferme donne 0. VCV, lui, la décale d'un échantillon ;
+- le module **Objet** est la sortie du patch : une prise par paramètre d'élément (« Poteaux · Échelle en z »,
+  « Barreaux · Couleur »…), avec ses bornes, son arrondi et « remplacer » (comme l'interface Audio de VCV).
+
+### Le patch visuel proposé (pas encore codé)
+
+    ┌ Modulation ───────────────────────────────────────────────────────────────┐
+    │ [x] Activer    [+ Module ▾]  (glisser d'une prise à l'autre pour câbler)  │
+    │ ┌Position┐  ┌─LFO 1──┐   ┌─LFO 2──┐   ┌Mixeur──┐   ┌──── Objet ────────┐ │
+    │ │  u ●───┼──┼→○ pos  │   │ (freq) │   │ ○ in1  │   │ ○ Poteaux·hauteur │ │
+    │ │  v ●   │  │ (freq) │ ╭─┼→○freq  │   │ ○ in2  │   │ ○ Poteaux·rotation│ │
+    │ │  i ●   │  │ ∿∿∿∿∿  │ │ │ ∿∿∿∿∿  │   │ (g1)   │ ╭─┼→○ Barreaux·couleur│ │
+    │ └────────┘  │ sin ●──┼─╯ │ sin ●──┼───┼→○ ...  │ │ └───────────────────┘ │
+    │             └────────┘   └────────┘   │ out ●──┼─╯                       │
+    │                                        └────────┘                       │
+    │ Câble sélectionné : LFO 1.sin → LFO 2.freq   atténuverteur [ 0.50 ]  [×] │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+- Une zone de dessin Eto (comme l'aperçu 3D, déjà tournable à la souris). Chaque module est un
+  panneau vertical : titre, petit oscilloscope de sa sortie le long de u, boutons ronds (glisser
+  verticalement, double-clic pour taper une valeur), prises d'entrée ○ et de sortie ●.
+- On **glisse d'une sortie vers une entrée** pour poser un câble (courbe colorée, une couleur par
+  câble), on clique un câble pour régler son **atténuverteur** ou le retirer.
+- Le module **Objet**, à droite, est toujours présent : ses prises sont les paramètres des éléments
+  du générateur (même liste que les branchements actuels).
+- Réglages fins (texte d'une formule, points d'une courbe) : sous le patch, pour le module sélectionné.
+- Repli : la vue en liste actuelle reste accessible (« Vue liste ») pour régler au clavier.
+
+### Étapes proposées
+
+1. **Fait** : moteur patch (`gdl_patch.py`), conversion v1 → v2, tests. Rien ne change pour
+   l'utilisateur.
+2. Vue patch dans l'onglet Modulation : dessin des modules, prises et câbles, poser et retirer un
+   câble, atténuverteur. À tester dans Rhino 9 à la souris, par Hubert, car le pilotage en arrière-plan
+   ne sait pas glisser fiablement dans une zone de dessin.
+3. Boutons ronds et oscilloscopes dans les modules ; la vue liste devient le repli.
+4. Ensuite : enveloppe ou courbe à poignées, logique et comparateur, sous-patch réutilisable
+   (« module enregistré », comme un preset VCV).
+
+### Questions à Hubert
+
+1. Patch visuel **à la place** de la liste (recommandé), ou les deux, avec un bouton pour basculer ?
+2. Plusieurs câbles sur une même entrée : **somme automatique** (recommandé) ou un seul câble par entrée, comme dans VCV ?
+3. Faut-il aussi des **entrées vers le générateur lui-même** (nombre de barreaux, entraxe, hauteur) ?
+   Aujourd'hui, seuls les éléments répétés sont modulés.

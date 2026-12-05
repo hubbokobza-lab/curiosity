@@ -2,7 +2,7 @@
 """Tests de rhino/gdl_modulation.py hors de Rhino (Rhino et Eto remplacés par des bouchons).
 python3 tools/test_modulation.py"""
 from __future__ import division, print_function
-import sys, os, math, types
+import sys, os, math, types, json
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ICI, ".."))
@@ -143,6 +143,107 @@ ancienne = {"role": "", "param": "rotation", "type": "attracteur", "a": 0.0, "b"
 egal(M.appliquer(M.depuis_loi(ancienne), "x", {}, 0.0, p=(1.5, 0, 0))["rotation"], R.evaluer(ancienne, 0.0, p=None) * 0 + 2.5,
      "attracteur converti")
 assert M.resume(conv) and not M.resume(M.vide())
+
+# ---------------------------------------------------------------------------
+# Patch à la VCV Rack (gdl_patch)
+# ---------------------------------------------------------------------------
+import gdl_patch as P
+import random as _rnd
+
+# Un LFO module la fréquence d'un autre LFO (câble vers une entrée de réglage)
+patch = {"actif": 1, "version": 2, "modules": [
+    dict(P.nouveau_module("lfo"), id="lent", params={"freq": 1.0, "phase": 0.0, "largeur": 0.5, "bipolaire": 0}),
+    dict(P.nouveau_module("lfo"), id="rapide", params={"freq": 2.0, "phase": 0.0, "largeur": 0.5, "bipolaire": 0})],
+    "cables": [{"de": ["lent", "sin"], "vers": ["rapide", "freq"], "att": 4.0},
+               {"de": ["rapide", "sin"], "vers": ["objet", "poteau/echelle_z"], "att": 0.5}],
+    "cibles": {}}
+u = 0.1
+freq = 2.0 + 4.0 * (0.5 + 0.5 * math.sin(2 * math.pi * u))
+egal(P.Patch(patch).appliquer("poteau", {}, u)["echelle_z"], round(1.0 + 0.5 * (0.5 + 0.5 * math.sin(2 * math.pi * u * freq)), 6),
+     "LFO qui module la fréquence d'un LFO")
+# Atténuverteur négatif, mixeur, cible pour tous les rôles
+patch2 = {"actif": 1, "version": 2, "modules": [
+    {"id": "pos", "type": "position", "params": {}},
+    dict(P.nouveau_module("mixeur"), id="mx", params={"g1": 1.0, "g2": 2.0, "g3": 1.0, "g4": 1.0})],
+    "cables": [{"de": ["pos", "u"], "vers": ["mx", "in1"], "att": -1.0},
+               {"de": ["pos", "v"], "vers": ["mx", "in2"], "att": 1.0},
+               {"de": ["mx", "out"], "vers": ["objet", "*/rotation"], "att": 10.0}],
+    "cibles": {"*/rotation": {"max": 5.0}}}
+egal(P.Patch(patch2).appliquer("barreau", {}, 0.2, 0.3)["rotation"], 4.0, "atténuverteur -1, mixeur, tous les rôles")
+egal(P.Patch(patch2).appliquer("barreau", {}, 0.0, 1.0)["rotation"], 5.0, "borne de la cible")
+# Horloge + séquenceur, échantillonneur-bloqueur, slew, quantifieur
+seq = {"actif": 1, "version": 2, "modules": [
+    dict(P.nouveau_module("sequenceur"), id="sq", params=dict([("pas%d" % k, float(k)) for k in range(1, 9)], longueur=3))],
+    "cables": [{"de": ["sq", "out"], "vers": ["objet", "*/decalage_z"], "att": 1.0}], "cibles": {}}
+egal([P.Patch(seq).appliquer("x", {}, 0.0, i=n)["decalage_z"] for n in range(5)], [1.0, 2.0, 3.0, 1.0, 2.0], "séquenceur, un pas par élément")
+sh = {"actif": 1, "version": 2, "modules": [{"id": "pos", "type": "position", "params": {}},
+                                            dict(P.nouveau_module("sh"), id="sh", params={"tous": 3})],
+      "cables": [{"de": ["pos", "i"], "vers": ["sh", "in"], "att": 1.0},
+                 {"de": ["sh", "out"], "vers": ["objet", "*/rotation"], "att": 1.0}], "cibles": {}}
+egal([P.Patch(sh).appliquer("x", {}, n / 10.0, i=n)["rotation"] for n in range(7)], [0, 0, 0, 3, 3, 3, 6.0], "échantillonneur-bloqueur tous les 3")
+sl = {"actif": 1, "version": 2, "modules": [dict(P.nouveau_module("lfo"), id="sq", params={"freq": 1.0, "largeur": 0.5, "bipolaire": 0}),
+                                            dict(P.nouveau_module("slew"), id="sl", params={"montee": 0.5, "descente": 0.5})],
+      "cables": [{"de": ["sq", "carre"], "vers": ["sl", "in"], "att": 1.0},
+                 {"de": ["sl", "out"], "vers": ["objet", "*/decalage_z"], "att": 1.0}], "cibles": {}}
+xs = [P.Patch(sl).appliquer("x", {}, k / 10.0)["decalage_z"] for k in range(11)]
+assert xs[0] == 1.0 and 0.0 < xs[7] < 1.0 and all(abs(a - b) <= 0.21 for a, b in zip(xs, xs[1:])), ("slew", xs)
+q = {"actif": 1, "version": 2, "modules": [{"id": "pos", "type": "position", "params": {}},
+                                           dict(P.nouveau_module("quantifieur"), id="q", params={"pas": 0.25})],
+     "cables": [{"de": ["pos", "u"], "vers": ["q", "in"]}, {"de": ["q", "out"], "vers": ["objet", "*/echelle"]}], "cibles": {}}
+egal(P.Patch(q).appliquer("x", {}, 0.4)["echelle"], 1.5, "quantifieur")
+# Boucle : pas de récursion infinie
+boucle = {"actif": 1, "version": 2, "modules": [dict(P.nouveau_module("attenuverteur"), id="a"), dict(P.nouveau_module("attenuverteur"), id="b")],
+          "cables": [{"de": ["a", "out"], "vers": ["b", "in"]}, {"de": ["b", "out"], "vers": ["a", "in"]},
+                     {"de": ["a", "out"], "vers": ["objet", "*/rotation"]}], "cibles": {}}
+egal(P.Patch(boucle).appliquer("x", {}, 0.5)["rotation"], 0.0, "boucle de câbles")
+# Dans loi() : même signature que gdl_repartition.loi
+f = M.loi({"modulation": patch2})
+egal(f("panneau", 0, 0, 0.2, 0.3, {})["rotation"], 4.0, "loi() lit un patch")
+assert M.resume(patch2).count("->") == 3
+
+# Première version -> patch : mêmes valeurs
+rnd = _rnd.Random(7)
+for essai in range(300):
+    mods = []
+    for k in range(rnd.randint(1, 3)):
+        m = M.nouveau_module(rnd.choice([t for t, _l in M.TYPES]), mods)
+        if m["type"] == "lfo":
+            m.update(forme=rnd.choice([f_ for f_, _l in M.FORMES]), periodes=rnd.choice([1, 2.5]), axe=rnd.choice("uv"),
+                     phase=rnd.choice([0, 0.3]), bipolaire=rnd.randint(0, 1))
+        if m["type"] in ("courbe", "bruit", "attracteur", "rampe"):
+            m["bipolaire"] = rnd.randint(0, 1)
+        if m["type"] == "courbe":
+            m["axe"] = rnd.choice("uv")
+        if m["type"] == "attracteur":
+            m.update(inverser=rnd.randint(0, 1), douce=rnd.randint(0, 1))
+        if m["type"] == "rampe":
+            m["rampe"] = rnd.choice([r_ for r_, _l in M.RAMPES])
+        if m["type"] == "pas":
+            m.update(valeurs="1 0 2.5", axe=rnd.choice("uv"))
+        mods.append(m)
+    liens = []
+    for k in range(rnd.randint(1, 3)):
+        l = M.nouveau_lien(rnd.choice(mods)["nom"], rnd.choice(["", "poteau"]), rnd.choice(["echelle_z", "rotation", "A", M.COULEUR]))
+        l.update(profondeur=rnd.choice([0.3, -2.0]), decalage=rnd.choice([0, 0.5]), remplacer=rnd.randint(0, 1),
+                 max=rnd.choice([None, 1.2]))
+        liens.append(l)
+    v1 = {"actif": 1, "modules": mods, "liens": liens}
+    u_, v_, i_, j_ = rnd.random(), rnd.random(), rnd.randint(0, 9), rnd.randint(0, 3)
+    p_ = (rnd.random() * 3, rnd.random() * 3, 0.0)
+    base_ = lambda role, param: 0.8
+    a_ = M.appliquer(v1, "poteau", {"rotation": 3.0}, u_, v_, i_, j_, p_, base_)
+    b_ = P.Patch(P.depuis_v1(v1)).appliquer("poteau", {"rotation": 3.0}, u_, v_, i_, j_, p_, base_)
+    for k_ in set(a_) | set(b_):
+        x_, y_ = a_.get(k_), b_.get(k_)
+        if isinstance(x_, list):
+            ok = isinstance(y_, list) and max(abs(c1 - c2) for c1, c2 in zip(x_, y_)) <= 1
+        else:
+            ok = y_ is not None and abs(x_ - y_) < 1e-5
+        if not ok:
+            erreurs.append("v1 -> patch (%s) : %s = %r au lieu de %r\n  %s" % (essai, k_, y_, x_, json.dumps(v1)))
+            break
+    if len(erreurs) > 5:
+        break
 
 if erreurs:
     print("\n".join(erreurs))
