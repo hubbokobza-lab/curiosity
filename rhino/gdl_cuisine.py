@@ -50,6 +50,8 @@ COMPOSANTS = {
               (u"Réfrigérateur 2 portes 27", u"Réfrigérateur deux portes")],
 }
 DEFAUT = dict((r, G + c[0][0]) for r, c in COMPOSANTS.items())
+ELECTROMENAGER = set(n for r in ("evier", "plaques", "hotte", "lave_vaisselle", "frigo")
+                     for n, _l in COMPOSANTS[r] if not n.startswith("Colonne"))
 LIBELLE_ROLE = {"bas": u"Meubles bas", "haut": u"Meubles hauts", "colonne": u"Colonnes",
                 "angle_bas": u"Angles (bas)", "angle_haut": u"Angles (hauts)", "evier": u"Évier",
                 "plaques": u"Plaques de cuisson", "hotte": u"Hotte", "lave_vaisselle": u"Lave-vaisselle",
@@ -103,7 +105,9 @@ def _parametres(nom, largeur=None, cote_angle=None, profondeur=None):
     passe par corpusDepth (vérifié : 0,38 donne un meuble de 0,43 m, façade comprise) ; la hauteur
     n'est pas transmise : sans le script des paramètres d'Archicad, les façades ne la suivent pas."""
     if not _meuble(nom):
-        return {}
+        # électroménager proposé : largeur A = celle de la case (sinon la hotte de 90 cm et l'évier de
+        # 81 cm débordaient de leur case de 60 sur les voisins ; vérifié : A les met à la largeur)
+        return {"a": largeur} if largeur and nom in ELECTROMENAGER else {}
     p = {"bcounter": 0}
     if profondeur and not _angle(nom) and not nom.startswith("Armoire murale"):
         p["corpusdepth"] = round(max(0.2, profondeur - FACADE), 4)
@@ -196,7 +200,8 @@ class _Pose(object):
         if t is None:
             return None
         meuble = t == "gdl" and _meuble(nom)
-        defn = self.definition(source, l if meuble else None, self.r["angle"] if meuble else None,
+        defn = self.definition(source, l if meuble or nom in ELECTROMENAGER else None,
+                               self.r["angle"] if meuble else None,
                                self.r["prof"] if meuble else None)
         if defn is None:
             return None
@@ -208,6 +213,11 @@ class _Pose(object):
         if meuble:
             xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d[0], d[1], 0)),
                                        rg.Transform.Translation(0, 0, z - bb.Min.Z))
+            w = bb.Max.X - bb.Min.X
+            if w > l + 0.005:
+                # meuble Archicad plus large que sa case (l'armoire murale ne descend pas sous 0,556 m) :
+                # réduit en largeur plutôt que de déborder sur le voisin
+                xf = rg.Transform.Multiply(xf, rg.Transform.Scale(rg.Plane.WorldXY, l / w, 1.0, 1.0))
         else:
             n = C.droite(d)
             prof = self.r["prof"]

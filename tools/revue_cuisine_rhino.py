@@ -35,6 +35,8 @@ CAS = [
     ("L_prof45", {"courbe": [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]], "profondeur": 0.45}),
     ("court", {"courbe": [[0, 0, 0], [1.0, 0, 0]]}),
     ("L_court", {"courbe": [[0, 0, 0], [1.4, 0, 0], [1.4, -1.2, 0]]}),
+    ("L_mur_08", {"courbe": [[0, 0, 0], [0.8, 0, 0], [0.8, -2.0, 0]]}),
+    ("U_etroit", {"courbe": [[0, -2.0, 0], [0, 0, 0], [1.6, 0, 0], [1.6, -2.0, 0]]}),
 ]
 
 try:
@@ -80,7 +82,7 @@ try:
                 best = (dist, s)
         return best[1]
 
-    k = core.unit_factor(doc)  # unités du document par mètre
+    kdoc = core.unit_factor(doc)  # unités du document par mètre
     calque = doc.Layers.FindName("REVUE_CUISINE")
     li = calque.Index if calque is not None else doc.Layers.Add("REVUE_CUISINE", System.Drawing.Color.Black)
     defs_avant = set(d.Id for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted)
@@ -162,7 +164,7 @@ try:
         a = rdo.ObjectAttributes()
         core._tag(a, sp, v)
         a.LayerIndex = li
-        oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(ox * k, Y0 * k, 0), a)
+        oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(ox * kdoc, Y0 * kdoc, 0), a)
         bb = doc.Objects.FindId(oid).Geometry.GetBoundingBox(True)
         n0 = C.droite(C.segments(pts)[0][3])
         poses.append((nom, oid, bb, n0))
