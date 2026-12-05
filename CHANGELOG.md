@@ -16,6 +16,16 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Modifié
 - **Nouveaux objets toutes les heures** au lieu d'une fois par jour : le plugin regarde s'il existe une nouvelle version des objets au plus une fois par heure. `CuriosityMiseAJour` vérifie tout de suite.
 
+### Corrigé
+- **Objets disproportionnés** : 25 objets retrouvent leur taille réelle (Vitrine, Lave-linge, Sèche-linge, Hotte, Berceau, Transat, Chaise de bureau 1…), grâce à une meilleure lecture des arcs.
+- **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.
+- **Environ 100 objets à la bonne taille** : fenêtres historiques et cintrées, oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau, Modèle maison. Les lampes Rivage ont leur diamètre exact.
+- **Panneau angle MR**, **Poutre à treillis** et **Terrain de football** se construisent entièrement.
+- **Coupes à trois valeurs** (`CUTPLANE 1,0,1`…) : le Chevron courbe RM apparaît (il était vide), le receveur de la Cabine de douche est entier, et la Persienne perd une pièce qui flottait au-dessus du cadre.
+- **Chaise design 1** : l'assise apparaît.
+- **Texte 3D** : le texte apparaît en volume.
+- Après une mise à jour, les objets déjà posés sont reconstruits à leur prochaine modification au lieu de garder l'ancienne géométrie.
+
 ## Plugin 0.3.0 (2026-12-04)
 
 ### Modifié

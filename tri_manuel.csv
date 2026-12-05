@@ -1,2 +1,11 @@
 Nom;Décision;Motif
 Conduit 27;Avancé;Conduit de cheminée : élément de construction
+Tête de mur chanfreinée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur courbe 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur enrobée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur enveloppée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur pointue 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Tête de mur retournée 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Niche mur rectangulaire 27;Écarté;Dépend d'un mur Archicad (comme les portes et fenêtres)
+Conduit cheminée rectangulaire 27;Écarté;Dépend d'un mur Archicad (supplément de mur)
+Conduit cheminée rond 27;Écarté;Dépend d'un mur Archicad (supplément de mur)

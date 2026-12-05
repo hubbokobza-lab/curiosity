@@ -2,7 +2,7 @@
 """Objets de la bibliothèque Archicad, interprétés directement depuis leur source GDL (hsf/)."""
 from __future__ import division, print_function, absolute_import
 import io
-import os, sys, re, glob, unicodedata
+import os, sys, re, glob, unicodedata, hashlib
 try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
@@ -38,6 +38,22 @@ PREFIX = "LIB:"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
 _LIB = None
 _VDIR = None
+_MOTEUR = None
+
+
+def version_moteur():
+    """Empreinte du code qui construit la géométrie (gdl/*.py et rhino/gdl_scene.py).
+    Elle entre dans le nom des blocs : toute correction de l'interpréteur périme les blocs déjà construits."""
+    global _MOTEUR
+    if _MOTEUR is None:
+        here = os.path.dirname(os.path.abspath(gdl_scene.__file__))
+        fichiers = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(gdl.interp.__file__)), "*.py")))
+        h = hashlib.md5()
+        for fn in fichiers + [os.path.join(here, "gdl_scene.py")]:
+            with open(fn, "rb") as f:
+                h.update(os.path.basename(fn).encode("ascii") + b"\0" + f.read().replace(b"\r\n", b"\n"))
+        _MOTEUR = h.hexdigest()[:8]
+    return _MOTEUR
 
 
 def mode_dev():
@@ -166,7 +182,7 @@ def spec_for(part_name):
     return {
         "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
         "general": G, "tabs": T, "constrain": constrain, "build": build,
-        "meta": meta_of(part),
+        "meta": meta_of(part), "version": version_moteur(),
         "mur": mur, "path": part.path,
     }
 
