@@ -26,6 +26,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Tapis** : 1 cm d'épaisseur. Un objet fait seulement de contours à plat reçoit cette épaisseur probable.
 - **Coupes à trois valeurs** (`CUTPLANE 1,0,1`…) : le Chevron courbe RM apparaît (il était vide), le receveur de la Cabine de douche est entier, et la Persienne perd une pièce qui flottait au-dessus du cadre.
 - **Chaise design 1** : l'assise apparaît.
+- **Table ronde** : le cadre sous le plateau est évidé, comme dans Archicad. **Tôle profilée** : elle a son épaisseur. Les décalages de contours de l'extension Archicad `PolyOperations` sont refaits en Python.
+- **Panneau de garde-corps** : il se construit de nouveau, grâce à la prise en charge des boucles `DO … WHILE`.
 - **Texte 3D** : le texte apparaît en volume.
 - Après une mise à jour, les objets déjà posés sont reconstruits à leur prochaine modification au lieu de garder l'ancienne géométrie.
 

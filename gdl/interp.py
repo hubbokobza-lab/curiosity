@@ -10,6 +10,7 @@ from .lexer import logical_statements
 import copy
 from .params import GArray, GDict, garray_of
 from . import binaire
+from .polyops import PolyOps
 from .polyline import contours_from_status
 from .scene import Scene, Shape
 
@@ -218,7 +219,7 @@ def _gdl_number_format(fmt, x):
         out = out.rjust(int(m.group(2)), "0" if "0" in m.group(1) else " ")
     return out
 
-CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until",
+CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until", "do",
            "gosub", "goto", "return", "end", "del", "dim", "call", "parameters")
 IGNORED = ("hotspot", "unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
            "style", "status", "sect_attrs", "rem", "text2", "richtext", "coor", "set",
@@ -295,7 +296,12 @@ class Script(object):
                         if st[j].jump is None:
                             st[j].jump = i
                         break
-            elif s.kind in ("for", "while", "repeat"):
+            elif s.kind == "while" and stack and stack[-1][0] == "do" and not (
+                    s.toks[-1].type == "ID" and s.toks[-1].value == "do"):
+                # DO … WHILE condition : boucle à test final (le WHILE à boucle initiale finit par DO)
+                j = stack.pop()[1]
+                s.kind, s.jump = "dowhile", j
+            elif s.kind in ("for", "while", "repeat", "do"):
                 stack.append((s.kind, i))
             elif s.kind in ("next", "endwhile", "until"):
                 want = {"next": "for", "endwhile": "while", "until": "repeat"}[s.kind]
@@ -655,6 +661,25 @@ class Interpreter(object):
             return 0.0
         if name == "libraryglobal":
             return 0.0
+        if name == "initaddonscope":
+            vals = [self.ev(a, env) for a in args[:1]]
+            if vals and str(vals[0]).lower() == "polyoperations":
+                self.addons = getattr(self, "addons", {})
+                ch = float(len(self.addons) + 1)
+                self.addons[ch] = PolyOps()
+                return ch
+            return 0.0
+        if name == "callfunction":
+            vals = [self.ev(a, env) for a in args[:3]]
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is None or len(vals) < 3:
+                return 0.0
+            res, sorties = ext.appeler(str(vals[1]), vals[2])
+            for target, v in zip(args[3:], sorties):
+                if isinstance(v, list):
+                    v = garray_of(v) if v else GArray()
+                self._assign_var(target, v, env)
+            return res
         if name in FUNCS:
             vals = [self.ev(a, env) for a in args]
             try:
@@ -789,7 +814,7 @@ class Interpreter(object):
     # -- exécution d'une instruction ------------------------------------------
     def _exec(self, s, fr):
         env, k = fr.env, s.kind
-        if k == "label" or k == "endif" or k == "repeat":
+        if k == "label" or k == "endif" or k == "repeat" or k == "do":
             return
         if k == "assign":
             return self._assign(s, env)
@@ -846,6 +871,10 @@ class Interpreter(object):
         if k == "endwhile":
             if s.jump is not None:
                 fr.pc = s.jump
+            return
+        if k == "dowhile":
+            if self.ev(Parser(s.toks, 1).expr(), env) and s.jump is not None:
+                fr.pc = s.jump + 1
             return
         if k == "until":
             p = Parser(s.toks, 1)
@@ -1204,6 +1233,13 @@ class Interpreter(object):
                                                  "anchor": int(vals[3]) if len(vals) > 3 else 1}
                 elif name == "set" and vals:
                     self.style = self.styles.get(str(vals[0]), self.style)
+            return
+        if name == "preparefunction":
+            # PREPAREFUNCTION canal, fonction, paramètre, valeurs… : extension PolyOperations
+            vals = self.values(self._args(s), env)
+            ext = getattr(self, "addons", {}).get(vals[0]) if vals else None
+            if ext is not None and len(vals) >= 3:
+                ext.preparer(str(vals[1]), vals[2], vals[3:])
             return
         if name in IGNORED:
             return
