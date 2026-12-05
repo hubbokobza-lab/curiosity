@@ -46,6 +46,7 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 | Inversion gauche / droite : seulement par la commande Miroir | Option « Ouverture : Normale / Inversee » à la question de l'allège | fb027c4 |
 | Le trou du mur ne suit pas une modification : rien ne le disait | Message dans la ligne de commande à la pose et après une modification de l'objet | fb027c4 |
 | Test : Rhino gardait les modules d'une autre branche (`KeyError: 'path'`) | `tools/rhino_mur_test.py` relit les modules de ce dossier | b9f3071 |
+| Porte tambour : 5 pièces invalides (vitrages courbes et chapeau), à cause de points consécutifs confondus dans les contours | Points confondus retirés avant REVOLVE et avant les faces planes (`rhino/gdl_scene.py`). Pas encore revu dans Rhino | 0d49ac5 |
 
 ## (b) Défauts trouvés et non corrigés
 
@@ -55,6 +56,10 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 | Les 3 portes coulissantes « avec tierce vitrée » sans imposte (côtés 1 et 2) font 2,44 m de haut, comme les variantes avec imposte. À vérifier à l'œil : soit l'imposte apparaît alors qu'elle ne devrait pas, soit la hauteur est celle d'Archicad | À voir |
 | Porte garage au-dessus tête : 2,64 m de profondeur. C'est le rail du plafond, ce qui est plausible | Faible, à confirmer à l'œil |
 | Construction lente : 3 à 7 s par objet dans Rhino (première pose) | Faible |
+| Contrôle Rhino : sur toutes les portes battantes (Porte et ses ~25 variantes, Porte d'entrée, Porte métallique et leurs doubles), un montant du dormant de 2,06 m sort ouvert et invalide (couture de surface mal codée par Rhino, 8 faces) | Faible à moyenne : la pièce s'affiche, mais un booléen ou un export la refusera |
+| Porte garage au-dessus tête : 30 pièces en double (les rails et les panneaux sont émis trois fois) | Faible : invisible à l'écran, fichier plus lourd |
+| Devantures et Porte double métallique : 1 à 3 doublons (une face plate de largeur nulle, des panneaux répétés) | Faible |
+| Porte double à galandage : le caisson du galandage (12 faces) n'est pas fermé | Faible |
 
 ## (c) Ce que je n'ai pas pu vérifier
 
@@ -65,9 +70,9 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
   (`DisplayModeDescription`, corrigée), et elle a laissé une fenêtre d'erreur ouverte dans Rhino.
   Rien n'est donc classé « juste / défaut mineur / à retirer » à l'œil, et rien n'est retiré du
   sélecteur au-delà des 18 ouvertures vides.
-- `tools/controle_rhino.py` (doublons, solides ouverts, pièces sous le sol) n'est pas passé sur les
-  portes et fenêtres. Le lanceur est prêt ; il construit les objets par `spec["build"]` pour
-  garder le repère tourné.
+- `tools/controle_rhino.py` est passé sur les 112 objets (épaisseur de mur 0,25 m). Ses résultats
+  sont en (b) : aucune fenêtre n'est signalée ; seules des portes le sont, par des doublons ou par
+  une pièce ouverte. Aucune n'est assez fausse pour être retirée du sélecteur sur ces seuls chiffres.
 - L'option « Ouverture inversée » et le message sur le trou n'ont pas été vus dans Rhino.
   `tools/rhino_mur_test.py` pose maintenant une troisième porte, inversée, pour les vérifier.
 - Les variantes (autres largeurs, nombre de vantaux, ouvrant) et la fenêtre d'options.
