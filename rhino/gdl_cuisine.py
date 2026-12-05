@@ -94,11 +94,19 @@ def _run(nom, parametres=None):
     return [g for g in geos if g[2] != "guide"]
 
 
-def _parametres(nom, largeur=None, cote_angle=None):
-    """Réglages imposés à un meuble de cuisine Archicad pour sa place dans le linéaire."""
+# Façade des meubles bas et colonnes Archicad devant le caisson (corpusDepth) : 4,8 cm.
+FACADE = 0.048
+
+
+def _parametres(nom, largeur=None, cote_angle=None, profondeur=None):
+    """Réglages imposés à un meuble de cuisine Archicad pour sa place dans le linéaire. La profondeur
+    passe par corpusDepth (vérifié : 0,38 donne un meuble de 0,43 m, façade comprise) ; la hauteur
+    n'est pas transmise : sans le script des paramètres d'Archicad, les façades ne la suivent pas."""
     if not _meuble(nom):
         return {}
     p = {"bcounter": 0}
+    if profondeur and not _angle(nom) and not nom.startswith("Armoire murale"):
+        p["corpusdepth"] = round(max(0.2, profondeur - FACADE), 4)
     if _angle(nom):
         if cote_angle:
             p.update({"corpuslengthleft": cote_angle, "corpuslengthright": cote_angle,
@@ -171,10 +179,10 @@ class _Pose(object):
     def source(self, role, propre=""):
         return propre or self.values.get(role) or DEFAUT.get(role, "")
 
-    def definition(self, source, largeur=None, angle=None):
+    def definition(self, source, largeur=None, angle=None, profondeur=None):
         t, nom = R.nature(source)
         if t == "gdl":
-            par = _parametres(nom, largeur, angle)
+            par = _parametres(nom, largeur, angle, profondeur)
             return R.definition(self.doc, source, lambda n: _run(n, par), sorted(par.items()))
         if t == "bloc":
             return R.definition(self.doc, source)
@@ -188,7 +196,8 @@ class _Pose(object):
         if t is None:
             return None
         meuble = t == "gdl" and _meuble(nom)
-        defn = self.definition(source, l if meuble else None, self.r["angle"] if meuble else None)
+        defn = self.definition(source, l if meuble else None, self.r["angle"] if meuble else None,
+                               self.r["prof"] if meuble else None)
         if defn is None:
             return None
         bb = _boite_xf(defn, self.k)
@@ -709,7 +718,8 @@ def _tabs():
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
         ]),
         ("Dimensions", [
-            P("hauteur_bas", u"Hauteur des meubles bas (sous le plan)", "length", 0.9, 0.5, 1.2),
+            core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (meubles Archicad : 90 cm fixes)",
+                          "length", 0.9, 0.5, 1.2)),
             P("profondeur", u"Profondeur des meubles bas", "length", 0.6, 0.3, 1.0),
             P("ecart_hauts", u"Écart entre le plan de travail et les hauts", "length", 0.6, 0.3, 1.5),
             core.avance(P("cote_angle", u"Longueur des meubles d'angle sur chaque mur", "length", 1.0, 0.6, 1.5)),

@@ -32,6 +32,7 @@ CAS = [
     ("L", {"courbe": [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]]}),
     ("U", {"courbe": [[0, -2.4, 0], [0, 0, 0], [3.2, 0, 0], [3.2, -2.4, 0]]}),
     ("L_gauche_sans_hauts", {"courbe": [[0, 0, 0], [3.6, 0, 0], [3.6, 2.4, 0]], "cote": "gauche", "hauts": 0}),
+    ("L_prof45", {"courbe": [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]], "profondeur": 0.45}),
     ("court", {"courbe": [[0, 0, 0], [1.0, 0, 0]]}),
     ("L_court", {"courbe": [[0, 0, 0], [1.4, 0, 0], [1.4, -1.2, 0]]}),
 ]
@@ -170,8 +171,6 @@ try:
     if mode is not None:
         vp.DisplayMode = mode
     for nom, oid, bb, n0 in poses:
-        for o in doc.Objects:
-            o.Attributes.Visible  # noqa
         c = bb.Center
         dx, dy, dz = bb.Max.X - bb.Min.X, bb.Max.Y - bb.Min.Y, bb.Max.Z - bb.Min.Z
         r_ = max(dx, dy, dz, 1.0)
