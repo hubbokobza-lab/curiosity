@@ -23,6 +23,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,
 main{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
 h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}
 h2{font-size:17px;margin:34px 0 10px}
+h3{font-size:14.5px;margin:20px 0 8px}
+ol{margin:6px 0;padding-left:20px;color:var(--mute)}
 .sub{color:var(--mute)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:18px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
@@ -66,15 +68,66 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 <button class="theme" onclick="toggleTheme()">◐ thème</button>
 <h1>Diagnostic Curiosity <small>(objets GDL → Rhino)</small></h1>
 <div class="sub" id="meta"></div>
+<div class="sub">Versions précédentes, sur le serveur de l'agence : <a href="archives-diag/index.html">archives-diag/</a> (une copie datée à chaque mise à jour).</div>
 <div class="kpis" id="kpis"></div>
 <div class="bar" id="bar"></div>
 
+<h2>Recette avant publication</h2>
+<div class="card">
+  <div class="finding"><span class="tag g2">Hubert</span><div><b>Tout essayer dans Rhino 7 avant de publier le plugin</b>
+    <p>Le code de l'interpréteur et de Rhino est dans le paquet du plugin : les corrections ci-dessous n'arrivent chez les utilisateurs qu'avec une nouvelle version (0.3.1). Pour les essayer sans rien publier :</p>
+    <ol>
+      <li>Dans <b>Rhino 7</b> (Curiosity n'y est pas installé), glisser <code>~/Desktop/GDL-Rhino-main/plugin/bin/Curiosity.rhp</code> dans la fenêtre. C'est le plugin de développement.</li>
+      <li>Taper <code>CuriosityDev</code> et choisir <b>Main</b> (ce qui sera publié) ou <b>Recette</b> (main et toutes les branches réunies). <b>Paquet</b> revient au code installé ; <b>Branche</b> lit une seule branche.</li>
+      <li>Lancer <code>Curiosity</code> : la ligne de commande indique le dossier lu.</li>
+    </ol>
+    <p>La branche <code>recette</code> réunit <code>main</code> et les sept branches de famille. Elle sert seulement à vérifier que tout cohabite et ne rejoint jamais <code>main</code>. Les cases cochées restent dans ce navigateur : dis-moi ce qui est vérifié pour que je l'inscrive au journal.</p></div></div>
+</div>
+<h3>Main : ce que la version 0.3.1 apportera</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>Vérifié</th><th>Objet ou fonction</th><th>Ce qu'on doit voir</th></tr></thead>
+  <tbody>
+      <tr><td><input type="checkbox" class="rec" data-id="tri"></td><td><b>Tri par provenance</b></td><td>Sélecteur : le menu à côté de la recherche ne montre que Archicad, Boîte à Part ou Poly Haven.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="vitrine"></td><td><b>Objets disproportionnés</b></td><td>Vitrine, Lave-linge, Hotte, Berceau, Transat à leur taille réelle (moins de 2 m).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="cuisson"></td><td><b>Table de cuisson à gaz</b></td><td>Environ 60 à 90 cm, et non 91 m.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="rivage"></td><td><b>Lampes Rivage</b></td><td>Rivage 29 : 29 cm de diamètre ; Rivage 22 : 22 cm.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="complets"></td><td><b>Panneau angle MR, Poutre à treillis, Terrain de football</b></td><td>Entiers, sans pièce manquante.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="chaise5"></td><td><b>Chaise design 5</b></td><td>Coque, assise et piètement (75 × 68 × 75 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="chaise1"></td><td><b>Chaise design 1</b></td><td>Assise et pieds bois (50 × 53 × 71 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="mr"></td><td><b>Éléments de mur-rideau</b></td><td>Panneaux et cadres en volume, pas en simple plan.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="tapis"></td><td><b>Tapis</b></td><td>1 cm d'épaisseur.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="coupes"></td><td><b>Coupes à trois valeurs</b></td><td>Chevron courbe RM visible ; receveur de la Cabine de douche entier ; Persienne sans pièce flottante.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="table"></td><td><b>Table ronde</b></td><td>Cadre évidé sous le plateau (120 cm).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="tole"></td><td><b>Tôle profilée</b></td><td>A une épaisseur.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="gc"></td><td><b>Panneau de garde-corps</b></td><td>Se construit.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="texte"></td><td><b>Texte 3D</b></td><td>Le texte apparaît en volume.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="reconst"></td><td><b>Objets posés avant la mise à jour</b></td><td>Modifier un objet posé avec la 0.3.0 : il est reconstruit avec la nouvelle géométrie.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="r7"></td><td><b>Rhino 7</b></td><td>Ouvrir le catalogue et poser trois objets sans erreur.</td></tr>
+  </tbody>
+</table></div>
+<h3>Recette : les branches ensemble</h3>
+<div class="tablewrap"><table>
+  <thead><tr><th>Vérifié</th><th>Branche</th><th>Essai</th></tr></thead>
+  <tbody>
+      <tr><td><input type="checkbox" class="rec" data-id="b-gc"></td><td><b>Garde-corps</b></td><td>Poser un garde-corps le long d'une courbe ; changer le barreau pour un bloc ; faire varier un paramètre.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-disp"></td><td><b>Dispositions</b></td><td>Chaises autour d'une table ; remplacer la chaise ; fenêtre d'options.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-cuisine"></td><td><b>Cuisine</b></td><td>Cuisine sur un tracé en L ; changer un module ; clic dans le plan.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-mr"></td><td><b>Mur-rideau</b></td><td>CuriosityMurRideau sur une surface plane, puis sur une surface à double courbure détourée ; carte d'écart de planéité.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-fp"></td><td><b>Fenêtres et portes</b></td><td>Poser Fenêtre 27 et Porte 27 dans un mur : le mur est percé.</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-esc"></td><td><b>Escaliers</b></td><td>CuriosityEscalier sur une polyligne en L ; déplacer un point de la courbe : l'escalier suit (Historique).</td></tr>
+      <tr><td><input type="checkbox" class="rec" data-id="b-poi"></td><td><b>Poignées</b></td><td>CuriosityPoignees sur la Table rectangulaire 01 ; tirer une poignée change la longueur ; Ctrl+Z.</td></tr>
+  </tbody>
+</table></div>
+<script>
+document.querySelectorAll("input.rec").forEach(function(c){
+  var k="curiosity-recette:"+c.dataset.id;
+  c.checked=localStorage.getItem(k)==="1";
+  c.addEventListener("change",function(){localStorage.setItem(k,c.checked?"1":"0")});
+});
+</script>
+
 <h2>Relecture critique</h2>
 <div class="card">
-  <div class="finding"><span class="tag g3">Méthode</span><div><b>Le CSV de bugs est trop optimiste</b>
-    <p><code>liste_objets.py</code> ne remonte que les commandes non gérées. Les macros, variables et fonctions non résolues, les tailles aberrantes et les géométries plates passent sous silence : le CSV donne 509 objets « propres », mais beaucoup moins le sont réellement. Cette page remplace l'ancien <code>liste_objets_bugs.csv</code> (supprimé le 04/12), et le suivi passe dans <code>suivi.csv</code>.</p></div></div>
-  <div class="finding"><span class="tag g0">Décidé</span><div><b>Périmètre : une bibliothèque d'essentiels pour l'utilisateur</b>
-    <p>La bibliothèque a trois niveaux. <b>Essentiel</b> est affiché par défaut : mobilier, sanitaires, équipement, éclairage, cheminées d'agrément, parc et rue. <b>Avancé</b> n'apparaît qu'avec la coche « Avancé » : éléments de construction, formes basiques, équipements techniques et sports. Ces objets restent utiles, par exemple pour une IA. <b>Écarté</b> regroupe les non-objets (murs-rideaux, RoofMaker, gabarits LPM). Les règles sont dans <code>gdl/niveau.py</code>, qui sert à la fois à cette page et au sélecteur Rhino. Les exceptions objet par objet vont dans <code>tri_manuel.csv</code>.</p></div></div>
   <div class="finding"><span class="tag g1">Fiabilité</span><div><b>Erreurs avalées et validation uniquement numérique</b>
     <p><code>_run</code> ignore chaque instruction qui échoue : la géométrie peut être partielle sans aucun signal. Le batch ne vérifie que des comptes de formes et des boîtes englobantes. Ni les booléens de coupe (faits dans Rhino) ni l'aspect ne sont contrôlés. Pour valider une catégorie à l'œil, il faut passer <code>tools/rhino_planche.py</code> en comparant aux aperçus Archicad.</p></div></div>
 </div>
@@ -98,28 +151,91 @@ ul.b{margin:0;padding-left:16px}ul.b li{margin:1px 0}
 
 <h2>Reste à faire</h2>
 <div class="card">
-  <div class="finding"><span class="tag g2">En cours</span><div><b>Familles hors périmètre : une branche chacune</b>
-    <p>Ces familles dépendent d'un hôte qu'Archicad fournit et que Rhino n'a pas : mur, niveau ou ouverture. Chacune avance sur sa propre branche, dans le dossier de l'agence : <code>…/261204 curiosity/branches/&lt;branche&gt;</code>, qui partage <code>hsf/</code>, <code>gsm/</code>, <code>maillages/</code> et <code>travail/</code> avec le dossier principal. Elle ne rejoint <code>main</code> qu'une fois relue.</p>
+  <div class="finding"><span class="tag g2">En cours</span><div><b>Branches en cours : où en est chacune</b>
+    <p>Chaque famille hors périmètre ou chaque générateur (elle dépend d'un mur, d'un niveau ou d'une ouverture qu'Archicad fournit) avance sur sa propre branche, dans <code>…/261204 curiosity/branches/&lt;branche&gt;</code>. Une branche ne rejoint <code>main</code> qu'une fois testée dans Rhino et validée par Hubert. État au 05/12/2026, midi, d'après le dernier rapport de chaque branche :</p>
+    <table>
+      <thead><tr><th>Branche</th><th>Fait</th><th>Dernier commit</th><th>Reste à faire</th></tr></thead>
+      <tbody>
+      <tr><td><b>Escaliers</b><br><code>escaliers</code></td><td>Commande <code>CuriosityEscalier</code> : l'escalier est construit sur une <b>ligne de foulée</b> (une courbe) et une hauteur, avec règle de Blondel et marches balancées. Il se recalcule quand on modifie la courbe (Historique de Rhino). Géométrie écrite sans les composants Archicad. Vérifié dans Rhino 9 par script : droite, L, U et courbe libre.</td><td><code>aac2e4b</code></td><td><ul><li><b>Hubert</b> : essayer l'Historique avec le plugin de la branche. Il faut le compiler, puis le charger dans Rhino 7, ou dans Rhino 9 après avoir désinstallé le paquet <code>curiosity</code>, qui porte le même identifiant.</li><li>Confirmer le lancement depuis le sélecteur (« Sur une ligne de foulée »).</li><li>Paliers aux angles, hauteur d'échappée, garde-corps posé avec la branche garde-corps.</li><li>Rhino 7 non testé. Conflits probables à la fusion sur <code>plugin/Curiosity.cs</code> et <code>rhino/gdl_core.py</code>.</li></ul></td></tr>
+      <tr><td><b>Poignées</b><br><code>poignees</code></td><td>Prototype : les poignées prévues dans le GDL (<code>HOTSPOT</code> éditables) deviennent des poignées Rhino. Sur la Table rectangulaire 01, déplacer une poignée change la longueur, la largeur, le coin ou la hauteur, et l'objet est reconstruit.</td><td><code>4ad3317</code></td><td><ul><li>Vérifier le glissement à la souris, l'annulation (Ctrl+Z) et Rhino 7.</li><li>Étendre aux autres objets.</li></ul></td></tr>
+      <tr><td><b>Fenêtres et portes</b><br><code>fenetres-portes</code></td><td>112 portes et fenêtres de la bibliothèque 27 sortent en 3D. <code>rhino/gdl_mur.py</code> les pose dans un mur choisi. <b>Testé dans Rhino 9</b> : Fenêtre 27 (allège 0,90 m) et Porte 27 posées dans un mur de 25 cm, mur percé, cadres dans l'épaisseur. La branche intègre <code>main</code> : la Porte arche double passe de 4,3 à 1,9 m, la Porte tambour de 4,6 à 3 m.</td><td><code>7f79e9f</code></td><td><ul><li>Oriel 27 trop grand (7,85 m).</li><li>Inverser une porte gauche/droite (aujourd'hui par la commande Miroir de Rhino).</li><li>Le trou ne suit pas une modification de l'objet.</li><li>Validation par Hubert (test : lancer <code>tools/rhino_mur_test.py</code> depuis l'éditeur de scripts de Rhino).</li></ul></td></tr>
+      <tr><td><b>Garde-corps</b><br><code>garde-corps</code></td><td><b>Générateur de particules testé dans Rhino 9.</b> Le module commun <code>rhino/gdl_repartition.py</code> répartit n'importe quel bloc le long d'une courbe ou sur une trame, sur un repère quelconque, avec alternance de sources. Un paramètre peut varier (linéaire, courbe, sinus, attracteur, aléatoire). Remplacement après coup, fenêtres communes. L'aperçu garde sa largeur, repris tel quel par dispositions et cuisine.</td><td><code>122eb81</code></td><td><ul><li>Validation par Hubert, puis fusion dans <code>main</code>, avant les autres générateurs, qui en dépendent.</li></ul></td></tr>
+      <tr><td><b>Mur-rideau</b><br><code>mur-rideau</code></td><td><b>Générateur <code>CuriosityMurRideau</code> sur n'importe quelle surface</b>, même à double courbure et détourée : trame à longueur d'arc égale (ou isocourbes), cadres orientés selon la normale, panneaux plans, triangulés au-delà de 5 mm d'écart, ou cintrés. Écart de planéité en attribut et carte de couleurs (calque « Écart de planéité »). <b>Testé dans Rhino 7</b> sur une voile de 600 m² (248 panneaux, écart max. 41 mm) et sur un mur plan avec porte et fenêtres. La branche intègre <code>main</code> (PolyOperations).</td><td><code>4852777</code></td><td><ul><li>Cadres coupés droit, sans onglets.</li><li>Panneaux Persienne, Angle et Polygonale non proposés.</li><li>Première pose lente sur une grande voile (environ 6 min) : un bloc par forme de panneau.</li><li>Fenêtre d'options à essayer à l'écran, puis validation par Hubert.</li></ul></td></tr>
+      <tr><td><b>Dispositions de mobilier</b><br><code>dispositions</code></td><td>Générateurs à éléments remplaçables (chaises autour d'une table, bureaux, sièges…), à partir du module commun de répartition. <b>Testés dans Rhino 9</b> : noms accentués, cloisons. Correctif d'aperçu de garde-corps repris : <code>rhino/gdl_core.py</code> est identique sur les deux branches.</td><td><code>ca8c945</code></td><td><ul><li>Fenêtre d'options à réessayer dans Rhino après la reprise du correctif.</li><li>Validation par Hubert.</li></ul></td></tr>
+      <tr><td><b>Cuisine</b><br><code>cuisine</code></td><td>Étude des planificateurs dans <code>docs/cuisine.md</code>, proposition acceptée par Hubert. <b>Générateur sur un tracé</b> : modules interchangeables un par un, angles, plan de travail continu, crédence, plan cliquable. Posée dans Rhino 9 (trois cuisines, bonnes dimensions). Correctif d'aperçu de garde-corps repris sans conflit.</td><td><code>38a98fa</code></td><td><ul><li>Rouvrir la fenêtre de la cuisine dans Rhino après la reprise du correctif.</li><li>Clic dans le plan.</li><li>Rhino 7.</li><li>Validation par Hubert.</li></ul></td></tr>
+      <tr><td><b>Modulation</b><br><code>modulation</code></td><td>Onglet « Modulation » dans la fenêtre d'options : LFO, bruit, formules en u et v, branchés sur n'importe quel paramètre, couleur comprise. <b>Testé dans Rhino 9</b>, sous Python 3 et sous IronPython 2.7 (le moteur de Rhino 7) : garde-corps modulé, montants de 0,59 à 1,42 m, 52 barres tournées et colorées du bleu à l'ocre. D'après le rapport de la branche. Premier modèle inspiré de Cubase ; Hubert préfère VCV Rack : nouveau moteur <code>rhino/gdl_patch.py</code> (modules, câbles, atténuverteurs, une sortie vers n'importe quelle entrée), testé hors de Rhino ; patch visuel proposé dans <code>docs/modulation.md</code> §12.</td><td><code>7544835</code></td><td><ul><li>Coder la vue patch (prises et câbles) et faire tourner le nouveau moteur dans Rhino.</li><li>Dépend de garde-corps : fusionner garde-corps d'abord.</li><li>Brancher mur-rideau, dispositions et cuisine (là où v existe).</li><li>Rhino 7 lui-même, ajout de modules à la souris, onglet sur un objet seul : non vérifiés.</li></ul></td></tr>
+      <tr><td><b>Recette</b><br><code>recette</code></td><td>Main et les sept branches de famille réunies pour tout essayer d'un coup avec <code>CuriosityDev</code>. Diagnostic complet : 743 objets, aucune régression sur ceux de main.</td><td><code>34729e8</code></td><td><ul><li><b>Hubert</b> : dérouler la liste de recette en tête de page dans Rhino 7.</li></ul></td></tr>
+      </tbody>
+    </table>
+    <p><b>Consigne du 04/12 : générateurs de « particules ».</b> Garde-corps, mur-rideau et dispositions de mobilier répartissent des éléments (barreau, panneau, cellule, chaise…) qui peuvent être <b>n'importe quel bloc</b> : un objet Curiosity, un bloc Rhino du modèle, ou une géométrie sélectionnée. Les composants Archicad restent les valeurs par défaut, et on peut remplacer l'élément après coup. L'élément répété peut aussi être un <b>objet paramétrique</b> généré, dont un paramètre <b>varie le long de la répétition</b>, comme les modificateurs des profils complexes d'Archicad : loi linéaire, courbe dessinée, sinus, attracteur ou aléatoire. Le cœur commun est le module <code>rhino/gdl_repartition.py</code> (répartition sur une courbe ou sur la trame d'une surface), écrit par la branche garde-corps.</p>
+    <p><b>Bloquant commun :</b> le serveur MCP de Rhino 9 n'ouvre pas son port (10500), même après relance. Les sessions testent en pilotant la ligne de commande de Rhino à l'écran, une à la fois, ce qui marche mais les ralentit.</p></div></div>
+  <div class="finding"><span class="tag g3">Priorité</span><div><b>Interface des générateurs : des fenêtres claires</b>
+    <p>Pour les générateurs (garde-corps, mur-rideau, dispositions, cuisine, escalier), l'interface compte autant que la géométrie : on doit s'y retrouver du premier coup. Les fenêtres contextuelles d'Archicad servent de contre-exemple, car elles sont trop touffues. Chaque fenêtre d'options :</p>
     <ul>
-      <li><b>Fenêtres et portes</b> (<code>fenetres-portes</code>). Il faut fournir l'épaisseur du mur et le sens d'ouverture, ou les lire sur un mur choisi, et poser l'objet dans le plan de ce mur. Pas encore commencé.</li>
-      <li><b>Escaliers</b> (<code>escaliers</code>). La bibliothèque Archicad ne contient pas d'escalier complet, seulement ses composants (marches, contremarches, limons, poutre, porte-à-faux, symbole 2D) : l'escalier lui-même est un outil d'Archicad. Il faut donc un générateur qui assemble ces composants à partir de la hauteur à monter, du départ et de la direction. Pas encore commencé.</li>
-      <li><b>Garde-corps</b> (<code>garde-corps</code>). Type « Garde-corps » dans le sélecteur (catégorie Garde-corps : panneaux, lisses, barreaux, fonte) : on choisit une courbe Rhino, Curiosity y pose poteaux, main courante, lisses, panneaux et barreaux en exécutant les composants Archicad de <i>1.9 Garde-corps</i> avec le contexte d'hôte <code>RAILING*</code>. Le bloc reste éditable par la commande Curiosity. Les composants seuls sont classés Avancé. Restent : les extrémités de lisse, le poteau et la lisse profilés (profil complexe Archicad), le raccord aux angles, et l'édition du tracé après la pose.</li>
-      <li><b>Mur-rideau</b> (<code>mur-rideau</code>). C'est un élément système d'Archicad, et les objets n'en sont que les composants. Deux options sont à trancher : poser ces composants un par un, ou générer le mur-rideau sur une surface Rhino.</li>
-    </ul></div></div>
+      <li>est groupée par intention (Tracé ou Trame, Éléments, Variation, Finitions) ;</li>
+      <li>montre un aperçu de l'élément choisi et la loi de variation en petit graphe ;</li>
+      <li>a un bouton « Choisir un bloc… » explicite ;</li>
+      <li>utilise des noms français lisibles et les unités du modèle ;</li>
+      <li>replie les réglages avancés.</li>
+    </ul>
+    <p>Les composants de fenêtre sont partagés dans <code>rhino/gdl_repartition.py</code>, pour que tous les générateurs se ressemblent. Consigne transmise aux quatre branches le 04/12.</p></div></div>
+  <div class="finding"><span class="tag g2">À faire</span><div><b>Liaison MCP propre : les paramètres accessibles à Claude</b>
+    <p>Quand on demande à Claude de générer un objet, il ne doit pas tâtonner dans les paramètres. Il faut une interface pour les agents, documentée et stable :</p>
+    <ul>
+      <li>lister le catalogue et chercher un objet par nom, catégorie ou provenance ;</li>
+      <li>lire le schéma des paramètres d'un objet : nom GDL, libellé français, type, unité, valeur par défaut, bornes, liste de valeurs, niveau Essentiel ou Avancé ;</li>
+      <li>poser un objet avec un dictionnaire de paramètres, lire ou modifier ceux d'un objet posé, en recevant un retour d'erreur clair (paramètre inconnu, valeur hors bornes) ;</li>
+      <li>faire de même pour les générateurs : tracé, bloc par rôle, lois de variation.</li>
+    </ul>
+    <p>Elle prendrait la forme de fonctions Python stables (<code>curiosity.api</code>) appelées par le MCP de Rhino, ou d'un petit serveur MCP « Curiosity » qui les expose comme outils. On l'écrira une fois les générateurs stabilisés, pour ne pas figer une interface qui bouge encore. Les schémas de paramètres existent déjà dans le cache (<code>cache/</code>) : il reste à les exposer proprement.</p></div></div>
   <div class="finding"><span class="tag g1">Plugin</span><div><b>Publier la version 0.3.1</b>
     <p>Elle apportera le tri par provenance et la vérification des nouveaux objets toutes les heures (au lieu d'une fois par jour). Le Gestionnaire de paquets n'est pas relié à GitHub : il faut monter la version dans <code>plugin/manifest.yml</code>, puis lancer <code>tools/paquet.sh --public</code>. Une action GitHub pourrait faire cette publication à chaque version marquée, avec une clé Yak rangée dans les secrets du dépôt. Les objets, eux, se mettent à jour seuls depuis les Releases.</p></div></div>
   <div class="finding"><span class="tag g1">Test</span><div><b>Tester la version 0.3.0 dans Rhino 7</b>
     <p>Elle est déjà publiée, mais n'a pas encore été essayée dans Rhino 7 avec le paquet installé. Trois points à vérifier : les modèles Poly Haven dans le sélecteur, la pose par <code>-Insert</code>, et « Changer de type » entre deux modèles.</p></div></div>
   <div class="finding"><span class="tag g2">Interpréteur</span><div><b>Derniers cas GDL</b>
-    <p>Trois cas restent à traiter : <code>MASS</code> (Chaise design 1, Evénements sport), <code>BINARY</code> (Chaise design 5) et les codes d'état de polygone 479, 777 et −6. Il faut aussi valider à l'œil, catégorie par catégorie, avec <code>tools/rhino_planche.py</code>, car le batch ne compare que des chiffres.</p></div></div>
-  <div class="finding"><span class="tag g1">Sources</span><div><b>D'autres bibliothèques</b>
-    <p>Sketchfab demande un compte et une clé API, à créer par Hubert. Seuls les modèles sous licence CC0 ou CC BY seront retenus. Les bibliothèques Revit et Free3D sont écartées pour des raisons de licence.</p></div></div>
+    <p>Hors objets écartés, il ne reste plus aucun objet à reprendre. L'extension d'Archicad <code>PolyOperations</code> (<code>INITADDONSCOPE</code> / <code>CALLFUNCTION</code>), qui décale et découpe des contours de polygones, est refaite en Python (<code>gdl/polyops.py</code>) : la Table ronde a son cadre évidé, la Tôle profilée son épaisseur. Les boucles <code>DO … WHILE</code> sont prises en charge. Vérifié dans Rhino 9 : Chaise design 1 et 5, Tapis, Table ronde. Les branches de famille (mur-rideau surtout) doivent fusionner main pour en profiter. Les tailles signalées au-delà de 20 m sont de vrais grands objets (terrains de sport, éolienne). Les unités sont justes : le moteur travaille en mètres, et Rhino convertit dans l'unité du modèle.</p></div></div>
+  <div class="finding"><span class="tag g1">Sources</span><div><b>D'autres bibliothèques : matériaux et végétation</b>
+    <ul>
+      <li><b>Matériaux</b> (idée du 04/12) : Poly Haven, ambientCG et cgbookcase publient leurs textures sous licence CC0. Il s'agirait de les ajouter comme matériaux Rhino (rendu PBR), applicables aux objets Curiosity et aux matériaux GDL. Branche à ouvrir après les générateurs.</li>
+      <li><b>Végétation</b> : seulement 14 plantes aujourd'hui (Poly Haven). 11 arbres ont été écartés car trop lourds (65 à 900 Mo). Pistes : versions allégées (maillage réduit, textures 1k), d'autres sources CC0 ou CC BY, et éventuellement un générateur d'arbres paramétrique.</li>
+      <li><b>Sketchfab</b> : il faut un compte et une clé API, à créer par Hubert. Seuls les modèles CC0 ou CC BY seront retenus. Revit et Free3D sont écartés pour des raisons de licence.</li>
+    </ul></div></div>
   <div class="finding"><span class="tag g1">Ménage</span><div><b>Retirer le Fauteuil 2 porté à la main</b>
     <p>Il faut d'abord qu'un fauteuil posé avec l'ancien module puisse être repris par l'interpréteur. On pourra ensuite supprimer <code>rhino/fauteuil_2.py</code> et l'entrée « Portés à la main » du sélecteur.</p></div></div>
 </div>
 
 <h2>Journal d'avancement</h2>
 <div class="card"><ul class="log">
+  <li><b>05/12/2026, soir</b> : <b>démarrage lent corrigé</b>. Lancé depuis le serveur (recette, <code>CuriosityDev</code>), Curiosity semblait bloquer Rhino 7 et Rhino 9 : il vérifiait un par un, à travers le réseau, que chacun des 1 081 objets avait une 3D, à environ 70 ms la vérification. Résultat gardé désormais dans le cache de l'index (<code>gdl/library.py</code>) : chargement du catalogue de la recette 100 s → 0,1 s, cache déjà construit sur le serveur. <b>Provenance</b> affichée sous le nom de l'objet dans le sélecteur (<code>rhino/gdl_picker.py</code>, pas encore vu dans Rhino).</li>
+  <li><b>05/12/2026</b> : <b>23 objets sans forme propre classés « Supprimé »</b> (<code>tri_manuel.csv</code>) : les 18 Ouvertures vides de porte et de fenêtre ne font que percer le mur, comme la Niche ; les 5 pièces du garde-corps profilé (poteau, lisse, embouts) suivent un profil du Gestionnaire de profils d'Archicad, comme les Cadres profilés. Sans effet sur main, où ces objets sont hors périmètre ; la recette les retire du sélecteur.</li>
+  <li><b>05/12/2026</b> : <b>diagnostic complet de la branche <code>recette</code></b> (main + sept branches, relancé sur tous les objets). 743 objets dans le périmètre au lieu de 570 : les portes, fenêtres, escaliers et murs-rideaux y entrent. <b>Aucune régression</b> sur les 570 objets de main ; deux s'améliorent (Fenêtre polygonale MR, Panneau persienne MR). Sur les 173 nouveaux, 23 ne produisent aucune forme 3D, et c'est attendu : les 18 « Ouvertures » de porte et de fenêtre ne font que percer le mur, et les 5 pièces du garde-corps profilé (poteau, lisse, embouts) sont dessinées par l'objet maître. À classer « Écarté » ou « Supprimé » avant la fusion dans main. Plugin de développement essayé dans Rhino 7 : <code>CuriosityDev</code> bascule bien entre Paquet, Main et Recette, et <code>CuriosityMiseAJour</code> lit le dossier choisi.</li>
+  <li><b>05/12/2026</b> : <b>recette avant publication.</b> Nouvelle commande <code>CuriosityDev</code> : le plugin de développement lit le code de main, de la recette ou d'une branche du serveur, sans rien publier (Rhino 7). Branche <code>recette</code> : main et les sept branches de famille réunies. Conflits résolus en gardant les deux côtés : générateurs dans le sélecteur, fenêtre d'options, interpréteur (globales des portes et fenêtres, cuisine, mur-rideau), plugin (escalier et <code>CuriosityDev</code>). Liste de recette en tête de cette page.</li>
+  <li><b>05/12/2026</b> : <b>tableau de bord archivé à chaque étape.</b> Une copie datée de cette page est gardée sur le serveur dans <code>archives-diag/</code> (non versionné), avec un index des versions. La tenue de la page suit désormais un skill commun à Curiosity et Paris-graphie (<code>tableau-de-bord</code>).</li>
+  <li><b>05/12/2026</b> : <b>point des branches</b>. Mur-rideau : pose sur n'importe quelle surface, testée sur une voile de 600 m² dans Rhino 7. Fenêtres et portes : pose dans un mur percé, testée dans Rhino 9. Les deux branches ont repris <code>main</code>. Fenêtres et portes signalait que le calcul des arcs de <code>main</code> réduisait un cercle complet à rien (arc dont le point final retombe sur le départ). Correction reportée dans <code>main</code> (<code>gdl/polyline.py</code>) : aucun objet du diagnostic ne change, le cas ne se présente que dans les portes et fenêtres.</li>
+  <li><b>05/12/2026</b> : <b>les 20 objets bloquants sont supprimés</b>, après vérification dans Archicad 28. Archicad refuse de poser seuls le Conduit cheminée (rond, rectangulaire) et la Niche mur rectangulaire : ce sont des suppléments de mur. Posés dans un mur, ils n'ont aucune forme 3D propre : ils ne font que creuser le mur, et le conduit rond se réduit à deux rectangles sur ses faces. Les Têtes de mur enrobée, enveloppée et retournée habillent la fin d'un mur composite. Les deux Cadres profilés de mur-rideau tracent un profil du Gestionnaire de profils du projet. Les 12 Modèles LPM sont des gabarits vides. Rien de tout cela n'a de forme sans le mur ou le projet Archicad. Le nouveau niveau « Supprimé » (<code>tri_manuel.csv</code>, <code>gdl/niveau.py</code>) les retire du catalogue, des objets publiés et de ce diagnostic. <b>PolyOperations</b> est refait en Python (<code>gdl/polyops.py</code>) : la Table ronde a son cadre évidé, la Tôle profilée son épaisseur. La boucle <code>DO … WHILE</code> est prise en charge (Panneau de garde-corps). Il ne reste aucun objet bloquant.</li>
+  <li><b>05/12/2026</b> : <b>BINARY décodé</b>. Le fichier <code>binaries/binary3d.bin</code> est un maillage Archicad : en-tête, un bloc par corps, polygones, arêtes, sommets en double précision (<code>gdl/binaire.py</code>). La Chaise design 5 sort entière (75 × 68 × 75 cm). Les éléments de mur-rideau lisaient une option de vue absente (<code>GLOB_MVO_CW…_DETLEVEL</code> = 0), d'où un simple plan : ils sortent désormais en détaillé, en volume. Un objet fait seulement de contours à plat (Tapis) reçoit une épaisseur probable de 1 cm. <code>MASS</code> était déjà réglé (Chaise design 1, vérifiée dans Rhino).</li>
+  <li><b>05/12/2026, matin</b> : les fenêtres communes des générateurs sont corrigées sur les trois branches (en-tête, « Choisir un bloc… », aperçu), et les fichiers communs y sont identiques, ce qui évite les conflits de fusion. Fenêtres de la cuisine essayées dans Rhino 9. Fenêtres et portes intègre <code>main</code>. Nouvelle demande pour le <b>mur-rideau</b> : toute surface, même à double courbure (voiles de la Fondation Vuitton).</li>
+  <li><b>05/12/2026</b> : <b>vérification à l'œil dans Rhino 9</b> des objets corrigés. Ils sont justes : Vitrine, Hotte, Lustre, Lampadaire, Texte 3D, Chaise design 1, Table de cuisson, Cloison bureau, Baignoire d'angle, Table ronde, Terrain de football, Panneau angle MR. Le Chevron courbe RM était vide : <code>CUTPLANE x, y, z</code> avec une valeur nulle désigne un plan qui passe par l'origine, et non un plan parallèle à l'axe. Cette correction répare aussi la Cabine de douche et la Persienne.</li>
+  <li><b>04/12/2026, nuit</b> : <b>corrections de l'interpréteur reprises des branches</b>. Il reste 31 objets à reprendre au lieu de 35, dont 28 écartés. Hors écartés, il n'en reste que 3 (Chaise design 5, Table ronde, Tôle profilée).
+    <ul>
+      <li><b>Environ 100 objets retrouvent leur taille</b> : fenêtres historiques et cintrées (15 m → 1 à 2 m), oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau (16 m → 0,8 m), Modèle maison, lampes Rivage (diamètre juste).</li>
+      <li><b>Commandes ajoutées</b> : <code>CPRISM_{2}</code> à <code>{4}</code>, <code>REVOLVE{2}</code>, <code>TUBE{2}</code>, <code>SPRISM_{2}</code>, ainsi que le contexte hôte d'Archicad (<code>gdl/hote.py</code>) et les lignes de tableaux 2D.</li>
+      <li><b>Lecture</b> : <code>ELSE</code> suivi d'une instruction sur la même ligne, <code>SPLIT</code> avec <code>%s</code> collé à un nombre, détail 3D « selon échelle » ramené au détail par options de vue, tableau 2D renvoyé par une macro dans une variable 1D (Panneau angle MR). La Poutre à treillis et le Terrain de football se construisent entièrement.</li>
+      <li>Les branches devront intégrer <code>main</code> pour profiter de ces corrections.</li>
+    </ul></li>
+  <li><b>04/12/2026, soir</b> : <b>relecture et corrections de l'interpréteur</b>. Il reste 35 objets à reprendre au lieu de 61 (5 Avancé, 2 Essentiel, 28 Écarté).
+    <ul>
+      <li><b>Arcs</b> (code 3000) : l'arc le plus court est retenu. 25 objets retrouvent leur taille, dont la Vitrine (8 m → 1,2 m), le Lave-linge, le Sèche-linge, la Hotte, le Berceau et le Transat.</li>
+      <li><b>Nouvelles commandes</b> : <code>MASS</code> (surface libre, Chaise design 1), le Texte 3D (<code>TEXT</code>, <code>DEFINE STYLE</code>, <code>STW</code>) et les noms de <code>DEFINE MATERIAL</code>.</li>
+      <li><b>Codes d'état inconnus</b> ignorés comme dans Archicad, ce qui corrige la Table de cuisson à gaz (91 m).</li>
+      <li><b>Faux positifs du diag</b> : les tubes posés à plat (poutres et moulures courbes) et les objets plats par nature (Tapis) ne sont plus signalés. Têtes de mur, Niche et Conduits de cheminée passent en Écarté, car ils dépendent d'un mur.</li>
+      <li><b>Blocs reconstruits</b> après une correction de l'interpréteur (empreinte du moteur dans le nom du bloc).</li>
+    </ul></li>
+  <li><b>04/12/2026</b> : <b>répartition de blocs testée dans Rhino 9</b> (<code>garde-corps</code>, <code>aff8402</code>) : n'importe quel bloc le long d'une courbe ou sur une trame, paramètres qui varient le long de la répétition (linéaire, sinus…), remplacement d'un élément après coup, fenêtres d'options communes.</li>
+  <li><b>04/12/2026</b> : deux exigences ajoutées à la liste. Des <b>fenêtres d'options claires</b> pour les générateurs (consigne transmise aux branches), et une <b>liaison MCP propre</b> pour que Claude accède directement aux paramètres des objets (à faire après les générateurs). Sessions lancées pour les branches <code>dispositions</code> et <code>cuisine</code>.</li>
+  <li><b>04/12/2026</b> : <b>générateurs de « particules »</b> : garde-corps, mur-rideau et dispositions de mobilier répartiront n'importe quel bloc (objet Curiosity, bloc Rhino, géométrie). Deux branches ouvertes : <code>dispositions</code> et <code>cuisine</code>.</li>
+  <li><b>04/12/2026</b> : <b>garde-corps testé dans Rhino 9</b> (<code>ff6a17f</code>) : les 4 types se posent le long d'une courbe, avec poteaux aux angles. Correction de <code>REVOLVE{2}</code>.</li>
+  <li><b>04/12/2026, 17 h</b> : premiers résultats des branches. <b>Escalier sur ligne de foulée</b> avec balancement et Historique (<code>escaliers</code>), <b>poignées GDL dans Rhino</b> en prototype (<code>poignees</code>), <b>112 portes et fenêtres</b> en 3D avec pose dans un mur (<code>fenetres-portes</code>), <b>garde-corps le long d'une courbe</b> (<code>garde-corps</code>). Mur-rideau : option (b) retenue, générateur sur surface. Tests dans Rhino en attente du serveur MCP.</li>
   <li><b>04/12/2026</b> : <b>objets mis à jour toutes les heures</b> : le plugin vérifie au plus une fois par heure s'il existe une nouvelle Release d'objets, au lieu d'une fois par jour, et <code>CuriosityMiseAJour</code> vérifie tout de suite (effectif avec le plugin 0.3.1). Les quatre branches travaillent désormais dans le dossier de l'agence (<code>branches/</code>). Cette page ne liste plus ce qui est sain : seuls restent les objets à reprendre et les constats ouverts.</li>
   <li><b>04/12/2026</b> : le sélecteur permet de <b>trier par provenance</b> : Archicad (539 objets), Boîte à Part (3) ou Poly Haven (189). Le <b>projet a été nettoyé</b> : <code>old/</code>, <code>tests/</code>, <code>liste_objets_bugs.csv</code>, anciens caches et Releases périmées. Le dossier de l'agence s'appelle désormais <code>261204 curiosity</code>. Quatre branches ont été ouvertes pour les familles hors périmètre, qui comptent 174 objets (voir « Reste à faire »).</li>
   <li><b>04/12/2026</b> : <b>Rhinothèque devient Curiosity</b> (nom définitif, paquet <code>curiosity</code> 0.3.0, dépôt <a href="https://github.com/hubbokobza-lab/curiosity">github.com/hubbokobza-lab/curiosity</a>). <b>189 modèles Poly Haven</b> (CC0) entrent au catalogue, téléchargés à la pose (Release <code>maillages-1</code>, 1,2 Go). Ce sont des modèles figés, hors du diagnostic GDL ci-dessus.</li>
@@ -196,7 +312,7 @@ const adv=()=>document.getElementById("adv").checked;
 const visible=r=>adv()||r.dec==="Essentiel";
 const aFaire=r=>r.grav>0; // les objets sains ne sont pas listés
 function init(){
-  document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, murs-rideaux)`;
+  document.getElementById("meta").textContent=`Mis à jour le ${META.date} · ${META.total} objets HSF, dont ${META.hors} hors périmètre (portes, fenêtres, escaliers, garde-corps, murs-rideaux)`;
   const secs=[...new Set(DATA.map(r=>r.sec))];document.getElementById("fsec").innerHTML+=secs.map(s=>`<option>${esc(s)}</option>`).join("");
   ["q","fdec","fgrav","fsec"].forEach(id=>document.getElementById(id).addEventListener("input",render));
   document.getElementById("adv").addEventListener("change",()=>{try{localStorage.setItem("adv",adv()?"1":"0")}catch(e){}
