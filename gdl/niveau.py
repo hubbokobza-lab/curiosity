@@ -34,6 +34,8 @@ CATEGORIE = {
     "Cadre": (ECARTE, "Composant de mur-rideau"),
     "Panneau": (ECARTE, "Composant de mur-rideau (Panneau / Porte / Fenêtre MR)"),
 }
+# Poteaux, lisses, panneaux de 1.9 Garde-corps : posés ensemble par le type Garde-corps (rhino/gdl_garde_corps.py)
+COMPOSANT_GC = (AVANCE, "Composant de garde-corps, posé le long d'une courbe par le type Garde-corps")
 _ANCIENS = {"garder": ESSENTIEL, "écarter": AVANCE, "à discuter": AVANCE}
 _MANUEL = None
 
@@ -66,6 +68,9 @@ def niveau(path):
     nom, cat = _clean(parts[-1]), _clean(parts[-2])
     if nom in manuel():
         return manuel()[nom]
+    # avant CATEGORIE : « Panneau » y désigne les panneaux de mur-rideau
+    if any(_clean(p) == "Garde-corps" for p in parts[:-1]):
+        return COMPOSANT_GC
     if cat in CATEGORIE:
         return CATEGORIE[cat]
     for p in parts[:-1]:

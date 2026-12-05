@@ -36,6 +36,12 @@ import gdl_picker
 _reload(gdl_picker)
 import gdl_maillage
 _reload(gdl_maillage)
+import gdl_repartition
+_reload(gdl_repartition)
+import gdl_fenetre
+_reload(gdl_fenetre)
+import gdl_garde_corps
+_reload(gdl_garde_corps)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -49,8 +55,18 @@ def spec_of(module_name):
     return m.SPEC
 
 
+def _familles():
+    """Objets de la bibliothèque, modèles figés et garde-corps assemblés (catégorie Garde-corps)."""
+    fams = gdl_lib.familles()
+    for cat, f in gdl_garde_corps.familles().items():
+        fams.setdefault(cat, {}).update(f)
+    return fams
+
+
 def _spec_du_choix(choix):
     """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
+    if choix.startswith(gdl_garde_corps.PREFIX):
+        return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
     if choix.startswith("MAIN:"):
         return spec_of(REGISTRE[choix[5:]])
     if choix.startswith(gdl_lib.MAILLAGE):
@@ -65,11 +81,14 @@ def _extra():
 def choisir_type(spec):
     """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
     fam = gdl_lib.famille_of(spec.get("name", ""))
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
     if not choix:
         return None
     new = _spec_du_choix(choix)
     if new is None:
+        return None
+    if "creer" in new:  # un garde-corps se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps se pose le long d'une courbe : lancez Curiosity sans sélection.")
         return None
     if "maillage" in new:
         return new, False
@@ -79,7 +98,7 @@ def choisir_type(spec):
 def changer_maillage(oid):
     """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
     nom = rs.GetUserText(oid, "Curiosity Nom") or ""
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
     if not choix:
         return
     new = _spec_du_choix(choix)
@@ -103,6 +122,9 @@ def main():
         if nom.startswith(gdl_maillage.PREFIX):
             changer_maillage(oid)
             return
+        if nom == gdl_garde_corps.ID:
+            gdl_core.edit_object(gdl_garde_corps.spec(), oid)
+            return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
             if spec is None:
@@ -117,7 +139,7 @@ def main():
             print("Plusieurs objets de Curiosity sélectionnés : modification du premier seulement.")
         gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
         return
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra())
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
     if not choix:
         return
     spec = _spec_du_choix(choix)
@@ -125,6 +147,8 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
+    elif "creer" in spec:  # objet posé autrement qu'en un point (garde-corps : le long d'une courbe)
+        spec["creer"](spec)
     else:
         gdl_core.create_object(spec)
 
