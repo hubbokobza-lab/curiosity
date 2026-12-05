@@ -204,11 +204,25 @@ def boite(defn, k):
 # ----------------------------------------------------------------------------
 # Positions
 # ----------------------------------------------------------------------------
+def angles_vifs(pts, seuil=math.radians(10.0)):
+    """Indices des sommets intérieurs où la direction tourne de plus de seuil (vrais angles du
+    tracé). Les sommets d'une courbe libre découpée en polyligne tournent peu : ils n'en sont pas."""
+    out = []
+    for i in range(1, len(pts) - 1):
+        u, v = pts[i] - pts[i - 1], pts[i + 1] - pts[i]
+        if u.Length < 1e-9 or v.Length < 1e-9:
+            continue
+        if rg.Vector3d.VectorAngle(u, v) > seuil:
+            out.append(i)
+    return out
+
+
 def le_long(pts, entraxe=None, nombre=None, debut=True, fin=True, sommets=False):
     """Positions [(Point3d, Vector3d tangente)] le long d'une polyligne (liste de Point3d).
 
     entraxe : écart maximal (arrondi pour tomber juste) ; nombre : nombre d'intervalles.
-    sommets : chaque segment est réparti séparément (un élément à chaque angle)."""
+    sommets : un élément à chaque angle vif du tracé (plus de 10°), et chaque tronçon entre deux
+    angles est réparti séparément. Les sommets d'une courbe libre découpée ne comptent pas."""
     if len(pts) < 2:
         return []
     ferme = len(pts) > 3 and pts[0].DistanceTo(pts[-1]) < 1e-6
@@ -218,28 +232,27 @@ def le_long(pts, entraxe=None, nombre=None, debut=True, fin=True, sommets=False)
             return max(1, int(nombre))
         return max(1, int(math.ceil(L / max(1e-6, entraxe or L) - 1e-9)))
 
-    out = []
+    def troncon(q, premier, dernier):
+        pl = rg.PolylineCurve(q)
+        L = pl.GetLength()
+        n = nb(L)
+        res = []
+        for j in range(n + 1):
+            if (j == 0 and not premier) or (j == n and not dernier):
+                continue
+            ok, t = pl.LengthParameter(L * j / n)
+            res.append((pl.PointAt(t), pl.TangentAt(t)))
+        return res
+
     if sommets:
-        for i in range(len(pts) - 1):
-            a, b = pts[i], pts[i + 1]
-            v = b - a
-            n = nb(v.Length)
-            for j in range(n):
-                if i == 0 and j == 0 and not debut:
-                    continue
-                out.append((a + v * (j / n), v))
-        if fin and not ferme:
-            out.append((pts[-1], pts[-1] - pts[-2]))
+        coupes = [0] + angles_vifs(pts) + [len(pts) - 1]
+        out = []
+        for c, (i0, i1) in enumerate(zip(coupes, coupes[1:])):
+            premier = debut if c == 0 else True
+            dernier = (fin and not ferme) if i1 == len(pts) - 1 else False
+            out.extend(troncon(pts[i0:i1 + 1], premier, dernier))
         return out
-    pl = rg.PolylineCurve(pts)
-    L = pl.GetLength()
-    n = nb(L)
-    for j in range(n + 1):
-        if (j == 0 and not debut) or (j == n and (not fin or ferme)):
-            continue
-        ok, t = pl.LengthParameter(L * j / n)
-        out.append((pl.PointAt(t), pl.TangentAt(t)))
-    return out
+    return troncon(pts, debut, fin and not ferme)
 
 
 def trame(srf, nu, nv):
@@ -344,11 +357,11 @@ def remplacer(doc, oid, spec, role, source):
 # ----------------------------------------------------------------------------
 # Lois de variation
 # ----------------------------------------------------------------------------
-LOIS = [("lineaire", "Linéaire de a à b"), ("graphe", "Courbe (graphe)"), ("sinus", "Sinus"),
+LOIS = [("lineaire", "Linéaire (du début à la fin)"), ("graphe", "Courbe (graphe)"), ("sinus", "Sinus"),
         ("attracteur", "Distance à un point"), ("aleatoire", "Aléatoire")]
 # Paramètres valables pour tout bloc (appliqués à la pose) ; les autres vont au composant GDL.
 TRANSFORMATIONS = [("rotation", "Rotation (°)"), ("echelle", "Échelle"), ("echelle_x", "Échelle en x"),
-                   ("echelle_y", "Échelle en y"), ("echelle_z", "Échelle en z"), ("decalage_z", "Décalage vertical")]
+                   ("echelle_y", "Échelle en y"), ("echelle_z", "Échelle en z"), ("decalage_z", "Décalage vertical (m)")]
 _TRANSFO = set(n for n, _l in TRANSFORMATIONS)
 
 

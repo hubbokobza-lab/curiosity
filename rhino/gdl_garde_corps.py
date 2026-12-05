@@ -31,6 +31,12 @@ from gdl import hote
 ID = "GARDE-CORPS"
 PREFIX = ID + ":"
 CATEGORIE = "Garde-corps"
+# Version du générateur : à monter à chaque correction de la géométrie (le nom des blocs change, un
+# garde-corps posé avant est reconstruit à sa prochaine modification).
+# 2 : poteaux répartis le long d'une courbe libre (plus un poteau par sommet du découpage) ;
+#     panneaux qui suivent la pente du tracé.
+# 3 : barreaux arrêtés sous la main courante (bosses du type Fonte).
+VERSION = "3"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -156,6 +162,21 @@ def _run(nom, ctx, parametres=None):
         print("Garde-corps %s : %d formes, non converties %s, erreurs %d"
               % (nom, len(scene.shapes), failed, len(scene.report["errors"])))
     return [g for g in geos if g[2] != "guide"]
+
+
+_EPAISSEUR = {}
+
+
+def _epaisseur(source):
+    """Hauteur (m) d'une main courante GDL sous sa ligne d'appui : la lisse est tracée sous les
+    points qu'on lui donne. Mesurée une fois par composant sur une lisse droite de 1 m."""
+    nom = R.nature(source)[1]
+    if nom not in _EPAISSEUR:
+        bb = rg.BoundingBox.Empty
+        for g in _run(nom, hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], hote.RAILING_TOPRAIL)):
+            bb.Union(g[0].GetBoundingBox(True))
+        _EPAISSEUR[nom] = max(0.0, -bb.Min.Z) if bb.IsValid else 0.0
+    return _EPAISSEUR[nom]
 
 
 def _points(values):
@@ -284,17 +305,25 @@ def build(values):
             if L < 0.05:
                 continue
             milieu = a + v * 0.5
+            # tracé en pente : le panneau suit la pente de sa travée (cisaillement vertical), au lieu de
+            # rester horizontal et de s'enfoncer dans le sol du côté bas
+            pente = rg.Transform.Shear(rg.Plane.WorldXY, rg.Vector3d(1, 0, (b.Z - a.Z) / L),
+                                       rg.Vector3d(0, 1, 0), rg.Vector3d(0, 0, 1))
             if pose.gdl(src):
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
-                pose.poser("panneau", src, R.repere(a + rg.Vector3d(0, 0, zb), v),
+                xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
                            cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
     src = values.get("barreau")
     if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
         zbas = float(values.get("z_lisses") or 0.0) if n > 0 else zb
-        hb = h - zbas  # du bas jusque sous la main courante (le haut du barreau s'y engage)
+        # du bas jusque sous la main courante. Le haut d'un barreau orné (poteau fer coulé : bouton,
+        # chapiteau) dépassait d'une main courante profilée et faisait une bosse à chaque barreau.
+        hb = h - zbas - (_epaisseur(values["main_courante"]) if pose.gdl(values.get("main_courante")) else 0.0)
         if hb > 0.05:
             for a, b in _travees(pts, posts):
                 v = b - a
@@ -307,6 +336,10 @@ def build(values):
     return out
 
 
+_PLAGES = {"rotation": (0.0, 30.0), "echelle": (1.0, 1.2), "echelle_x": (1.0, 1.2), "echelle_y": (1.0, 1.2),
+           "echelle_z": (1.0, 1.2), "decalage_z": (0.0, 0.1)}
+
+
 def spec(preset=None):
     tabs = _tabs()
     base = PRESETS.get(preset or "", {})
@@ -315,14 +348,23 @@ def spec(preset=None):
             p.default = base[p.name]
 
     def constrain(values, changed=""):
-        return values
+        v = dict(values)
+        # valeurs de début et de fin proposées quand on choisit ce qui varie (comme dispositions) :
+        # avec 0 -> 1, une rotation d'un degré ou un décalage d'un mètre ne disent rien
+        if changed == "loi_param" and v.get("loi_param") in _PLAGES:
+            ab = (round(float(v.get("loi_a") or 0.0), 6), round(float(v.get("loi_b") if v.get("loi_b") is not None else 1.0), 6))
+            if ab == (0.0, 1.0) or ab in _PLAGES.values():
+                v["loi_a"], v["loi_b"] = _PLAGES[v["loi_param"]]
+        return v
 
     return {
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
-        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
+        # « Loi » vidée quand on retire la loi (sinon l'ancienne reste sur l'objet modifié)
+        "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values)) if lois(values) else ""},
         "meta": {"source": "Composants 1.9 Garde-corps d'Archicad 28, assemblés par Curiosity",
                  "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }

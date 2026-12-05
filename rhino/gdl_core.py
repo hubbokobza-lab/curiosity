@@ -85,6 +85,13 @@ class OptionsDialog(ef.Dialog[bool]):
         self.ctrl = {}
         self.changed, self._quiet = "", False
         self.general, self.tabs = general, tabs
+        # onglet Variation : tant que « ce qui varie » est sur « Aucune variation », les autres
+        # champs de l'onglet sont grisés (ils seraient sans effet)
+        self.interrupteurs = []
+        for _t, ps in tabs:
+            if ps and ps[0].kind == "choice" and any(
+                    v == "" and str(l).startswith("Aucune variation") for v, l in (ps[0].options or [])):
+                self.interrupteurs.append((ps[0].name, [q.name for q in ps[1:]]))
 
         layout = ef.DynamicLayout()
         layout.Spacing = ed.Size(6, 6)
@@ -165,6 +172,15 @@ class OptionsDialog(ef.Dialog[bool]):
         self.changed = ""
         self.values = dict(vals)   # garde les paramètres cachés recalculés (ex. iStyle)
         self._push(vals)
+        for nom, autres in self.interrupteurs:
+            actif = bool(vals.get(nom))
+            for n in autres:
+                c = self.ctrl.get(n)
+                if c is not None:
+                    try:
+                        c.Enabled = actif
+                    except Exception:
+                        pass
         for c in self.ctrl.values():  # widgets qui dépendent d'autres valeurs (graphe d'une loi…)
             if hasattr(c, "actualiser"):
                 try:

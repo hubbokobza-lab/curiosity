@@ -78,6 +78,24 @@ namespace Curiosity
             return File.Exists(depot) ? depot : path;
         }
 
+        /// Exécute un script Python. annulable : la pose ou la modification forme un seul pas de Ctrl+Z.
+        /// Une commande ScriptRunner n'a pas d'enregistrement d'annulation à elle, et ce que fait le
+        /// script lancé par _-RunPythonScript n'était pas annulable (Rhino 9) : on ouvre ici un
+        /// enregistrement autour de toute l'exécution. BeginUndoRecord renvoie 0 si un enregistrement
+        /// est déjà ouvert : rien à fermer alors.
+        public static Result RunPython(string script, bool annulable)
+        {
+            var doc = RhinoDoc.ActiveDoc;
+            uint rec = 0;
+            if (annulable && doc != null)
+            {
+                try { rec = doc.BeginUndoRecord("Curiosity"); }
+                catch (Exception) { rec = 0; }
+            }
+            try { return RunPython(script); }
+            finally { if (rec != 0) doc.EndUndoRecord(rec); }
+        }
+
         public static Result RunPython(string script)
         {
             var path = ScriptPath(script);
@@ -97,7 +115,7 @@ namespace Curiosity
     public class CuriosityCommand : Command
     {
         public override string EnglishName => "Curiosity";
-        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl.py");
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl.py", true);
     }
 
     /// GDL : raccourci de la commande Curiosity, gardé pour l'habitude.
@@ -105,7 +123,7 @@ namespace Curiosity
     public class GdlCommand : Command
     {
         public override string EnglishName => "GDL";
-        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl.py");
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl.py", true);
     }
 
     /// CuriosityMurRideau : construit un mur-rideau (montants, traverses, panneaux) sur une surface.
