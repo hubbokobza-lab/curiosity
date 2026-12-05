@@ -52,7 +52,7 @@ Il prend aussi une capture par cas, en vue ombrée. Les captures sont dans
    - Libellés avec unité : « Décalage vertical (m) », « Linéaire (du début à la fin) ».
    - Repris de dispositions (`44b9ce6`), identique dans `gdl_repartition.py`.
    - Non vérifié à l'écran.
-7. **Type Fonte : une bosse sur la main courante à chaque barreau. Moyen.** Commit `FONTE_SHA`.
+7. **Type Fonte : une bosse sur la main courante à chaque barreau. Moyen.** Commit `00c6530`.
    - Origine : les barreaux montaient jusqu'au dessus de la main courante, à 1,00 m, comme les
      lisses. Un barreau simple y disparaît, mais le barreau du type Fonte est un poteau fer coulé
      dont le haut est orné. Ce haut dépassait de la lisse profilée, arrondie, et faisait une bosse
