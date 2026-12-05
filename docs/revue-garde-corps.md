@@ -41,6 +41,8 @@ Il prend aussi une capture par cas, en vue ombrée. Les captures sont dans
    - Problème : ils réutilisaient l'ancien bloc, car le nom ne dépend que des valeurs.
    - Correction : `spec["version"]` vaut maintenant version du moteur + `gc2`, comme les objets de
      `gdl_lib`. Un garde-corps déjà posé est reconstruit à sa prochaine modification.
+5. **Entrée « Remplissage automatique » de macOS dans le menu « Choisir un bloc… ».** Correction de
+   la branche cuisine (`0d93012`), reprise telle quelle : commit `4002f1a`.
 6. **Loi de variation peu parlante. Faible.**
    - Problème : avec 0 → 1 par défaut, une rotation d'un degré ou un décalage d'un mètre ne disent
      rien, et l'unité n'apparaissait pas.
@@ -50,8 +52,6 @@ Il prend aussi une capture par cas, en vue ombrée. Les captures sont dans
    - Libellés avec unité : « Décalage vertical (m) », « Linéaire (du début à la fin) ».
    - Repris de dispositions (`44b9ce6`), identique dans `gdl_repartition.py`.
    - Non vérifié à l'écran.
-5. **Entrée « Remplissage automatique » de macOS dans le menu « Choisir un bloc… ».** Correction de
-   la branche cuisine (`0d93012`), reprise telle quelle : commit `4002f1a`.
 
 Mesures après correction, pour les 16 cas :
 - aucune pièce en double, ni au raccord de deux tronçons, ni à l'angle ;
