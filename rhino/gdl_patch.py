@@ -322,7 +322,7 @@ class Patch(object):
             y = b + x
             for g in regs:
                 y = M._borne(y, g)
-            out[param] = round(y, 6)
+            out[param] = round(M.garde_fou(param, y), 6)
         return out
 
 

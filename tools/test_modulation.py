@@ -245,6 +245,35 @@ for essai in range(300):
     if len(erreurs) > 5:
         break
 
+# --- Valeurs extrêmes : garde-fous (revue du 05/12) ---
+def _un_lien(module, param, profondeur):
+    return {"actif": 1, "modules": [dict(module, nom="M")],
+            "liens": [dict(M.nouveau_lien("M", "poteau", param), profondeur=profondeur)]}
+M.remettre_bornes()
+for prof, attendu in ((1e6, 20.0), (-1e6, 0.05)):
+    for u in (0.0, 0.1, 0.25, 0.6, 0.9):
+        r = M.appliquer(_un_lien(dict(M.nouveau_module("rampe")), "echelle_z", prof), "poteau", {}, max(u, 0.01))
+        egal(r["echelle_z"], attendu, "échelle énorme %g (u=%g)" % (prof, u))
+egal(int("échelle en z" in M.message_bornes()), 1, "message des valeurs bornées")
+lfo0 = dict(M.nouveau_module("lfo"), periodes=0.0)
+for u in (0.0, 0.3, 0.7, 1.0):  # fréquence nulle : valeur constante, pas d'erreur
+    r = M.appliquer(_un_lien(lfo0, "rotation", 10.0), "poteau", {}, u)
+    egal(r["rotation"], M.appliquer(_un_lien(lfo0, "rotation", 10.0), "poteau", {}, 0.0)["rotation"], "LFO à fréquence nulle")
+inf = dict(M.nouveau_module("formule"), expression="1e308*10")
+r = M.appliquer(_un_lien(inf, "echelle_z", 1.0), "poteau", {}, 0.5)
+egal(r["echelle_z"], 1.0, "valeur infinie ramenée au neutre")
+r = M.appliquer(_un_lien(inf, M.COULEUR, 1.0), "poteau", {}, 0.5)
+egal(len(r[M.COULEUR]), 3, "couleur d'une valeur infinie")
+egal(M.garde_fou("hauteur", -5.0, (0.3, 3.0)), 0.3, "hauteur négative")
+egal(M.garde_fou("hauteur", 1e9, (0.3, 3.0)), 3.0, "hauteur énorme")
+import gdl_patch as GP
+pt = GP.lire({"actif": 1, "version": 2, "modules": [{"id": "l", "type": "lfo", "params": {"freq": 0.0}}],
+              "cables": [{"de": ["l", "sin"], "vers": ["objet", "poteau/echelle_z"], "att": -1e9}]})
+r = GP.Patch(pt).appliquer("poteau", {}, 0.4)
+egal(r["echelle_z"], 0.05, "patch : échelle négative ramenée")
+M.remettre_bornes()
+egal(len(M.message_bornes()), 0, "message remis à zéro")
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit("%d erreur(s)" % len(erreurs))

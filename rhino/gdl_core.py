@@ -482,7 +482,9 @@ def ask_options(spec, values, doc, type_label=None):
     tabs = list(spec["tabs"])
     try:  # onglet Modulation, dans toutes les fenêtres (voir docs/modulation.md)
         import gdl_modulation_fenetre
-        tabs.append(gdl_modulation_fenetre.onglet(spec))
+        t = gdl_modulation_fenetre.onglet(spec)
+        if t is not None:  # générateurs seulement
+            tabs.append(t)
     except Exception as ex:
         print("modulation : onglet indisponible (%s)" % ex)
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
@@ -621,10 +623,10 @@ def _tag(attr, spec, values):
     attr.SetUserString(USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON))
     for role in spec.get("roles", ()):  # générateurs (gdl_repartition) : quel bloc joue quel rôle
         attr.SetUserString(u"Rôle " + role, values.get(role) or "")
-    if values.get("modulation"):  # réglage de l'onglet Modulation, lisible dans les propriétés
+    mod = values.get("modulation")
+    if isinstance(mod, dict) and mod.get("actif"):  # onglet Modulation, lisible dans les propriétés
         import gdl_modulation
-        r = gdl_modulation.resume(values["modulation"])
-        attr.SetUserString("Modulation", r)
+        attr.SetUserString("Modulation", gdl_modulation.resume(values["modulation"]))
     if spec.get("texte_utilisateur"):  # ex. loi de variation d'un générateur, en JSON
         for cle, val in spec["texte_utilisateur"](values).items():
             attr.SetUserString(cle, val)

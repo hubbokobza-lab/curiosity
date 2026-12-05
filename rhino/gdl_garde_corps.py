@@ -104,6 +104,7 @@ def _tabs():
     ]
 
 
+HAUTEUR_MODULEE = (0.3, 3.0)  # mêmes limites que le réglage « Hauteur du garde-corps »
 GENERATEUR = "garde-corps"  # rôle des réglages du générateur lui-même dans la modulation
 ROLES_VARIABLES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux")]
 
@@ -234,6 +235,9 @@ class _Pose(object):
         if p is not None:
             vals = self.loi(role, i, 0, self.abscisse(p), 0.0, {}, p)
         couleur = vals.pop(M.COULEUR, None)  # modulation : couleur de l'élément
+        if (vals.get("decalage_z") or 0.0) < 0.0:  # aucune pièce sous le sol ni sous sa lisse
+            M.noter_borne("decalage_z")
+            vals["decalage_z"] = 0.0
         param = R.parametres_gdl(vals)
         xf = rg.Transform.Multiply(xf, R.transformation(vals))
         if self.gdl(source) and taille and R.nature(source)[1] not in COMPOSANTS:
@@ -258,6 +262,9 @@ class _Pose(object):
         self.out.append(R.reference(d, xf, self.k))
 
 
+_dernier_message = [""]
+
+
 def build(values):
     pts = _points(values)
     if len(pts) < 2:
@@ -266,6 +273,7 @@ def build(values):
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
     out = []
+    M.remettre_bornes()
     loi = M.loi(values, R.loi(lois(values)), _base(values))
     pose = _Pose(doc, out, pts, loi)
     posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
@@ -277,7 +285,7 @@ def build(values):
         if p is None:
             return h0
         v = loi(GENERATEUR, i, 0, pose.abscisse(p), 0.0, {"hauteur": h0}, p).get("hauteur", h0)
-        return max(0.05, round(float(v), 4))
+        return round(M.garde_fou("hauteur", float(v), HAUTEUR_MODULEE), 4)
     h_poteaux = dict(((round(p.X, 6), round(p.Y, 6)), hauteur(p, k)) for k, (p, _d) in enumerate(posts))
     variable = any(abs(v - h0) > 1e-9 for v in h_poteaux.values())
 
@@ -290,8 +298,8 @@ def build(values):
     # Poteaux : un bloc posé à chaque position (un bloc du modèle est mis à la hauteur)
     src = values.get("poteau")
     if R.nature(src)[0]:
-        for k, (p, d) in enumerate(posts):
-            hp = hauteur(p, k)
+        for p, d in posts:
+            hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
                        (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp})
 
@@ -368,6 +376,10 @@ def build(values):
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp})
+    msg = M.message_bornes()
+    if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
+        print(msg)
+    _dernier_message[0] = msg
     return out
 
 
@@ -384,6 +396,11 @@ def spec(preset=None):
             values = dict(values)
             values["modulation"] = M.depuis_loi(l[0])
             values["loi_role"] = ""
+        mod = values.get("modulation")
+        if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
+                and not mod.get("liens"):  # onglet laissé tel quel : mêmes valeurs (et même bloc) que sans lui
+            values = dict(values)
+            values.pop("modulation")
         return values
 
     return {

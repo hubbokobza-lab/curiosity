@@ -10,7 +10,7 @@ gdl_modulation (actif, modules, liens). Fichier à part de gdl_fenetre pour limi
 de fusion avec les branches qui en ont une copie.
 """
 from __future__ import division, print_function, absolute_import
-import math, json
+import math, json, os
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_core as core
@@ -245,10 +245,11 @@ class EditeurModulation(ef.Panel):
             import gdl_patch_fenetre as PF
             lay.AddRow(PF.EditeurPatch().configurer(self.mod, self.cibles, self._change, self._vers_liste))
         elif self.mod["actif"]:
-            essai = ef.Button()
-            essai.Text = "Essayer la vue patch (à la VCV Rack)"
-            essai.Click += _sans_plantage(lambda s, e: self._vers_patch())
-            lay.AddRow(essai)
+            if VUE_PATCH:  # en pause (revue du 05/12) : pas montrée tant qu'elle n'est pas fiabilisée
+                essai = ef.Button()
+                essai.Text = "Essayer la vue patch (à la VCV Rack)"
+                essai.Click += _sans_plantage(lambda s, e: self._vers_patch())
+                lay.AddRow(essai)
             lay.AddRow(self._section_modules())
             lay.AddRow(self._section_liens())
         lay.Add(None)
@@ -515,6 +516,11 @@ class EditeurModulation(ef.Panel):
         return "courbe", out
 
 
+# Vue patch (gdl_patch_fenetre) : en pause depuis la revue du 05/12 ; le bouton n'apparaît qu'avec
+# la variable d'environnement CURIOSITY_PATCH=1. Un réglage déjà en patch s'ouvre toujours en patch.
+VUE_PATCH = bool(os.environ.get("CURIOSITY_PATCH"))
+
+
 def _est_patch(v):
     return isinstance(v, dict) and v.get("version") == 2
 
@@ -538,38 +544,12 @@ def core_transformations():
 
 
 def onglet(spec):
-    """(titre, [P]) de l'onglet Modulation pour la fenêtre de spec."""
+    """(titre, [P]) de l'onglet Modulation pour la fenêtre de spec, ou None : seuls les générateurs
+    qui déclarent des cibles (spec["modulation"]) ont l'onglet ; un objet seul n'a rien à faire varier."""
     cibles = spec.get("modulation")
     if cibles is None:
-        p = core.P("__modulation_info", "", "widget", None, options=lambda dlg, p, v: _Info().configurer())
-    else:
-        p = core.P("modulation", "", "widget", M.vide(),
-                   options=lambda dlg, p, v: EditeurModulation().configurer(v, cibles))
+        return None
+    p = core.P("modulation", "", "widget", M.vide(),
+               options=lambda dlg, p, v: EditeurModulation().configurer(v, cibles))
     p.pleine_ligne = True
     return ("Modulation", [p])
-
-
-class _Info(ef.Panel):
-    """Objet seul : la modulation agit sur les éléments répétés d'un générateur."""
-    def configurer(self):
-        self.signaler = None
-        lay = ef.DynamicLayout()
-        lay.Spacing = ed.Size(6, 6)
-        lay.AddRow(_label("Modulation", gras=True))
-        lay.AddRow(_label("La modulation fait varier les éléments répétés d'un générateur (garde-corps,\n"
-                          "mur-rideau, dispositions, cuisine) selon leur place u et v.\n"
-                          "Pour un objet seul, il n'y a rien à faire varier : posez-le comme élément\n"
-                          "d'un générateur (« Choisir un bloc… », Objet Curiosity) et modulez-le là.",
-                          gris=True))
-        lay.Add(None)
-        self.Content = lay
-        return self
-
-    def valeur(self):
-        return None
-
-    def definir(self, v):
-        pass
-
-    def actualiser(self, vals):
-        pass

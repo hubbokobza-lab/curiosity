@@ -165,8 +165,9 @@ def source(m, u, v=0.0, i=0, j=0, p=None):
         x = w * _f(m, "periodes", 1.0) + _f(m, "phase")
         forme = m.get("forme") or "sinus"
         if forme == "sinus":
-            f = _R().evaluer({"type": "sinus", "periodes": _f(m, "periodes", 1.0), "phase": _f(m, "phase"),
-                              "a": 0.0, "b": 1.0}, w)
+            # même sinus que gdl_repartition.evaluer, mais 0 période donne bien une constante
+            # (evaluer lit « periodes or 1 » : 0 y devient 1)
+            f = 0.5 + 0.5 * math.sin(2 * math.pi * x)
         elif forme == "triangle":
             f = 1.0 - abs(2.0 * (x % 1.0) - 1.0)
         elif forme == "carre":
@@ -222,6 +223,8 @@ def source(m, u, v=0.0, i=0, j=0, p=None):
 # Liens
 # ----------------------------------------------------------------------------
 def _borne(x, l):
+    if not (x == x and x not in (float("inf"), float("-inf"))):
+        return x  # valeur infinie : garde_fou la remplace
     lo, hi = l.get("min"), l.get("max")
     if lo not in (None, ""):
         x = max(x, float(lo))
@@ -233,8 +236,51 @@ def _borne(x, l):
     return x
 
 
+# Garde-fous : une valeur modulée ne doit jamais casser l'élément (échelle nulle ou négative =
+# pièce retournée ou écrasée, valeur infinie, décalage démesuré). Les valeurs ramenées dans ces
+# limites sont comptées, pour un message en fin de pose (message_bornes).
+LIMITES = {"echelle": (0.05, 20.0), "echelle_x": (0.05, 20.0), "echelle_y": (0.05, 20.0),
+           "echelle_z": (0.05, 20.0), "decalage_z": (-10.0, 10.0), "rotation": (-36000.0, 36000.0)}
+LIBELLES = {"echelle": "échelle", "echelle_x": "échelle en x", "echelle_y": "échelle en y",
+            "echelle_z": "échelle en z", "decalage_z": "décalage vertical", "rotation": "rotation",
+            "hauteur": "hauteur"}
+_bornees = {}
+
+
+def remettre_bornes():
+    _bornees.clear()
+
+
+def noter_borne(param):
+    _bornees[param] = _bornees.get(param, 0) + 1
+
+
+def message_bornes():
+    """Texte des valeurs ramenées dans leurs limites depuis remettre_bornes(), ou ""."""
+    if not _bornees:
+        return ""
+    return "Modulation : valeurs trop fortes ramenées dans les limites (%s)." % ", ".join(
+        "%s : %d" % (LIBELLES.get(k, k), n) for k, n in sorted(_bornees.items()))
+
+
+def _fini(x):
+    return x == x and x not in (float("inf"), float("-inf"))
+
+
+def garde_fou(param, x, limites=None):
+    """x ramené dans les limites du paramètre (LIMITES, ou limites = (min, max)) ; noté s'il change."""
+    lim = limites or LIMITES.get(param)
+    if not _fini(x):
+        noter_borne(param)
+        x = NEUTRES.get(param, lim[0] if lim else 0.0)
+    if lim is not None and not (lim[0] <= x <= lim[1]):
+        noter_borne(param)
+        x = max(lim[0], min(lim[1], x))
+    return x
+
+
 def _melange(a, b, t):
-    t = max(0.0, min(1.0, t))
+    t = max(0.0, min(1.0, t)) if _fini(t) else 0.0
     return [int(round(a[k] + (b[k] - a[k]) * t)) for k in range(3)]
 
 
@@ -274,7 +320,7 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
         x = b + somme
         for l in liens:
             x = _borne(x, l)
-        out[param] = round(x, 6)
+        out[param] = round(garde_fou(param, x), 6)
     for param, (t, l) in couleurs.items():
         out[COULEUR] = _melange(l.get("couleur_a") or [0, 0, 0], l.get("couleur_b") or [255, 255, 255], t)
     return out
