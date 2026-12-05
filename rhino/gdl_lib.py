@@ -96,15 +96,44 @@ def catalogue():
     return out
 
 
+# Réglages sans effet sur le volume 3D : on ne les montre pas dans la fenêtre d'options
+_SANS_3D_TAGS = ("PenColor", "FillPattern", "LineType")
+_SANS_3D_NOMS = ("gs_ui_current_page", "idetlevel2d", "isymbolstyle")
+_SANS_3D_PREFIXES = ("gs_list_", "fm_")
+_SANS_3D_ONGLETS = ("2d", "encombrement", "description", "listing", "minimum space")
+_LIBELLES = {"a": "Largeur", "b": "Profondeur", "zzyzx": "Hauteur"}
+
+
+def _sans_3d(part):
+    """Noms (minuscules) des paramètres qui ne changent rien au volume : stylos, hachures,
+    types de ligne, symbole 2D, listes et métrés."""
+    out = set()
+    for tag, name, _l, _f in part.params.order:
+        low = name.lower()
+        if tag in _SANS_3D_TAGS or low in _SANS_3D_NOMS or low.startswith(_SANS_3D_PREFIXES):
+            out.add(low)
+    return out
+
+
+def _texte(x):
+    """Libellé d'une liste de choix : « 2 » plutôt que « 2.0 »."""
+    try:
+        v = float(x)
+        return str(int(v)) if v == int(v) else x
+    except (TypeError, ValueError, OverflowError):
+        return x
+
+
 def _P(field, lists):
     kind, name, label, default, _child = field
+    label = label or _LIBELLES.get(name.lower(), name)
     if kind == "title":
         return core.P(name, label, "title")
     if kind == "bool":
         default = 1 if default else 0
     e = lists.get(name.lower())
     if e and e["choices"] and kind != "bool":
-        return core.P(name, label, "choice", default, options=list(zip(e["choices"], e["labels"])))
+        return core.P(name, label, "choice", default, options=[(c, _texte(t)) for c, t in zip(e["choices"], e["labels"])])
     lo, hi = e["range"] if e and e["range"] else (None, None)
     return core.P(name, label, kind, default, lo, hi)
 
@@ -122,7 +151,10 @@ def spec_for(part_name):
         lists, hidden = {}, set()
     G = [_P(f, lists) for f in general]
     T = []
+    hidden = set(hidden) | _sans_3d(part)
     for ttl, fields in tabs:
+        if any(m in (ttl or "").lower() for m in _SANS_3D_ONGLETS):
+            continue
         ps = [_P(f, lists) for f in fields if f[1].lower() not in hidden]
         if any(p.kind != "title" for p in ps):
             T.append((ttl, ps))
