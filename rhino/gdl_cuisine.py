@@ -107,11 +107,18 @@ def _parametres(nom, largeur=None, cote_angle=None, profondeur=None):
     if not _meuble(nom):
         # électroménager proposé : largeur A = celle de la case (sinon la hotte de 90 cm et l'évier de
         # 81 cm débordaient de leur case de 60 sur les voisins ; vérifié : A les met à la largeur)
-        return {"a": largeur} if largeur and nom in ELECTROMENAGER else {}
+        p = {"a": largeur} if largeur and nom in ELECTROMENAGER else {}
+        if profondeur and nom.startswith("Hotte"):
+            p["b"] = round(min(0.5, max(0.3, profondeur - 0.1)), 4)  # 0,50 m au-dessus de 0,60
+        return p
     p = {"bcounter": 0}
     if profondeur and not _angle(nom) and not nom.startswith("Armoire murale"):
         p["corpusdepth"] = round(max(0.2, profondeur - FACADE), 4)
     if _angle(nom):
+        if profondeur and not nom.startswith("Armoire murale"):
+            # ailes du meuble d'angle bas : corpusDepthLeft/Right (0,58 pour 0,60 ; vérifié : 0,38 -> 0,38)
+            q = round(max(0.2, profondeur - 0.02), 4)
+            p.update({"corpusdepthleft": q, "corpusdepthright": q})
         if cote_angle:
             p.update({"corpuslengthleft": cote_angle, "corpuslengthright": cote_angle,
                       "cabinetlengthleft": cote_angle, "cabinetlengthright": cote_angle})
@@ -202,7 +209,7 @@ class _Pose(object):
         meuble = t == "gdl" and _meuble(nom)
         defn = self.definition(source, l if meuble or nom in ELECTROMENAGER else None,
                                self.r["angle"] if meuble else None,
-                               self.r["prof"] if meuble else None)
+                               self.r["prof"] if meuble or nom in ELECTROMENAGER else None)
         if defn is None:
             return None
         bb = _boite_xf(defn, self.k)
@@ -231,7 +238,7 @@ class _Pose(object):
         t, nom = R.nature(source)
         if t is None:
             return
-        defn = self.definition(source, None, self.r["angle"])
+        defn = self.definition(source, None, self.r["angle"], self.r["prof"])
         if defn is None:
             return
         bb = _boite_xf(defn, self.k)

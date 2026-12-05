@@ -38,6 +38,12 @@ CAS = [
     ("L_mur_08", {"courbe": [[0, 0, 0], [0.8, 0, 0], [0.8, -2.0, 0]]}),
     ("U_etroit", {"courbe": [[0, -2.0, 0], [0, 0, 0], [1.6, 0, 0], [1.6, -2.0, 0]]}),
 ]
+# cache/revue_cuisine_cas.txt (facultatif) : noms des cas à poser, un par ligne
+_CHOIX = os.path.join(RACINE, "cache", "revue_cuisine_cas.txt")
+if os.path.exists(_CHOIX):
+    with open(_CHOIX) as f:
+        _noms = [l.strip() for l in f if l.strip()]
+    CAS = [c for c in CAS if c[0] in _noms] or CAS
 
 try:
     import scriptcontext as sc
