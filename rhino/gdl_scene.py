@@ -389,6 +389,15 @@ def _cut_plane(c):
         X = a[0]
         Y = a[1]
         Z = a[2] if len(a) > 2 else 0.0
+        nuls = [abs(v) < 1e-12 for v in (X, Y, Z)]
+        if len(a) > 2 and sum(nuls) == 1:
+            # trois points (X,0,0), (0,Y,0), (0,0,Z) : une valeur nulle est l'origine, et le plan passe
+            # par elle (Archicad : « addz épaisseur » puis « cutplane 1,1,0 » coupe à plat ; Chevron courbe RM)
+            i = nuls.index(True)
+            pl = rg.Plane(rg.Point3d.Origin, rg.Vector3d(*[1.0 if j == i else 0.0 for j in range(3)]))
+            if side % 2 == 1:
+                pl.Flip()
+            return pl
         n = rg.Vector3d(1.0 / X if abs(X) > 1e-12 else 0.0,
                         1.0 / Y if abs(Y) > 1e-12 else 0.0,
                         1.0 / Z if abs(Z) > 1e-12 else 0.0)

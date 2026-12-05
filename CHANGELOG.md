@@ -21,6 +21,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.
 - **Environ 100 objets à la bonne taille** : fenêtres historiques et cintrées, oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau, Modèle maison. Les lampes Rivage ont leur diamètre exact.
 - **Panneau angle MR**, **Poutre à treillis** et **Terrain de football** se construisent entièrement.
+- **Coupes à trois valeurs** (`CUTPLANE 1,0,1`…) : le Chevron courbe RM apparaît (il était vide), le receveur de la Cabine de douche est entier, et la Persienne perd une pièce qui flottait au-dessus du cadre.
 - **Chaise design 1** : l'assise apparaît.
 - **Texte 3D** : le texte apparaît en volume.
 - Après une mise à jour, les objets déjà posés sont reconstruits à leur prochaine modification au lieu de garder l'ancienne géométrie.
