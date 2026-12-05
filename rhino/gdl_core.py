@@ -115,9 +115,11 @@ class OptionsDialog(ef.Dialog[bool]):
         if preview is not None:
             self.view = PreviewView()
             self.view.Size = ed.Size(340, 340)
-            row = ef.DynamicLayout()
+            # l'aperçu garde sa largeur : c'est l'onglet qui prend la place, et la fenêtre
+            # s'agrandit quand un onglet s'élargit (voir _ajuster_taille)
+            row = ef.TableLayout()
             row.Spacing = ed.Size(8, 8)
-            row.AddRow(tc, self.view)
+            row.Rows.Add(ef.TableRow(ef.TableCell(tc, True), ef.TableCell(self.view, False)))
             layout.AddRow(row)
         else:
             layout.AddRow(tc)
@@ -207,6 +209,23 @@ class OptionsDialog(ef.Dialog[bool]):
                 self.view.set_geometry(self.preview_fn(vals))
         except Exception as ex:
             print("aperçu : %s" % ex)
+        self._ajuster_taille()
+
+    def _ajuster_taille(self):
+        """La fenêtre n'est pas redimensionnable : quand un onglet s'élargit (nom d'élément long,
+        liste de paramètres d'un composant), on l'agrandit au lieu de serrer l'aperçu."""
+        try:
+            cs = self.ClientSize
+            if cs.Width <= 0 or self.Content is None:  # pas encore affichée
+                return
+            voulu = self.Content.GetPreferredSize(ed.SizeF(10000, 10000))
+            pad = self.Padding
+            w = int(math.ceil(voulu.Width)) + pad.Left + pad.Right
+            h = int(math.ceil(voulu.Height)) + pad.Top + pad.Bottom
+            if w > cs.Width or h > cs.Height:
+                self.ClientSize = ed.Size(max(w, cs.Width), max(h, cs.Height))
+        except Exception as ex:
+            print("taille de la fenêtre : %s" % ex)
 
     # -- construction des champs
     def _section(self, params):
