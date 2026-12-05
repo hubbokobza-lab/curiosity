@@ -6,6 +6,8 @@
 - Avancé : éléments de construction et équipements techniques. Cachés par défaut, affichés
   avec la coche « Avancé ». Restent disponibles, par exemple pour une IA.
 - Écarté : non-objets (gabarits, composants de mur-rideau, RoofMaker), jamais proposés.
+- Supprimé : objets sans géométrie hors d'Archicad (ils ne font que creuser ou habiller un mur,
+  ou dépendent d'un profil du projet) ; absents du catalogue, des objets publiés et du diagnostic.
 
 Exceptions objet par objet : tri_manuel.csv (Nom;Décision;Motif), à la racine du projet.
 """
@@ -13,7 +15,7 @@ from __future__ import division, print_function, absolute_import
 import io
 import os, re, csv, unicodedata
 
-ESSENTIEL, AVANCE, ECARTE = "Essentiel", "Avancé", "Écarté"
+ESSENTIEL, AVANCE, ECARTE, SUPPRIME = "Essentiel", "Avancé", "Écarté", "Supprimé"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 # Remplacé par rhino/gdl_lib.py quand les objets viennent d'une Release téléchargée.
 MANUEL_FILE = os.path.join(ROOT, "tri_manuel.csv")
@@ -23,7 +25,7 @@ SOUS_SECTION = {
     "Constructions spéciales": (AVANCE, "Élément de construction"),
     "Mécanique": (AVANCE, "Équipement technique (CVC, sécurité incendie, énergie)"),
     "Bibliothèque RoofMaker": (ECARTE, "Outil de toiture lié au moteur Archicad"),
-    "Modèles LPM": (ECARTE, "Gabarits vides du Library Part Maker"),
+    "Modèles LPM": (SUPPRIME, "Gabarits vides du Library Part Maker"),
 }
 CATEGORIE = {
     "Foyers, fours, cheminées": (ESSENTIEL, ""),
@@ -55,7 +57,7 @@ def manuel():
                     nom = _clean(r.get("Nom", ""))
                     dec = (r.get("Décision") or "").strip()
                     dec = _ANCIENS.get(dec.lower(), dec)
-                    if nom and dec in (ESSENTIEL, AVANCE, ECARTE):
+                    if nom and dec in (ESSENTIEL, AVANCE, ECARTE, SUPPRIME):
                         _MANUEL[nom] = (dec, (r.get("Motif") or "").strip() + " (manuel)")
     return _MANUEL
 
