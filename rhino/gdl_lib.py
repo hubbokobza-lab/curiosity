@@ -17,7 +17,7 @@ for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote,
 from gdl.library import Library
 from gdl.interp import Interpreter
 from gdl.params import ui_layout
-from gdl.niveau import niveau, ECARTE
+from gdl.niveau import niveau, ECARTE, SUPPRIME
 import gdl_core as core
 import gdl_scene
 import gdl_sync
@@ -227,7 +227,7 @@ def familles():
         if any(h in low for h in HORS_PERIMETRE):
             continue
         niv = niveau(p.path)[0]
-        if niv == ECARTE:
+        if niv in (ECARTE, SUPPRIME):
             continue
         cat = unicodedata.normalize("NFC", _clean(os.path.basename(os.path.dirname(p.path))))
         nom = _clean(p.name)

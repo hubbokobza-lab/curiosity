@@ -123,10 +123,13 @@ def contours_from_status(triples, resol=36, warn=None):
             r = math.hypot(P[0] - C[0], P[1] - C[1])
             a0 = math.atan2(P[1] - C[1], P[0] - C[0])
             a1 = math.atan2(y - C[1], x - C[0])
-            sweep = (a1 - a0) % (2 * math.pi) or 2 * math.pi
-            # arc le plus court (constaté sur la bibliothèque : Vitrine, Lave-linge, Hotte, ovales…)
-            if sweep > math.pi + 1e-6:
+            # arc le plus court (Vitrine, Lave-linge, Hotte, ovales, arches des portes cintrées
+            # tracées en sens horaire) ; point final confondu avec le départ : cercle complet
+            sweep = (a1 - a0) % (2 * math.pi)
+            if sweep > math.pi + 1e-9:
                 sweep -= 2 * math.pi
+            if abs(sweep) < 1e-9:
+                sweep = 2 * math.pi
             pts = _arc_points(C[0], C[1], r, a0, sweep, resol)
             cur.extend(pts)
             P = pts[-1]
