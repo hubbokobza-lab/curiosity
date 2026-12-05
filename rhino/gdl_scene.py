@@ -41,7 +41,21 @@ def _cap(b):
     if b is None:
         return None
     c = b.CapPlanarHoles(TOL)
-    return _solid(c if c is not None else b)
+    return _solid(_reparer(c if c is not None else b))
+
+
+def _reparer(b):
+    """Brep rendu invalide par une coupe (couture mal codée : montant du dormant des portes
+    battantes après les CUTPLANE de DoorFrame) : on tente Repair, sans rien changer s'il est valide."""
+    if b is None or b.IsValid:
+        return b
+    try:
+        c = b.DuplicateBrep()
+        if c.Repair(TOL) and c.IsValid:
+            return c
+    except Exception:
+        pass
+    return b
 
 
 def _sans_doublons(pts, fermer=False):
