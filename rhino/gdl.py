@@ -44,6 +44,10 @@ import gdl_garde_corps
 _reload(gdl_garde_corps)
 import gdl_dispositions
 _reload(gdl_dispositions)
+import gdl_cuisine_plan
+_reload(gdl_cuisine_plan)
+import gdl_cuisine
+_reload(gdl_cuisine)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -58,11 +62,12 @@ def spec_of(module_name):
 
 
 def _familles():
-    """Objets de la bibliothèque, modèles figés, garde-corps assemblés (catégorie Garde-corps) et
-    dispositions de mobilier recomposées (à la place de celles d'Archicad)."""
+    """Objets de la bibliothèque, modèles figés, générateurs (garde-corps, cuisine) et dispositions de
+    mobilier recomposées (à la place de celles d'Archicad)."""
     fams = gdl_lib.familles()
-    for cat, f in gdl_garde_corps.familles().items():
-        fams.setdefault(cat, {}).update(f)
+    for gen in (gdl_garde_corps, gdl_cuisine):
+        for cat, f in gen.familles().items():
+            fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)
 
 
@@ -72,6 +77,8 @@ def _spec_du_choix(choix):
         return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
     if choix.startswith(gdl_dispositions.PREFIX):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
+    if choix.startswith(gdl_cuisine.PREFIX):
+        return gdl_cuisine._spec_preset(choix)
     if choix.startswith("MAIN:"):
         return spec_of(REGISTRE[choix[5:]])
     if choix.startswith(gdl_lib.MAILLAGE):
@@ -92,8 +99,8 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") == gdl_garde_corps.ID:  # un garde-corps se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps se pose le long d'une courbe : lancez Curiosity sans sélection.")
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
         return None
     if "maillage" in new:
         return new, False
@@ -132,6 +139,9 @@ def main():
             return
         if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
             gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
+            return
+        if nom == gdl_cuisine.ID:
+            gdl_core.edit_object(gdl_cuisine.spec(), oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])

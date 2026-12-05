@@ -189,6 +189,19 @@ GLOB_DEFAUTS = {
     "glob_mvo_cwacc_detlevel": 4.0, "glob_mvo_cwjunct_detlevel": 4.0,
 }
 
+# LIBRARYGLOBAL : réglages de vue que les macros des portes et fenêtres lisent en 3D, à leur valeur
+# par défaut d'Archicad (bibliothèque 27 : 2 = détaillé ; Doors and Windows : 3 = complet).
+LIBRARY_GLOBALS = {
+    ("lg_dwsymbsettings", "iwindowmvodetlevel3d"): 2.0,
+    ("lg_dwsymbsettings", "idoormvodetlevel3d"): 2.0,
+    ("dw_mvosettings", "iwindow3ddetlevel"): 3.0,
+    ("dw_mvosettings", "idoor3ddetlevel"): 3.0,
+    ("dw_mvosettings", "bwindow3dhandles"): 1.0,
+    ("dw_mvosettings", "bdoor3dhandles"): 1.0,
+}
+# GLOB_SCRIPT_TYPE vu par le script maître pendant la 3D (Archicad : 3). 0 : ancien comportement.
+SCRIPT_TYPE = 3
+
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
     "working_length_unit": ["%.2m"], "calc_length_unit": ["%.2m"], "calc_area_unit": ["%.2sqm"],
@@ -491,6 +504,8 @@ class Interpreter(object):
             return math.pi
         if name == "nsp":
             return float(len(self.put))
+        if name == "glob_script_type":  # 3 : script 3D ; 5 : script des paramètres (run_ui)
+            return 5.0 if getattr(self, "_ui_mode", False) else float(SCRIPT_TYPE)
         if name.startswith("glob_"):
             return GLOB_DEFAUTS.get(name, 0.0)
         if name in GLOBALS:
@@ -660,6 +675,13 @@ class Interpreter(object):
                 return 1.0
             return 0.0
         if name == "libraryglobal":
+            # LIBRARYGLOBAL(objet, paramètre, var) : réglages de la vue (MVO) d'Archicad. Ceux que
+            # lisent les macros en 3D reçoivent la valeur par défaut d'Archicad ; le reste échoue.
+            vals = [self.ev(x, env) for x in args[:2]]
+            cle = tuple(str(v).lower() for v in vals)
+            if cle in LIBRARY_GLOBALS and len(args) > 2:
+                self._assign_var(args[2], LIBRARY_GLOBALS[cle], env)
+                return 1.0
             return 0.0
         if name == "initaddonscope":
             vals = [self.ev(a, env) for a in args[:1]]
