@@ -1,0 +1,231 @@
+# -*- coding: utf-8 -*-
+"""
+Pose des portes et fenêtres Archicad dans un mur.
+
+Repère GDL d'une porte ou fenêtre : x le long du mur (centré sur l'ouverture), y vers le haut,
+z dans l'épaisseur du mur (z = 0 : face côté ouverture). gdl_lib tourne la géométrie pour que
+le bloc soit en z vers le haut : x le long du mur, y vers l'extérieur de la face côté ouverture,
+le mur occupe y dans [-épaisseur, 0].
+
+Trois façons de donner le mur :
+  - un solide (polysurface, extrusion) : on clique sur sa face côté ouverture ; l'épaisseur
+    est mesurée et le mur est percé ;
+  - deux lignes (les deux faces du mur en plan) : la première est la face côté ouverture ;
+  - une épaisseur saisie, puis deux points le long de la face et un clic côté ouverture.
+Sans solide à percer (ou si le percement échoue), le volume d'ouverture est posé sur le
+calque « GDL Ouvertures ».
+"""
+from __future__ import division, print_function, absolute_import
+import math
+import unicodedata
+import Rhino
+import Rhino.Geometry as rg
+import Rhino.DocObjects as rdo
+import scriptcontext as sc
+import rhinoscriptsyntax as rs
+from System.Drawing import Color
+import gdl_core as core
+
+OUVERTURES = "GDL Ouvertures"
+EPAISSEURS = ("wall_thickness", "wall_start_thickness", "wall_end_thickness")
+
+
+def est_fenetre(path):
+    low = unicodedata.normalize("NFC", path).lower().replace("\\", "/")
+    return "fenêtres" in low or "/windows/" in low
+
+
+def vers_z_haut():
+    """Repère GDL des portes et fenêtres (y vers le haut) -> repère du bloc (z vers le haut)."""
+    return rg.Transform.Rotation(math.pi / 2, rg.Vector3d.XAxis, rg.Point3d.Origin)
+
+
+# ----------------------------------------------------------------------------
+# Lecture du mur
+# ----------------------------------------------------------------------------
+def _horiz(v):
+    v = rg.Vector3d(v.X, v.Y, 0)
+    return v if v.Unitize() else None
+
+
+def _brep_of(oid):
+    o = sc.doc.Objects.FindId(oid)
+    g = o.Geometry if o else None
+    if isinstance(g, rg.Extrusion):
+        g = g.ToBrep(True)
+    return g if isinstance(g, rg.Brep) else None
+
+
+def mur_solide(brep, pt):
+    """Face cliquée -> (origine sur la face, normale sortante horizontale, épaisseur) ou None."""
+    tol = sc.doc.ModelAbsoluteTolerance
+    res = brep.ClosestPoint(pt, 0.0)
+    if not res or not res[0]:
+        return None
+    cp, normal = res[1], res[5]
+    n = _horiz(normal)
+    if n is None:
+        return None
+    # normale sortante : un petit pas vers -n doit être dans la matière
+    pas = max(10 * tol, 1e-3 * brep.GetBoundingBox(True).Diagonal.Length)
+    if brep.IsSolid and not brep.IsPointInside(cp - n * pas, tol, False):
+        n = -n
+    # épaisseur : rayon vers l'intérieur, premier point de sortie après la face
+    longueur = brep.GetBoundingBox(True).Diagonal.Length * 2
+    ligne = rg.LineCurve(cp + n * pas, cp - n * longueur)
+    ok, _crv, pts = Rhino.Geometry.Intersect.Intersection.CurveBrep(ligne, brep, tol)
+    ds = sorted((cp - p) * n for p in (pts or []))
+    ds = [d for d in ds if d > 10 * tol]
+    if not ds:
+        return None
+    return cp, n, ds[0]
+
+
+def mur_lignes(l1, l2, pt):
+    """Deux lignes (faces du mur en plan), l1 côté ouverture, pt sur l1 -> (origine, normale, épaisseur)."""
+    c1 = rs.coercecurve(l1)
+    c2 = rs.coercecurve(l2)
+    t = c1.ClosestPoint(pt)[1]
+    o = c1.PointAt(t)
+    u = _horiz(c1.TangentAt(t))
+    q = c2.PointAt(c2.ClosestPoint(o)[1])
+    n = rg.Vector3d.CrossProduct(rg.Vector3d.ZAxis, u)
+    e = (q - o) * n
+    if e < 0:
+        e = -e
+    else:
+        n = -n
+    return o, n, e
+
+
+# ----------------------------------------------------------------------------
+# Pose
+# ----------------------------------------------------------------------------
+def repere(origine, n):
+    """Repère du bloc : x le long du mur, y = normale sortante côté ouverture, z vertical."""
+    u = rg.Vector3d.CrossProduct(n, rg.Vector3d.ZAxis)
+    return rg.Transform.ChangeBasis(rg.Plane(origine, u, n), rg.Plane.WorldXY)
+
+
+def volume_ouverture(values, epaisseur, k):
+    """Boîte d'ouverture dans le repère du bloc (unités du document), un peu plus épaisse que le mur."""
+    lg = float(values.get("ac_wallhole_width") or values.get("A") or values.get("a") or 1.0) * k
+    ht = float(values.get("ac_wallhole_height") or values.get("B") or values.get("b") or 1.0) * k
+    m = 0.01 * k
+    box = rg.Box(rg.Plane.WorldXY, rg.Interval(-lg / 2, lg / 2), rg.Interval(-epaisseur - m, m), rg.Interval(0, ht))
+    return box.ToBrep()
+
+
+def _calque_ouvertures(doc):
+    idx = doc.Layers.FindByFullPath(OUVERTURES, -1)
+    if idx < 0:
+        lay = rdo.Layer()
+        lay.Name = OUVERTURES
+        lay.Color = Color.FromArgb(200, 120, 60)
+        idx = doc.Layers.Add(lay)
+    return idx
+
+
+def percer(doc, mur_id, trou):
+    """Perce le mur (solide) ; renvoie True si le mur a été remplacé."""
+    brep = _brep_of(mur_id)
+    if brep is None:
+        return False
+    tol = doc.ModelAbsoluteTolerance
+    res = rg.Brep.CreateBooleanDifference(brep, trou, tol)
+    if not res or len(res) != 1 or not res[0].IsValid:
+        return False
+    return doc.Objects.Replace(mur_id, res[0])
+
+
+def demander_mur(path):
+    """Interroge l'utilisateur. Renvoie (origine, normale, épaisseur, id du mur ou None) ou None."""
+    mur = rs.GetObject("Mur hôte : polysurface ou extrusion (Entrée : deux lignes ou épaisseur)",
+                       rs.filter.polysurface | rs.filter.extrusion | rs.filter.surface)
+    if mur:
+        brep = _brep_of(mur)
+        pt = rs.GetPointOnObject(mur, "Position de l'ouverture, sur la face du mur côté ouverture")
+        if pt is None or brep is None:
+            return None
+        r = mur_solide(brep, rg.Point3d(pt))
+        if r is None:
+            rs.MessageBox("Impossible de mesurer l'épaisseur du mur à cet endroit.")
+            return None
+        o, n, e = r
+        base = brep.GetBoundingBox(True).Min.Z
+        return rg.Point3d(o.X, o.Y, base), n, e, mur
+    mode = rs.GetString("Mur sans volume", "Lignes", ["Lignes", "Epaisseur"])
+    if mode is None:
+        return None
+    if mode.lower().startswith("l"):
+        l1 = rs.GetObject("Ligne de la face côté ouverture", rs.filter.curve)
+        if not l1:
+            return None
+        l2 = rs.GetObject("Ligne de l'autre face du mur", rs.filter.curve)
+        if not l2:
+            return None
+        pt = rs.GetPointOnCurve(l1, "Position de l'ouverture sur la première ligne")
+        if pt is None:
+            return None
+        o, n, e = mur_lignes(l1, l2, rg.Point3d(pt))
+        return o, n, e, None
+    k = core.unit_factor(sc.doc)
+    e = rs.GetReal("Épaisseur du mur (%s)" % core.unit_label(sc.doc), 0.2 * k, 0.001 * k)
+    if e is None:
+        return None
+    p1 = rs.GetPoint("Position de l'ouverture, sur la face du mur côté ouverture")
+    if p1 is None:
+        return None
+    p2 = rs.GetPoint("Direction du mur", base_point=p1)
+    if p2 is None:
+        return None
+    u = _horiz(rg.Point3d(p2) - rg.Point3d(p1))
+    if u is None:
+        return None
+    n = rg.Vector3d.CrossProduct(rg.Vector3d.ZAxis, u)
+    p3 = rs.GetPoint("Cliquer du côté de l'ouverture", base_point=p1)
+    if p3 is not None and (rg.Point3d(p3) - rg.Point3d(p1)) * n < 0:
+        n = -n
+    return rg.Point3d(p1), n, e, None
+
+
+def poser(spec, values=None, mur=None, allege=None):
+    """Pose une porte ou fenêtre. mur : (origine, normale, épaisseur, id) et allege (m) évitent les questions."""
+    doc = sc.doc
+    k = core.unit_factor(doc)
+    path = spec.get("path", "")
+    if values is None:
+        values = core.defaults_of(spec["tabs"], spec["general"])
+        values = core.ask_options(spec, values, doc)
+        if values is None:
+            return None
+    if mur is None:
+        mur = demander_mur(path)
+        if mur is None:
+            return None
+    o, n, e, mur_id = mur
+    if allege is None:
+        defaut = 0.9 if est_fenetre(path) else 0.0
+        allege = rs.GetReal("Hauteur d'allège depuis le bas du mur (%s)" % core.unit_label(doc), defaut * k)
+        if allege is None:
+            return None
+    else:
+        allege *= k
+    values = dict(values)
+    for key in EPAISSEURS:
+        values[key] = round(e / k, 6)
+    idx, _name = core.ensure_definition(doc, spec, values)
+    xf = repere(rg.Point3d(o.X, o.Y, o.Z + allege), n)
+    attr = rdo.ObjectAttributes()
+    core._tag(attr, spec, values)
+    oid = doc.Objects.AddInstanceObject(idx, xf, attr)
+    trou = volume_ouverture(values, e, k)
+    trou.Transform(xf)
+    if not (mur_id is not None and percer(doc, mur_id, trou)):
+        a = rdo.ObjectAttributes()
+        a.LayerIndex = _calque_ouvertures(doc)
+        doc.Objects.AddBrep(trou, a)
+        if mur_id is not None:
+            print("Curiosity : percement du mur impossible, volume d'ouverture posé sur le calque « %s »." % OUVERTURES)
+    doc.Views.Redraw()
+    return oid

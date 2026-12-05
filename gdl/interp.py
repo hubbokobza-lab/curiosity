@@ -202,6 +202,10 @@ LIBRARY_GLOBALS = {
 # GLOB_SCRIPT_TYPE vu par le script maître pendant la 3D (Archicad : 3). 0 : ancien comportement.
 SCRIPT_TYPE = 3
 
+# GLOB_* : contexte d'exécution. run_part simule la vue 3D (script 3D, GLOB_CONTEXT 3) ;
+# les autres GLOB_* valent GLOB_DEFAUTS, sinon 0 (sauf ceux qu'un script affecte lui-même).
+GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_scale": 100.0}
+
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
     "working_length_unit": ["%.2m"], "calc_length_unit": ["%.2m"], "calc_area_unit": ["%.2sqm"],
@@ -373,12 +377,21 @@ class Interpreter(object):
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.seen_warn = set()
         self.rng = random.Random(part.name)
+        self.globs = GLOB_3D
         env = self._new_env(part)
         if env.get("idetlevel3d") == 2:
             # 3D « selon échelle » n'existe pas (Archicad le retire des valeurs permises) : par options de vue
             env["idetlevel3d"] = 1.0
+        # Globales du mur hôte (WALL_*, WIDO_*, SYMB_*) : visibles de l'objet et de toutes ses macros
+        self.ctx = {}
         for k, v in (overrides or {}).items():
-            env[k.lower()] = garray_of(v)
+            if k.lower() in GLOBALS:
+                self.ctx[k.lower()] = v
+            else:
+                env[k.lower()] = garray_of(v)
+        if "wido_frame_thickness" not in self.ctx and "gs_frame_thk" in env:
+            # Archicad la tire de l'épaisseur de cadre de la porte ou fenêtre : on prend gs_frame_thk
+            self.ctx["wido_frame_thickness"] = env["gs_frame_thk"]
         self._run_scripts(part, env)
         self._epaisseur_probable()
         return self.scene
@@ -407,6 +420,7 @@ class Interpreter(object):
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.lists, self.hidden = {}, set()
+        self.globs, self.ctx = {}, {}
         self.hote = {}
         self.rng = random.Random(part.name)
         env = self._new_env(part)
@@ -507,9 +521,9 @@ class Interpreter(object):
         if name == "glob_script_type":  # 3 : script 3D ; 5 : script des paramètres (run_ui)
             return 5.0 if getattr(self, "_ui_mode", False) else float(SCRIPT_TYPE)
         if name.startswith("glob_"):
-            return GLOB_DEFAUTS.get(name, 0.0)
+            return getattr(self, "globs", {}).get(name, GLOB_DEFAUTS.get(name, 0.0))
         if name in GLOBALS:
-            return GLOBALS[name]
+            return getattr(self, "ctx", {}).get(name, GLOBALS[name])
         if name in self.hote:
             v = self.hote[name]
             return copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
@@ -1222,9 +1236,10 @@ class Interpreter(object):
         self.groups[gid] = tree
         return gid
 
-    def _triples(self, vals, start, n):
-        flat = vals[start:start + 3 * n]
-        return [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 2, 3)]
+    def _triples(self, vals, start, n, stride=3, si=2):
+        """(x, y, statut) de n sommets ; stride valeurs par sommet, statut à la position si."""
+        flat = vals[start:start + stride * n]
+        return [(flat[i], flat[i + 1], flat[i + si]) for i in range(0, len(flat) - stride + 1, stride)]
 
     def _command(self, s, fr):
         name = s.name
@@ -1264,6 +1279,13 @@ class Interpreter(object):
                 ext.preparer(str(vals[1]), vals[2], vals[3:])
             return
         if name in IGNORED:
+            # commande sans objet hors Archicad (WALLHOLE, POLY2_…) : ses GET / USE vident quand même
+            # le tampon PUT, sinon les valeurs restantes décalent les prismes suivants
+            if any(t.type == "ID" and t.value == "get" for t in s.toks):
+                try:
+                    self.values(self._args(s), env)
+                except Exception:
+                    pass
             return
         if name == "dict":
             return self._cmd_dict(s, fr)
@@ -1346,11 +1368,11 @@ class Interpreter(object):
         self._emit("ellips", fr, {"h": v[0], "r": v[1], "resol": self.resol})
 
     # prismes
-    def _prism(self, v, fr, s, offset, kind, with_status, mats=None):
+    def _prism(self, v, fr, s, offset, kind, with_status, mats=None, stride=3, si=2):
         n = int(round(v[offset]))
         h = v[offset + 1]
         if with_status:
-            tr = self._triples(v, offset + 2, n)
+            tr = self._triples(v, offset + 2, n, stride, si)
         else:
             flat = v[offset + 2:offset + 2 + 2 * n]
             tr = [(flat[i], flat[i + 1], 15) for i in range(0, len(flat) - 1, 2)]
@@ -1372,19 +1394,12 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
+        # CPRISM_{2} : sommets (x, y, angle, statut, matériau) ; {3} et {4} : masque avant n
         var = s.toks[0].variant or 1
         if var >= 2:
-            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
-            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
-            off = 3 if var == 2 else 4
-            n, h = int(round(v[off])), v[off + 1]
-            pts = v[off + 2:off + 2 + 5 * n]
-            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
-            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
-            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
+            self._prism(v, fr, s, 4 if var >= 3 else 3, "cprism", True, v[2] if len(v) > 2 else None, 5, 3)
             return
-        off = 3
-        self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
+        self._prism(v, fr, s, 3, "cprism", True, v[2] if len(v) > 2 else None)
 
     def c_cprism(self, v, fr, s):
         self._prism(v, fr, s, 3, "cprism", False, v[2] if len(v) > 2 else None)
@@ -1610,15 +1625,15 @@ class Interpreter(object):
 
     # prismes particuliers (approchés en prisme droit pour l'instant)
     def c_sprism_(self, v, fr, s):
-        n = int(round(v[3]))
-        if (s.toks[0].variant or 1) >= 2:
-            # SPRISM_{2} : x, y, s, mat par sommet
-            zb, zt, start = v[14], v[8], 16
-            flat = v[start:start + 4 * n]
-            tr = [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 3, 4)]
+        # SPRISM_{2} : sommets (x, y, statut, matériau) ; {3} et {4} : masque avant n
+        var = s.toks[0].variant or 1
+        o = 1 if var >= 3 else 0
+        n = int(round(v[3 + o]))
+        if var >= 2:
+            zb, zt, start, stride = v[14 + o], v[8 + o], 16 + o, 4
         else:
-            zb, zt, start = 0.0, v[8], 10
-            tr = self._triples(v, start, n)
+            zb, zt, start, stride = 0.0, v[8], 10, 3
+        tr = self._triples(v, start, n, stride)
         cont = contours_from_status(tr, self.resol)
         self._push(M.translate(0, 0, zb))
         self._emit("prism", fr, {"h": zt - zb, "n": n, "approx": "sprism"}, cont)

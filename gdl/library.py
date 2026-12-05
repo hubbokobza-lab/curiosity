@@ -11,9 +11,19 @@ import sys
 IRONPYTHON = sys.platform == "cli"
 
 
+# Portes et fenêtres : la plupart n'ont qu'un script maître, la 3D vient de la macro générale appelée.
+PORTES_FENETRES = ("1.2 portes 27", "1.3 fenêtres 27", "doors and windows")
+
+
 def norm(t):
     return unicodedata.normalize("NFC", t).strip().lower()
 from .params import ParamSet
+
+
+def is_porte_fenetre(path):
+    """Porte ou fenêtre (objet posé dans un mur), d'après son dossier."""
+    low = norm(path).replace("\\", "/")
+    return any(m in low for m in PORTES_FENETRES)
 
 
 class Part(object):
@@ -93,9 +103,15 @@ class Library(object):
         return "macros" in part.path.lower()
 
     def objects(self):
-        return [p for p in self.index.values()
-                if not self.is_macro(p) and (os.path.exists(os.path.join(p.path, "scripts", "3d.gdl"))
-                                             or self.maitre_seul(p))]
+        return [p for p in self.index.values() if not self.is_macro(p) and self.has_3d(p)]
+
+    def has_3d(self, part):
+        """Script 3D propre, script maître qui appelle une macro 3D (garde-corps, cuisine, murs-rideaux),
+        ou (portes et fenêtres) script maître qui appelle la macro générale."""
+        sc = os.path.join(part.path, "scripts")
+        if os.path.exists(os.path.join(sc, "3d.gdl")) or self.maitre_seul(part):
+            return True
+        return is_porte_fenetre(part.path) and os.path.exists(os.path.join(sc, "1d.gdl"))
 
     # Objets dont la 3D vient du script maître (1d.gdl appelle une macro 3D), sans 3d.gdl.
     # Garde-corps (lisses, extrémités de lisse), meubles de cuisine (KitchenGeneralMacro) et murs-rideaux

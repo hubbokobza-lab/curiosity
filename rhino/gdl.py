@@ -48,6 +48,8 @@ import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
 _reload(gdl_cuisine)
+import gdl_mur
+_reload(gdl_mur)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -167,6 +169,8 @@ def main():
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
     elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
         spec["creer"](spec)
+    elif spec.get("mur"):
+        gdl_mur.poser(spec)  # porte ou fenêtre : posée dans un mur
     else:
         gdl_core.create_object(spec)
 
