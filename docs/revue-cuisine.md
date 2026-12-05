@@ -19,7 +19,7 @@ script prêt à lancer est `tools/revue_cuisine_rhino.py` (voir « Tests pour Hu
 | « Profondeur des meubles bas » ne changeait que le plan de travail : les meubles Archicad restaient à 0,63 m, le plan de travail ne les couvrait plus. La profondeur passe maintenant par `corpusDepth`. | f6f202c | interpréteur hors Rhino : 0,38 → meuble de 0,43 m façade comprise |
 | « Hauteur des meubles bas » : les meubles Archicad ne la suivent pas (leurs façades restent à 0,90 m sans le script des paramètres d'Archicad). Le réglage passe en avancé, libellé « (meubles Archicad : 90 cm fixes) ». | f6f202c | interpréteur hors Rhino |
 | « Choisir un bloc… » : macOS ajoutait « Remplissage automatique » au menu (le curseur restait dans un champ texte). Le curseur est retiré avant d'ouvrir le menu. **Fichier commun `gdl_fenetre.py`.** | 0d93012 | **pas à l'écran** (voir c) |
-| Correctifs communs repris : fenêtre d'options (aperçu de largeur fixe) 38a98fa ← garde-corps 122eb81 ; `le_long` aux angles vifs b8dd752 ← garde-corps 918f5fd (la cuisine n'utilise pas `le_long` ; détection des coins L et U inchangée, tests). | 38a98fa, b8dd752 | tests unitaires |
+| Correctifs communs repris : menu « Choisir un bloc… » plus clair et graphe de loi 27a7470 ← dispositions 110b08c, libellés de loi 938a8f9 ← dispositions 44b9ce6 ; fenêtre d'options (aperçu de largeur fixe) 38a98fa ← garde-corps 122eb81 ; `le_long` aux angles vifs b8dd752 ← garde-corps 918f5fd (la cuisine n'utilise pas `le_long` ; détection des coins L et U inchangée, tests). | 38a98fa, b8dd752 | tests unitaires |
 
 Corrigés plus tôt dans la journée (déjà décrits dans `docs/cuisine.md`) : façades des meubles absentes
 (GLOB_SCRIPT_TYPE, 0daa07c), fenêtres qui plantaient Rhino sous Python 3 (725fdf3), dépassement d'un
@@ -62,8 +62,9 @@ tronçon signalé (35495af), largeur choisie annulée par le recalcul.
    de 0,80 m.
 4. **Menu « Choisir un bloc… ».** Dans la fenêtre de la cuisine, cliquer dans un champ (Épaisseur du
    plan de travail), puis cliquer « Choisir un bloc… » (onglet Meubles). Le menu ne doit montrer que
-   Composant proposé, Objet Curiosity…, Bloc du modèle, Géométrie sélectionnée, sans
-   « Remplissage automatique ».
+   les meubles proposés (celui en place coché), « Autre objet de la bibliothèque… », « Bloc de ce
+   fichier Rhino », « Géométrie à désigner dans le modèle (après OK)… », sans « Remplissage
+   automatique ».
 5. **Profondeur.** Onglet Dimensions, profondeur 45 cm, OK. Les meubles bas et le plan de travail
    ont la même profondeur (le plan déborde de 2 cm devant).
 6. **Clic dans le plan puis Annuler.** Cliquer un meuble bas dans le plan, changer sa largeur,
