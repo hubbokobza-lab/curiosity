@@ -28,6 +28,7 @@ import gdl_lib
 import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
+import gdl_modulation as M
 
 ID = "CUISINE"
 PREFIX = ID + ":"
@@ -136,8 +137,67 @@ def _vignette(nom):
 # ----------------------------------------------------------------------------
 def _reglages(values):
     f = lambda k, d: float(values.get(k) if values.get(k) is not None else d)
-    return {"H": f("hauteur_bas", 0.9), "ep": f("epaisseur", 0.04), "deb": f("debord", 0.02),
-            "prof": f("profondeur", 0.6), "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)}
+    r = {"H": f("hauteur_bas", 0.9), "ep": f("epaisseur", 0.04), "deb": f("debord", 0.02),
+         "prof": f("profondeur", 0.6), "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)}
+    if _module_vise(values, MOD_CUISINE):
+        # réglages de toute la cuisine : la valeur du module au début du tracé (u = 0)
+        for cle, param, lim in (("prof", "profondeur", (0.55, 0.9)), ("ep", "epaisseur", (0.01, 0.2))):
+            v = M.valeur(values, MOD_CUISINE, param, 0.0, base=r[cle])
+            r[cle] = round(M.garde_fou(param, float(v), lim), 4)
+    return r
+
+
+# ----------------------------------------------------------------------------
+# Modulation (docs/modulation-interface.md) : réglages modulables, bornes et pas
+# ----------------------------------------------------------------------------
+MOD_MODULES = "modules"    # meubles bas de remplissage, élément par élément le long du tracé
+MOD_HAUTS = "hauts"        # meubles hauts et hotte, élément par élément
+MOD_CUISINE = "cuisine"    # réglages de toute la cuisine (valeur au début du tracé)
+
+
+def cibles(values):
+    """Ce que l'onglet Modulation propose de faire varier, avec bornes et pas par défaut. Pas la
+    hauteur sous le plan de travail : les meubles Archicad la gardent à 90 cm."""
+    return [
+        (MOD_MODULES, u"Meubles bas de remplissage", [
+            M.cible("largeur", u"Largeur", 0.30, 0.90, 0.15, unite="m")]),
+        (MOD_HAUTS, u"Meubles hauts", [
+            M.cible("ecart", u"Hauteur au-dessus du plan de travail", 0.45, 0.75, 0.05, unite="m")]),
+        (MOD_CUISINE, u"Cuisine", [
+            M.cible("profondeur", u"Profondeur", 0.55, 0.70, 0.05, unite="m"),
+            M.cible("epaisseur", u"Épaisseur du plan de travail", 0.02, 0.06, 0.01, unite="m")]),
+    ]
+
+
+def _module_vise(values, role):
+    """Vrai si la modulation est active et qu'un branchement vise ce rôle."""
+    if not isinstance(values, dict) or not values.get("modulation"):
+        return False
+    mod = M.lire(values.get("modulation"))
+    return bool(mod["actif"]) and any(l.get("role") == role for l in mod["liens"])
+
+
+def _moduler_largeurs(values, pts, d, r):
+    """Courses de meubles bas de remplissage redécoupées selon la modulation « Largeur »."""
+    if not _module_vise(values, MOD_MODULES):
+        return d
+    loi = M.loi(values)
+    lib = C.libre(pts, r["prof"], r["angle"])
+    segs = C.segments(pts)
+    total = sum(s_[2] for s_ in segs) or 1.0
+    d = copy.deepcopy(d)
+    cum, k, out = 0.0, 0, []
+    for t, (a, _b), seg in zip(d["troncons"], lib, segs):
+        def largeur_de(kk, x, debut=cum + a):
+            sa = debut + x
+            p, _dir = C._point(pts, sa)
+            v = loi(MOD_MODULES, kk, 0, sa / total, 0.0, {"largeur": C.STANDARD}, (p[0], p[1], 0.0))
+            return M.garde_fou("largeur", float(v.get("largeur", C.STANDARD)), (C.LARGEUR_MIN, C.LARGEUR_MAX))
+        nt, k = C.moduler_largeurs(t, largeur_de, 0.0, k)
+        out.append(nt)
+        cum += seg[2]
+    d["troncons"] = out
+    return d
 
 
 def trace(values):
@@ -157,12 +217,17 @@ def disposition(values):
     if d and d.get("cote") != (values.get("cote") or "droite"):
         d = None
     d = C.accorder(d, pts, r["prof"], r["angle"])
+    d = _moduler_largeurs(values, pts, d, r)
     d["cote"] = values.get("cote") or "droite"
     return d
 
 
 def constrain(values, changed=""):
     v = dict(values)
+    mod = v.get("modulation")
+    if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("liens") \
+            and not mod.get("cables"):  # onglet laissé tel quel : même cuisine que sans lui
+        v.pop("modulation")
     d = disposition(v)
     if d is not None:
         v["modules"] = d
@@ -323,6 +388,18 @@ def _construire(values):
     hauts = bool(values.get("hauts", 1))
     ajuster = bool(values.get("ajuster", 0))
     mods, coins = C.placements(pts, disp, r["prof"], r["angle"])
+    M.remettre_bornes()
+    total = sum(s_[2] for s_ in C.segments(pts)) or 1.0
+    loi_hauts = M.loi(values) if _module_vise(values, MOD_HAUTS) else None
+
+    def z_haut(i, s):
+        """Altitude des hauts à l'abscisse s (modulée élément par élément, sinon z_hauts)."""
+        if loi_hauts is None:
+            return z_hauts
+        p, _dir = C._point(pts, s)
+        v = loi_hauts(MOD_HAUTS, i, 0, s / total, 0.0, {"ecart": r["ecart"]}, (p[0], p[1], z))
+        return haut_plan + M.garde_fou("ecart", float(v.get("ecart", r["ecart"])), (0.3, 1.5))
+    n_haut = [0]
     trous = []
     for p in mods:
         m, o, d = p["m"], p["o"], p["d"]
@@ -357,7 +434,9 @@ def _construire(values):
         if hauts and t not in C.GRAND:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
             if h in ("haut", "hotte"):
-                pose.module(pose.source(h, m.get("src_haut")), o, d, l, z_hauts, ajuster=ajuster)
+                zh = z_haut(n_haut[0], 0.5 * (p["s0"] + p["s1"]))
+                n_haut[0] += 1
+                pose.module(pose.source(h, m.get("src_haut")), o, d, l, zh, ajuster=ajuster)
     for c in coins:
         m = c["m"]
         if c["nature"] != "angle" or m.get("type") != "angle":
@@ -366,7 +445,8 @@ def _construire(values):
         out.reperes[out.cle] = (c["o"], c["d_out"], z)
         pose.coin(pose.source("angle_bas", m.get("src")), c["o"], c["d_out"], z)
         if hauts:
-            pose.coin(pose.source("angle_haut", m.get("src_haut")), c["o"], c["d_out"], z_hauts)
+            s_coin = sum(s_[2] for s_ in C.segments(pts)[:c["c"] + 1])
+            pose.coin(pose.source("angle_haut", m.get("src_haut")), c["o"], c["d_out"], z_haut(None, s_coin))
     # plan de travail continu (interrompu par les colonnes) et crédence
     out.cle = ("plan",)
     out.reperes[out.cle] = (pts[0], C.segments(pts)[0][3], z)
@@ -378,7 +458,14 @@ def _construire(values):
             hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
             for g in _dalle(C.bande(pts, s0, s1, 0.01), [], haut_plan, hc):
                 out.append((g, COUL_CREDENCE, "solid"))
+    msg = M.message_bornes()
+    if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
+        print(msg)
+    _dernier_message[0] = msg
     return out
+
+
+_dernier_message = [""]
 
 
 # ----------------------------------------------------------------------------
@@ -812,6 +899,7 @@ def spec(preset=None):
         "dialog_title": u"Options de la cuisine", "general": general, "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "apres_options": apres_options,
+        "modulation": cibles,
         "meta": {"source": u"Éléments de cuisine et équipement ménager d'Archicad 27, assemblés par Curiosity",
                  "licence": u"CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }
@@ -1127,6 +1215,27 @@ def choix_pour(values, cle):
                     t[kk:kk + 1] = [C.module("bas", a, 1), C.module("bas", b, 1)]
                     return v
                 out.append((u"Deux meubles bas de %g et %g cm" % (round(a * 100, 1), round(b * 100, 1)), deux))
+        # même module, autre largeur : les voisins de remplissage s'ajustent, une fileuse comble le jeu
+        pts, _z = trace(values)
+        r = _reglages(values)
+        lib = C.libre(pts, r["prof"], r["angle"]) if len(pts) >= 2 else []
+        if i < len(lib):
+            longueur = lib[i][1] - lib[i][0]
+            for w in C.LARGEURS_TYPE.get(m["type"], ()):
+                if abs(w - l) < 1e-6 or C.changer_largeur(d["troncons"][i], kk, w, longueur) is None:
+                    continue
+
+                def largeur(v, w=w, longueur=longueur):
+                    t = C.changer_largeur(v["modules"]["troncons"][i], kk, w, longueur)
+                    for x in t:
+                        if x.get("epingle") and abs(float(x["l"]) - w) < 1e-6 and x.get("type") == m["type"] \
+                                and x.get("src") == m.get("src"):
+                            x["_choisi"] = 1   # retrouvé après le recalcul, pour le sélectionner
+                            break
+                    v["modules"]["troncons"][i] = t
+                    return v
+                out.append((u"%s %g cm au lieu de %g (les voisins s'ajustent)" % (
+                    C.LIBELLE.get(m["type"], m["type"]), round(w * 100, 1), round(l * 100, 1)), largeur))
         # au-dessus
         for h, lab in C.HAUTS[1:]:
             def dessus(v, h=h):
@@ -1147,6 +1256,16 @@ def appliquer(values, fonction):
     import json
     v = json.loads(json.dumps(values))
     return constrain(fonction(v))
+
+
+def cle_choisie(values, defaut):
+    """Position du module marqué par un remplacement qui change la largeur (marque retirée), sinon
+    defaut."""
+    for i, t in enumerate((values.get("modules") or {}).get("troncons") or []):
+        for k, m in enumerate(t):
+            if m.pop("_choisi", None):
+                return ("m", i, k)
+    return defaut
 
 
 def changer(oid):
@@ -1178,6 +1297,7 @@ def changer(oid):
         v = constrain(v)
     else:
         v = appliquer(values, choix[libelles.index(rep)][1])
+    cle = cle_choisie(v, cle)
     nid = regenerer(doc, cid, v, cle)
     if nid:
         rs.SelectObject(nid)
