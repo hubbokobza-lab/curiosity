@@ -30,6 +30,7 @@ MODULABLES = [
 ]
 BORNES = dict((n, (lo, hi, pas)) for n, _l, lo, hi, pas in MODULABLES)
 
+COUTURE = 0.022                   # demi-largeur d'une couture entre deux coussins (m)
 SEUIL_COIN = math.radians(10.0)   # au-delà : vrai angle (sinon sommet d'une courbe découpée)
 SIFFLET_MIN = 0.04                # part de dossier qui reste au bout d'un sifflet
 
@@ -218,10 +219,10 @@ def arrondir(tr, rayon, D_de_s):
 # ----------------------------------------------------------------------------
 # Section
 # ----------------------------------------------------------------------------
-def _couture(phi):
-    """1 sur la couture (phi entier), 0 à un huitième de motif."""
-    d = abs(phi - round(phi))
-    return max(0.0, 1.0 - d / 0.125)
+def _couture(phi, pente):
+    """1 sur la couture (phi entier), 0 à COUTURE mètres de part et d'autre. pente : dphi/ds."""
+    d = abs(phi - round(phi)) / max(1e-9, pente)
+    return max(0.0, 1.0 - d / COUTURE)
 
 
 def cotes(par, k_sif=1.0):
@@ -245,7 +246,7 @@ def profondeur(par):
     return cotes(par)["D"]
 
 
-def profil(par, phi, k_sif, o):
+def profil(par, phi, k_sif, o, pente=1.0):
     """Sections des pièces à une abscisse : {pièce: [(x, z)…]} (x depuis le fond vers la salle).
     o : options fixes (motif_dossier, motif_assise, nd rangs de capitonnage, rangs de la face du dossier,
     appui, passepoil)."""
@@ -258,7 +259,7 @@ def profil(par, phi, k_sif, o):
 
     # creux de l'assise (vers l'intérieur du coussin)
     if ma == "coussins":
-        creux = relief * _couture(phi)
+        creux = relief * _couture(phi, pente)
     elif ma == "cannelures":
         creux = relief * (1.0 - abs(math.sin(math.pi * phi)))
     else:
@@ -280,12 +281,12 @@ def profil(par, phi, k_sif, o):
     # -- dossier : fond vertical contre le mur, face avant inclinée, tête arrondie
     ztop = hde - rt
     hfull = max(1e-6, c["hd"] - ha)
-    dos = [(0.0, zb), (xbb + _gonfle(md, relief, phi, 0.0, o) * cs, zb)]
+    dos = [(0.0, zb), (xbb + _gonfle(md, relief, phi, 0.0, pente) * cs, zb)]
     rangs = [0.0] + list(o["rangs"])
     for g in rangs:
         z = ha + (ztop - ha) * g
         fondu = min(1.0, (1.0 - g) / 0.12)
-        r = _gonfle(md, relief, phi, o["nd"] * (z - ha) / hfull, o) * fondu
+        r = _gonfle(md, relief, phi, o["nd"] * (z - ha) / hfull, pente) * fondu
         dos.append((xb - (z - ha) * tg + r * cs, z + r * sn))
     for k in (1, 2, 3):
         a = math.radians(30.0 * k)
@@ -303,12 +304,12 @@ def profil(par, phi, k_sif, o):
     return out, c
 
 
-def _gonfle(motif, relief, phi, rho, o):
+def _gonfle(motif, relief, phi, rho, pente):
     """Gonflement de la face du dossier (vers la salle) au point (phi, rho) du motif."""
     if motif == "cannelures":
         return relief * abs(math.sin(math.pi * phi))
     if motif == "coussins":
-        return relief * (1.0 - _couture(phi))
+        return relief * (1.0 - _couture(phi, pente))
     if motif == "capitonne":
         return relief * abs(math.sin(math.pi * (phi + rho))) * abs(math.sin(math.pi * (phi - rho)))
     return 0.0
@@ -429,8 +430,10 @@ class Troncon(object):
             return (self.globale(s) / self.Lg) % 1.0
         return _borne(self.globale(s) / self.Lg, 0.0, 1.0)
 
-    def abscisses(self, valeurs, motif, uniforme, fin):
-        """Abscisses des sections et phase du motif à chacune : [(s, phi)], nombre de motifs."""
+    def abscisses(self, valeurs, motif, uniforme, fin, coutures=False):
+        """Abscisses des sections, avec la phase du motif et sa pente à chacune : [(s, phi, dphi/ds)], et
+        le nombre de motifs. motif : sections par motif (cannelures, capitonnage) ; coutures : trois
+        sections serrées à chaque couture (coussins)."""
         L = self.L
         sommets = list(self.tr.s if not self.ferme else self.tr.s[:-1])
         autres = []
@@ -440,7 +443,7 @@ class Troncon(object):
             autres += [L * k / nb for k in range(1, nb)]
         nb_motifs = 0
         grille, phis = [0.0, L], [0.0, 0.0]
-        if motif:
+        if motif or coutures:
             nb = max(2, int(math.ceil(L / 0.02)))
             grille = [L * k / nb for k in range(nb + 1)]
             phis = [0.0]
@@ -450,16 +453,20 @@ class Troncon(object):
             nb_motifs = max(1, int(round(phis[-1])))
             k = nb_motifs / phis[-1]
             phis = [x * k for x in phis]
-            sub = motif if fin else max(2, motif // 2)
-            while nb_motifs * sub > 2400 and sub > 2:
-                sub //= 2
-            j = 0
-            for q in range(1, nb_motifs * sub):
-                cible = q / sub
-                while j < nb - 1 and phis[j + 1] < cible:
-                    j += 1
+
+            def abscisse_de(cible):
+                j = min(max(bisect_right(phis, cible) - 1, 0), nb - 1)
                 f = (cible - phis[j]) / max(1e-12, phis[j + 1] - phis[j])
-                autres.append(grille[j] + (grille[j + 1] - grille[j]) * _borne(f, 0.0, 1.0))
+                return grille[j] + (grille[j + 1] - grille[j]) * _borne(f, 0.0, 1.0)
+            if motif:
+                sub = motif if fin else max(2, motif // 2)
+                while nb_motifs * sub > 2400 and sub > 2:
+                    sub //= 2
+                autres += [abscisse_de(q / sub) for q in range(1, nb_motifs * sub)]
+            if coutures:
+                for q in range(nb_motifs + 1):
+                    sq = abscisse_de(float(q))
+                    autres += [x for x in (sq - COUTURE, sq, sq + COUTURE) if 0.004 < x < L - 0.004]
         tous = sorted([(s, 0) for s in sommets] + [(s, 1) for s in autres])
         out = []
         for s, libre in tous:
@@ -470,9 +477,9 @@ class Troncon(object):
 
         def phi(s):
             i = min(max(bisect_right(grille, s) - 1, 0), len(grille) - 2)
-            f = (s - grille[i]) / max(1e-12, grille[i + 1] - grille[i])
-            return phis[i] + (phis[i + 1] - phis[i]) * f
-        return [(s, phi(s)) for s in out], nb_motifs
+            pente = (phis[i + 1] - phis[i]) / max(1e-12, grille[i + 1] - grille[i])
+            return phis[i] + pente * (s - grille[i]), pente
+        return [(s,) + phi(s) for s in out], nb_motifs
 
 
 # ----------------------------------------------------------------------------
@@ -658,18 +665,16 @@ def plan(v, valeurs, fin=True):
         return Troncon(pts, tr.cote, sa, L, False, boucle=tr.ferme, **kw)
 
     def construire(T, noms, opts):
-        motif = 0
-        if "dossier" in noms and opts["motif_dossier"] != "lisse":
-            motif = 8
-        if "coussin" in noms and opts["motif_assise"] != "lisse":
-            motif = 8
-        ab, nbm = T.abscisses(valeurs, motif, uniforme, fin)
+        motifs = [opts["motif_dossier"] if "dossier" in noms else "lisse",
+                  opts["motif_assise"] if "coussin" in noms else "lisse"]
+        motif = 8 if ("cannelures" in motifs or "capitonne" in motifs) else 0
+        ab, nbm = T.abscisses(valeurs, motif, uniforme, fin, "coussins" in motifs)
         nb_motifs_total[0] += nbm
         stations, sections, der = [], [], None
-        for s, phi in ab:
+        for s, phi, pente in ab:
             p, m, _d = T.tr.en(s)
             par = valeurs(T.t(s), int(math.floor(phi + 1e-9)), p)
-            sec, der = profil(par, phi, sifflet(T.globale(s)) if not T.ferme else 1.0, opts)
+            sec, der = profil(par, phi, sifflet(T.globale(s)) if not T.ferme else 1.0, opts, pente)
             stations.append((p, m))
             sections.append(sec)
         for nom in noms:
