@@ -108,7 +108,7 @@ for o in defn.GetObjects():
         couleurs.add((c.R, c.G, c.B))
     if "oteau" in n and abs(bb.Min.Z) / k < 0.01:
         hauteurs.append(round((bb.Max.Z - bb.Min.Z) / k, 3))
-    if "arreau" in n:
+    if "oteau" in n and abs(bb.Min.Z) / k >= 0.01:  # barreaux : même composant que les poteaux, posés au-dessus de la lisse basse
         x = o.InstanceXform
         import math
         rotations.add(int(round(math.degrees(math.atan2(x.M10, x.M00)))) % 180)
@@ -118,7 +118,7 @@ hors = [h for h in hauteurs if not (0.9 - 0.002 <= h <= 1.2 + 0.002)]
 hors_pas = [h for h in hauteurs if abs((h - 0.9) / 0.05 - round((h - 0.9) / 0.05)) > 0.05]
 print("Poteaux : %d, hauteurs %s" % (len(hauteurs), sorted(set(hauteurs))))
 print("  hors de 0,90..1,20 : %s ; hors du pas de 5 cm : %s" % (hors, hors_pas))
-print("Barreaux : orientations (°, modulo 180) %s" % sorted(rotations))
+print("Barreaux : orientations (°, modulo 180 ; deux directions du tracé, 0 et 90) %s" % sorted(rotations))
 print("Poteaux teintés : %d couleurs %s" % (len(couleurs), sorted(couleurs)))
 
 # Continu : profil de la hauteur le long du tracé, sans indice

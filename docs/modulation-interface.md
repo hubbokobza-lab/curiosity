@@ -118,3 +118,31 @@ Stockage, dans `values["modulation"]["liens"][k]` :
 - **Réglages existants** : un lien sans `"mode"` reste additif ; un réglage enregistré en patch
   (`"version": 2`, `gdl_patch.py`) est toujours lu. La vue patch est en pause, et les séquenceurs
   euclidien et 8 pas n'y existent pas encore.
+
+## 6. Vérifié dans Rhino 9 (06/12, 21 h 00 – 21 h 09, verrou tenu)
+
+Script `tools/rhino_modulation_bornes.py`. Il pose un garde-corps de 9 m (« Barreaux », entraxe
+0,6 m, tracé en L), avec trois modules :
+- un LFO bipolaire de 2 périodes sur la hauteur du garde-corps, bornes déclarées 0,90 à 1,20 m par
+  pas de 5 cm ;
+- un euclidien E(3, 8) sur la rotation des barreaux, de 0 à 45° par pas de 45° ;
+- un séquenceur 8 pas, 5 pas en curseurs, sur la couleur des poteaux, du bleu au rouge.
+
+| | Python 3.13 | IronPython (copie en `#! python 2`) |
+|---|---|---|
+| Pièces, temps de pose (bibliothèque chargée à froid) | 93 pièces, 22,7 s | 93 pièces, 38,8 s |
+| Hauteurs des 16 poteaux | 0,90 / 0,95 / … / 1,20 : aucune hors bornes ni hors pas | idem |
+| Barreaux (modulo 180°, tracé en L) | 0, 45, 90, 135 : le motif tourne bien de 0 ou 45° | idem |
+| Couleurs des poteaux | 5 teintes du bleu au rouge, une par pas | idem (une teinte arrondie à 183 au lieu de 182) |
+| Profil continu `M.echantillonner` (9 points) | 1,05 → 1,20 → 1,05 → 0,90 …, tout sur le pas | idem |
+| Graphes de l'onglet (`_courbe_lien`) | hauteur de 0,9 à 1,2 ; rotation de 0 à 45 | idem |
+| Nettoyage | 0 objet avant, 0 après, aucune définition, calque retiré | idem |
+
+- **Captures :** `travail/revue/modulation/bornes_garde_corps_py3.png` et `bornes_garde_corps_ipy.png`.
+- **Fenêtre de l'onglet :** construite et ouverte sans erreur dans une fenêtre non modale, dans les
+  deux moteurs, puis fermée. Je n'ai pas pu la capturer à l'écran (accès à Rhino non accordé
+  pendant l'essai).
+- **Pas vérifié :**
+  - les gestes à la souris dans l'onglet (cases du séquenceur, curseurs, champs Minimum, Maximum
+    et Pas) ;
+  - Rhino 7 lui-même. L'essai IronPython tourne dans Rhino 9.
