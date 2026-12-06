@@ -52,6 +52,10 @@ import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
 _reload(gdl_cuisine)
+import banquette_plan
+_reload(banquette_plan)
+import gdl_banquette
+_reload(gdl_banquette)
 import gdl_mur
 _reload(gdl_mur)
 import gdl_plafond
@@ -88,6 +92,8 @@ def _spec_du_choix(choix):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
+    if choix.startswith(gdl_banquette.PREFIX):
+        return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -119,7 +125,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_banquette):  # générateurs le long d'une courbe
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -134,8 +140,9 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_banquette.ID):  # se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps, une cuisine ou une banquette se pose le long d'une courbe : "
+                      "sélectionnez la courbe puis lancez Curiosity.")
         return None
     if "maillage" in new:
         return new, False
@@ -159,8 +166,10 @@ def changer_maillage(oid):
 
 def main():
     sel = rs.SelectedObjects() or []
+    gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+    if sel and not gdl and any(rs.IsCurve(o) for o in sel):
+        sel = []  # courbe sélectionnée : elle servira au générateur choisi (banquette, garde-corps, cuisine)
     if sel:
-        gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         if not gdl:
             rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
             return
@@ -177,6 +186,9 @@ def main():
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            return
+        if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
+            gdl_banquette.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
