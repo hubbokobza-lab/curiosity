@@ -7,12 +7,16 @@ try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
     ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+# Le paquet gdl/ (à la racine) doit passer avant rhino/gdl.py (la commande), qui porte le même nom.
+if ROOT in sys.path:
+    sys.path.remove(ROOT)
+sys.path.insert(0, ROOT)
+if "gdl" in sys.modules and not hasattr(sys.modules["gdl"], "__path__"):
+    del sys.modules["gdl"]
 import importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
-import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
-for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.interp, gdl.library, gdl.niveau):
+import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.hote, gdl.interp, gdl.library, gdl.niveau
+for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote, gdl.interp, gdl.library, gdl.niveau):
     _reload(_m)
 from gdl.library import Library
 from gdl.interp import Interpreter
@@ -22,8 +26,13 @@ import gdl_core as core
 import gdl_scene
 import gdl_sync
 _reload(gdl_sync)
+import gdl_mur
+_reload(gdl_mur)
+from gdl.library import is_porte_fenetre
 
-HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
+# « doors and windows » : doublon anglais (Archicad 28) des portes et fenêtres de la bibliothèque 27.
+# Châssis de toit et lucarnes : hébergés par un toit, pas par un mur.
+HORS_PERIMETRE = ("escalier", "stair", "doors and windows", "châssis de toit",
                   "garde-corps", "railing", "mur-rideau", "curtain")
 PREFIX = "LIB:"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
@@ -186,9 +195,16 @@ def spec_for(part_name):
         return out
     nom = part.name[:-3] if part.name.endswith(" 27") else part.name
 
+    mur = is_porte_fenetre(part.path)
+
     def build(values):
         scene = Interpreter(lib).run_part(part, overrides=values)
         geos, failed = gdl_scene.scene_to_geometry(scene)
+        if mur:  # repère GDL des portes et fenêtres (y vertical) -> bloc en z vertical
+            xf = gdl_mur.vers_z_haut()
+            for g in geos:
+                if g[0] is not None:
+                    g[0].Transform(xf)
         r = scene.report
         if failed or r["commands"] or r["errors"]:
             print("GDL %s : %d formes, non converties %s, commandes ignorées %s, erreurs %d"
@@ -199,6 +215,7 @@ def spec_for(part_name):
         "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
         "general": G, "tabs": T, "constrain": constrain, "build": build,
         "meta": meta_of(part), "version": version_moteur(),
+        "mur": mur, "path": part.path,
     }
 
 
