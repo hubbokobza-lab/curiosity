@@ -220,6 +220,7 @@ def _tabs():
             P("repartition", "Répartition", "choice", "aleatoire", options=list(E.REPARTITIONS)),
             P("densite", "Densité (éléments par m²)", "real", 1.0, 0.0, 50.0),
             P("distance", "Distance minimale entre deux éléments", "length", 0.5, 0.02, 20.0),
+            P("sans_contact", "Éléments sans contact (distance au moins égale à leur taille)", "bool", 1),
             P("var_taille", "Variation de taille (0,2 : ± 20 %)", "real", 0.0, 0.0, 0.9),
             P("var_rotation", "Variation de rotation (± °)", "real", 0.0, 0.0, 180.0),
             core.avance(P("rotation", "Rotation de base (°)", "real", 0.0, -360.0, 360.0)),
@@ -341,11 +342,24 @@ def build(values):
             dims = (w, d[1] * s, h) if debout else (w, h, d[2] * s)
             places.append((ke, dims, cx, cy, 0.0, 1.0))
     else:
+        # sans débord : le centre reste à une demi-diagonale de l'élément (le plus grand, à sa plus
+        # grande taille) du bord de l'emprise, quelle que soit sa rotation
+        vt = _f(values, "var_taille", 0.0)
+        smax = E.borner("taille", 1.0 + vt) if loi is None else E.BORNES["taille"][1]
+        rayon = max(0.5 * math.hypot(*_empreinte(t[0], debout)) for _s, t, _p in elems) * smax
+        dist = _f(values, "distance", 0.5)
+        semer = reglage
+        if values.get("sans_contact", 1):
+            # deux éléments ne se touchent pas, quelle que soit leur rotation : centres à 2 × demi-diagonale
+            dist = max(dist, 2 * rayon)
+            semer = lambda nom, x, y, i, base: (max(2 * rayon, reglage(nom, x, y, i, base)) if nom == "distance"
+                                                else reglage(nom, x, y, i, base))
         for ke, x, y, rot, s in E.semis(poly, parts, values.get("repartition") or "aleatoire",
-                                        _f(values, "densite", 1.0), _f(values, "distance", 0.5), marge, graine,
+                                        _f(values, "densite", 1.0), dist,
+                                        max(marge, rayon), graine,
                                         int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
                                         _f(values, "var_taille", 0.0), _f(values, "rotation", 0.0),
-                                        _f(values, "var_rotation", 0.0), reglage):
+                                        _f(values, "var_rotation", 0.0), semer):
             tl = elems[ke][1]
             places.append((ke, tl[0], x, y, rot, s))
     out = []
