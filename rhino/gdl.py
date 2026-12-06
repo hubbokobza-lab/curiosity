@@ -158,9 +158,22 @@ def changer_maillage(oid):
 
 
 def main():
+    sc.sticky[gdl_cuisine.STICKY_COURBE] = None
     sel = rs.SelectedObjects() or []
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+        pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
+        if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
+            if len(pieces) > 1:
+                print("Plusieurs pièces de cuisine sélectionnées : remplacement de la première seulement.")
+            gdl_cuisine.changer(pieces[0])
+            return
+        courbes = [o for o in sel if rs.IsCurve(o)]
+        if not gdl and courbes:
+            # courbe sélectionnée : le générateur choisi ensuite (cuisine…) la prend sans la redemander
+            sc.sticky[gdl_cuisine.STICKY_COURBE] = str(courbes[0])
+            sel = []
+    if sel:
         if not gdl:
             rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
             return

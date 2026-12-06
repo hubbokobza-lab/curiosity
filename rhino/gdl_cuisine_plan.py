@@ -276,9 +276,68 @@ def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0):
                 fin.append("plaques")
             else:
                 milieu.append("plaques")
-        troncons.append(remplir(L, debut, milieu, fin))
+        troncons.append(ameliorer(remplir(L, debut, milieu, fin)))
+    # lave-vaisselle sans place à côté de l'évier : sur le tronçon voisin, au plus près du coin
+    if n and not any(m["type"] == "lave_vaisselle" for t in troncons for m in t):
+        for j, debut_ in ((i_evier + 1, True), (i_evier - 1, False)):
+            if 0 <= j < n:
+                rangs = [k for k, m in enumerate(troncons[j]) if m["type"] == "bas" and abs(m["l"] - STANDARD) < EPS]
+                if rangs:
+                    k = rangs[0] if debut_ else rangs[-1]
+                    troncons[j][k] = module("lave_vaisselle", STANDARD, 1)
+                    troncons[j] = ameliorer(troncons[j])
+                    break
     coins = [{"type": "angle" if c[0] == "angle" else "vide", "src": "", "src_haut": ""} for c in cs]
     return {"troncons": troncons, "coins": coins, "signature": signature(pts)}
+
+
+def ameliorer(t):
+    """Règles d'un planificateur sur un tronçon, en déplaçant des meubles bas (largeurs inchangées) :
+    au moins un meuble bas entre l'évier (ou le lave-vaisselle) et les plaques, et du plan de travail
+    de chaque côté des plaques (elles ne finissent pas le tronçon, ne touchent pas une colonne)."""
+    t = list(t)
+
+    def idx(types):
+        return [i for i, m in enumerate(t) if m["type"] in types]
+
+    def bas_libre(exclure):
+        for i in reversed(idx(("bas",))):
+            if i not in exclure and not t[i].get("epingle"):
+                return i
+        return None
+    for _tour in range(3):
+        p = idx(("plaques",))
+        if not p:
+            break
+        p = p[0]
+        voisins = [t[j]["type"] for j in (p - 1, p + 1) if 0 <= j < len(t)]
+        if any(v in ("evier", "lave_vaisselle") for v in voisins):
+            b = bas_libre((p - 1, p + 1))
+            if b is None:
+                break
+            m = t.pop(b)
+            p = idx(("plaques",))[0]
+            g = p if p > 0 and t[p - 1]["type"] in ("evier", "lave_vaisselle") else p + 1
+            t.insert(g, m)
+            continue
+        reste = [m["type"] for m in t[p + 1:] if m["type"] != "fileuse"]
+        avant = [m["type"] for m in t[:p]]
+        if (not reste or reste[0] in GRAND) and avant and avant[-1] not in ("evier", "lave_vaisselle"):
+            b = bas_libre((p - 1,))
+            if b is None or b > p:
+                break
+            m = t.pop(b)
+            t.insert(idx(("plaques",))[0] + 1, m)
+            continue
+        if (not reste or reste[0] in GRAND):
+            b = bas_libre(())
+            if b is None or b > p:
+                break
+            m = t.pop(b)
+            t.insert(idx(("plaques",))[0] + 1, m)
+            continue
+        break
+    return t
 
 
 def signature(pts):

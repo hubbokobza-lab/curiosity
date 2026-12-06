@@ -76,6 +76,12 @@ L1 = C.normaliser([(0, 0), (1.0, 0), (1.0, -2.0)])
 verifie(C.intervalles_plan(L1, C.disposition_par_defaut(L1))[0][0] < 1e-6, "mur de 1 m : plan de travail sur le meuble d'angle")
 verifie(C.intervalles_plan(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]), C.disposition_par_defaut(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]))) == [],
         "rien de posé : pas de plan de travail dans le vide")
+# composition : plaques séparées de l'évier, avec du plan de part et d'autre ; lave-vaisselle placé
+I42 = C.disposition_par_defaut(C.normaliser([(0, 0), (4.2, 0)]))["troncons"][0]
+ty = [m["type"] for m in I42]
+verifie(ty.index("plaques") - ty.index("lave_vaisselle") > 1 and ty[-1] != "plaques", "I de 4,20 m : bas entre lave-vaisselle et plaques, plaques pas en bout")
+UU = C.disposition_par_defaut(C.normaliser([(0, -2.4), (0, 0), (3.2, 0), (3.2, -2.4)]))
+verifie(any(m["type"] == "lave_vaisselle" for t in UU["troncons"] for m in t), "U : lave-vaisselle posé (sur le tronçon voisin)")
 # U fermé, I court
 U = C.normaliser([(0, 0), (3, 0), (3, -2.4), (0, -2.4)])
 dU = C.disposition_par_defaut(U)
