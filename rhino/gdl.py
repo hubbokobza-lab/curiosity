@@ -56,6 +56,12 @@ import gdl_mur
 _reload(gdl_mur)
 import gdl_plafond
 _reload(gdl_plafond)
+import gdl_vegetation_formes
+_reload(gdl_vegetation_formes)
+import gdl_vegetation_semis
+_reload(gdl_vegetation_semis)
+import gdl_vegetation
+_reload(gdl_vegetation)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -88,6 +94,8 @@ def _spec_du_choix(choix):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
+    if choix.startswith(gdl_vegetation.PREFIX):
+        return gdl_vegetation.spec(choix[len(gdl_vegetation.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -119,7 +127,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_vegetation):  # générateurs posés sur une géométrie
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -136,6 +144,10 @@ def choisir_type(spec):
         return None
     if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
         rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
+        return None
+    if new.get("id") == gdl_vegetation.ID:
+        rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
+                      "sélectionnez-les, puis lancez Curiosity.")
         return None
     if "maillage" in new:
         return new, False
@@ -159,11 +171,11 @@ def changer_maillage(oid):
 
 def main():
     sel = rs.SelectedObjects() or []
-    if sel:
-        gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
-        if not gdl:
-            rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
-            return
+    gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+    # Sélection sans objet Curiosity : c'est la géométrie d'un générateur (courbe d'un garde-corps,
+    # points, courbes ou surfaces d'une plantation). On ouvre le sélecteur ; le générateur choisi
+    # reprend la sélection.
+    if gdl:
         oid = gdl[0]
         nom = rs.GetUserText(oid, gdl_core.USER_ID)
         if nom.startswith(gdl_maillage.PREFIX):
@@ -177,6 +189,9 @@ def main():
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            return
+        if nom == gdl_vegetation.ID:  # plantation : réglages, et relecture de sa géométrie d'origine
+            gdl_vegetation.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
