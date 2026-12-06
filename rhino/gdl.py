@@ -54,6 +54,12 @@ import gdl_cuisine
 _reload(gdl_cuisine)
 import gdl_mur
 _reload(gdl_mur)
+import gdl_cadre_images
+_reload(gdl_cadre_images)
+import gdl_cadre
+_reload(gdl_cadre)
+import gdl_cadre_mur
+_reload(gdl_cadre_mur)
 import gdl_plafond
 _reload(gdl_plafond)
 
@@ -88,6 +94,10 @@ def _spec_du_choix(choix):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
+    if choix.startswith(gdl_cadre_mur.PREFIX):   # avant gdl_cadre : « MUR-CADRES: » ne commence pas par « CADRE: »
+        return gdl_cadre_mur.spec()
+    if choix.startswith(gdl_cadre.PREFIX):
+        return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -119,7 +129,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_cadre, gdl_cadre_mur):  # générateurs sur une courbe
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -133,6 +143,9 @@ def choisir_type(spec):
         return None
     new = _spec_du_choix(choix)
     if new is None:
+        return None
+    if new.get("id") in (gdl_cadre.ID, gdl_cadre_mur.ID):
+        rs.MessageBox("Un cadre se pose sur un rectangle ou en un point : lancez Curiosity sans objet Curiosity sélectionné.")
         return None
     if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
         rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
@@ -161,9 +174,14 @@ def main():
     sel = rs.SelectedObjects() or []
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
-        if not gdl:
+        if not gdl and any(rs.IsCurve(o) for o in sel):
+            # une courbe est sélectionnée (rectangle d'un cadre, tracé d'un garde-corps…) : on choisit
+            # le générateur, qui part de cette courbe
+            sel = []
+        elif not gdl:
             rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
             return
+    if sel:
         oid = gdl[0]
         nom = rs.GetUserText(oid, gdl_core.USER_ID)
         if nom.startswith(gdl_maillage.PREFIX):
@@ -177,6 +195,9 @@ def main():
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            return
+        if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
+            gdl_cadre.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
