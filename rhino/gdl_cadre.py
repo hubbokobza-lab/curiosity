@@ -269,8 +269,10 @@ def geometrie(values):
     g["pp"], g["pp_bas"] = pp, bas
     g["fenetre"] = (vue[0] + pp, vue[1] - pp, vue[2] + pp + bas, vue[3] - pp) if pp > 0 else vue
     if sous_verre:
-        g.update({"t_dos": (0.0, 0.003), "t_image": 0.0035, "t_pp": (0.004, 0.0055), "t_verre": (0.006, 0.008),
-                  "profondeur": 0.0088})
+        # carton de fond, image, passe-partout éventuel, verre : le verre est posé sur ce qu'il couvre
+        tv = 0.006 if pp > 0 else 0.004
+        g.update({"t_dos": (0.0, 0.003), "t_image": 0.0035, "t_pp": (0.004, 0.0055), "t_verre": (tv, tv + 0.002),
+                  "profondeur": tv + 0.0028})
     elif caisse:
         fond = 0.25 * p
         g.update({"t_fond": fond, "t_toile": (fond, p - 0.005), "t_image": p - 0.004, "profondeur": p})
