@@ -36,7 +36,7 @@ verifie(C.coins_du_trace(L)[0][0] == "angle", "L à droite : coin rentrant droit
 verifie(C.libre(L) == [(0.0, 2.6), (1.0, 2.4)], "parties libres : 2,60 m et 1,40 m")
 d = C.disposition_par_defaut(L)
 t0, t1 = d["troncons"]
-verifie([m["type"] for m in t0][:3] == ["frigo", "evier", "lave_vaisselle"], "premier tronçon : frigo, évier, lave-vaisselle")
+verifie([m["type"] for m in t0][:4] == ["frigo", "bas", "evier", "lave_vaisselle"], "premier tronçon : frigo, un meuble bas, évier, lave-vaisselle")
 verifie(t1[0]["type"] == "plaques", "second tronçon : plaques")
 verifie(abs(sum(m["l"] for m in t0) - 2.6) < 1e-6 and abs(sum(m["l"] for m in t1) - 1.4) < 1e-6,
         "les tronçons remplissent exactement la place (fileuse comprise)")
@@ -47,10 +47,10 @@ t = [dict(m) for m in t0]
 t[2]["l"], t[2]["epingle"] = 0.9, 1
 r = C.recalculer(t, 2.6)
 verifie(abs(sum(m["l"] for m in r) - 2.6) < 1e-6, "largeur 60 -> 90 : le tronçon tient toujours (%s)" % types_(r))
-verifie([m["type"] for m in r][:3] == ["frigo", "evier", "lave_vaisselle"], "les modules fixes gardent leur ordre")
+verifie([m["type"] for m in r if m["type"] not in ("bas", "fileuse")] == ["frigo", "evier", "lave_vaisselle"], "les modules fixes gardent leur ordre")
 # module épinglé trop large pour la place : rien n'est rogné, le dépassement est mesuré (affiché dans le plan)
 t = [dict(m) for m in t0]
-t[3]["l"], t[3]["epingle"] = 0.9, 1
+t[1]["l"], t[1]["epingle"] = 0.9, 1
 r = C.recalculer(t, 2.6)
 verifie(abs(C.depassement(r, 2.6) - 0.1) < 1e-6, "meuble bas épinglé à 90 cm : dépasse de 10 cm (%s)" % types_(r))
 # tracé allongé : on garde les modules, on ajoute des meubles bas
@@ -76,6 +76,12 @@ L1 = C.normaliser([(0, 0), (1.0, 0), (1.0, -2.0)])
 verifie(C.intervalles_plan(L1, C.disposition_par_defaut(L1))[0][0] < 1e-6, "mur de 1 m : plan de travail sur le meuble d'angle")
 verifie(C.intervalles_plan(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]), C.disposition_par_defaut(C.normaliser([(0, 0), (0.5, 0), (0.5, -0.5)]))) == [],
         "rien de posé : pas de plan de travail dans le vide")
+# composition : plaques séparées de l'évier, avec du plan de part et d'autre ; lave-vaisselle placé
+I42 = C.disposition_par_defaut(C.normaliser([(0, 0), (4.2, 0)]))["troncons"][0]
+ty = [m["type"] for m in I42]
+verifie(ty.index("plaques") - ty.index("lave_vaisselle") > 1 and ty[-1] != "plaques", "I de 4,20 m : bas entre lave-vaisselle et plaques, plaques pas en bout")
+UU = C.disposition_par_defaut(C.normaliser([(0, -2.4), (0, 0), (3.2, 0), (3.2, -2.4)]))
+verifie(any(m["type"] == "lave_vaisselle" for t in UU["troncons"] for m in t), "U : lave-vaisselle posé (sur le tronçon voisin)")
 # U fermé, I court
 U = C.normaliser([(0, 0), (3, 0), (3, -2.4), (0, -2.4)])
 dU = C.disposition_par_defaut(U)
@@ -210,7 +216,7 @@ for g in blocs:
 v2 = dict(v)
 import copy
 v2["modules"] = copy.deepcopy(v["modules"])
-v2["modules"]["troncons"][0][3]["src"] = "bloc:Mon caisson"
+v2["modules"]["troncons"][0][1]["src"] = "bloc:Mon caisson"
 v2 = K.constrain(v2)
 noms2 = [g[0][1] for g in K.build(v2) if g[2] == "bloc"]
 verifie("Mon caisson" in noms2 and noms2.count("Meuble bas bloc 27") == 3, "module 4 remplacé par un bloc du modèle")

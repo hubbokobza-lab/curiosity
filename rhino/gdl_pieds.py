@@ -136,6 +136,23 @@ MODULABLES = [("inclinaison", "Inclinaison (°)"), ("haut", "Section en tête (m
 CIBLES = [("pied", "Pieds", MODULABLES)]
 
 
+def cibles(values=None):
+    """Réglages modulables avec bornes et pas (docs/modulation-interface.md), à mettre dans
+    spec["modulation"] ou à ajouter aux cibles de son générateur."""
+    try:
+        import gdl_modulation as M
+        c = M.cible
+    except Exception:
+        return CIBLES
+    r = REGLAGES
+    return [("pied", "Pieds", [
+        c("inclinaison", "Inclinaison", 0.0, 15.0, r["inclinaison"][4], unite="°"),
+        c("haut", "Section en tête", 0.03, 0.08, 0.005, unite="m"),
+        c("bas", "Section au sol", 0.015, 0.06, 0.005, unite="m"),
+        c("rotation", "Rotation", -30.0, 30.0, 5.0, unite="°"),
+    ])]
+
+
 # ----------------------------------------------------------------------------
 # Catalogue et réglages
 # ----------------------------------------------------------------------------
@@ -999,7 +1016,7 @@ def spec(modele=None):
         "id": ID, "name": "Pieds", "dialog_title": "Options des pieds", "general": [], "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
-        "modulation": lambda values: CIBLES,
+        "modulation": cibles,
         "meta": {"source": "Générateur de pieds de Curiosity",
                  "comment": "Modèle d'après : " + CATALOGUE[modele]["reference"]},
     }

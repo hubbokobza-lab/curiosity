@@ -102,6 +102,21 @@ _EMPLOI = {"corniche": ("haut", False, "interieur"), "couronnement": ("bas", Fal
 
 MODULABLES = [("hauteur", "Hauteur du profil (m)"), ("saillie", "Saillie du profil (m)")]
 CIBLES = [("corniche", "Corniche", MODULABLES)]
+
+
+def cibles(values=None):
+    """Réglages modulables avec bornes et pas (docs/modulation-interface.md)."""
+    try:
+        import gdl_modulation as M
+        c = M.cible
+    except Exception:
+        return CIBLES
+    return [("corniche", "Corniche", [
+        c("hauteur", "Hauteur du profil", 0.04, 0.16, 0.0, unite="m"),
+        c("saillie", "Saillie du profil", 0.03, 0.12, 0.0, unite="m"),
+    ])]
+
+
 PAS_MODULATION = 0.05   # écart entre sections quand le profil varie le long de la courbe (m)
 
 
@@ -501,7 +516,8 @@ def corniche(courbe, profil="doucine", hauteur=None, saillie=None, emploi="corni
         h, s = pr.hauteur, pr.saillie
         if loi is not None:
             p = st["p"]
-            mod = loi("corniche", i, 0, st["u"], 0.0, {"hauteur": h, "saillie": s}, (p.X, p.Y, p.Z))
+            # objet continu : pas d'indice d'élément (les séquenceurs avancent avec u, comme M.valeur)
+            mod = loi("corniche", None, None, st["u"], 0.0, {"hauteur": h, "saillie": s}, (p.X, p.Y, p.Z))
             # ramenées dans les bornes, sans arrondi au pas (le profil varie en continu)
             h = max(REGLAGES["hauteur"][2], min(REGLAGES["hauteur"][3], float(mod.get("hauteur", h))))
             s = max(REGLAGES["saillie"][2], min(REGLAGES["saillie"][3], float(mod.get("saillie", s))))
@@ -693,7 +709,7 @@ def spec(cle=None):
         "id": ID, "name": "Corniche", "dialog_title": "Options de la corniche", "general": [], "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+corniche" + VERSION,
-        "modulation": lambda values: CIBLES,
+        "modulation": cibles,
         "meta": {"source": "Générateur de corniches de Curiosity",
                  "comment": "Profil d'après : " + CATALOGUE[cle]["reference"]},
     }

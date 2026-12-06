@@ -62,9 +62,9 @@ def libelle_cible(port, cibles):
     for r, lab, params in cibles:
         if r == role:
             lr = lab
-            for n, l in params:
-                if n == param:
-                    lp = l
+            for c in params:  # (nom, libellé) ou (nom, libellé, bornes)
+                if c[0] == param:
+                    lp = c[1]
     if param == P.COULEUR:
         lp = "Couleur"
     return "%s · %s" % (lr, lp)
@@ -464,7 +464,8 @@ class EditeurPatch(ef.Panel):
     def _volet_objet(self, lay):
         options = []
         for r, lab, params in self.cibles:
-            for n, l in list(params) + [(P.COULEUR, "Couleur")]:
+            for c in list(params) + [(P.COULEUR, "Couleur")]:
+                n, l = c[0], c[1]
                 options.append(("%s/%s" % (r, n), "%s · %s" % (lab, l)))
         dd = ef.DropDown()
         for _p, l in options:
