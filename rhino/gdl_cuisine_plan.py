@@ -337,6 +337,18 @@ def ameliorer(t):
             t.insert(idx(("plaques",))[0] + 1, m)
             continue
         break
+    # froid et évier : un meuble bas entre la colonne et l'évier (plan de dépose, triangle moins serré),
+    # s'il en reste un qui n'est pas entre l'évier et les plaques
+    g = idx(GRAND)
+    e = idx(("evier",))
+    if g and e and abs(g[0] - e[0]) == 1:
+        p = idx(("plaques",))
+        garder = set(range(min(e[0], p[0]), max(e[0], p[0]) + 1)) if p else set()
+        b = bas_libre(garder)
+        if b is not None:
+            m = t.pop(b)
+            g, e = idx(GRAND)[0], idx(("evier",))[0]
+            t.insert(max(g, e), m)
     return t
 
 
