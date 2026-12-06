@@ -31,15 +31,26 @@ PREFIX = ID + ":"
 ROLE = "cadre"
 REGLAGES = "Curiosity Mur de cadres"   # texte utilisateur du rectangle : réglages du mur (JSON)
 MUR = "Curiosity Mur"                  # texte utilisateur des cadres : identifiant du rectangle
-CIBLES = [("baguette_largeur", "Largeur de la baguette (m), 0,01 à 0,12, pas de 0,005"),
-          ("pp_largeur", "Largeur du passe-partout (m), 0 à 0,20, pas de 0,005"),
-          ("format", "Format (rang dans la liste, pas de 1)"),
-          ("finition", "Finition (rang dans la liste, pas de 1)")]
+
+
+def _cibles():
+    """Réglages modulables, avec les bornes et le pas de gdl_cadre.BORNES (docs/modulation-interface.md)."""
+    b = C.BORNES
+    return [M.cible("baguette_largeur", "Largeur de la baguette", b["baguette_largeur"][0], b["baguette_largeur"][1],
+                    b["baguette_largeur"][2], unite="m"),
+            M.cible("pp_largeur", "Largeur du passe-partout", b["pp_largeur"][0], b["pp_largeur"][1],
+                    b["pp_largeur"][2], unite="m"),
+            M.cible("format", "Format (rang dans la liste, du 10 × 15 au 50 × 50)", b["format"][0], b["format"][1],
+                    entier=True),
+            M.cible("finition", "Finition (rang : chêne, noyer, noir, blanc, laiton, doré)", b["finition"][0],
+                    b["finition"][1], entier=True)]
+
+
 ORIENTATIONS = [("mixte", "Portraits et paysages mêlés"), ("portrait", "Portraits"), ("paysage", "Paysages")]
 
 
 def cibles(values):
-    return [(ROLE, "Cadres", list(CIBLES))]
+    return [(ROLE, "Cadres", _cibles())]
 
 
 def _tabs():
@@ -86,7 +97,9 @@ def cadres(values):
     a, b = sorted((codes.index(values.get("fmt_min", codes[0])), codes.index(values.get("fmt_max", codes[-1]))))
     rnd = random.Random(int(values.get("tirage") or 1) * 104729 + 7)
     fins = [f[0] for f in C.FINITIONS]
-    loi = M.loi(values, None, None)
+    regle = {"baguette_largeur": C._f(values, "baguette_largeur", 0.03), "pp_largeur": C._f(values, "pp_largeur", 0.05),
+             "finition": float(fins.index(values.get("finition") or fins[0]))}
+    loi = M.loi(values, None, lambda role, param: regle.get(param))
     base = dict((k, values.get(k)) for k in ("type", "profil", "baguette_profondeur", "verre", "pp", "pp_bas",
                                              "pp_couleur", "motif", "graine", "fichier"))
     out = []
@@ -94,10 +107,9 @@ def cadres(values):
         u = i / float(n - 1) if n > 1 else 0.0
         rang = rnd.randint(a, b)
         paysage = {"portrait": False, "paysage": True}.get(values.get("orientations"), rnd.random() < 0.4)
-        vals = loi(ROLE, i, 0, u, 0.0, {"baguette_largeur": C._f(values, "baguette_largeur", 0.03),
-                                        "pp_largeur": C._f(values, "pp_largeur", 0.05),
-                                        "format": float(rang),
-                                        "finition": float(fins.index(values.get("finition") or fins[0]))})
+        vals = dict(regle)
+        vals["format"] = float(rang)
+        vals = loi(ROLE, i, 0, u, 0.0, vals)
         f = C.FORMATS[int(_borner("format", vals["format"]))]
         w, h = (f[3], f[2]) if paysage else (f[2], f[3])
         r = dict(base)

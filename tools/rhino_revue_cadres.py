@@ -1,3 +1,4 @@
+#! python 2
 # -*- coding: utf-8 -*-
 """Revue des cadres dans Rhino, à lancer par _-RunPythonScript (IronPython), ou par
 tools/rhino_revue_cadres_py3.py (Python 3 de Rhino 8 et 9).
@@ -166,12 +167,12 @@ def revue():
                            "modules": [{"nom": "Rampe 1", "type": "rampe", "rampe": "u", "bipolaire": 0},
                                        {"nom": "LFO 1", "type": "lfo", "forme": "sinus", "periodes": 2.0, "axe": "u",
                                         "phase": 0.0, "bipolaire": 0}],
-                           "liens": [{"module": "Rampe 1", "role": "cadre", "param": "finition", "profondeur": 5.0,
-                                      "decalage": 0.0, "min": None, "max": None, "pas": 1.0, "remplacer": 1},
-                                     {"module": "LFO 1", "role": "cadre", "param": "baguette_largeur", "profondeur": 0.05,
-                                      "decalage": 0.0, "min": None, "max": None, "pas": 0.0, "remplacer": 0},
-                                     {"module": "LFO 1", "role": "cadre", "param": "pp_largeur", "profondeur": -0.04,
-                                      "decalage": 0.0, "min": None, "max": None, "pas": 0.0, "remplacer": 0}]}
+                           "liens": [{"module": "Rampe 1", "role": "cadre", "param": "finition", "mode": "bornes",
+                                      "min": 0, "max": 5, "pas": 1.0, "entier": True},
+                                     {"module": "LFO 1", "role": "cadre", "param": "baguette_largeur", "mode": "bornes",
+                                      "min": 0.015, "max": 0.07, "pas": 0.005},
+                                     {"module": "LFO 1", "role": "cadre", "param": "pp_largeur", "mode": "bornes",
+                                      "min": 0.08, "max": 0.02, "pas": 0.005}]}
         ids, demandes, duree = MUR.generer(doc, zid, v)
         pieces = sum(len(doc.Objects.FindId(i).InstanceDefinition.GetObjects()) for i in ids)
         note("  %d cadres posés sur %d, %d pièces en tout, %.1f s" % (len(ids), demandes, pieces, duree))

@@ -827,6 +827,13 @@ def _journal(t):
 def designer_rectangle(invite, sans_courbe=True):
     """(identifiant de la courbe désignée ou présélectionnée, True) ; (None, True) si Entrée est
     acceptée (sans_courbe) ; (None, False) si la commande est annulée."""
+    cid = sc.sticky.get("Curiosity cuisine courbe")   # courbe sélectionnée avant la commande (gdl.py)
+    if cid:
+        sc.sticky["Curiosity cuisine courbe"] = None
+        import System
+        obj = sc.doc.Objects.FindId(System.Guid(str(cid)))
+        if obj is not None:
+            return obj.Id, True
     go = Rhino.Input.Custom.GetObject()
     go.SetCommandPrompt(invite)
     go.GeometryFilter = rdo.ObjectType.Curve

@@ -27,7 +27,12 @@ import math, json, random
 
 TYPES = [("lfo", "LFO (oscillation)"), ("courbe", "Courbe dessinée"), ("bruit", "Bruit"),
          ("attracteur", "Attracteur (distance à un point)"), ("rampe", "Rampe selon u et v"),
-         ("pas", "Pas à pas (suite de valeurs)"), ("formule", "Formule en u et v")]
+         ("pas", "Pas à pas (suite de valeurs)"), ("formule", "Formule en u et v"),
+         ("euclidien", "Séquenceur euclidien"), ("sequenceur", "Séquenceur à 8 pas")]
+ORIGINAUX = ("lfo", "courbe", "bruit", "attracteur", "rampe", "pas", "formule")  # convertibles en patch
+CADENCES = [("indice", "élément par élément"), ("u", "le long de u"), ("v", "le long de v")]
+MODES_SEQ = [("marche", "Marche / arrêt"), ("curseurs", "Curseurs (une valeur par pas)")]
+NB_PAS_SEQ = 8
 FORMES = [("sinus", "Sinus"), ("triangle", "Triangle"), ("carre", "Carré"), ("scie", "Dents de scie"),
           ("lisse", "Aléatoire lissé")]
 RAMPES = [("u", "u (0 → 1)"), ("v", "v (0 → 1)"), ("1-u", "1 − u"), ("diagonale", "Diagonale (u + v) / 2"),
@@ -45,9 +50,13 @@ DEFAUTS = {
     "rampe": {"rampe": "u", "bipolaire": 0},
     "pas": {"valeurs": "0 1", "axe": "u", "bipolaire": 0},
     "formule": {"expression": "cos(2*pi*u)"},
+    "euclidien": {"pas": 8, "impulsions": 3, "rotation": 0, "cadence": "indice", "repetitions": 1.0},
+    "sequenceur": dict([("nombre", 4), ("mode", "marche"), ("cadence", "indice"), ("repetitions", 1.0)]
+                       + [("marche%d" % k, 1 if k % 2 else 0) for k in range(1, NB_PAS_SEQ + 1)]
+                       + [("valeur%d" % k, round((k - 1) / float(NB_PAS_SEQ - 1), 3)) for k in range(1, NB_PAS_SEQ + 1)]),
 }
 NOMS = {"lfo": "LFO", "courbe": "Courbe", "bruit": "Bruit", "attracteur": "Attracteur", "rampe": "Rampe",
-        "pas": "Pas", "formule": "Formule"}
+        "pas": "Pas", "formule": "Formule", "euclidien": "Euclidien", "sequenceur": "Séquenceur"}
 
 
 def vide():
@@ -87,10 +96,107 @@ def changer_type(m, typ):
     return out
 
 
-def nouveau_lien(module, role="", param="echelle_z"):
-    return {"module": module, "role": role, "param": param, "profondeur": 0.2, "decalage": 0.0,
-            "min": None, "max": None, "pas": 0.0, "remplacer": 0,
-            "couleur_a": [40, 110, 200], "couleur_b": [230, 150, 40]}
+def nouveau_lien(module, role="", param="echelle_z", bornes=None):
+    """Branchement d'un module sur role/param. bornes (dict de cible() / bornes_de()) : mode
+    « bornes », le module parcourt [min, max] arrondi au pas ; sinon mode additif (profondeur)."""
+    l = {"module": module, "role": role, "param": param, "profondeur": 0.2, "decalage": 0.0,
+         "min": None, "max": None, "pas": 0.0, "remplacer": 0,
+         "couleur_a": [40, 110, 200], "couleur_b": [230, 150, 40]}
+    if bornes is not None:
+        appliquer_bornes(l, bornes)
+    return l
+
+
+# ----------------------------------------------------------------------------
+# Bornes et pas des réglages modulables (interface des générateurs, docs/modulation-interface.md)
+# ----------------------------------------------------------------------------
+def cible(nom, libelle, mini=0.0, maxi=1.0, pas=0.0, entier=False, unite=""):
+    """Réglage modulable déclaré par un générateur : (nom, libellé, bornes). Le libellé affiché
+    reçoit l'unité. pas : arrondi des valeurs (0 : continu) ; entier : valeur entière (pas >= 1)."""
+    if entier:
+        pas = max(1.0, float(pas or 1.0))
+    b = {"min": float(mini), "max": float(maxi), "pas": float(pas or 0.0), "entier": bool(entier),
+         "unite": unite or ""}
+    return (nom, libelle, b)
+
+
+# bornes proposées pour les transformations (tout bloc) et la couleur quand le générateur n'en donne pas
+BORNES_TRANSFO = {
+    "rotation": cible("rotation", "Rotation", -30.0, 30.0, 5.0, unite="°")[2],
+    "echelle": cible("echelle", "Échelle", 0.8, 1.2, 0.05)[2],
+    "echelle_x": cible("echelle_x", "Échelle en x", 0.8, 1.2, 0.05)[2],
+    "echelle_y": cible("echelle_y", "Échelle en y", 0.8, 1.2, 0.05)[2],
+    "echelle_z": cible("echelle_z", "Échelle en z", 0.8, 1.2, 0.05)[2],
+    "decalage_z": cible("decalage_z", "Décalage vertical", 0.0, 0.1, 0.01, unite="m")[2],
+    COULEUR: cible(COULEUR, "Couleur", 0.0, 1.0, 0.0)[2],
+}
+
+
+def bornes_auto(valeur, entier=False):
+    """Bornes par défaut d'un réglage dont on ne connaît que la valeur : ±50 % (0 à 1 si nulle)."""
+    v = float(valeur or 0.0)
+    if entier:
+        v = int(round(v))
+        return cible("", "", max(0, v // 2), max(1, v + v // 2 + 1 if v else 4), 1, True)[2]
+    if abs(v) < 1e-9:
+        return cible("", "", 0.0, 1.0, 0.0)[2]
+    lo, hi = sorted((0.5 * v, 1.5 * v))
+    return cible("", "", lo, hi, 0.0)[2]
+
+
+def bornes_de(cibles, role, param):
+    """Bornes déclarées pour role/param dans la liste cibles du générateur (ou celles des
+    transformations, ou None si rien n'est connu)."""
+    for r, _lab, params in cibles or []:
+        if r != role:
+            continue
+        for c in params:
+            if c[0] == param and len(c) > 2 and c[2]:
+                return dict(c[2])
+    b = BORNES_TRANSFO.get(param)
+    return dict(b) if b else None
+
+
+def appliquer_bornes(l, b):
+    """Met le lien l en mode « bornes » avec les bornes b (min, max, pas, entier, unite)."""
+    l["mode"] = "bornes"
+    l["min"], l["max"] = float(b.get("min", 0.0)), float(b.get("max", 1.0))
+    l["pas"] = float(b.get("pas") or 0.0)
+    l["entier"] = 1 if b.get("entier") else 0
+    l["unite"] = b.get("unite") or ""
+    l["remplacer"] = 1
+    return l
+
+
+def dans_bornes(t, l):
+    """t (0 à 1) -> valeur entre min et max du lien, arrondie à son pas (à partir du minimum),
+    jamais hors de [min, max]."""
+    lo, hi = float(l.get("min") or 0.0), float(l.get("max") if l.get("max") is not None else 1.0)
+    t = max(0.0, min(1.0, t)) if _fini(t) else 0.0
+    x = lo + (hi - lo) * t
+    pas = float(l.get("pas") or 0.0)
+    if l.get("entier"):
+        pas = max(1.0, pas)
+    if pas > 0:
+        a, b = sorted((lo, hi))
+        x = lo + round((x - lo) / pas) * pas
+        while x > b + 1e-9:
+            x -= pas
+        while x < a - 1e-9:
+            x += pas
+    if l.get("entier"):
+        return int(round(x))
+    return round(x, 9)
+
+
+def normaliser(m, f):
+    """Sortie du module ramenée entre 0 et 1 (bipolaire : (f + 1) / 2 ; formule et suite de
+    valeurs : bornées à 0..1)."""
+    if not _fini(f):
+        return 0.0
+    if m.get("bipolaire") and (m.get("type") or "lfo") != "formule":
+        f = (f + 1.0) / 2.0
+    return max(0.0, min(1.0, f))
 
 
 # ----------------------------------------------------------------------------
@@ -152,13 +258,54 @@ def _R():
     return R
 
 
+def euclide(n, k, rotation=0):
+    """Motif euclidien : n pas, k impulsions réparties au mieux (Bjorklund), décalé de rotation.
+    Liste de 0 et 1 ; même motif que les séquenceurs euclidiens (E(3, 8) = 1 0 0 1 0 0 1 0)."""
+    n = max(1, int(n))
+    k = max(0, min(n, int(k)))
+    if k == 0:
+        motif = [0] * n
+    else:  # Bjorklund : on répartit les restes, groupe par groupe
+        a, b = [[1] for _q in range(k)], [[0] for _q in range(n - k)]
+        while len(b) > 1:
+            m = min(len(a), len(b))
+            a, b = [a[q] + b[q] for q in range(m)], (a[m:] if len(a) > m else b[m:])
+        motif = [x for g in a + b for x in g]
+    r = int(rotation) % n
+    return motif[-r:] + motif[:-r] if r else motif
+
+
+def _pas_courant(m, nb, u, v, i, j):
+    """Numéro de pas (0 .. nb-1) : par indice d'élément (i, ou j si cadence v), ou par position
+    continue (u ou v, répétée « repetitions » fois). i None : objet continu, la position est u."""
+    cad = m.get("cadence") or "indice"
+    if cad == "indice" and i is not None:
+        return int(i) % nb
+    w = v if cad == "v" else u
+    rep = max(1e-9, _f(m, "repetitions", 1.0))
+    k = int(math.floor(w * rep * nb + 1e-9))
+    if w >= 1.0 - 1e-12 and rep * nb > 0:  # u = 1 : dernier pas, pas un tour de plus
+        k = int(math.ceil(rep * nb)) - 1
+    return k % nb
+
+
 def source(m, u, v=0.0, i=0, j=0, p=None):
-    """Valeur du module m pour un élément."""
+    """Valeur du module m pour un élément (i, j : indices ; None pour un point d'un objet continu)."""
     typ = m.get("type") or "lfo"
+    if typ == "euclidien":
+        n = max(1, int(_f(m, "pas", 8)))
+        motif = euclide(n, _f(m, "impulsions", 3), _f(m, "rotation", 0))
+        return float(motif[_pas_courant(m, n, u, v, i, j)])
+    if typ == "sequenceur":
+        n = max(1, min(NB_PAS_SEQ, int(_f(m, "nombre", 4))))
+        k = _pas_courant(m, n, u, v, i, j) + 1
+        if (m.get("mode") or "marche") == "curseurs":
+            return max(0.0, min(1.0, _f(m, "valeur%d" % k, 0.0)))
+        return 1.0 if m.get("marche%d" % k) else 0.0
     w = v if m.get("axe") == "v" else u
     if typ == "formule":
         try:
-            return formule(m.get("expression"), u, v, i, j, p)
+            return formule(m.get("expression"), u, v, i if i is not None else 0, j if j is not None else 0, p)
         except Exception:
             return 0.0
     if typ == "lfo":
@@ -211,6 +358,9 @@ def source(m, u, v=0.0, i=0, j=0, p=None):
             except ValueError:
                 pass
         n = j if m.get("axe") == "v" else i
+        if n is None:  # objet continu : la suite parcourue une fois le long de u (ou v)
+            w2 = v if m.get("axe") == "v" else u
+            n = min(len(vals) - 1, int(w2 * len(vals))) if vals else 0
         return vals[int(n) % len(vals)] if vals else 0.0
     else:
         f = w
@@ -292,13 +442,21 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
     if not mod["actif"]:
         return out
     modules = dict((m.get("nom"), m) for m in mod["modules"])
-    apports, couleurs = {}, {}
+    apports, couleurs, bornes = {}, {}, {}
     for l in mod["liens"]:
         m = modules.get(l.get("module"))
         param = l.get("param")
         if m is None or not param or l.get("role") not in (None, "", role):
             continue
         f = source(m, u, v, i, j, p)
+        if l.get("mode") == "bornes":  # le module parcourt [min, max] (plusieurs liens : t additionnés)
+            t = normaliser(m, f)
+            if param == COULEUR:
+                couleurs[param] = (couleurs.get(param, (0.0, l))[0] + t, l)
+                continue
+            b = bornes.setdefault(param, [0.0, l])
+            b[0] += t
+            continue
         x = _f(l, "decalage") + _f(l, "profondeur", 1.0) * f
         if param == COULEUR:
             couleurs[param] = (couleurs.get(param, (0.0, l))[0] + x, l)
@@ -321,6 +479,12 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
         for l in liens:
             x = _borne(x, l)
         out[param] = round(garde_fou(param, x), 6)
+    for param, (t, l) in bornes.items():
+        x = dans_bornes(t, l)
+        if param in apports:  # un lien additif s'y ajoute : borné ensuite à [min, max]
+            lo, hi = sorted((float(l.get("min") or 0.0), float(l.get("max") or 0.0)))
+            x = max(lo, min(hi, x + apports[param][0]))
+        out[param] = garde_fou(param, x) if not l.get("entier") else int(garde_fou(param, x))
     for param, (t, l) in couleurs.items():
         out[COULEUR] = _melange(l.get("couleur_a") or [0, 0, 0], l.get("couleur_b") or [255, 255, 255], t)
     return out
@@ -347,6 +511,23 @@ def loi(values, loi_existante=None, base=None):
         q = (p.X, p.Y, p.Z) if p is not None and hasattr(p, "X") else p
         return appl(role, out, s, t, i, j, q)
     return f
+
+
+def valeur(values, role, param, u, v=0.0, base=None, p=None):
+    """Valeur modulée de role/param au point d'abscisse u (0 à 1) d'un objet CONTINU (banquette :
+    profil le long de la courbe), sans indice d'élément : les séquenceurs « élément par élément »
+    y avancent avec u. base : valeur réglée du paramètre (rendue telle quelle sans modulation)."""
+    f = loi(values)
+    vals = {} if base is None else {param: base}
+    out = f(role, None, None, float(u), float(v), vals, p)
+    return out.get(param, base)
+
+
+def echantillonner(values, role, param, n=32, base=None, v=0.0):
+    """[(u, valeur)] en n + 1 points réguliers de 0 à 1 : le profil d'un réglage le long d'un objet
+    continu, à interpoler ou à poser en sections."""
+    n = max(1, int(n))
+    return [(k / float(n), valeur(values, role, param, k / float(n), v, base)) for k in range(n + 1)]
 
 
 def depuis_loi(loi_):
