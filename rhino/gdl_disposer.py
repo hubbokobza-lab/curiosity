@@ -230,15 +230,29 @@ def _tabs():
     ]
 
 
+def _autour(values, nom, defaut, pas, facteur=2.0):
+    """Bornes proposées d'un réglage modulable : de valeur / facteur à valeur × facteur, tenues dans
+    gdl_emprise.BORNES (l'utilisateur les change dans le branchement)."""
+    v = _f(values, nom, defaut) or defaut
+    lo, hi, _p = E.BORNES[nom]
+    return max(lo, v / facteur), min(hi, v * facteur)
+
+
 def cibles(values):
     """Ce que la modulation fait varier : les réglages de la disposition, évalués en chaque point
-    (u, v : position dans l'emprise, de 0 à 1 ; p : position en mètres dans son plan)."""
-    lim = lambda n: " [%g à %g]" % (E.BORNES[n][0], E.BORNES[n][1])
+    (u, v : position dans l'emprise, de 0 à 1 ; p : position en mètres dans son plan). Bornes et pas
+    par défaut déclarés par M.cible (docs/modulation-interface.md), autour des valeurs réglées."""
+    taille = M.cible("taille", "Taille (échelle)", 0.7, 1.3, 0.05)
     if (values.get("mode") or "serre") == "serre":
-        params = [("ecart", "Écart entre éléments (m)" + lim("ecart")), ("taille", "Taille (échelle)" + lim("taille"))]
+        e0, e1 = _autour(values, "ecart", 0.1, 0.01)
+        params = [M.cible("ecart", "Écart entre éléments", e0, e1, 0.01, unite="m"), taille]
     else:
-        params = [("densite", "Densité (par m²)" + lim("densite")), ("distance", "Distance minimale (m)" + lim("distance")),
-                  ("taille", "Taille (échelle)" + lim("taille")), ("rotation", "Rotation (°)")]
+        d0, d1 = _autour(values, "densite", 1.0, 0.0)
+        m0, m1 = _autour(values, "distance", 0.5, 0.0)
+        params = [M.cible("densite", "Densité (éléments par m²)", d0, d1, 0.05),
+                  M.cible("distance", "Distance minimale", m0, m1, 0.05, unite="m"),
+                  taille,
+                  M.cible("rotation", "Rotation", -180.0, 180.0, 15.0, unite="°")]
     return [(ROLE, "Disposition", params)]
 
 
