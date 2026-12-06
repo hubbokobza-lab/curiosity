@@ -72,7 +72,8 @@ p = PI.pied("fuseau", hauteur=0.18, haut=0.038, bas=0.020, inclinaison=8, direct
 
 - Repère : **le sol est z = 0, l'axe de fixation en tête passe par (0, 0)**, la tête est à z = `hauteur`.
 - `inclinaison` (degrés) écarte le bas du pied dans la direction `direction` (radians, 0 = +x). Tête et
-  semelle restent horizontales.
+  semelle restent horizontales. Les sections carrées (sabre, gaine, gradins, bloc) restent parallèles
+  aux axes x et y du pied, quelle que soit `direction`.
 - Tout réglage omis prend le défaut du modèle. Autres réglages par mot-clé (`sabot=…`, `bagues=…`).
 - Pour un genre `lineaire` : `longueur=` (m), le cadre est centré sur l'origine et court le long de x local.
 
@@ -100,11 +101,14 @@ dessous = pt.hauteur              # cote du dessous du meuble
 - `contour` : liste de points `(x, y)` ou `(x, y, z)` en mètres (polygone, fermé d'office), ou une
   `Rhino.Geometry.Curve` fermée et plane **en mètres**. Le contour est l'emprise du dessous du meuble.
 - `PI.repartir(contour, modele="fuseau", retrait=None, portee=None)` → liste de poses
-  `{"p": (x, y), "direction": radians, "role": "angle" | "intermediaire" | "centre" | "cote" | "contour", "longueur": m}`.
+  `{"p": (x, y), "direction": radians, "angle": radians, "local": radians, "role": "angle" | "intermediaire" | "centre" | "cote" | "contour", "longueur": m, "u": 0..1}`.
+  `direction` : vers l'extérieur du meuble. Pour poser soi-même : `PI.pied(modele, direction=pose["local"])`
+  tourné de `pose["angle"]` autour de z puis déplacé en `pose["p"]` (`pietement` le fait).
   - ponctuel : un pied à chaque angle, rentré de `retrait` par rapport aux deux bords, dirigé vers
     l'extérieur (bissectrice) ; un pied intermédiaire dès qu'un côté dépasse `portee` (autant qu'il en
-    faut, à entraxes égaux, dirigés perpendiculairement au bord). Contour sans angle (cercle, ovale) :
-    pieds à entraxes égaux, trois au moins.
+    faut, à entraxes égaux, dirigés perpendiculairement au bord). Cercle ou ellipse : pieds à entraxes
+    égaux (trois si le périmètre est sous 2 m, quatre au-delà, plus selon la portée). Autre courbe (coins
+    arrondis, forme libre) : quatre pieds aux points les plus proches des angles du rectangle englobant.
   - central : une pose au centre de gravité. lineaire : une pose au milieu de chacun des deux petits
     côtés (rentrée de `retrait`), `longueur` = longueur du côté moins deux retraits ; une troisième au
     milieu si la longueur du meuble dépasse `portee`. contour : une pose, le contour rentré de `retrait`.
@@ -122,9 +126,12 @@ dessous = pt.hauteur              # cote du dessous du meuble
 `PI.CIBLES` : `[("pied", "Pieds", [(param, libellé), …])]`, à ajouter aux cibles de modulation de son
 générateur (`spec["modulation"]`).
 
-`PI.parametres(prefixe="pied_")` → liste de `gdl_core.P` (modèle, hauteur, sections, inclinaison, retrait,
-portée) à glisser dans un onglet « Pieds » de sa fenêtre ; `PI.lire(values, prefixe="pied_")` →
-`(modele, valeurs)` à passer à `pietement`.
+`PI.parametres(prefixe="pied_", modele="fuseau")` → liste de `gdl_core.P` (modèle, hauteur, sections,
+inclinaison, retrait, portée ; sabot, bagues et portée en réglages avancés) à glisser dans un onglet
+« Pieds » de sa fenêtre ; `PI.contraindre(values, changed, prefixe)` à appeler dans son `constrain` (au
+changement de modèle, les réglages reprennent ses défauts) ; `PI.lire(values, prefixe="pied_")` →
+`(modele, valeurs)` à passer à `pietement`. `PI.decrire(courbe_rhino, k)` → contour en mètres
+(`{"pts", "forme", "z"}`) à ranger dans ses `values` (k = unités du document par mètre).
 
 ---
 
@@ -196,7 +203,14 @@ accroche=None, renverse=None, retours=True, ferme=None, decalage=0.0, gradins=No
 Résultat `CO.Corniche` : `geometrie` (`[(Brep, couleur, "corniche")]`), `boite`, `pieces`, `solide`
 (True si tous les volumes sont fermés), `longueur` (m), `messages`.
 
-`CO.CIBLES`, `CO.parametres(prefixe="corniche_")` et `CO.lire(values, prefixe)` : comme pour les pieds.
+`CO.CIBLES`, `CO.parametres(prefixe="corniche_", cle="doucine", emploi="corniche")`, `CO.contraindre` :
+comme pour les pieds. `CO.lire(values, prefixe)` → dictionnaire d'arguments : `CO.corniche(trace, **CO.lire(values))`.
+`CO.decrire(courbe_rhino, k)` → `(tracé en mètres, None)` ou `(None, texte du refus)` : le tracé (droites,
+parties courbes échantillonnées, tangentes) se range dans ses `values` et se passe à `corniche`.
+`CO.tracer(points, ferme=False)` fait le même tracé depuis des points.
+
+Quand `loi` est donnée, les sections sont rapprochées (5 cm) et les surfaces lissées : plus lourd, à
+réserver au cas où l'onglet Modulation est actif (`CO._loi(values)` rend `None` sinon).
 
 ---
 
