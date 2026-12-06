@@ -47,7 +47,11 @@ FORMATS = [("10x15", "10 × 15 cm", 0.10, 0.15), ("13x18", "13 × 18 cm", 0.13, 
            ("70x100", "70 × 100 cm", 0.70, 1.00), ("c30", "30 × 30 cm (carré)", 0.30, 0.30),
            ("c50", "50 × 50 cm (carré)", 0.50, 0.50)]
 LIBRE = "libre"
-TYPES = [("baguette", "Cadre à baguette"), ("sousverre", "Sous-verre à pinces")]
+TYPES = [("baguette", "Cadre à baguette"), ("sousverre", "Sous-verre à pinces"),
+         ("toile", "Toile sans cadre (châssis épais, image retournée sur les chants)")]
+FORMES = [("rectangle", "Rectangulaire"), ("ovale", "Ronde ou ovale (inscrite dans le format)")]
+MIROIR = "miroir"   # « motif » : un miroir à la place de l'image
+SEGMENTS = 96       # facettes d'un cadre rond ou ovale
 # Profils de baguette. Références : baguette plate des cadres d'atelier (Nielsen, chêne ou alu) ;
 # caisse américaine des toiles sur châssis ; doucine des encadrements classiques ; baguette dorée à
 # gorge (cadre « à canaux » Louis XVI simplifié) ; jonc demi-rond des années 50 ; gradins Art déco
@@ -85,9 +89,18 @@ PRESETS = {
                     "baguette_profondeur": 0.018, "motif": "photo"},
     "Art déco à gradins": {"profil": "gradins", "finition": "noir", "baguette_largeur": 0.05,
                            "baguette_profondeur": 0.035, "pp_couleur": "ivoire", "motif": "affiche"},
+    "Toile sans cadre": {"type": "toile", "baguette_profondeur": 0.04, "pp": 0, "verre": 0, "motif": "abstrait",
+                         "format": "50x70", "largeur": 0.50, "hauteur": 0.70},
+    "Miroir ovale doré": {"forme": "ovale", "profil": "gorge", "finition": "dore", "baguette_largeur": 0.05,
+                          "baguette_profondeur": 0.035, "pp": 0, "verre": 0, "motif": MIROIR,
+                          "format": "50x70", "largeur": 0.50, "hauteur": 0.70},
+    "Cadre rond laiton": {"forme": "ovale", "profil": "jonc", "finition": "laiton", "baguette_largeur": 0.015,
+                          "baguette_profondeur": 0.018, "pp": 0, "motif": "botanique",
+                          "format": "c30", "largeur": 0.30, "hauteur": 0.30},
 }
 ORDRE_PRESETS = ["Baguette chêne", "Baguette noire, grand passe-partout", "Sous-verre à pinces",
-                 "Caisse américaine", "Dorée à gorge", "Doucine noyer", "Jonc laiton", "Art déco à gradins"]
+                 "Caisse américaine", "Dorée à gorge", "Doucine noyer", "Jonc laiton", "Art déco à gradins",
+                 "Toile sans cadre", "Miroir ovale doré", "Cadre rond laiton"]
 
 
 def _f(values, nom, defaut=0.0):
@@ -165,6 +178,7 @@ def _tabs():
     return [
         ("Cadre", [
             P("type", "Type", "choice", "baguette", options=TYPES),
+            P("forme", "Forme (cadre à baguette)", "choice", "rectangle", options=FORMES),
             P("profil", "Profil de la baguette", "choice", "plat", options=PROFILS),
             P("baguette_largeur", "Largeur de la baguette", "length", 0.03, BORNES["baguette_largeur"][0], 0.15),
             P("baguette_profondeur", "Profondeur de la baguette", "length", 0.025, PROFONDEUR[0], PROFONDEUR[1]),
@@ -180,7 +194,8 @@ def _tabs():
         ("Image", [
             P("motif", "Motif", "choice", IMG.TOUS,
               options=[(IMG.TOUS, "Au hasard, tous motifs")] + list(IMG.MOTIFS) +
-                      [(IMG.FICHIER, "Mon fichier…"), (IMG.AUCUNE, "Aucune image")]),
+                      [(IMG.FICHIER, "Mon fichier…"), (MIROIR, "Miroir (à la place de l'image)"),
+                       (IMG.AUCUNE, "Aucune image")]),
             P("graine", "Tirage n° (change l'image tirée)", "int", 1, 1, 9999),
             fichier,
             core.avance(P("retourner", "Retourner le cadre (face de l'autre côté)", "bool", 0)),
@@ -232,7 +247,7 @@ def contraindre(values, changed=""):
 def image_de(values, rang=None):
     """Identifiant de l'image de la banque tirée pour ces réglages ("" : fichier, aucune, banque vide)."""
     motif = values.get("motif") or IMG.TOUS
-    if motif in (IMG.FICHIER, IMG.AUCUNE):
+    if motif in (IMG.FICHIER, IMG.AUCUNE, MIROIR):
         return ""
     g = geometrie(values)
     x0, x1, z0, z1 = g["fenetre"]
@@ -250,11 +265,13 @@ LEVRES = {"plat": 1.0, "doucine": 0.62, "gorge": 0.6, "jonc": 0.45, "gradins": 0
 def geometrie(values):
     """Rectangles (x0, x1, z0, z1) et cotes de profondeur t (distance au mur) du cadre, en mètres."""
     sous_verre = values.get("type") == "sousverre"
-    caisse = (not sous_verre) and values.get("profil") == "caisse"
-    w = 0.0 if sous_verre else _f(values, "baguette_largeur", 0.03)
+    toile = values.get("type") == "toile"
+    caisse = not (sous_verre or toile) and values.get("profil") == "caisse"
+    ovale = not (sous_verre or toile or caisse) and values.get("forme") == "ovale"
+    w = 0.0 if (sous_verre or toile) else _f(values, "baguette_largeur", 0.03)
     p = _f(values, "baguette_profondeur", 0.025)
     L, H = _f(values, "largeur", 0.3), _f(values, "hauteur", 0.4)
-    recouvrement = 0.0 if (sous_verre or caisse) else min(FEUILLURE, 0.6 * w)
+    recouvrement = 0.0 if (sous_verre or caisse or toile) else min(FEUILLURE, 0.6 * w)
     if values.get("cote") == "feuille":   # dimensions de la feuille : le cadre s'ajoute autour
         L, H = L + 2 * (w - recouvrement), H + 2 * (w - recouvrement)
     L, H = max(L, 2 * w + 0.03), max(H, 2 * w + 0.03)
@@ -263,8 +280,8 @@ def geometrie(values):
     r = recouvrement - JEU if recouvrement else 0.0
     feuille = (vue[0] - r, vue[1] + r, vue[2] - r, vue[3] + r)                 # feuille, sous la lèvre
     g = {"hors": hors, "vue": vue, "feuille": feuille, "w": w, "p": p, "sous_verre": sous_verre,
-         "caisse": caisse, "recouvrement": recouvrement}
-    pp = 0.0 if caisse or not values.get("pp") else _f(values, "pp_largeur")
+         "caisse": caisse, "recouvrement": recouvrement, "toile": toile, "ovale": ovale}
+    pp = 0.0 if caisse or toile or not values.get("pp") else _f(values, "pp_largeur")
     bas = _f(values, "pp_bas") if pp > 0 else 0.0
     g["pp"], g["pp_bas"] = pp, bas
     g["fenetre"] = (vue[0] + pp, vue[1] - pp, vue[2] + pp + bas, vue[3] - pp) if pp > 0 else vue
@@ -273,6 +290,8 @@ def geometrie(values):
         tv = 0.006 if pp > 0 else 0.004
         g.update({"t_dos": (0.0, 0.003), "t_image": 0.0035, "t_pp": (0.004, 0.0055), "t_verre": (tv, tv + 0.002),
                   "profondeur": tv + 0.0028})
+    elif toile:
+        g.update({"t_image": p, "profondeur": p})
     elif caisse:
         fond = 0.25 * p
         g.update({"t_fond": fond, "t_toile": (fond, p - 0.005), "t_image": p - 0.004, "profondeur": p})
@@ -396,6 +415,95 @@ def _image(rect, t, uv):
     return m
 
 
+def _ellipse(rect, ang):
+    return ((rect[0] + rect[1]) / 2.0 + (rect[1] - rect[0]) / 2.0 * math.cos(ang),
+            (rect[2] + rect[3]) / 2.0 + (rect[3] - rect[2]) / 2.0 * math.sin(ang))
+
+
+def anneau_ovale(rect, largeurs, pieces, epaisseur=1.0, n=SEGMENTS):
+    """Comme anneau, pour un cadre rond ou ovale : maillage fermé. La section va de l'ellipse inscrite
+    dans rect (s = 0) à celle inscrite dans rect diminué des largeurs (s = 1). Les arcs du profil sont
+    lissés, ses arêtes restent vives (sommets propres à chaque pièce de la section)."""
+    lg, ld, lb, lh = largeurs
+    dedans = (rect[0] + lg, rect[1] - ld, rect[2] + lb, rect[3] - lh)
+    m = rg.Mesh()
+    for piece in pieces:
+        if piece[0] == "A":
+            arc = rg.Arc(rg.Point3d(piece[1][0], 0, piece[1][1]), rg.Point3d(piece[2][0], 0, piece[2][1]),
+                         rg.Point3d(piece[3][0], 0, piece[3][1]))
+            c = arc.ToNurbsCurve()
+            pts = [c.PointAt(c.Domain.ParameterAt(j / 10.0)) for j in range(11)]
+            st = [(q.X, q.Z) for q in pts]
+        else:
+            st = [piece[1], piece[2]]
+        base = m.Vertices.Count
+        for s, t in st:
+            for i in range(n):
+                ang = 2 * math.pi * i / n
+                xo, zo = _ellipse(rect, ang)
+                xi, zi = _ellipse(dedans, ang)
+                m.Vertices.Add(xo + (xi - xo) * s, -t * epaisseur, zo + (zi - zo) * s)
+        for j in range(len(st) - 1):
+            for i in range(n):
+                a, b = base + j * n + i, base + j * n + (i + 1) % n
+                m.Faces.AddFace(a, b, b + n, a + n)
+    m.Normals.ComputeNormals()
+    m.UnifyNormals()
+    try:
+        if m.SolidOrientation() < 0:
+            m.Flip(True, True, True)
+    except Exception:
+        pass
+    m.Normals.ComputeNormals()
+    m.Compact()
+    return m
+
+
+def _disque(rect, t, uv=None, n=SEGMENTS):
+    """Disque ou ovale inscrit dans rect, face vers la pièce ; uv : fenêtre de l'image sur rect."""
+    m = rg.Mesh()
+    cx, cz = (rect[0] + rect[1]) / 2.0, (rect[2] + rect[3]) / 2.0
+    m.Vertices.Add(cx, -t, cz)
+    for i in range(n):
+        x, z = _ellipse(rect, 2 * math.pi * i / n)
+        m.Vertices.Add(x, -t, z)
+    if uv is not None:
+        u0, v0, u1, v1 = uv
+        for i in range(m.Vertices.Count):
+            q = m.Vertices[i]
+            m.TextureCoordinates.Add(u0 + (u1 - u0) * (q.X - rect[0]) / (rect[1] - rect[0]),
+                                     v0 + (v1 - v0) * (q.Z - rect[2]) / (rect[3] - rect[2]))
+    for i in range(n):
+        m.Faces.AddFace(0, 1 + i, 1 + (i + 1) % n)
+    m.Normals.ComputeNormals()
+    return m
+
+
+def _toile(rect, p, uv):
+    """Toile tendue sur un châssis de profondeur p : la face, et les quatre chants où l'image se
+    retourne en miroir (ce que fait un encadreur pour ne pas perdre le bord de l'image)."""
+    x0, x1, z0, z1 = rect
+    u0, v0, u1, v1 = uv
+    du = (u1 - u0) * p / (x1 - x0)
+    dv = (v1 - v0) * p / (z1 - z0)
+    m = rg.Mesh()
+
+    def face(pts, uvs):
+        b = m.Vertices.Count
+        for q in pts:
+            m.Vertices.Add(q[0], q[1], q[2])
+        for q in uvs:
+            m.TextureCoordinates.Add(q[0], q[1])
+        m.Faces.AddFace(b, b + 1, b + 2, b + 3)
+    face([(x0, -p, z0), (x1, -p, z0), (x1, -p, z1), (x0, -p, z1)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+    face([(x0, 0, z0), (x1, 0, z0), (x1, -p, z0), (x0, -p, z0)], [(u0, v0 + dv), (u1, v0 + dv), (u1, v0), (u0, v0)])   # bas
+    face([(x0, -p, z1), (x1, -p, z1), (x1, 0, z1), (x0, 0, z1)], [(u0, v1), (u1, v1), (u1, v1 - dv), (u0, v1 - dv)])   # haut
+    face([(x0, 0, z0), (x0, -p, z0), (x0, -p, z1), (x0, 0, z1)], [(u0 + du, v0), (u0, v0), (u0, v1), (u0 + du, v1)])   # gauche
+    face([(x1, -p, z0), (x1, 0, z0), (x1, 0, z1), (x1, -p, z1)], [(u1, v0), (u1 - du, v0), (u1 - du, v1), (u1, v1)])   # droite
+    m.Normals.ComputeNormals()
+    return m
+
+
 def _grossir(rect, d):
     return (rect[0] - d, rect[1] + d, rect[2] - d, rect[3] + d)
 
@@ -436,7 +544,7 @@ def _pinces(g):
 def chemin_image(values, journal=None):
     """(chemin du fichier image, ligne de la banque ou None) ; (None, None) : pas d'image."""
     motif = values.get("motif") or IMG.TOUS
-    if motif == IMG.AUCUNE:
+    if motif in (IMG.AUCUNE, MIROIR):
         return None, None
     if motif == IMG.FICHIER:
         f = values.get("fichier") or ""
@@ -463,7 +571,7 @@ def pieces(values, journal=None, telecharger=True):
     if motif == IMG.FICHIER:
         chemin, ligne = chemin_image(values)
         taille = IMG.taille_image(chemin) if chemin else None
-    elif motif != IMG.AUCUNE:
+    elif motif not in (IMG.AUCUNE, MIROIR):
         ligne = IMG.par_id(values.get("image") or "") or IMG.par_id(image_de(values))
         if ligne is not None:
             try:
@@ -475,8 +583,33 @@ def pieces(values, journal=None, telecharger=True):
                 if chemin and taille is None:
                     taille = IMG.taille_image(chemin)
     uv = IMG.recadrage(taille, rapport)
-    mat_image = ("image", chemin) if chemin else "papier"
-    gris = (205, 203, 196)
+    mat_image = ("image", chemin) if chemin else ("miroir" if motif == MIROIR else "papier")
+    gris = (190, 200, 208) if motif == MIROIR else (205, 203, 196)
+
+    if g["toile"]:
+        add(_toile(g["hors"], g["p"], uv), gris if chemin or motif == MIROIR else (232, 226, 210),
+            mat_image if chemin or motif == MIROIR else "toile", "Toile")
+        add(_rect_brep(_grossir(g["hors"], -0.002), 0.0), (120, 100, 80), "dos", "Dos")
+        return out
+    if g["ovale"]:
+        add(anneau_ovale(g["hors"], (g["w"],) * 4, _section_baguette(values, g), g["p"]), fin[2],
+            "finition:" + fin[0], "Baguette")
+        feuille = g["feuille"]
+        add(_disque(feuille, g["t_dos"][1]), (120, 100, 80), "dos", "Dos")
+        if g["pp"] > 0:
+            a, b = g["t_pp"]
+            r = g["recouvrement"] - JEU
+            sb = 1.0 - 0.0015 / max(1e-6, g["pp"])
+            sec = [("L", p, q) for p, q in zip([(0, a), (0, b), (sb, b), (1, a)], [(0, b), (sb, b), (1, a), (0, a)])]
+            add(anneau_ovale(feuille, (g["pp"] + r, g["pp"] + r, g["pp"] + g["pp_bas"] + r, g["pp"] + r), sec),
+                _pp_rgb(values), "pp:" + (values.get("pp_couleur") or "blanc"), "Passe-partout")
+            d = min(0.003, g["pp"] / 2.0)
+            add(_disque(_grossir(fen, d), g["t_image"], _uv_grossi(uv, fen, d)), gris, mat_image, "Image")
+        else:
+            add(_disque(feuille, g["t_image"], _uv_grossi(uv, fen, g["recouvrement"] - JEU)), gris, mat_image, "Image")
+        if values.get("verre") and motif != MIROIR:
+            add(_disque(feuille, g["t_verre"][0]), (200, 225, 230), "verre", "Verre")
+        return out
 
     if g["sous_verre"]:
         add(_boite(g["hors"], g["t_dos"][0], g["t_dos"][1]), (120, 100, 80), "dos", "Dos")
@@ -515,7 +648,7 @@ def pieces(values, journal=None, telecharger=True):
     else:
         # sans passe-partout la feuille va sous la lèvre : le recadrage est calculé sur la vue, puis étendu
         add(_image(feuille, g["t_image"], _uv_grossi(uv, fen, g["recouvrement"] - JEU)), gris, mat_image, "Image")
-    if values.get("verre"):
+    if values.get("verre") and motif != MIROIR:   # un miroir est déjà du verre
         add(_rect_brep(feuille, g["t_verre"][0]), (200, 225, 230), "verre", "Verre")
     return out
 
@@ -639,6 +772,18 @@ def _materiau(doc, cle):
         m.Reflectivity = 0.08
         m.IndexOfRefraction = 1.0   # vitre mince : pas de déviation de l'image derrière
         m.Shine = rdo.Material.MaxShine
+    elif cle == "miroir":
+        m.DiffuseColor = Color.FromArgb(215, 222, 228)
+        m.Reflectivity = 0.95
+        m.Shine = rdo.Material.MaxShine
+        try:
+            m.ToPhysicallyBased()
+            pb = m.PhysicallyBased
+            pb.BaseColor = Rhino.Display.Color4f(0.92, 0.94, 0.95, 1.0)
+            pb.Metallic = 1.0
+            pb.Roughness = 0.02
+        except Exception:
+            pass
     elif cle == "acier":
         m.DiffuseColor = Color.FromArgb(190, 190, 195)
         m.Reflectivity = 0.4
@@ -691,7 +836,7 @@ def _etiqueter(attr, values, courbe=None):
     attr.SetUserString(core.USER_ID, ID)
     attr.SetUserString(core.USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
     attr.SetUserString(COURBE, str(courbe) if courbe else None)
-    l = None if values.get("motif") in (IMG.FICHIER, IMG.AUCUNE) else IMG.par_id(values.get("image") or "")
+    l = None if values.get("motif") in (IMG.FICHIER, IMG.AUCUNE, MIROIR) else IMG.par_id(values.get("image") or "")
     # provenance de l'image, lisible dans Propriétés > Texte utilisateur
     for cle, val in (("Image", l and l.get("titre")), ("Image auteur", l and l.get("auteur")),
                      ("Image source", l and l.get("source")), ("Image licence", l and l.get("licence")),
@@ -891,7 +1036,7 @@ def _annoncer(values):
     motif = values.get("motif")
     if motif == IMG.FICHIER and not (values.get("fichier") and os.path.exists(values.get("fichier"))):
         print("Cadre : fichier image introuvable, le cadre est posé sans image.")
-    elif motif not in (IMG.FICHIER, IMG.AUCUNE):
+    elif motif not in (IMG.FICHIER, IMG.AUCUNE, MIROIR):
         chemin, l = chemin_image(values)
         if l is None:
             print("Cadre : la banque d'images est vide (data/images/sources.csv absent), cadre posé sans image.")

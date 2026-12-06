@@ -97,8 +97,10 @@ def revue():
                 g = o.Geometry
                 if not g.IsValid:
                     defauts.append("%s invalide" % o.Attributes.Name)
-                if isinstance(g, rg.Brep) and o.Attributes.Name not in ("Verre",) and not g.IsSolid:
+                if isinstance(g, rg.Brep) and o.Attributes.Name not in ("Verre", "Dos") and not g.IsSolid:
                     defauts.append("%s ouvert" % o.Attributes.Name)
+                if isinstance(g, rg.Mesh) and o.Attributes.Name in ("Baguette", "Passe-partout") and not g.IsClosed:
+                    defauts.append("%s (maillage) ouvert" % o.Attributes.Name)
             bb = obj.Geometry.GetBoundingBox(True)
             v = dict((cle, obj.Attributes.GetUserString(cle)) for cle in ("Image", "Image licence"))
             note("  %-38s %d pièces, %.2f s, boîte %.3f × %.3f × %.3f m, %s ; image : %s (%s)" % (
@@ -110,10 +112,10 @@ def revue():
         # 2. tous les profils en coupe proche : cadres 24 × 30, baguette de 6 cm
         note("")
         note("2. Profils (24 × 30 cm, baguette de 6 cm, profondeur 4 cm)")
-        x = 6.6
+        x = 0.0
         for code, lab in C.PROFILS:
             for j, fin in enumerate(("chene", "dore")):
-                oid = C.poser(doc, mur_plan(x + 0.2, 1.2 + 0.6 * j), 0.36, 0.42,
+                oid = C.poser(doc, mur_plan(x + 0.2, 3.3 + 0.6 * j), 0.36, 0.42,
                               {"profil": code, "finition": fin, "baguette_largeur": 0.06, "baguette_profondeur": 0.04,
                                "pp": 0, "motif": "botanique", "graine": 2 + j}, 0)
                 obj = doc.Objects.FindId(oid)
@@ -197,6 +199,41 @@ def revue():
         note("  régénération sur le même rectangle : %d cadres, %.1f s (blocs réutilisés), anciens retirés : %s" % (
             len(ids2), duree2, all(doc.Objects.FindId(i) is None for i in ids)))
 
+        # 4 bis. disposition serrée commune (gdl_disposer) avec des cadres pour éléments
+        note("")
+        note("4 bis. Disposition dans une emprise (branche dispositions), éléments « Cadre »")
+        try:
+            import gdl_disposer as D
+            import gdl_modulation as M
+            noms = sorted(n for n in D.registre() if n.startswith("Cadre"))
+            note("  éléments branchés : %s" % ", ".join(noms))
+            pts = [(12.3, 0.0, 3.2), (16.8, 0.0, 3.2), (16.8, 0.0, 5.9), (12.3, 0.0, 5.9)]
+            o = tuple(sum(q[c] for q in pts) / 4.0 for c in range(3))
+            sd = D.spec()
+            vd = core.defaults_of(sd["tabs"], sd["general"])
+            vd.update({"emprise": D._relatif(pts, o), "origine": [0, 0, 0], "mode": "serre", "ecart": 0.07,
+                       "element_a": D.GEN + "Cadre : Baguette chêne", "proportion_a": 2.0,
+                       "tailles_a": "0.3x0.4 0.5x0.7 0.4x0.3 0.24x0.3", "epaisseur_a": 0.025,
+                       "element_b": D.GEN + "Cadre : Dorée à gorge", "proportion_b": 1.0,
+                       "tailles_b": "0.5x0.6 0.7x0.5", "epaisseur_b": 0.04,
+                       "element_c": D.GEN + "Cadre : Sous-verre à pinces", "proportion_c": 1.0,
+                       "tailles_c": "0.3x0.3 0.4x0.5", "epaisseur_c": 0.01})
+            vd = sd["constrain"](vd)
+            M.remettre_bornes()
+            t0 = time.time()
+            idx, _n = core.ensure_definition(doc, sd, vd)
+            a2 = rdo.ObjectAttributes()
+            core._tag(a2, sd, vd)
+            did = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, Z0 + o[2] * k), a2)
+            bb = doc.Objects.FindId(did).Geometry.GetBoundingBox(True)
+            note("  %s éléments, %s blocs, %.1f s ; boîte %.2f × %.2f m, profondeur de %.3f à %.3f m (mur à 0)" % (
+                D._dernier.get("n"), D._dernier.get("defs"), time.time() - t0, (bb.Max.X - bb.Min.X) / k,
+                (bb.Max.Z - bb.Min.Z) / k, bb.Min.Y / k, bb.Max.Y / k))
+            if D._dernier.get("msg"):
+                note("  message : %s" % D._dernier["msg"])
+        except Exception:
+            note("  ERREUR\n%s" % traceback.format_exc())
+
         # 5. fenêtres de réglages : construites sans être montrées
         note("")
         note("5. Fenêtres de réglages (construites, non montrées)")
@@ -247,13 +284,15 @@ def revue():
 
         note("")
         note("6. Captures")
-        capture("1-modeles", (2.9, 0, 1.5), (2.9, -7.2, 1.6))
+        capture("1-modeles", (4.0, 0, 1.5), (4.0, -9.5, 1.6))
         capture("2-modeles-biais", (1.4, 0, 1.5), (-1.6, -2.6, 1.9))
-        capture("3-profils", (8.2, 0, 1.5), (8.2, -4.2, 1.6))
-        capture("4-profils-pres", (7.1, 0, 1.2), (6.3, -0.9, 1.75))
+        capture("3-profils", (1.6, 0, 3.6), (1.6, -4.2, 3.6))
+        capture("4-profils-pres", (0.5, 0, 3.3), (-0.3, -0.9, 3.85))
+        capture("10-toile-ovale-rond", (7.1, 0, 1.5), (5.6, -2.4, 1.8))
         capture("5-rectangle-et-plat", (11.0, -0.6, 0.9), (11.0, -4.2, 1.9))
         capture("6-mur", (14.55, 0, 1.4), (14.55, -6.2, 1.5))
         capture("7-mur-biais", (14.0, 0, 1.4), (10.9, -3.2, 1.8))
+        capture("9-disposition-emprise", (14.55, 0, 4.55), (14.55, -6.8, 4.4))
         capture("8-sous-verre-pres", (1.75, 0, 1.75), (1.3, -0.55, 1.95))
     finally:
         # ménage : tout ce que la revue a ajouté

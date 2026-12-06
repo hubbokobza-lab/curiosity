@@ -100,7 +100,7 @@ def cadres(values):
     regle = {"baguette_largeur": C._f(values, "baguette_largeur", 0.03), "pp_largeur": C._f(values, "pp_largeur", 0.05),
              "finition": float(fins.index(values.get("finition") or fins[0]))}
     loi = M.loi(values, None, lambda role, param: regle.get(param))
-    base = dict((k, values.get(k)) for k in ("type", "profil", "baguette_profondeur", "verre", "pp", "pp_bas",
+    base = dict((k, values.get(k)) for k in ("type", "forme", "profil", "baguette_profondeur", "verre", "pp", "pp_bas",
                                              "pp_couleur", "motif", "graine", "fichier"))
     out = []
     for i in range(n):
