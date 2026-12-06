@@ -48,6 +48,10 @@ import gdl_garde_corps
 _reload(gdl_garde_corps)
 import gdl_dispositions
 _reload(gdl_dispositions)
+import gdl_emprise
+_reload(gdl_emprise)
+import gdl_disposer
+_reload(gdl_disposer)
 import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
@@ -86,6 +90,8 @@ def _spec_du_choix(choix):
         return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
     if choix.startswith(gdl_dispositions.PREFIX):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
+    if choix.startswith(gdl_disposer.PREFIX):  # disposition dans une emprise (serré, semis)
+        return gdl_disposer.spec(choix[len(gdl_disposer.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith("MAIN:"):
@@ -119,7 +125,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer):  # générateurs sur une courbe (ou une emprise)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -134,8 +140,8 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID):  # se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps, une cuisine ou une disposition dans une emprise se pose sur une courbe : lancez Curiosity sans sélection.")
         return None
     if "maillage" in new:
         return new, False
@@ -174,6 +180,9 @@ def main():
             return
         if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
             gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
+            return
+        if nom == gdl_disposer.ID:  # emprise : options (la courbe modifiée est relue à l'OK)
+            gdl_core.edit_object(gdl_disposer.spec(), oid)
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)

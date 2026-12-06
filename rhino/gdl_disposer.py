@@ -1,0 +1,522 @@
+# -*- coding: utf-8 -*-
+"""Disposition dans une emprise : l'outil commun pour ne pas placer les objets un par un.
+
+On trace une courbe fermée (ou on prend une surface plane), on la sélectionne, et Curiosity la remplit :
+cadres au mur, vitrines dans une pièce (mode serré, voir gdl_emprise.serre), luminaires sur une trame,
+végétation (mode semis, gdl_emprise.semis). Le résultat est UN objet Curiosity (un bloc) fait
+d'instances de blocs : une définition par élément et par taille, réutilisée.
+
+Éléments disposés (jusqu'à trois, A B C, mélangés selon leurs proportions) :
+    ""              gabarit : simple boîte à la taille demandée (pour essayer une disposition)
+    "gdl:<objet>"   objet de la bibliothèque, mis à la taille de sa place (A, B, ZZYZX)
+    "bloc:<nom>"    bloc Rhino du modèle, posé à sa taille (ou ajusté)
+    "gen:<nom>"     élément d'un générateur branché (cadres, végétation…) : voir docs/disposition-interface.md
+
+L'interface pour brancher un générateur est enregistrer() ci-dessous. Le plan : sol ou plafond (à plat :
+l'empreinte de l'élément est son plan X Y, Z vers le haut), mur (debout : l'empreinte est sa face X Z,
+son dos -> le mur, son avant -Y vers la pièce), comme les objets d'Archicad.
+"""
+from __future__ import division, print_function, absolute_import
+import math, json, time
+import Rhino
+import Rhino.Geometry as rg
+import Rhino.DocObjects as rdo
+import scriptcontext as sc
+import rhinoscriptsyntax as rs
+import gdl_core as core
+from gdl_core import P
+import gdl_repartition as R
+import gdl_modulation as M
+import gdl_emprise as E
+
+ID = "CURIOSITY-Emprise"
+PREFIX = "EMPRISE:"
+CATEGORIE = "Dispositions mobilier"
+FAMILLE = "Disposition dans une emprise"
+ROLE = "disposition"            # rôle des réglages du générateur dans la modulation
+GEN = "gen:"
+LIEN_COURBE = "Curiosity Emprise"  # texte utilisateur : id de la courbe d'emprise (régénération)
+VERSION = "1"
+ELEMENTS = ("a", "b", "c")
+
+# ----------------------------------------------------------------------------
+# Interface des éléments disposables (docs/disposition-interface.md)
+# ----------------------------------------------------------------------------
+_REGISTRE = {}
+MODULES = ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # branches qui fournissent DISPOSABLES
+
+
+def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libelle=None):
+    """Branche un élément de générateur.
+
+    objet(dims, reglages) -> [(géométrie Rhino en mètres, (r, g, b), kind)]
+        dims : {"A": largeur, "B": profondeur, "ZZYZX": hauteur} en mètres (convention Archicad :
+        X largeur, Y profondeur avec l'avant en -Y, Z hauteur). À plat, A et B sont l'empreinte au sol ;
+        sur un mur, A et ZZYZX sont la face vue et B l'épaisseur.
+    tailles : [(A, B, ZZYZX)] proposées par défaut (la première sert au semis).
+    reglages : dict passé tel quel à objet (style, essence…).
+    encombrement(dims, reglages) -> (A, B, ZZYZX) : boîte réelle, si elle diffère de dims (évite un calcul).
+    """
+    _REGISTRE[nom] = {"nom": nom, "objet": objet, "tailles": list(tailles or [(0.5, 0.5, 0.5)]),
+                      "reglages": dict(reglages or {}), "encombrement": encombrement,
+                      "libelle": libelle or nom}
+
+
+def _charger_modules():
+    for m in MODULES:
+        try:
+            mod = __import__(m)
+        except ImportError:
+            continue
+        except Exception as ex:
+            print("Disposition : module %s inutilisable (%s)" % (m, ex))
+            continue
+        for e in getattr(mod, "DISPOSABLES", ()) or ():
+            try:
+                enregistrer(**e)
+            except Exception as ex:
+                print("Disposition : élément de %s refusé (%s)" % (m, ex))
+
+
+def registre():
+    if not _REGISTRE:
+        _charger_modules()
+    return _REGISTRE
+
+
+# ----------------------------------------------------------------------------
+# Sources
+# ----------------------------------------------------------------------------
+def _gen(source):
+    """« gen:Cadre » (ou « gdl:gen:Cadre », tel que le rend le choix de bloc) -> nom, sinon None."""
+    s = source or ""
+    if s.startswith(R.GDL):
+        s = s[len(R.GDL):]
+    return s[len(GEN):] if s.startswith(GEN) else None
+
+
+def _nature(source):
+    if _gen(source) is not None:
+        return "gen", _gen(source)
+    t, nom = R.nature(source)
+    if t is None and not (source or "").startswith(R.SELECTION):
+        return "gabarit", ""
+    return t, nom
+
+
+def _executer(source, dims):
+    """[(géométrie en mètres, couleur, kind)] de l'élément à ces dimensions."""
+    t, nom = _nature(source)
+    if t == "gabarit":
+        A, B, Z = dims.get("A", 0.5), dims.get("B", 0.5), dims.get("ZZYZX", 0.5)
+        return [(core.box(-A / 2, A / 2, -B / 2, B / 2, 0, Z), (205, 190, 160), "solid")]
+    if t == "gen":
+        e = registre().get(nom)
+        if e is None:
+            print("Disposition : élément « %s » non branché." % nom)
+            return []
+        return e["objet"](dict(dims), dict(e["reglages"]))
+    if t == "gdl":
+        import gdl_dispositions
+        return gdl_dispositions._run(nom, dict((k, v) for k, v in dims.items() if v))
+    return []
+
+
+def _definition(doc, source, dims):
+    t, nom = _nature(source)
+    if t == "bloc":
+        return R.definition(doc, source)
+    cle = sorted((k, round(v, 4)) for k, v in dims.items() if v)
+    src = R.GDL + ("gabarit" if t == "gabarit" else (GEN + nom if t == "gen" else nom))
+    return R.definition(doc, src, lambda _n: _executer(source, dims), cle)
+
+
+def _vignette(nom):
+    """Vignette du choix de bloc (nom GDL, ou « gen:… »)."""
+    if nom.startswith(GEN):
+        e = registre().get(nom[len(GEN):])
+        if e is None:
+            return []
+        A, B, Z = e["tailles"][0]
+        return e["objet"]({"A": A, "B": B, "ZZYZX": Z}, dict(e["reglages"]))
+    import gdl_dispositions
+    return gdl_dispositions._vignette(nom)
+
+
+def _tailles(texte, debout, epaisseur):
+    """« 0.4x0.5 0.3x0.3 » (largeur × hauteur sur un mur, largeur × profondeur à plat) -> [(A, B, ZZYZX)]."""
+    out = []
+    for t in (texte or "").replace(",", ".").replace(";", " ").split():
+        try:
+            a, b = [float(x) for x in t.lower().replace("×", "x").split("x")[:2]]
+        except ValueError:
+            continue
+        if a > 0 and b > 0:
+            out.append((a, epaisseur, b) if debout else (a, b, epaisseur))
+    return out
+
+
+def _empreinte(dims, debout):
+    return (dims[0], dims[2]) if debout else (dims[0], dims[1])
+
+
+# ----------------------------------------------------------------------------
+# Fenêtre d'options
+# ----------------------------------------------------------------------------
+TAILLES_CADRES = "0.3x0.4 0.4x0.3 0.5x0.7 0.6x0.45 0.25x0.25 0.8x0.6"
+PRESETS = {
+    "cadres": {"mode": "serre", "strategie": "salon", "ecart": 0.06, "marge": 0.1, "element_a": R.GDL + "Tableau 27",
+               "tailles_a": TAILLES_CADRES, "epaisseur_a": 0.03},
+    "vitrines": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.6, "element_a": R.GDL + "Vitrine 27",
+                 "tailles_a": "1.2x0.6 0.8x0.8 1.6x0.5", "epaisseur_a": 1.0},
+    "luminaires": {"mode": "semis", "repartition": "trame", "densite": 0.25, "distance": 1.5, "marge": 0.6,
+                   "suspendre": 1, "element_a": R.GDL + "Suspension 27",
+                   "tailles_a": "0.5x0.5", "epaisseur_a": 1.25},
+    "vegetation": {"mode": "semis", "repartition": "aleatoire", "densite": 1.5, "distance": 0.6, "marge": 0.2,
+                   "var_taille": 0.3, "var_rotation": 180.0, "tailles_a": "0.5x0.5", "epaisseur_a": 0.8,
+                   "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0},
+}
+VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines", "Vitrines dans une pièce (serré, tassé)"),
+             ("luminaires", "Luminaires sur une trame (semis)"), ("vegetation", "Végétation (semis aléatoire)")]
+
+
+def _composants():
+    return [(GEN + n, e["libelle"]) for n, e in sorted(registre().items())]
+
+
+def _tabs():
+    import gdl_fenetre as F
+    elements = []
+    for k, lab in zip(ELEMENTS, ("A", "B", "C")):
+        elements += [
+            F.choix_bloc("element_" + k, "Élément " + lab, _composants(), _vignette,
+                         "Gabarit (simple boîte)" if k == "a" else "Pas d'élément " + lab, ""),
+            P("proportion_" + k, "Part de l'élément %s dans le mélange" % lab, "real", 1.0 if k == "a" else 0.0, 0.0, 100.0),
+            P("tailles_" + k, "Tailles %s, en m (largeur x hauteur ou profondeur)" % lab, "string",
+              "0.5x0.5" if k == "a" else ""),
+            P("epaisseur_" + k, "%s : épaisseur (mur) ou hauteur (sol)" % lab, "length", 0.5, 0.001, 10.0),
+        ]
+        if k != "a":
+            for p in elements[-4:]:
+                core.avance(p)
+    elements.append(core.avance(P("ajuster", "Mettre les blocs Rhino aux tailles demandées", "bool", 0)))
+    return [
+        ("Emprise", [
+            P("mode", "Mode", "choice", "serre", options=[("serre", "Serré : remplir sans chevaucher (cadres, vitrines)"),
+                                                         ("semis", "Semis : points répartis (luminaires, végétation)")]),
+            P("marge", "Marge au bord de l'emprise", "length", 0.05, 0.0, 50.0),
+            P("graine", "Tirage n° (changer pour une autre variante)", "int", 1, 0, 99999),
+            P("maximum", "Nombre maximal d'éléments (0 : sans limite)", "int", 0, 0, 20000),
+            P("suspendre", "Plafond : suspendre les éléments sous le plan", "bool", 0),
+            core.avance(P("retourner", "Poser de l'autre côté du plan (mur)", "bool", 0)),
+        ]),
+        ("Serré", [
+            P("strategie", "Stratégie", "choice", "rangees", options=list(E.STRATEGIES)),
+            P("ecart", "Écart entre éléments", "length", 0.05, 0.0, 5.0),
+            P("alignement", "Alignement dans une rangée", "choice", "bas", options=list(E.ALIGNEMENTS)),
+            P("axe", "Salon : hauteur de l'axe (0 bas, 1 haut)", "real", 0.5, 0.0, 1.0),
+        ]),
+        ("Semis", [
+            P("repartition", "Répartition", "choice", "aleatoire", options=list(E.REPARTITIONS)),
+            P("densite", "Densité (éléments par m²)", "real", 1.0, 0.0, 50.0),
+            P("distance", "Distance minimale entre deux éléments", "length", 0.5, 0.02, 20.0),
+            P("var_taille", "Variation de taille (0,2 : ± 20 %)", "real", 0.0, 0.0, 0.9),
+            P("var_rotation", "Variation de rotation (± °)", "real", 0.0, 0.0, 180.0),
+            core.avance(P("rotation", "Rotation de base (°)", "real", 0.0, -360.0, 360.0)),
+            core.avance(P("desordre", "Trame : désordre (0 à 1)", "real", 0.0, 0.0, 1.0)),
+        ]),
+        ("Éléments", elements),
+    ]
+
+
+def cibles(values):
+    """Ce que la modulation fait varier : les réglages de la disposition, évalués en chaque point
+    (u, v : position dans l'emprise, de 0 à 1 ; p : position en mètres dans son plan)."""
+    lim = lambda n: " [%g à %g]" % (E.BORNES[n][0], E.BORNES[n][1])
+    if (values.get("mode") or "serre") == "serre":
+        params = [("ecart", "Écart entre éléments (m)" + lim("ecart")), ("taille", "Taille (échelle)" + lim("taille"))]
+    else:
+        params = [("densite", "Densité (par m²)" + lim("densite")), ("distance", "Distance minimale (m)" + lim("distance")),
+                  ("taille", "Taille (échelle)" + lim("taille")), ("rotation", "Rotation (°)")]
+    return [(ROLE, "Disposition", params)]
+
+
+# ----------------------------------------------------------------------------
+# Construction
+# ----------------------------------------------------------------------------
+def _f(v, n, d):
+    try:
+        return float(v.get(n)) if v.get(n) is not None else d
+    except (TypeError, ValueError):
+        return d
+
+
+def _xf_colonnes(cx, cy, cz, o):
+    """Transformation de matrice colonnes cx, cy, cz (images de X, Y, Z) et de translation o."""
+    t = rg.Transform(1.0)
+    for r in range(3):  # M00… plutôt que t[r, c] : même écriture sous IronPython et pythonnet
+        for c, v in enumerate((cx[r], cy[r], cz[r], o[r])):
+            setattr(t, "M%d%d" % (r, c), float(v))
+    return t
+
+
+_dernier = {"n": 0, "t": 0.0, "msg": ""}
+
+
+def build(values):
+    t0 = time.time()
+    doc = sc.doc
+    k = core.unit_factor(doc)
+    try:
+        o, ex, ey, n, poly, debout = E.plan_local(values.get("emprise") or [], bool(values.get("retourner", 0)))
+    except E.Refus as ex_:
+        _dernier["msg"] = str(ex_)
+        return []
+    mode = values.get("mode") or "serre"
+    # éléments du mélange : source, tailles (A, B, ZZYZX), part
+    elems = []
+    for e in ELEMENTS:
+        src = values.get("element_" + e) or ""
+        if e != "a" and not src:
+            continue
+        if src.startswith(R.SELECTION):
+            continue
+        ep = _f(values, "epaisseur_" + e, 0.5)
+        tl = _tailles(values.get("tailles_" + e), debout, ep)
+        nat = _nature(src)[0]
+        if nat == "bloc" and not (values.get("ajuster") and tl):
+            d = R.definition(doc, src)
+            if d is None:
+                continue
+            bb = R.boite(d, k)
+            if not bb.IsValid:
+                continue
+            g = bb.Diagonal
+            tl = [(g.X, g.Y, g.Z)]
+        if nat == "gen" and not tl:
+            tl = list((registre().get(_gen(src)) or {}).get("tailles") or [])
+        if not tl:
+            tl = [(0.5, 0.5, 0.5)]
+        part = _f(values, "proportion_" + e, 1.0 if e == "a" else 0.0)
+        if part > 0:
+            elems.append((src, tl, part))
+    if not elems:
+        _dernier["msg"] = "Aucun élément à disposer (part nulle partout)."
+        return []
+    parts = [p for _s, _t, p in elems]
+    bx0, by0, bx1, by1 = E.boite(poly)
+    W, H = max(1e-9, bx1 - bx0), max(1e-9, by1 - by0)
+    mod = M.lire(values.get("modulation"))
+    actif = bool(mod.get("actif")) or (isinstance(values.get("modulation"), dict) and values["modulation"].get("version") == 2)
+    loi = M.loi(values) if actif else None
+
+    def reglage(nom, x, y, i, base):
+        if loi is None:
+            return base
+        vals = loi(ROLE, i, 0, (x - bx0) / W, (y - by0) / H, {nom: base}, (x, y, 0.0))
+        return vals.get(nom, base)
+
+    def couleur(x, y, i):
+        if loi is None:
+            return None
+        return loi(ROLE, i, 0, (x - bx0) / W, (y - by0) / H, {}, (x, y, 0.0)).get(M.COULEUR)
+
+    graine = int(values.get("graine") or 0)
+    marge = _f(values, "marge", 0.05)
+    places = []  # (indice d'élément, dims (A, B, ZZYZX), x, y, rotation°, échelle)
+    if mode == "serre":
+        def tirer(rng, i):
+            ke = E.choisir(rng, parts)
+            tl = elems[ke][1]
+            d = tl[rng.randrange(len(tl))]
+            w, h = _empreinte(d, debout)
+            return (ke, d), w, h
+        for (ke, d), cx, cy, w, h in E.serre(poly, tirer, values.get("strategie") or "rangees",
+                                             _f(values, "ecart", 0.05), marge, graine,
+                                             int(values.get("maximum") or 0), values.get("alignement") or "bas",
+                                             _f(values, "axe", 0.5), reglage):
+            # taille modulée : w, h ont changé, la troisième dimension suit
+            w0, h0 = _empreinte(d, debout)
+            s = w / w0 if w0 > 1e-9 else 1.0
+            dims = (w, d[1] * s, h) if debout else (w, h, d[2] * s)
+            places.append((ke, dims, cx, cy, 0.0, 1.0))
+    else:
+        for ke, x, y, rot, s in E.semis(poly, parts, values.get("repartition") or "aleatoire",
+                                        _f(values, "densite", 1.0), _f(values, "distance", 0.5), marge, graine,
+                                        int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
+                                        _f(values, "var_taille", 0.0), _f(values, "rotation", 0.0),
+                                        _f(values, "var_rotation", 0.0), reglage):
+            tl = elems[ke][1]
+            places.append((ke, tl[0], x, y, rot, s))
+    out = []
+    defs = {}
+    ajuster = bool(values.get("ajuster", 0))
+    suspendre = bool(values.get("suspendre", 0)) and not debout
+    for i, (ke, dims, x, y, rot, s) in enumerate(places):
+        src = elems[ke][0]
+        nat = _nature(src)[0]
+        cle = (ke, tuple(round(v, 4) for v in dims))
+        if cle not in defs:
+            dd = {"A": dims[0], "B": dims[1], "ZZYZX": dims[2]}
+            defs[cle] = _definition(doc, src, dd)
+        d = defs[cle]
+        if d is None:
+            continue
+        col = couleur(x, y, i)
+        if col:
+            d = M.teinter(doc, d, col)
+        bb = R.boite(d, k)
+        if not bb.IsValid:
+            continue
+        c = bb.Center
+        # recalage dans le repère de l'élément : centré sur son empreinte, posé sur le plan
+        if debout:
+            cal = rg.Transform.Translation(-c.X, -bb.Max.Y, -c.Z)  # dos contre le mur
+        elif suspendre:
+            cal = rg.Transform.Translation(-c.X, -c.Y, -bb.Max.Z)  # dessus contre le plafond
+        else:
+            cal = rg.Transform.Translation(-c.X, -c.Y, -bb.Min.Z)
+        g = bb.Diagonal
+        sx = sy = sz = s
+        if nat == "bloc" and ajuster:
+            sx = s * dims[0] / g.X if g.X > 1e-9 else s
+            if debout:
+                sz = s * dims[2] / g.Z if g.Z > 1e-9 else s
+            else:
+                sy = s * dims[1] / g.Y if g.Y > 1e-9 else s
+        ech = rg.Transform.Scale(rg.Plane.WorldXY, sx, sy, sz)
+        p = E.vers_3d(o, ex, ey, x, y)
+        mn = (-n[0], -n[1], -n[2])
+        axes = _xf_colonnes(ex, mn, ey, p) if debout else _xf_colonnes(ex, ey, n, p)
+        tourne = rg.Transform.Rotation(math.radians(rot), rg.Vector3d(n[0], n[1], n[2]), rg.Point3d(p[0], p[1], p[2]))
+        xf = core.xf_mul(tourne, axes, ech, cal)
+        out.append(R.reference(d, xf, k))
+    _dernier.update({"n": len(out), "t": time.time() - t0, "msg": "", "defs": len(set(id(v) for v in defs.values()))})
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Emprise : courbe ou surface sélectionnée
+# ----------------------------------------------------------------------------
+def emprise_de(doc, oid):
+    """Points (mètres) du contour de la courbe fermée ou de la surface plane oid. Lève E.Refus."""
+    k = core.unit_factor(doc)
+    obj = doc.Objects.FindId(oid) if oid else None
+    if obj is None:
+        raise E.Refus("L'emprise n'existe plus dans le modèle.")
+    g = obj.Geometry
+    crv = None
+    if isinstance(g, rg.Curve):
+        crv = g
+        if not crv.IsClosed:
+            raise E.Refus("La courbe n'est pas fermée : fermez-la (commande Fermer ou JoindreCourbes), "
+                          "ou tracez un contour.")
+    elif isinstance(g, (rg.Brep, rg.Extrusion, rg.Surface)):
+        brep = g if isinstance(g, rg.Brep) else g.ToBrep()
+        if brep is None or brep.Faces.Count != 1:
+            raise E.Refus("Prenez une surface plane d'une seule face (pas une polysurface ni un volume).")
+        crv = brep.Faces[0].OuterLoop.To3dCurve()
+    else:
+        raise E.Refus("Sélectionnez une courbe fermée ou une surface plane.")
+    ok, pl = crv.TryGetPolyline()
+    if not ok:
+        plc = crv.ToPolyline(0.005 * k, math.radians(5.0), 0.0, 0.0)
+        if plc is None:
+            raise E.Refus("Courbe impossible à découper en segments.")
+        ok, pl = plc.TryGetPolyline()
+    pts = [(p.X / k, p.Y / k, p.Z / k) for p in pl]
+    if len(pts) > 1 and pl.IsClosed:
+        pts = pts[:-1]
+    if len(pts) > 600:
+        pas = int(math.ceil(len(pts) / 600.0))
+        pts = pts[::pas]
+    return pts
+
+
+def _relatif(pts, o):
+    return [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+
+
+def apres_options(values, doc):
+    values = R.resoudre_selections(doc, values, ["element_" + e for e in ELEMENTS])
+    if values is None:
+        return None
+    # régénération : la courbe d'emprise a pu changer depuis la pose
+    cid = values.get("courbe_id")
+    if cid:
+        try:
+            import System
+            pts = emprise_de(doc, System.Guid(cid))
+            values["emprise"] = _relatif(pts, values.get("origine") or [0, 0, 0])
+        except E.Refus:
+            pass  # courbe effacée : on garde le contour mémorisé
+        except Exception as ex:
+            print("Disposition : emprise non relue (%s)" % ex)
+    return values
+
+
+def creer(spec_):
+    doc = sc.doc
+    oid = rs.GetObject("Emprise : courbe fermée ou surface plane à remplir",
+                       rs.filter.curve | rs.filter.surface | rs.filter.polysurface, preselect=True)
+    if not oid:
+        return None
+    try:
+        pts = emprise_de(doc, oid)
+        o = tuple(sum(p[c] for p in pts) / len(pts) for c in range(3))
+        E.plan_local(pts)
+    except E.Refus as ex:
+        rs.MessageBox("Disposition impossible : %s" % ex, 0, "Disposition dans une emprise")
+        return None
+    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values["emprise"] = _relatif(pts, o)
+    values["origine"] = [round(c, 6) for c in o]
+    values["courbe_id"] = str(oid)
+    values = core.ask_options(spec_, values, doc)
+    if values is None or values == core.SWAP:
+        return None
+    values = spec_["apres_options"](values, doc)
+    if values is None:
+        return None
+    M.remettre_bornes()
+    idx, _name = core.ensure_definition(doc, spec_, values)
+    if _dernier["msg"]:
+        print("Disposition : " + _dernier["msg"])
+    print("Disposition : %d éléments (%d blocs différents), %.1f s." % (_dernier["n"], _dernier.get("defs", 0), _dernier["t"]))
+    k = core.unit_factor(doc)
+    attr = rdo.ObjectAttributes()
+    core._tag(attr, spec_, values)
+    attr.SetUserString(LIEN_COURBE, str(oid))
+    new_id = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
+    doc.Views.Redraw()
+    return new_id
+
+
+def _constrain(values, changed=""):
+    mod = values.get("modulation")
+    if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
+            and not mod.get("liens"):  # onglet laissé tel quel : même bloc que sans lui
+        values = dict(values)
+        values.pop("modulation")
+    return values
+
+
+def spec(preset=None):
+    tabs = _tabs()
+    base = PRESETS.get(preset or "", {})
+    for _t, ps in tabs:
+        for p in ps:
+            if p.name in base:
+                p.default = base[p.name]
+    return {
+        "id": ID, "name": FAMILLE, "dialog_title": "Options : disposition dans une emprise",
+        "general": [], "tabs": tabs, "constrain": _constrain, "build": build, "creer": creer,
+        "roles": tuple("element_" + e for e in ELEMENTS), "version": VERSION,
+        "apres_options": apres_options, "modulation": cibles,
+        "meta": {"source": "Curiosity : disposition serrée ou en semis dans une emprise", "licence": "CC BY 4.0"},
+    }
+
+
+def familles():
+    """Entrée du sélecteur (catégorie Dispositions mobilier), une variante par usage."""
+    return {CATEGORIE: {FAMILLE: [(lab, PREFIX + v, None, "Essentiel", "Curiosity") for v, lab in VARIANTES]}}
