@@ -514,6 +514,28 @@ def creer(spec_):
     xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
+    import gdl_lien
+    gdl_lien.lier(doc, attr, cid)   # le garde-corps suit sa courbe quand on la modifie
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Views.Redraw()
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# Lien courbe -> garde-corps (rhino/gdl_lien.py)
+# ----------------------------------------------------------------------------
+def spec_lien(values):
+    return spec()
+
+
+def relire_courbe(doc, crv, values):
+    """Sommets du garde-corps recalculés d'après la courbe ; (values, origine). Refus si inutilisable."""
+    import gdl_lien
+    pts = polyligne(crv, doc)
+    if not pts or len(pts) < 2:
+        raise gdl_lien.Refus("courbe inutilisable pour un garde-corps (moins de deux points)")
+    o = pts[0]
+    values = dict(values)
+    values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+    k = core.unit_factor(doc)
+    return values, rg.Point3d(o[0] * k, o[1] * k, o[2] * k)

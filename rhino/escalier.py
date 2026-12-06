@@ -128,6 +128,23 @@ def constrain(v, changed=""):
 
 
 # -- Géométrie ---------------------------------------------------------------------
+def _sans_alignes(poly):
+    """Retire les sommets alignés avec leurs voisins, y compris les allers-retours (pointe d'aire nulle
+    au pivot d'un U sans jour) : sinon l'extrusion donne un solide ouvert."""
+    pts = list(poly)
+    change = True
+    while change and len(pts) > 3:
+        change = False
+        for i in range(len(pts)):
+            a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+            cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+            if abs(cr) < 1e-9 or ep._dist(a, b) < 1e-5:
+                pts.pop(i)
+                change = True
+                break
+    return pts
+
+
 def _prisme(poly2, z0, z1):
     """Prisme vertical d'un contour plan [(x, y)] entre z0 et z1."""
     propre = []
@@ -136,7 +153,7 @@ def _prisme(poly2, z0, z1):
             propre.append(p)
     if len(propre) > 1 and ep._dist(propre[0], propre[-1]) <= 1e-5:
         propre.pop()
-    poly2 = propre
+    poly2 = _sans_alignes(propre)
     if z1 - z0 < 1e-6 or len(poly2) < 3:
         return None
     return core.prism([pt(p[0], p[1], z0) for p in poly2], rg.Vector3d(0, 0, z1 - z0))
@@ -498,37 +515,36 @@ def poser_sur_courbe(doc, curve_id):
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec, v)
     attr.SetUserString(core.LIEN, str(curve_id))
+    import gdl_lien
+    gdl_lien.lier(doc, attr, curve_id)   # régénéré quand la courbe change (socle commun des générateurs)
     oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
     doc.Views.Redraw()
     print("Escalier : " + ep.resume(ep.plan(v)) + (" ; " + v["verif"] if v.get("verif") else ""))
     return oid
 
 
+# -- Lien courbe -> escalier (rhino/gdl_lien.py) ------------------------------------------------
+def spec_lien(values):
+    return spec_courbe()
+
+
+def relire_courbe(doc, crv, values):
+    """Réglages recalculés d'après la ligne de foulée crv ; (values, origine). Refus si impossible."""
+    import gdl_lien
+    refus = refus_courbe(crv)
+    if refus:
+        raise gdl_lien.Refus(refus)
+    v = core.defaults_of(TABS_COURBE, GENERAL_COURBE)
+    v.update(values)
+    v["forme"] = ep.COURBE
+    s, v["_foulee"] = lire_foulee(doc, crv)
+    v = constrain(v, "")
+    if v.get("_bloque"):
+        raise gdl_lien.Refus(v["_bloque"])
+    return v, s
+
+
 def recalculer(doc, curve_ids):
-    """Escaliers liés à ces courbes : ligne de foulée relue, géométrie régénérée sur place."""
-    import json
-    import Rhino.DocObjects as rdo
-    ids = set(str(i).lower() for i in curve_ids)
-    spec = spec_courbe()
-    n = 0
-    for o in list(doc.Objects):
-        lien = o.Attributes.GetUserString(core.LIEN)
-        if not lien or lien.lower() not in ids or not isinstance(o, rdo.InstanceObject):
-            continue
-        import System
-        crv = doc.Objects.FindId(System.Guid(lien))
-        if crv is None or not isinstance(crv.Geometry, rg.Curve):
-            continue
-        v = core.defaults_of(spec["tabs"], spec["general"])
-        v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
-        refus = refus_courbe(crv.Geometry)
-        if not refus:
-            _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
-            v = constrain(v, "")
-            refus = v.get("_bloque")
-        if refus:   # l'escalier garde sa forme précédente : on ne construit pas un escalier faux
-            print("Curiosity : escalier non recalculé, impossible : " + refus + ". Annulez (Ctrl+Z) ou corrigez la courbe.")
-            continue
-        if core.modifier_sur_place(doc, o, spec, v):
-            n += 1
-    return n
+    """Escaliers liés à ces courbes : régénérés (voir gdl_lien.mettre_a_jour)."""
+    import gdl_lien
+    return gdl_lien.mettre_a_jour(doc, curve_ids)["regeneres"]

@@ -30,6 +30,7 @@ namespace Curiosity
         protected override LoadReturnCode OnLoad(ref string errorMessage)
         {
             Rhino.DocObjects.Custom.CustomObjectGrips.RegisterGripsEnabler(CuriosityGrips.Enabler, typeof(CuriosityGrips));
+            LienCourbes.Brancher();
             return LoadReturnCode.Success;
         }
 
@@ -185,40 +186,25 @@ namespace Curiosity
     }
 
     /// CuriosityEscalier : escalier posé sur une ligne de foulée (courbe en plan, du bas vers le haut).
-    /// L'escalier garde un lien d'Historique avec la courbe : quand on la modifie (points de contrôle,
-    /// Gumball…), il se recalcule. Le calcul est en Python (rhino/escalier.py), comme les autres objets.
+    /// L'escalier garde le lien vers sa courbe (rhino/gdl_lien.py) : quand on la modifie (points de contrôle,
+    /// Gumball…), LienCourbes le régénère. Le calcul est en Python (rhino/escalier.py).
     [CommandStyle(Style.ScriptRunner)]
     public class EscalierCommand : Command
     {
         public override string EnglishName => "CuriosityEscalier";
         const string Section = "Curiosity";
-        const int VersionHistorique = 1;
 
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
-            // Courbe déjà sélectionnée, sinon choix d'une courbe du modèle, ou dessin d'une nouvelle courbe.
+            // Courbe déjà sélectionnée, sinon choix d'une courbe existante (consigne des générateurs :
+            // on ne dessine pas dans la commande).
             var go = new GetObject();
             go.SetCommandPrompt("Ligne de foulée (courbe ouverte du modèle, du bas vers le haut)");
             go.GeometryFilter = ObjectType.Curve;
             go.SubObjectSelect = false;
             go.EnablePreSelect(true, true);
-            int optPoly = go.AddOption("DessinerPolyligne");
-            int optCourbe = go.AddOption("DessinerCourbe");
-            ObjRef oref = null;
-            var r = go.Get();
-            if (r == GetResult.Object) oref = go.Object(0);
-            else if (r == GetResult.Option)
-            {
-                var avant = doc.Objects.MostRecentObject();
-                var cmd = go.OptionIndex() == optPoly ? "_Polyline" : "_InterpCrv";
-                RhinoApp.WriteLine("Curiosity : dessinez la ligne de foulée du bas vers le haut.");
-                RhinoApp.RunScript(cmd, false);
-                var dernier = doc.Objects.MostRecentObject();
-                if (dernier == null || (avant != null && dernier.Id == avant.Id) || !(dernier.Geometry is Curve))
-                    return Result.Cancel;
-                oref = new ObjRef(dernier);
-            }
-            else return Result.Cancel;
+            if (go.Get() != GetResult.Object) return Result.Cancel;
+            var oref = go.Object(0);
             var crv = oref.Curve();
             if (crv == null) return Result.Failure;
             doc.Objects.UnselectAll();
@@ -233,62 +219,68 @@ namespace Curiosity
             var obj = doc.Objects.FindId(oid) as InstanceObject;
             if (obj == null) return Result.Failure;
 
-            // L'objet posé par Python est remplacé par le même, enregistré avec l'Historique.
-            var hist = new HistoryRecord(this, VersionHistorique);
-            hist.SetObjRef(0, oref);
-            var attrs = obj.Attributes.Duplicate();
-            var idx = obj.InstanceDefinition.Index;
-            var xf = obj.InstanceXform;
-            doc.Objects.Delete(obj, true);
-            var nid = doc.Objects.AddInstanceObject(idx, xf, attrs, hist, false);
-            if (nid == Guid.Empty) return Result.Failure;
-            if (!Rhino.ApplicationSettings.HistorySettings.UpdateEnabled)
-                RhinoApp.WriteLine("Curiosity : la mise à jour de l'Historique est désactivée ; l'escalier ne suivra pas la courbe.");
             doc.Views.Redraw();
             return Result.Success;
         }
+    }
 
-        // -- Historique : la ligne de foulée a changé -----------------------------------------
+    /// Lien courbe -> objet généré (rhino/gdl_lien.py) : quand une courbe suivie est remplacée (points de
+    /// contrôle, Gumball, Déplacer, Échelle, Annuler…), les objets qui en dépendent sont régénérés au
+    /// premier moment libre. La liste des courbes suivies est dans doc.Strings (Curiosity/courbes_liees),
+    /// tenue par Python : l'événement ne coûte qu'une recherche dans ce texte.
+    /// La régénération n'est pas enregistrée dans l'annulation : Ctrl+Z annule la modification de la
+    /// courbe, ce qui régénère l'objet à son tour ; Rétablir fait de même.
+    static class LienCourbes
+    {
+        const string Section = "Curiosity";
         static readonly HashSet<Guid> AFaire = new HashSet<Guid>();
         static bool Planifie;
 
-        protected override bool ReplayHistory(ReplayHistoryData replay)
+        public static void Brancher()
         {
-            var oref = replay.GetRhinoObjRef(0);
-            var crv = oref?.Curve();
-            if (crv == null) return false;
-            foreach (var r in replay.Results)
-            {
-                var io = r.ExistingObject as InstanceObject;
-                if (io == null) continue;
-                // le bloc suit le départ de la courbe tout de suite ; sa géométrie est recalculée
-                // ensuite par Python, dans la même définition (l'objet et son historique restent)
-                var xf = Transform.Translation(new Vector3d(crv.PointAtStart));
-                r.UpdateToInstanceReferenceGeometry(new InstanceReferenceGeometry(io.InstanceDefinition.Id, xf), io.Attributes);
-            }
-            lock (AFaire) AFaire.Add(oref.ObjectId);
+            RhinoDoc.ReplaceRhinoObject += Remplace;
+        }
+
+        static void Remplace(object sender, RhinoReplaceObjectEventArgs e)
+        {
+            var doc = e.Document;
+            if (doc == null) return;
+            var index = doc.Strings.GetValue(Section, "courbes_liees");
+            if (string.IsNullOrEmpty(index) || index.IndexOf(e.ObjectId.ToString(), StringComparison.OrdinalIgnoreCase) < 0) return;
+            lock (AFaire) AFaire.Add(e.ObjectId);
             if (!Planifie)
             {
                 Planifie = true;
-                RhinoApp.Idle += Recalculer;
+                RhinoApp.Idle += Traiter;
             }
-            return true;
         }
 
-        static void Recalculer(object sender, EventArgs e)
+        static void Traiter(object sender, EventArgs e)
         {
-            RhinoApp.Idle -= Recalculer;
+            RhinoApp.Idle -= Traiter;
             Planifie = false;
             var doc = RhinoDoc.ActiveDoc;
             string ids;
-            lock (AFaire)
-            {
-                ids = string.Join(";", AFaire);
-                AFaire.Clear();
-            }
+            lock (AFaire) { ids = string.Join(";", AFaire); AFaire.Clear(); }
             if (doc == null || ids.Length == 0) return;
-            doc.Strings.SetString(Section, "escaliers_maj", ids);
-            CuriosityPlugIn.RunPython("escalier_maj.py");
+            doc.Strings.SetString(Section, "courbes_modifiees", ids);
+            var avant = doc.UndoRecordingEnabled;
+            doc.UndoRecordingEnabled = false;
+            try { CuriosityPlugIn.RunPython("gdl_lien_maj.py"); }
+            finally { doc.UndoRecordingEnabled = avant; }
+        }
+    }
+
+    /// CuriosityRegenerer : régénère tous les objets dont la courbe a changé depuis leur pose (fichier modifié
+    /// sans le plugin chargé, Rhino 7…), et signale ceux dont la courbe a été supprimée.
+    [CommandStyle(Style.ScriptRunner)]
+    public class RegenererCommand : Command
+    {
+        public override string EnglishName => "CuriosityRegenerer";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            doc.Strings.SetString("Curiosity", "courbes_modifiees", "");
+            return CuriosityPlugIn.RunPython("gdl_lien_maj.py", true);
         }
     }
 }
