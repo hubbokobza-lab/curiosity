@@ -55,6 +55,18 @@ def _reparer(b):
             return c
     except Exception:
         pass
+    # sinon : faces recopiées une à une puis rejointes (les coutures sont recalculées)
+    try:
+        faces = [b.Faces[i].DuplicateFace(False) for i in range(b.Faces.Count)]
+        j = rg.Brep.JoinBreps([f for f in faces if f is not None and f.IsValid], TOL)
+        if j and len(j) == 1 and j[0].IsValid:
+            c = j[0]
+            if not c.IsSolid:
+                c = c.CapPlanarHoles(TOL) or c
+            if c.IsValid:
+                return c
+    except Exception:
+        pass
     return b
 
 
@@ -102,6 +114,13 @@ def _revolution(pts, axis, angle, on_axis, start=0.0):
     le contour à cet endroit, ses deux bouts sur l'axe deviennent des pôles, que
     Brep.CreateFromRevSurface sait traiter."""
     n = len(pts)
+    if n == 2:
+        # contour réduit à un segment (vitrages courbes de la Porte tambour) : on fait tourner le
+        # segment ouvert, ce qui donne une surface ; refermé (a, b, a) il donnerait un Brep invalide
+        rs = rg.RevSurface.Create(rg.PolylineCurve(list(pts)), axis, start, start + angle)
+        if rs is None:
+            return None
+        return rg.Brep.CreateFromRevSurface(rs, False, False) or rs.ToBrep()
     cut = None
     for i in range(n):
         if on_axis(pts[i]) and on_axis(pts[(i + 1) % n]):
