@@ -16,6 +16,14 @@ def norm(t):
 from .params import ParamSet
 
 
+def lire_texte(path, errors="strict"):
+    """Contenu d'un fichier texte UTF-8 (marqueur BOM retiré), lu en binaire puis décodé.
+    Rhino 7 (IronPython 2.7) plante sur les accents avec io.open en mode texte."""
+    with io.open(path, "rb") as f:
+        txt = f.read().decode("utf-8", errors)
+    return txt[1:] if txt[:1] == u"\ufeff" else txt
+
+
 class Part(object):
     def __init__(self, path):
         self.path = path
@@ -25,8 +33,7 @@ class Part(object):
     def script(self, name):
         p = os.path.join(self.path, "scripts", name)
         if os.path.exists(p):
-            with io.open(p, encoding="utf-8-sig", errors="replace") as f:
-                return f.read()
+            return lire_texte(p, "replace")
         return None
 
     @property
@@ -68,8 +75,7 @@ class Library(object):
         self._has3d = {}
         if self.cache_file and os.path.exists(self.cache_file):
             try:
-                with io.open(self.cache_file, encoding="utf-8") as f:
-                    data = json.load(f)
+                data = json.loads(lire_texte(self.cache_file))
                 if data.get("roots") == self.roots:
                     paths = data["paths"]
                     if data.get("regle") == self._regle():
