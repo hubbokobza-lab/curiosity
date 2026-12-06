@@ -206,7 +206,7 @@ rnd = _rnd.Random(7)
 for essai in range(300):
     mods = []
     for k in range(rnd.randint(1, 3)):
-        m = M.nouveau_module(rnd.choice([t for t, _l in M.TYPES]), mods)
+        m = M.nouveau_module(rnd.choice(list(M.ORIGINAUX)), mods)  # séquenceurs : pas dans le patch
         if m["type"] == "lfo":
             m.update(forme=rnd.choice([f_ for f_, _l in M.FORMES]), periodes=rnd.choice([1, 2.5]), axe=rnd.choice("uv"),
                      phase=rnd.choice([0, 0.3]), bipolaire=rnd.randint(0, 1))
@@ -273,6 +273,80 @@ r = GP.Patch(pt).appliquer("poteau", {}, 0.4)
 egal(r["echelle_z"], 0.05, "patch : échelle négative ramenée")
 M.remettre_bornes()
 egal(len(M.message_bornes()), 0, "message remis à zéro")
+
+# --- Bornes et pas (06/12) ---
+egal(M.euclide(8, 3), [1, 0, 0, 1, 0, 0, 1, 0], "E(3, 8)")
+egal(M.euclide(5, 2), [1, 0, 1, 0, 0], "E(2, 5)")
+egal(M.euclide(8, 3, 1), [0, 1, 0, 0, 1, 0, 0, 1], "E(3, 8) tourné d'un pas")
+egal(sum(M.euclide(16, 5)), 5, "E(5, 16) : 5 impulsions")
+egal(M.euclide(4, 9), [1, 1, 1, 1], "plus d'impulsions que de pas")
+b = M.cible("hauteur", "Hauteur", 0.9, 1.2, 0.05, unite="m")[2]
+lfo = dict(M.nouveau_module("lfo"), nom="L", periodes=3.0)
+mod = {"actif": 1, "modules": [lfo], "liens": [M.nouveau_lien("L", "x", "hauteur", b)]}
+vus = set()
+for k in range(201):
+    x = M.appliquer(mod, "x", {}, k / 200.0)["hauteur"]
+    if not (0.9 - 1e-9 <= x <= 1.2 + 1e-9):
+        erreurs.append("borne dépassée : %r" % x)
+    if abs(round((x - 0.9) / 0.05) * 0.05 + 0.9 - x) > 1e-6:
+        erreurs.append("pas non respecté : %r" % x)
+    vus.add(round(x, 6))
+egal(int(0.9 in vus and 1.2 in vus), 1, "le LFO atteint les deux bornes")
+# bornes inversées (max < min) : parcours de max vers min, toujours dans l'intervalle
+l = M.nouveau_lien("L", "x", "hauteur", dict(b, min=1.2, max=0.9))
+for k in range(21):
+    x = M.appliquer({"actif": 1, "modules": [lfo], "liens": [l]}, "x", {}, k / 20.0)["hauteur"]
+    if not (0.9 - 1e-9 <= x <= 1.2 + 1e-9):
+        erreurs.append("bornes inversées dépassées : %r" % x)
+# entier : nombre de barreaux de 3 à 7
+be = M.cible("nombre", "Nombre", 3, 7, entier=True)[2]
+rampe = dict(M.nouveau_module("rampe"), nom="R")
+xs = [M.appliquer({"actif": 1, "modules": [rampe], "liens": [M.nouveau_lien("R", "x", "nombre", be)]}, "x", {}, k / 10.0)["nombre"] for k in range(11)]
+egal(int(all(isinstance(x, int) for x in xs)), 1, "valeurs entières")
+egal(xs[0], 3, "entier : minimum")
+egal(xs[-1], 7, "entier : maximum")
+# pas de 0,6 m entre 0,6 et 3,0 (module de 60 cm)
+bm = M.cible("largeur", "Largeur", 0.6, 3.0, 0.6, unite="m")[2]
+xs = [M.appliquer({"actif": 1, "modules": [rampe], "liens": [M.nouveau_lien("R", "x", "largeur", bm)]}, "x", {}, k / 50.0)["largeur"] for k in range(51)]
+egal(sorted(set(round(x, 6) for x in xs)), [0.6, 1.2, 1.8, 2.4, 3.0], "module de 60 cm")
+# formule hors 0..1 : bornée ; bipolaire : ramenée à 0..1
+f = dict(M.nouveau_module("formule"), nom="F", expression="5*u - 2")
+xs = [M.appliquer({"actif": 1, "modules": [f], "liens": [M.nouveau_lien("F", "x", "hauteur", b)]}, "x", {}, k / 10.0)["hauteur"] for k in range(11)]
+egal(min(xs), 0.9, "formule : min")
+egal(max(xs), 1.2, "formule : max")
+# séquenceur euclidien élément par élément, et le long de u
+eu = dict(M.nouveau_module("euclidien"), nom="E")
+bo = M.cible("rotation", "Rotation", 0.0, 90.0, 0.0)[2]
+modE = {"actif": 1, "modules": [eu], "liens": [M.nouveau_lien("E", "x", "rotation", bo)]}
+egal([M.appliquer(modE, "x", {}, 0.0, 0.0, i)["rotation"] for i in range(10)],
+     [90.0, 0.0, 0.0, 90.0, 0.0, 0.0, 90.0, 0.0, 90.0, 0.0], "euclidien par indice")
+euu = dict(eu, cadence="u", repetitions=1.0)
+modU = {"actif": 1, "modules": [euu], "liens": [M.nouveau_lien("E", "x", "rotation", bo)]}
+egal([M.appliquer(modU, "x", {}, (k + 0.5) / 8.0, 0.0, 99)["rotation"] for k in range(8)],
+     [90.0, 0.0, 0.0, 90.0, 0.0, 0.0, 90.0, 0.0], "euclidien le long de u")
+egal(M.appliquer(modU, "x", {}, 1.0, 0.0, 0)["rotation"], 0.0, "u = 1 : dernier pas")
+# séquenceur 8 pas : marche/arrêt et curseurs, nombre de pas 3
+sq = dict(M.nouveau_module("sequenceur"), nom="S", nombre=3, marche1=1, marche2=0, marche3=1)
+modS = {"actif": 1, "modules": [sq], "liens": [M.nouveau_lien("S", "x", "hauteur", b)]}
+egal([M.appliquer(modS, "x", {}, 0.0, 0.0, i)["hauteur"] for i in range(6)], [1.2, 0.9, 1.2, 1.2, 0.9, 1.2], "séquenceur marche/arrêt")
+sq.update(mode="curseurs", valeur1=0.0, valeur2=0.5, valeur3=0.52)
+egal([M.appliquer(modS, "x", {}, 0.0, 0.0, i)["hauteur"] for i in range(3)], [0.9, 1.05, 1.05], "curseurs arrondis au pas")
+# objet continu : évaluation en abscisse quelconque, sans indice
+vals = {"modulation": {"actif": 1, "modules": [dict(M.nouveau_module("lfo"), nom="L", periodes=1.0, bipolaire=0)],
+                       "liens": [M.nouveau_lien("L", "profil", "epaisseur", M.cible("epaisseur", "", 0.05, 0.15, 0.0)[2])]}}
+egal(M.valeur(vals, "profil", "epaisseur", 0.25), 0.15, "continu : sommet du sinus à u = 0,25")
+egal(M.valeur(vals, "profil", "epaisseur", 0.75), 0.05, "continu : creux à u = 0,75")
+egal(M.valeur({}, "profil", "epaisseur", 0.3, base=0.1), 0.1, "continu sans modulation : valeur de base")
+ech = M.echantillonner(vals, "profil", "epaisseur", 8)
+egal(len(ech), 9, "échantillons")
+vals["modulation"]["modules"] = [dict(M.nouveau_module("sequenceur"), nom="L", nombre=2, marche1=1, marche2=0)]
+egal([M.valeur(vals, "profil", "epaisseur", u) for u in (0.1, 0.6, 1.0)], [0.15, 0.05, 0.05], "séquenceur sur objet continu")
+# bornes_de : déclarées par le générateur, sinon celles des transformations, sinon None
+cb = [("poteau", "Poteaux", [M.cible("A", "Largeur", 0.04, 0.12, 0.01, unite="m"), ("B", "Profondeur")])]
+egal(M.bornes_de(cb, "poteau", "A")["max"], 0.12, "bornes déclarées")
+egal(M.bornes_de(cb, "poteau", "rotation")["min"], -30.0, "bornes des transformations")
+egal(int(M.bornes_de(cb, "poteau", "B") is None), 1, "pas de bornes connues")
+egal(M.bornes_auto(10, True)["min"], 5, "bornes auto entières")
 
 if erreurs:
     print("\n".join(erreurs))

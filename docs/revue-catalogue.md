@@ -48,18 +48,18 @@ Les formes non converties qui restent sont dégénérées : prisme de hauteur 0,
 **Passés en Avancé** (`tri_manuel.csv`, motif écrit, commit b72dcc0) :
 - **Photocopieur compact** : 72 s de construction (sphère coupée par CUTPOLYA et deux CUTPLANE) ; la sphère reste perdue.
 - **Fauteuil de dentiste** : pièces en éventail autour du siège, forme méconnaissable (capture g3).
-- **Evier Belfast** : vasque absente (voir b).
+- ~~Evier Belfast~~ : remis en Essentiel le 06/12, la vasque sort de nouveau (correction `_csg`, ca33282, vue dans Rhino 9).
 
 ## (b) Défauts trouvés et non corrigés
 
 | Objet / famille | Défaut | Gravité |
 |---|---|---|
-| Evier Belfast | Vasque absente : le groupe CSG (prisme − prisme + révolution de la bonde) échoue, la révolution est invalide. **Régression** : la vasque sortait au premier contrôle, avant les corrections 7 à 9. Isolée à cet objet sur les 309. | Grave, passé en Avancé |
+| ~~Evier Belfast~~ (corrigé le 06/12, ca33282, vu dans Rhino 9) | Vasque absente : le groupe CSG (prisme − prisme + révolution de la bonde) échoue, la révolution est invalide. **Régression** : la vasque sortait au premier contrôle, avant les corrections 7 à 9. Isolée à cet objet sur les 309. | Grave, passé en Avancé |
 | Luminaires de plafond (Lustre, Spot 04, Ventilateur de plafond, Lampes fluorescentes, Plafonnier 01, Suspension, Applique, Spot encastré) | Ils pendent sous leur origine (convention Archicad : origine au plafond). Posés au sol dans Rhino, ils s'enfoncent sous le plancher. | Gênant |
 | Chaise design 2 | Deux petites pièces flottent au-dessus de la chaise (capture g4) | Mineur |
 | Lave linge | Trois prismes strictement identiques | Mineur, invisible |
 | Mobilier de bureau (Bureaux linéaires, Îlot de bureaux, Chaise de bureau 1/2/5) | Encore 8 à 40 pièces invalides par objet (révolutions de `officeChair_m`). À l'écran, l'ensemble est juste (capture g2). | Mineur |
-| Stores californiens | Seul le rail sort : les 18 lames sont des blocs de cote 0 avec les valeurs par défaut | À vérifier : réglage par défaut ou défaut ? |
+| ~~Stores californiens~~ (corrigé, ca33282, vu dans Rhino 9 : 18 lames) | Seul le rail sort : les 18 lames sont des blocs de cote 0 avec les valeurs par défaut | À vérifier : réglage par défaut ou défaut ? |
 
 **Luminaires de plafond : pose « au plafond » codée** (accord d'Hubert, 05/12 au soir ; `rhino/gdl_plafond.py`, appelé par `rhino/gdl.py`).
 
@@ -74,7 +74,7 @@ Les trois premières conditions retiennent 17 objets :
 - Lampe de bureau 01 à 05 ;
 - Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond.
 
-La 4ᵉ condition doit écarter les lampes de bureau et les halogènes posés sur un meuble. Liste attendue : Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond. Elle n'est **pas encore confirmée dans Rhino** (voir c).
+La 4ᵉ condition doit écarter les lampes de bureau et les halogènes posés sur un meuble. Liste attendue : Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond. **Confirmé dans Rhino 9 le 06/12** : Lampe fluorescente, Lustre, Plafonnier 01, Spot 04, Spot encastré, Suspension, Ventilateur de plafond retenus ; les 10 lampes de bureau et halogènes écartés (point haut au-dessus de l'origine).
 
 À la pose, Curiosity demande la hauteur sous plafond en mètres (2,50 m par défaut, retenue pendant la session). On clique le point au sol sous le luminaire, puis la direction. Le point haut de l'objet est placé à cette hauteur au-dessus du point cliqué. La géométrie n'est pas modifiée. La reprise par `Curiosity` (Options) garde la position, donc la cote. `gdl_core.py` et `plugin/Curiosity.cs` ne sont pas modifiés.
 
@@ -90,8 +90,7 @@ La 4ᵉ condition doit écarter les lampes de bureau et les halogènes posés su
 - Table ronde 03 passe de 12 à 17 pièces avec la correction 9 (coupe d'une surface ouverte), sans capture.
 - Fenêtre d'options et sélecteur (corrections 1 à 4) : vérifiés seulement hors Rhino, en comptant les champs produits. Je n'ai pas ouvert la fenêtre à l'écran, ni testé l'aperçu ou l'annulation (Ctrl+Z).
 - Variantes réalistes (autres valeurs que celles par défaut) : non essayées.
-- Pose au plafond : rien n'est vu à l'écran. La règle (quels objets sont retenus), la cote obtenue, la question posée à la pose, la reprise par Options et Ctrl+Z restent à vérifier ; la sonde est prête pour la prochaine séance Rhino.
-- Evier Belfast (correction `_csg`), Stores californiens (BLOCK d'épaisseur nulle) et les apports de la recette dans `gdl_scene.py` (commit ca33282) : codés hors Rhino, pas encore contrôlés.
+- Pose au plafond : règle et cote vérifiées dans Rhino 9 le 06/12 (sonde : les 7 luminaires attendus retenus, point haut à 2,50 m ; lampes de bureau et halogènes écartés). Pas vus : la question posée à la pose, la reprise par Options et Ctrl+Z, qui demandent des clics (test 7).
 - Captures : un document partagé contenait des garde-corps d'une autre branche, visibles en arrière-plan sur les captures.
 
 ## (d) Tests pour Hubert
