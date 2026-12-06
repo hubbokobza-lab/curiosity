@@ -191,8 +191,8 @@ def principal():
         boites.append(pieds(u"sabre sous un rectangle à coins arrondis", "sabre", arr, 0.30))
     lfo = dict(M.nouveau_module("rampe"), nom="Rampe")
     mod = {"actif": 1, "modules": [lfo],
-           "liens": [dict(M.nouveau_lien("Rampe", "pied", "haut"), profondeur=0.05),
-                     dict(M.nouveau_lien("Rampe", "pied", "inclinaison"), profondeur=14.0)]}
+           "liens": [M.nouveau_lien("Rampe", "pied", "haut", bornes=M.cible("haut", "", 0.03, 0.08, 0.005)[2]),
+                     M.nouveau_lien("Rampe", "pied", "inclinaison", bornes=M.cible("inclinaison", "", 0.0, 15.0, 1.0)[2])]}
     boites.append(pieds(u"tourné modulé (section et inclinaison en rampe)", "tourne",
                         poly([(2.0, y, 0.20), (4.4, y, 0.20), (4.4, y + 0.6, 0.20), (2.0, y + 0.6, 0.20)]), 0.20,
                         {"pied_portee": 0.5, "modulation": mod}))
@@ -254,7 +254,7 @@ def principal():
     boites.append(corniche(u"bandeau sur une droite en pente", "bandeau",
                            rg.LineCurve(P(3.6, YW, 0.2), P(4.8, YW, 0.7)), {"corniche_emploi": "cimaise"}))
     lfo = dict(M.nouveau_module("lfo"), nom="LFO", periodes=3.0)
-    mod = {"actif": 1, "modules": [lfo], "liens": [dict(M.nouveau_lien("LFO", "corniche", "saillie"), profondeur=0.04)]}
+    mod = {"actif": 1, "modules": [lfo], "liens": [M.nouveau_lien("LFO", "corniche", "saillie", bornes=M.cible("saillie", "", 0.05, 0.16)[2])]}
     boites.append(corniche(u"gorge modulée (saillie en sinus)", "gorge",
                            poly([(5.4, YW, 0.4), (7.4, YW, 0.4), (7.4, YW + 0.8, 0.4)], False), {"modulation": mod}))
     groupe("corniches_variantes_2", boites, "corniche")
