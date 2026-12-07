@@ -1,0 +1,180 @@
+# Générateur : disposition dans une emprise (06/12)
+
+Demande d'Hubert : ne plus placer les objets un par un (cadres au mur, vitrines, luminaires, végétation), avec **un seul outil commun**.
+
+On trace une courbe fermée, ou on prend une surface plane : c'est l'**emprise**. On lance Curiosity → Dispositions mobilier → **Disposition dans une emprise**, on choisit une variante, puis on désigne l'emprise. Curiosity la remplit.
+
+Le résultat est un seul objet Curiosity, fait d'instances de blocs.
+
+| Fichier | Rôle |
+|---|---|
+| `rhino/gdl_emprise.py` | Calcul en Python pur : plan de l'emprise, refus, mode serré, mode semis. Contrôlé par `tools/test_emprise.py`. |
+| `rhino/gdl_disposer.py` | Partie Rhino : sélection de l'emprise, fenêtre, éléments, blocs, modulation, interface de branchement. |
+| `rhino/gdl.py` | Entrée dans le sélecteur ; réouverture des options d'un objet posé. |
+| `docs/disposition-interface.md` | Comment une autre branche (cadres, végétation, armoire) fournit ses éléments. |
+
+Base : `origin/recette` intégrée (avance rapide jusqu'à `7cc0078`).
+
+## Ce que fait l'outil
+
+### Entrée
+
+Une courbe fermée plane, ou une surface plane d'une seule face. Le plan peut être :
+
+- **horizontal** (sol, plafond) : la normale est vers le haut ;
+- **vertical** (mur) : x le long du mur, y vers le haut, l'avant des éléments du côté où la courbe tourne. « Poser de l'autre côté » inverse ce côté.
+
+Les courbes lisses sont découpées en segments (5 mm, 5°). **Chaque refus est expliqué** dans une boîte de message :
+
+| Cas | Message |
+|---|---|
+| Courbe ouverte | « La courbe n'est pas fermée : fermez-la (commande Fermer ou JoindreCourbes)… » |
+| Courbe gauche | « La courbe n'est pas plane (écart au plan : 99 mm). Tracez-la dans un plan : le sol, un mur, un plafond. » |
+| Courbe qui se recoupe | position du croisement |
+| Emprise minuscule | taille de l'emprise |
+| Points alignés | « n'entoure aucune surface » |
+| Polysurface ou volume | à refaire avec une surface d'une seule face |
+
+### Mode serré (« nesting »)
+
+Rectangles de tailles variées. La liste des tailles est saisie dans la fenêtre, par exemple `0.3x0.4 0.5x0.7…` (largeur × hauteur sur un mur, largeur × profondeur au sol). L'écart et la marge au bord sont réglables, sans chevauchement ni débord.
+
+Quatre stratégies :
+
+- **Rangées alignées** (en bas, au centre ou en haut) : bandes de la hauteur du plus grand élément, remplies de gauche à droite.
+- **Grille** : cellules à la taille du plus grand élément, centrées dans l'emprise.
+- **Accrochage « salon »** : colonnes d'un ou deux éléments centrées sur un axe horizontal (hauteur réglable), posées du milieu vers les bords. C'est l'accrochage d'une galerie autour de 1,50 m.
+- **Aléatoire tassé** : chaque élément tiré au hasard va au point libre le plus bas, puis le plus à gauche, puis se tasse.
+
+Le **tirage n°** (graine) donne une autre variante en un clic. Un nombre maximal d'éléments est réglable.
+
+### Mode semis
+
+Points répartis :
+
+- **aléatoire** : distance minimale entre deux points (Poisson), densité en éléments par m² ;
+- **trame droite** ou **en quinconce** : avec un désordre de 0 à 1.
+
+On peut **mélanger** jusqu'à trois éléments (A, B, C) selon leurs parts, et faire varier leur **taille** (± %) et leur **rotation** (± °). Les éléments restent dans l'emprise : leur centre est tenu à une demi-diagonale du bord. Avec « **Éléments sans contact** » (coché par défaut), la distance minimale est relevée à leur taille, quelle que soit leur rotation.
+
+« **Plafond : suspendre** » accroche le dessus de l'élément au plan, pour les suspensions.
+
+### Éléments
+
+Chaque élément vient du bouton « Choisir un bloc… » commun. Ce peut être :
+
+- un objet de la bibliothèque, mis à la taille de sa place (A, B, ZZYZX) ;
+- un bloc Rhino, à sa taille, ou ajusté aux tailles demandées en réglage avancé ;
+- une géométrie désignée après OK ;
+- le **gabarit** (une simple boîte, par défaut pour essayer) ;
+- un élément fourni par une autre branche (`gen:<nom>`).
+
+Les objets proposés par défaut sont les objets d'Archicad 27 qui font l'usage : `Tableau 27`, `Vitrine 27`, `Suspension 27`. Pour la végétation, c'est le gabarit, en attendant la branche végétation.
+
+### Modulation
+
+L'onglet Modulation commun, rôle « Disposition », fait varier selon la position (u, v dans la boîte de l'emprise, p en mètres) :
+
+| Mode | Réglages modulables |
+|---|---|
+| Serré | écart, taille |
+| Semis | densité, distance minimale, taille, rotation |
+
+S'y ajoute la **couleur** de chaque élément. Les **bornes et les pas** sont déclarés par `M.cible` (interface de `origin/recette`, 59a5e21) : ils deviennent les champs Minimum, Maximum et Pas du branchement (écart ÷ 2 à × 2 par pas de 1 cm, taille 0,7 à 1,3 par 0,05, densité ÷ 2 à × 2, rotation ± 180° par 15°). Les modules euclidien et séquenceur s'y branchent comme les autres : un E(3, 8) sur l'écart donne des cadres groupés par trois.
+
+### Léger
+
+Une définition de bloc par élément et par taille, posée en instances : 35 cadres de six tailles donnent 5 blocs ; un semis de 40 plantes donne 1 bloc.
+
+### Régénération
+
+L'objet garde :
+
+- l'id de sa courbe (texte utilisateur « Curiosity Emprise » et réglage `courbe_id`) ;
+- son contour ;
+- tous ses réglages.
+
+En rouvrant ses options (objet sélectionné, commande Curiosity), on relit la courbe si elle a changé ; si elle a été effacée, on garde le contour mémorisé.
+
+## (a) Ce qui marche
+
+### Vu dans Rhino 9
+
+Le 06/12 à 21h09, piloté par Almond, sans fenêtre (réglages passés par script). Les courbes étaient dans le calque `dispositions-emprise`, loin du modèle (x ≥ 300 m) ; tout a été retiré ensuite (calque, 20 objets, 23 définitions). Captures : `travail/revue/dispositions/emprise_*.png`.
+
+| Essai | Éléments | Blocs | Temps | Contrôle en plan |
+|---|---|---|---|---|
+| Cadres, accrochage salon, `Tableau 27`, mur 4 × 2,5 m | 8 | 4 | 4,8 s (1re exécution GDL) | 0 chevauchement, 0 débord |
+| Cadres en rangées centrées, gabarit | 22 | 5 | < 0,1 s | 0 / 0 |
+| Cadres aléatoire tassé, graine 2 | 35 | 5 | 0,9 s | 0 / 0 |
+| Vitrines tassées, `Vitrine 27` + un bloc du modèle, pièce en L 6 × 5 m, circulation 0,9 m | 5 | 4 | 9,3 s (GDL) | 0 / 0 |
+| Vitrines en grille | 2 | 1 | < 0,1 s | 0 / 0 |
+| Luminaires, trame, `Suspension 27` suspendue sous un plafond de 8 × 6 m | 6 | 1 | 4,4 s (GDL) | 0 débord |
+| Luminaires en quinconce, désordre 0,3 | 7 | 1 | < 0,1 s | 0 débord |
+| Végétation, semis aléatoire, cercle de 2 m | 17 | 1 | 0,3 s | 1 débord (voir b) |
+| Végétation, densité modulée par une rampe (dense à gauche) | 40 | 1 | 0,2 s | 0 débord |
+| Courbe ouverte, courbe gauche | — | — | — | refus avec le bon message |
+
+À l'écran (captures) :
+
+- les tableaux sont alignés sur l'axe du mur, dos au mur ;
+- les rangées et le tassé remplissent le mur sans se toucher ;
+- les vitrines laissent la circulation ;
+- les suspensions pendent sous le plafond.
+
+Au premier essai, des éléments du semis débordaient de l'emprise (4 et 9). C'est corrigé : la marge vaut au moins la demi-diagonale de l'élément. Revu dans Rhino : 1 et 0.
+
+### Hors Rhino
+
+`python3 tools/test_emprise.py` : 4 formes (mur, pièce en L, triangle, cercle) × 4 stratégies × 3 graines, plus le semis aléatoire, en trame et en quinconce, la densité modulée et 4 refus. Aucun chevauchement, aucun débord ; la graine change bien la disposition.
+
+Remplissage du mur 4 × 2,5 m :
+
+| Stratégie | Remplissage |
+|---|---|
+| Tassé | 66 % |
+| Rangées | 45 % |
+| Grille | 25 % |
+| Salon | 17 % |
+
+## (b) Ce qui reste
+
+| Point | Gravité |
+|---|---|
+| **Accrochage salon sur une seule rangée** le plus souvent : la colonne de deux n'apparaît que pour deux petits cadres. Un vrai mur de galerie demanderait des grappes sur 2 ou 3 rangs autour de l'axe. | moyenne |
+| **Grille peu remplie** avec des tailles très différentes : les cellules sont à la taille du plus grand élément (25 %). C'est le comportement attendu d'une grille ; la stratégie Rangées ou Tassé remplit mieux. | faible |
+| **Un débord sur le cercle** en semis : le contrôle porte sur la boîte de l'élément tourné, plus grande que l'élément ; probablement pas un vrai débord. | faible |
+| **Régénération automatique** quand on modifie la courbe : non. Il faut rouvrir les options. Le mécanisme commun (Historique de Rhino ou lien tenu par Curiosity) est à l'étude dans la branche escaliers ; l'objet garde déjà l'id de sa courbe. | à brancher |
+| **Bornes et pas déclarés par le générateur** : fait le 06/12 au soir avec `M.cible`. Au passage, une densité modulée au-dessus de la valeur réglée était plafonnée à celle-ci : corrigé (le semis vise la densité moyenne et éclaircit selon d / maximum). Vérifié hors Rhino (`tools/test_emprise.py`), pas dans Rhino. | fait |
+| **Encombrement réel** d'un élément de générateur (`encombrement`) : déclaré dans l'interface, mais pas encore utilisé (la boîte est mesurée sur la géométrie). | faible |
+
+## (c) Non vérifié
+
+- **La fenêtre d'options n'a pas été vue** : Almond ne l'affiche pas. Les onglets Emprise / Serré / Semis / Éléments, l'aperçu et les vignettes « Choisir un bloc… » restent à voir (essais 1 et 2 ci-dessous).
+- **L'option « Éléments sans contact »**, ajoutée après l'essai (les gabarits de végétation tournés se touchaient avec une distance de 0,6 m pour 0,5 m de côté) : testée hors Rhino seulement, Rhino étant repris par la session végétation.
+- **La pose par la commande Curiosity**, c'est-à-dire la sélection de la courbe et la boîte de refus : seule la fonction a été appelée par script.
+- **Rhino 7 (IronPython)** : non essayé. Le code évite f-strings, annotations et `csv`, et passe `verif_py27`.
+- **Une surface plane comme emprise** : non essayée (seulement des courbes).
+- **Un élément de générateur branché** (`gen:`) : aucune branche n'en fournit encore. Le chemin est écrit, mais pas exercé.
+
+## (d) Tests pour Hubert
+
+1. **Cadres au mur.**
+   - Gestes : dans une vue de face, tracer un rectangle de 4 × 2,5 m sur un mur. Lancer Curiosity → Dispositions mobilier → Disposition dans une emprise → « Cadres au mur ». Cliquer le rectangle.
+   - On doit voir : la fenêtre, avec l'aperçu de 8 tableaux environ centrés sur l'axe du mur.
+   - Ensuite : changer « Tirage n° » de 1 à 2, puis à 3. On doit voir une autre suite de tailles. OK : les tableaux sont posés dos au mur, sans se toucher, dans le rectangle.
+2. **Stratégies.**
+   - Gestes : objet sélectionné, relancer Curiosity. Onglet Serré → Stratégie « Aléatoire tassé », puis « Rangées alignées » et Alignement « En haut ».
+   - On doit voir : un mur rempli aux deux tiers, sans chevauchement ; puis des rangées dont les cadres s'alignent par le haut.
+3. **Vitrines.**
+   - Gestes : tracer au sol le contour d'une pièce (une forme en L). Choisir la variante « Vitrines dans une pièce ».
+   - On doit voir : des vitrines séparées de 90 cm, à 60 cm des murs. Changer « Écart entre éléments » à 0,6 m : il y en a davantage.
+4. **Luminaires.**
+   - Gestes : tracer un rectangle de 8 × 6 m à 3 m de haut. Choisir « Luminaires sur une trame ».
+   - On doit voir : des suspensions sous le plan, tous les 2 m. Onglet Semis → Répartition « Trame en quinconce », puis désordre 0,3.
+5. **Végétation et modulation.**
+   - Gestes : tracer un cercle au sol, choisir « Végétation ». Onglet Éléments → Élément A → « Choisir un bloc… » : prendre un bloc du fichier. Onglet Modulation : ajouter un module Rampe et le brancher sur Disposition · Densité, profondeur −1.
+   - On doit voir : des éléments plus serrés d'un côté que de l'autre, sans contact entre eux.
+6. **Refus et retour en arrière.**
+   - Gestes : lancer la disposition sur une courbe ouverte.
+   - On doit voir : « La courbe n'est pas fermée… ». Puis, sur une disposition posée, Ctrl+Z (Cmd+Z) : elle doit disparaître en un pas.

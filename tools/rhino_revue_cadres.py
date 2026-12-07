@@ -4,7 +4,7 @@
 tools/rhino_revue_cadres_py3.py (Python 3 de Rhino 8 et 9).
 
 Pose 120 m sous l'origine, sur un calque « revue cadres » : les 8 modèles, un cadre sur rectangle
-(puis rectangle agrandi et mise à jour), un sous-verre et un cadre à plat, un mur d'accrochage modulé.
+(puis rectangle agrandi et mise à jour), un cadre à plat, une disposition dans une emprise.
 Contrôle chaque pièce (solide fermé et valide), compte les pièces, chronomètre, construit les fenêtres
 de réglages sans les montrer, enregistre les captures dans travail/revue/cadres/, puis retire tout
 (objets, définitions de blocs, matériaux, calque) et rend la vue. Aucune fenêtre modale.
@@ -45,7 +45,6 @@ def ecrire():
 def revue():
     import gdl_core as core
     import gdl_cadre as C
-    import gdl_cadre_mur as MUR
     import gdl_cadre_images as IMG
     doc = sc.doc
     k = core.unit_factor(doc)
@@ -157,48 +156,6 @@ def revue():
         note("  rectangle à plat 0,70 × 0,50 -> %.3f × %.3f, face %s ; image de l'utilisateur : %s" % (
             dims[0] / k, dims[1] / k, plan.ZAxis, os.path.basename(perso)))
 
-        # 4. mur d'accrochage modulé
-        note("")
-        note("4. Mur d'accrochage (démonstration), 4,5 × 2,4 m, 16 cadres demandés")
-        zone = rg.Polyline([P(12.3, 0, 0.2), P(16.8, 0, 0.2), P(16.8, 0, 2.6), P(12.3, 0, 2.6), P(12.3, 0, 0.2)]).ToNurbsCurve()
-        zid = doc.Objects.AddCurve(zone, attr)
-        s = MUR.spec()
-        v = core.defaults_of(s["tabs"], s["general"])
-        v.update({"nombre": 16, "ecart": 0.07, "motif": "tous", "graine": 5, "tirage": 4, "fmt_min": "24x30", "fmt_max": "50x70"})
-        v["modulation"] = {"actif": 1,
-                           "modules": [{"nom": "Rampe 1", "type": "rampe", "rampe": "u", "bipolaire": 0},
-                                       {"nom": "LFO 1", "type": "lfo", "forme": "sinus", "periodes": 2.0, "axe": "u",
-                                        "phase": 0.0, "bipolaire": 0}],
-                           "liens": [{"module": "Rampe 1", "role": "cadre", "param": "finition", "mode": "bornes",
-                                      "min": 0, "max": 5, "pas": 1.0, "entier": True},
-                                     {"module": "LFO 1", "role": "cadre", "param": "baguette_largeur", "mode": "bornes",
-                                      "min": 0.015, "max": 0.07, "pas": 0.005},
-                                     {"module": "LFO 1", "role": "cadre", "param": "pp_largeur", "mode": "bornes",
-                                      "min": 0.08, "max": 0.02, "pas": 0.005}]}
-        ids, demandes, duree = MUR.generer(doc, zid, v)
-        pieces = sum(len(doc.Objects.FindId(i).InstanceDefinition.GetObjects()) for i in ids)
-        note("  %d cadres posés sur %d, %d pièces en tout, %.1f s" % (len(ids), demandes, pieces, duree))
-        import json
-        for i in ids:
-            w = json.loads(doc.Objects.FindId(i).Attributes.GetUserString(core.USER_PARAMS))
-            note("    %.2f × %.2f  %-7s baguette %.3f  passe-partout %.3f  %s" % (
-                w["largeur"], w["hauteur"], w["finition"], w["baguette_largeur"], w["pp_largeur"], w.get("image", "")))
-        # chevauchements : boîtes des cadres dans le plan du mur
-        bbs = [doc.Objects.FindId(i).Geometry.GetBoundingBox(True) for i in ids]
-        chev = 0
-        for a in range(len(bbs)):
-            for b in range(a + 1, len(bbs)):
-                if bbs[a].Min.X < bbs[b].Max.X - 1e-6 and bbs[b].Min.X < bbs[a].Max.X - 1e-6 and \
-                        bbs[a].Min.Z < bbs[b].Max.Z - 1e-6 and bbs[b].Min.Z < bbs[a].Max.Z - 1e-6:
-                    chev += 1
-        zb = zone.GetBoundingBox(True)
-        dehors = sum(1 for q in bbs if q.Min.X < zb.Min.X - 1e-6 or q.Max.X > zb.Max.X + 1e-6 or
-                     q.Min.Z < zb.Min.Z - 1e-6 or q.Max.Z > zb.Max.Z + 1e-6)
-        note("  chevauchements : %d ; cadres hors du rectangle : %d" % (chev, dehors))
-        ids2, _d, duree2 = MUR.generer(doc, zid, v)
-        note("  régénération sur le même rectangle : %d cadres, %.1f s (blocs réutilisés), anciens retirés : %s" % (
-            len(ids2), duree2, all(doc.Objects.FindId(i) is None for i in ids)))
-
         # 4 bis. disposition serrée commune (gdl_disposer) avec des cadres pour éléments
         note("")
         note("4 bis. Disposition dans une emprise (branche dispositions), éléments « Cadre »")
@@ -237,7 +194,7 @@ def revue():
         # 5. fenêtres de réglages : construites sans être montrées
         note("")
         note("5. Fenêtres de réglages (construites, non montrées)")
-        for titre, sp in (("cadre", C.spec("Dorée à gorge")), ("mur", MUR.spec())):
+        for titre, sp in (("cadre", C.spec("Dorée à gorge")),):
             try:
                 tabs = list(sp["tabs"])
                 import gdl_modulation_fenetre
@@ -290,8 +247,6 @@ def revue():
         capture("4-profils-pres", (0.5, 0, 3.3), (-0.3, -0.9, 3.85))
         capture("10-toile-ovale-rond", (7.1, 0, 1.5), (5.6, -2.4, 1.8))
         capture("5-rectangle-et-plat", (11.0, -0.6, 0.9), (11.0, -4.2, 1.9))
-        capture("6-mur", (14.55, 0, 1.4), (14.55, -6.2, 1.5))
-        capture("7-mur-biais", (14.0, 0, 1.4), (10.9, -3.2, 1.8))
         capture("9-disposition-emprise", (14.55, 0, 4.55), (14.55, -6.8, 4.4))
         capture("8-sous-verre-pres", (1.75, 0, 1.75), (1.3, -0.55, 1.95))
     finally:

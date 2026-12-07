@@ -152,3 +152,24 @@ Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai
     va de 4 à 7,9 m, et les trois cuisines d'essai sont dans cette plage.
   - La cuisine de Francfort de Margarete Schütte-Lihotzky (1926), pour l'enchaînement
     évier – plan – cuisson le long d'un mur.
+
+## Ajout du 06/12, 21 h 30 — modulateurs et remplacement qui change la largeur
+
+- **Fusion de `origin/recette` (59a5e21).** Les réglages modulables sont déclarés (`spec["modulation"] = cibles`), avec leurs bornes et leur pas :
+  - **Meubles bas de remplissage, Largeur** : 30 à 90 cm, pas de 15 cm, élément par élément le long du tracé. Les modules fixes (évier, plaques, électroménager, colonnes, modules épinglés) gardent leur place. Chaque course de remplissage est redécoupée, et le dernier meuble de la course prend le reste.
+  - **Meubles hauts, Hauteur au-dessus du plan de travail** : 45 à 75 cm, pas de 5 cm, élément par élément.
+  - **Cuisine** : profondeur de 55 à 70 cm par pas de 5 cm, épaisseur du plan de travail de 2 à 6 cm par pas de 1 cm. Ces deux réglages prennent une seule valeur pour toute la cuisine : celle du début du tracé.
+  - La hauteur sous le plan de travail n'est pas proposée : les meubles Archicad la gardent à 90 cm.
+- **Remplacement qui change la largeur.** Les choix d'un module proposent « Évier 80 cm au lieu de 60 (les voisins s'ajustent) ». Les largeurs disponibles par type :
+
+  | Type | Largeurs |
+  |---|---|
+  | Meuble bas | 30, 45, 60, 75, 90 cm |
+  | Évier | 60, 80, 90, 120 cm |
+  | Plaques | 60, 75, 90 cm |
+  | Lave-vaisselle | 45, 60 cm |
+  | Colonne | 45, 60 cm |
+
+  Quand le module s'élargit, la fileuse cède sa place en premier, puis les meubles de remplissage les plus proches se réduisent à une largeur standard ou sont retirés. Quand il rétrécit, le voisin contigu s'élargit, sinon un meuble standard est ajouté, puis une fileuse pour le jeu. Une largeur qui ne tient pas dans le tronçon n'est pas proposée. Le module changé reste sélectionné.
+- **Tests.** `tools/test_cuisine.py` : 50 tests réussis, 0 échec. `tools/test_modulation.py` : OK. `tools/verif_py27.py` : OK.
+- **Non vérifié dans Rhino.** Le script `tools/essai_cuisine_modulation.py` est prêt (cuisine en I de 6 m modulée, évier de 80 cm, mesures et capture), mais il n'a pas été lancé. L'onglet Modulation de la fenêtre de cuisine n'a pas été ouvert. La couleur, proposée d'office par l'onglet, n'est pas appliquée aux pièces de cuisine.

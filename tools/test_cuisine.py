@@ -226,5 +226,62 @@ v3["haut"] = "bloc:Mes hauts"
 noms3 = [g[0][1] for g in K.build(v3) if g[2] == "bloc"]
 verifie(noms3.count("Mes hauts") == 4 and "Armoire murale bloc 27" not in noms3, "tous les hauts remplacés par un bloc")
 
+# --- largeurs : remplacement qui change la largeur, modulation (06/12, 21 h 30) ---
+t0 = [C.module("frigo", 0.6, 1), C.module("bas", 0.6), C.module("evier", 0.6, 1), C.module("lave_vaisselle", 0.6, 1),
+      C.module("bas", 0.6), C.module("fileuse", 0.2)]
+lg = lambda t: round(sum(float(m["l"]) for m in t), 4)
+r = C.changer_largeur(t0, 2, 1.2, 3.2)
+verifie(r is not None and lg(r) == 3.2 and [m["type"] for m in r if m["type"] != "fileuse"][:3] == ["frigo", "evier", "lave_vaisselle"],
+        "évier de 120 : le meuble bas voisin est retiré, la longueur tient")
+r = C.recalculer(C.changer_largeur(t0, 2, 0.8, 3.2), 3.2)
+verifie([(m["type"], m["l"]) for m in r] == [("frigo", 0.6), ("bas", 0.6), ("evier", 0.8), ("lave_vaisselle", 0.6),
+                                               ("bas", 0.6)], "évier de 80 : la fileuse cède sa place d'abord")
+r = C.changer_largeur(t0, 4, 0.3, 3.2)
+verifie(lg(r) == 3.2 and [(m["type"], m["l"]) for m in r][4:6] == [("bas", 0.3), ("bas", 0.3)],
+        "meuble de 60 réduit à 30 : un meuble de 30 comble")
+verifie(C.changer_largeur([C.module("evier", 0.6, 1), C.module("plaques", 0.6, 1)], 0, 0.9, 1.2) is None,
+        "plus large sans place : refusé")
+f = lambda k, s: (0.9, 0.3)[k % 2]
+r, _k = C.moduler_largeurs(t0, f)
+verifie(lg(r) == 3.2 and all(m["type"] != "bas" or 0.3 - 1e-6 <= m["l"] <= 0.9 + 1e-6 for m in r)
+        and [m["type"] for m in r if C.remplissage(m) is False] == ["frigo", "evier", "lave_vaisselle"],
+        "modulation des largeurs : modules fixes gardés, longueur tenue, largeurs bornées")
+verifie(C.moduler_largeurs(r, f)[0] == r, "modulation des largeurs idempotente")
+# par la cuisine : un euclidien E(1, 2) sur « Largeur » (bornes 30 à 90 cm, pas de 15)
+import gdl_modulation as M
+cib = dict((role, dict((c[0], c[2]) for c in cs)) for role, _lab, cs in K.cibles(v))
+verifie(cib["modules"]["largeur"]["min"] == 0.3 and cib["modules"]["largeur"]["pas"] == 0.15
+        and "ecart" in cib["hauts"] and "profondeur" in cib["cuisine"], "réglages modulables déclarés avec bornes et pas")
+verifie(K.spec().get("modulation") is K.cibles, "spec : onglet Modulation")
+mod = M.vide()
+mod["actif"] = 1
+eu = M.nouveau_module("euclidien")
+eu.update({"pas": 2, "impulsions": 1, "rotation": 0, "cadence": "indice"})
+mod["modules"] = [eu]
+mod["liens"] = [M.nouveau_lien(eu["nom"], "modules", "largeur", cib["modules"]["largeur"])]
+vm = dict(v)
+vm["modulation"] = mod
+vm = K.constrain(vm)
+ls = [m["l"] for t in vm["modules"]["troncons"] for m in t if m["type"] == "bas"]
+verifie(all(0.3 - 1e-6 <= x <= 0.9 + 1e-6 for x in ls) and ls != [m["l"] for t in v["modules"]["troncons"] for m in t
+        if m["type"] == "bas"], "largeurs modulées dans la cuisine (le dernier de chaque course prend le reste) : %s" % ls)
+verifie(K.constrain(vm)["modules"]["troncons"] == vm["modules"]["troncons"], "cuisine modulée stable d'un recalcul à l'autre")
+vv = dict(v)
+vv["modulation"] = M.vide()
+verifie(K.constrain(vv)["modules"]["troncons"] == v["modules"]["troncons"] and "modulation" not in K.constrain(vv),
+        "onglet Modulation laissé vide : même cuisine")
+# remplacement qui change la largeur, par les choix du module
+cle = ("m", 0, [k for k, m in enumerate(v["modules"]["troncons"][0]) if m["type"] == "evier"][0])
+ch = [c for c in K.choix_pour(v, cle) if u"au lieu de" in c[0]]
+verifie(any(u"80 cm au lieu de 60" in c[0] for c in ch), "choix : évier de 80 cm proposé (%d largeurs)" % len(ch))
+lab, fn = [c for c in ch if u"80 cm" in c[0]][0]
+v4 = K.appliquer(v, fn)
+c4 = K.cle_choisie(v4, cle)
+m4 = v4["modules"]["troncons"][0][c4[2]]
+verifie(m4["type"] == "evier" and abs(m4["l"] - 0.8) < 1e-6 and "_choisi" not in m4,
+        "évier de 80 posé et retrouvé pour la sélection")
+verifie(abs(sum(m["l"] for m in v4["modules"]["troncons"][0]) - sum(m["l"] for m in v["modules"]["troncons"][0])) < 1e-6,
+        "le tronçon garde sa longueur")
+
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

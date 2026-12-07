@@ -47,9 +47,9 @@ gh release create images-1 travail/images/*.jpg --repo hubbokobza-lab/curiosity 
 |---|---|
 | `rhino/gdl_cadre.py` | Le générateur : tracé, profils, pièces, matériaux, bloc, pose, modification, mise à jour sur rectangle. |
 | `rhino/gdl_cadre_images.py` | La banque : liste, tirage par motif et graine, téléchargement, recadrage. Sans Rhino. |
-| `rhino/gdl_cadre_mur.py` | Mur d'accrochage, **démonstration provisoire** (voir « Disposition »). |
+| `rhino/gdl_cadres.py` | Branchement sur la disposition dans une emprise (`DISPOSABLES`) et cibles de modulation. |
 | `rhino/cadre_maj.py` | Script qui remet tous les cadres sur leur rectangle modifié. |
-| `rhino/gdl.py` | Entrées « Cadre » et « Mur de cadres » au sélecteur, catégorie « Cadres et tableaux ». |
+| `rhino/gdl.py` | Entrée « Cadre » au sélecteur (11 modèles), catégorie « Cadres et tableaux ». |
 | `tools/banque_images.py` | Constitution de la banque et de sa liste. |
 | `tools/rhino_revue_cadres.py` | Revue dans Rhino : pose, contrôles, captures, ménage. |
 
@@ -61,8 +61,10 @@ gh release create images-1 travail/images/*.jpg --repo hubbokobza-lab/curiosity 
   (courbe ouverte, parties courbes, pas 4 sommets, angles non droits).
 - **Format** : 13 formats courants (10 × 15 à 70 × 100, A4, A3, deux carrés) ou sur mesure, portrait
   ou paysage ; les dimensions sont au choix hors tout ou celles de la feuille (le cadre s'ajoute autour).
-- **Type** : cadre à baguette, ou sous-verre à pinces (carton de fond, verre, 4 pinces, 6 ou 8 au-delà
-  de 60 cm).
+- **Type** : cadre à baguette, sous-verre à pinces (carton de fond, verre, 4 pinces, 6 ou 8 au-delà
+  de 60 cm), ou toile sans cadre (châssis épais, image retournée en miroir sur les chants).
+- **Forme** : rectangulaire, ou ronde ou ovale (inscrite dans le format ; cadre à baguette seulement,
+  en maillage). **Miroir** : choix « Miroir » à la place de l'image.
 - **Baguette** : largeur 1 à 15 cm, profondeur 1,5 à 10 cm, six profils : plat, caisse américaine
   (toile flottante, sans verre ni passe-partout), doucine, dorée à gorge, jonc demi-rond, Art déco à
   gradins. Références : baguette plate des cadres d'atelier, caisse américaine des toiles sur châssis,
@@ -84,48 +86,59 @@ gh release create images-1 travail/images/*.jpg --repo hubbokobza-lab/curiosity 
   réutilisé. La baguette est faite de surfaces réglées entre les coupes d'onglet, sans opération
   booléenne.
 
-### Disposition : l'interface offerte à la branche `dispositions`
+### Disposition (outil commun de la branche `dispositions`)
 
-`docs/disposition-interface.md` n'existait pas encore sur `origin/dispositions` au moment d'écrire.
-Le générateur offre donc trois fonctions, à adapter quand l'interface sera fixée :
+Pas de répétition maison : le mur d'accrochage de démonstration a été retiré le 07/12. Les cadres sont
+branchés sur la disposition dans une emprise par `rhino/gdl_cadres.py`, liste `DISPOSABLES`
+(`docs/disposition-interface.md`) : onze éléments « Cadre : … », un par modèle. Le préréglage « Cadres
+au mur » de `gdl_disposer` les utilise à la place du « Tableau 27 » provisoire (chêne, noir à grand
+passe-partout, doré à gorge).
 
-```python
-import gdl_cadre
-gdl_cadre.encombrement(largeur, hauteur, reglages=None)   # -> (largeur, hauteur, profondeur) en mètres, sans Rhino ouvert
-gdl_cadre.fabriquer(doc, largeur, hauteur, reglages=None, rang=0)
-# -> {"definition": index du bloc, "nom": ..., "encombrement": (l, h, p), "origine": "centre, au mur", "valeurs": {...}}
-gdl_cadre.poser(doc, plan, largeur, hauteur, reglages=None, rang=0, courbe=None)   # -> identifiant de l'objet posé
-```
+- `gdl_cadres.cadre(dims, reglages)` fabrique le cadre à `A × ZZYZX` hors tout ; l'épaisseur `B` donne
+  la profondeur de la baguette. Il rend une seule géométrie, une référence au bloc du cadre : la
+  disposition ne transporte que des couleurs, le bloc imbriqué garde matériaux et image.
+- Fonctions directes, pour un autre appelant : `gdl_cadre.encombrement(l, h, reglages)`,
+  `gdl_cadre.fabriquer(doc, l, h, reglages, rang)`, `gdl_cadre.poser(doc, plan, l, h, reglages, rang, courbe)`.
 
-- `largeur`, `hauteur` : hors tout, en mètres. L'encombrement rendu est exactement cette taille
-  (sauf les pinces d'un sous-verre, qui débordent de 0,8 mm).
-- `reglages` : les réglages de la fenêtre (`type`, `profil`, `baguette_largeur`, `baguette_profondeur`,
-  `finition`, `verre`, `pp`, `pp_largeur`, `pp_bas`, `pp_couleur`, `motif`, `graine`, `fichier`).
-- `rang` : numéro du cadre dans la disposition ; il tire une image différente par cadre.
-- `plan` : centre du cadre sur le mur, X vers la droite, Y vers le haut, Z vers la pièce.
-- Le bloc a son origine au centre du cadre, au nu du mur ; le cadre est dans les y négatifs.
+Ce qui manque à l'outil commun pour un bel accrochage :
 
-Le mur d'accrochage de `rhino/gdl_cadre_mur.py` est une démonstration isolée : N cadres de formats
-tirés entre deux bornes, rangés en rangées centrées dans le rectangle sélectionné ; ceux qui ne tiennent
-pas ne sont pas posés, et la ligne de commande le dit. Chaque cadre reste un cadre ordinaire, modifiable
-seul. Les réglages du mur sont gardés sur le rectangle : relancer sur le même rectangle les reprend et
-remplace les cadres. Ce fichier est à supprimer quand `dispositions` appellera `fabriquer`.
+1. **Une image par cadre.** La disposition fait un bloc par élément et par taille : tous les cadres de
+   même taille montrent la même image. Il faudrait passer le numéro de l'occurrence à `objet`
+   (par exemple `dims["rang"]`), ou accepter un bloc par occurrence pour les éléments qui le demandent.
+2. **Des réglages modulés par élément.** Seuls l'écart et la taille sont modulables. Pour faire varier
+   baguette, passe-partout, format et finition d'un cadre à l'autre, `objet` devrait recevoir les
+   valeurs modulées des cibles que l'élément déclare.
+3. **Un vrai accrochage « salon ».** Attendu : plusieurs rangées autour d'un axe horizontal commun
+   (à 1,50 m du sol par défaut), les grands formats au centre et les petits autour, un écart constant
+   dans les deux sens (5 à 8 cm), le tout centré dans l'emprise ; et une variante « grille » où les
+   cadres d'une rangée sont alignés par le haut ou par l'axe.
 
 ### Modulateurs
 
-Rôle « cadre », le long de la suite des cadres du mur (u = 0 pour le premier, 1 pour le dernier).
-`docs/modulation-interface.md` n'existait pas encore sur `origin/modulation` ; j'utilise l'onglet
-Modulation actuel (`spec["modulation"]`) et je déclare les bornes dans `gdl_cadre.BORNES` :
+Les quatre réglages modulables sont déclarés par `gdl_cadres.cibles()` avec `M.cible`
+(`docs/modulation-interface.md`) ; `gdl_cadres.moduler(reglages, valeurs)` les applique dans leurs bornes.
 
 | Cible | Minimum | Maximum | Pas |
 |---|---|---|---|
 | Largeur de la baguette | 0,01 m | 0,12 m | 0,005 m |
 | Largeur du passe-partout | 0 m | 0,20 m | 0,005 m |
-| Format (rang dans la liste des 13 formats) | 0 | 12 | 1 |
-| Finition (rang : chêne, noyer, noir, blanc, laiton, doré) | 0 | 5 | 1 |
+| Format (rang dans la liste des 13 formats) | 0 | 12 | 1 (entier) |
+| Finition (rang : chêne, noyer, noir, blanc, laiton, doré) | 0 | 5 | 1 (entier) |
 
-L'utilisateur resserre ces bornes par lien dans l'onglet (Min., Max., Arrondi). Ce qui manque à
-l'interface commune : un moyen pour le générateur de **proposer** ses bornes et son pas dans l'onglet
-(aujourd'hui ils sont appliqués après coup, sans y être affichés).
+**Ces cibles ne sont branchées à aucun onglet aujourd'hui** : un cadre seul n'a rien de répété, et la
+disposition commune ne sait pas encore les transmettre (point 2 ci-dessus).
 
-RESULTATS
+## État au 07/12, 6 h 30
+
+**Rien n'a encore été vu dans Rhino.** Le créneau du 06/12 au soir n'a pas été obtenu avant la coupure.
+
+- Vérifié hors Rhino : compilation de tous les fichiers ; aucune construction propre à Python 3
+  (f-strings, annotations, `nonlocal`…) dans le code des cadres ; `tools/verif_py27.py` ;
+  `tools/test_modulation.py` ; lecture de la liste, tirage, taille et recadrage des images.
+- Non vérifié : toute la géométrie (solides fermés, onglets, cadre ovale en maillage), les matériaux
+  et les textures, la fenêtre de réglages, la pose sur rectangle et sa mise à jour, le branchement sur
+  la disposition, Rhino 7 et Rhino 9, le temps de génération et le nombre de pièces mesurés.
+- Prêt pour le créneau : `tools/rhino_revue_cadres.py` (IronPython) et `tools/rhino_revue_cadres_py3.py`
+  posent tout, contrôlent, capturent dans `travail/revue/cadres/` et nettoient.
+
+Les tests pour Hubert seront écrits après ce passage dans Rhino.

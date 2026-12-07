@@ -165,8 +165,14 @@ def _empreinte(dims, debout):
 # ----------------------------------------------------------------------------
 TAILLES_CADRES = "0.3x0.4 0.4x0.3 0.5x0.7 0.6x0.45 0.25x0.25 0.8x0.6"
 PRESETS = {
-    "cadres": {"mode": "serre", "strategie": "salon", "ecart": 0.06, "marge": 0.1, "element_a": R.GDL + "Tableau 27",
-               "tailles_a": TAILLES_CADRES, "epaisseur_a": 0.03},
+    # éléments de la branche cadres (gdl_cadres.DISPOSABLES) : baguette, image tirée de la banque libre
+    "cadres": {"mode": "serre", "strategie": "salon", "ecart": 0.06, "marge": 0.1,
+               "element_a": GEN + "Cadre : Baguette chêne", "proportion_a": 2.0,
+               "tailles_a": TAILLES_CADRES, "epaisseur_a": 0.025,
+               "element_b": GEN + "Cadre : Baguette noire, grand passe-partout", "proportion_b": 1.0,
+               "tailles_b": "0.4x0.5 0.5x0.7 0.5x0.4", "epaisseur_b": 0.025,
+               "element_c": GEN + "Cadre : Dorée à gorge", "proportion_c": 0.5,
+               "tailles_c": "0.5x0.6 0.7x0.5", "epaisseur_c": 0.04},
     "vitrines": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.6, "element_a": R.GDL + "Vitrine 27",
                  "tailles_a": "1.2x0.6 0.8x0.8 1.6x0.5", "epaisseur_a": 1.0},
     "luminaires": {"mode": "semis", "repartition": "trame", "densite": 0.25, "distance": 1.5, "marge": 0.6,
@@ -220,6 +226,7 @@ def _tabs():
             P("repartition", "Répartition", "choice", "aleatoire", options=list(E.REPARTITIONS)),
             P("densite", "Densité (éléments par m²)", "real", 1.0, 0.0, 50.0),
             P("distance", "Distance minimale entre deux éléments", "length", 0.5, 0.02, 20.0),
+            P("sans_contact", "Éléments sans contact (distance au moins égale à leur taille)", "bool", 1),
             P("var_taille", "Variation de taille (0,2 : ± 20 %)", "real", 0.0, 0.0, 0.9),
             P("var_rotation", "Variation de rotation (± °)", "real", 0.0, 0.0, 180.0),
             core.avance(P("rotation", "Rotation de base (°)", "real", 0.0, -360.0, 360.0)),
@@ -229,15 +236,29 @@ def _tabs():
     ]
 
 
+def _autour(values, nom, defaut, pas, facteur=2.0):
+    """Bornes proposées d'un réglage modulable : de valeur / facteur à valeur × facteur, tenues dans
+    gdl_emprise.BORNES (l'utilisateur les change dans le branchement)."""
+    v = _f(values, nom, defaut) or defaut
+    lo, hi, _p = E.BORNES[nom]
+    return max(lo, v / facteur), min(hi, v * facteur)
+
+
 def cibles(values):
     """Ce que la modulation fait varier : les réglages de la disposition, évalués en chaque point
-    (u, v : position dans l'emprise, de 0 à 1 ; p : position en mètres dans son plan)."""
-    lim = lambda n: " [%g à %g]" % (E.BORNES[n][0], E.BORNES[n][1])
+    (u, v : position dans l'emprise, de 0 à 1 ; p : position en mètres dans son plan). Bornes et pas
+    par défaut déclarés par M.cible (docs/modulation-interface.md), autour des valeurs réglées."""
+    taille = M.cible("taille", "Taille (échelle)", 0.7, 1.3, 0.05)
     if (values.get("mode") or "serre") == "serre":
-        params = [("ecart", "Écart entre éléments (m)" + lim("ecart")), ("taille", "Taille (échelle)" + lim("taille"))]
+        e0, e1 = _autour(values, "ecart", 0.1, 0.01)
+        params = [M.cible("ecart", "Écart entre éléments", e0, e1, 0.01, unite="m"), taille]
     else:
-        params = [("densite", "Densité (par m²)" + lim("densite")), ("distance", "Distance minimale (m)" + lim("distance")),
-                  ("taille", "Taille (échelle)" + lim("taille")), ("rotation", "Rotation (°)")]
+        d0, d1 = _autour(values, "densite", 1.0, 0.0)
+        m0, m1 = _autour(values, "distance", 0.5, 0.0)
+        params = [M.cible("densite", "Densité (éléments par m²)", d0, d1, 0.05),
+                  M.cible("distance", "Distance minimale", m0, m1, 0.05, unite="m"),
+                  taille,
+                  M.cible("rotation", "Rotation", -180.0, 180.0, 15.0, unite="°")]
     return [(ROLE, "Disposition", params)]
 
 
@@ -341,11 +362,24 @@ def build(values):
             dims = (w, d[1] * s, h) if debout else (w, h, d[2] * s)
             places.append((ke, dims, cx, cy, 0.0, 1.0))
     else:
+        # sans débord : le centre reste à une demi-diagonale de l'élément (le plus grand, à sa plus
+        # grande taille) du bord de l'emprise, quelle que soit sa rotation
+        vt = _f(values, "var_taille", 0.0)
+        smax = E.borner("taille", 1.0 + vt) if loi is None else E.BORNES["taille"][1]
+        rayon = max(0.5 * math.hypot(*_empreinte(t[0], debout)) for _s, t, _p in elems) * smax
+        dist = _f(values, "distance", 0.5)
+        semer = reglage
+        if values.get("sans_contact", 1):
+            # deux éléments ne se touchent pas, quelle que soit leur rotation : centres à 2 × demi-diagonale
+            dist = max(dist, 2 * rayon)
+            semer = lambda nom, x, y, i, base: (max(2 * rayon, reglage(nom, x, y, i, base)) if nom == "distance"
+                                                else reglage(nom, x, y, i, base))
         for ke, x, y, rot, s in E.semis(poly, parts, values.get("repartition") or "aleatoire",
-                                        _f(values, "densite", 1.0), _f(values, "distance", 0.5), marge, graine,
+                                        _f(values, "densite", 1.0), dist,
+                                        max(marge, rayon), graine,
                                         int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
                                         _f(values, "var_taille", 0.0), _f(values, "rotation", 0.0),
-                                        _f(values, "var_rotation", 0.0), reglage):
+                                        _f(values, "var_rotation", 0.0), semer):
             tl = elems[ke][1]
             places.append((ke, tl[0], x, y, rot, s))
     out = []

@@ -14,6 +14,7 @@ import Rhino.Geometry as rg
 import scriptcontext as sc
 import gdl_core as core
 import gdl_cadre as C
+import gdl_modulation as M
 
 # largeur, épaisseur, hauteur (mètres) : formats courants, portraits et paysages
 TAILLES = [(0.30, 0.025, 0.40), (0.40, 0.025, 0.50), (0.50, 0.025, 0.70), (0.24, 0.025, 0.30),
@@ -53,3 +54,35 @@ def _entree(nom, reglages):
 
 DISPOSABLES = [_entree(n, dict((k, v) for k, v in C.PRESETS[n].items() if k not in ("format", "largeur", "hauteur")))
                for n in C.ORDRE_PRESETS]
+
+
+def cibles():
+    """Réglages d'un cadre qu'une disposition pourrait moduler, avec bornes et pas
+    (docs/modulation-interface.md). Format et finition sont des rangs dans gdl_cadre.FORMATS et
+    gdl_cadre.FINITIONS. La disposition dans une emprise ne module aujourd'hui que l'écart et la
+    taille : ces cibles attendent qu'elle sache passer des réglages modulés à objet(dims, reglages)."""
+    b = C.BORNES
+    return [M.cible("baguette_largeur", "Largeur de la baguette", b["baguette_largeur"][0], b["baguette_largeur"][1],
+                    b["baguette_largeur"][2], unite="m"),
+            M.cible("pp_largeur", "Largeur du passe-partout", b["pp_largeur"][0], b["pp_largeur"][1],
+                    b["pp_largeur"][2], unite="m"),
+            M.cible("format", "Format (rang dans la liste)", b["format"][0], b["format"][1], entier=True),
+            M.cible("finition", "Finition (rang : chêne, noyer, noir, blanc, laiton, doré)", b["finition"][0],
+                    b["finition"][1], entier=True)]
+
+
+def moduler(reglages, vals):
+    """Réglages d'un cadre corrigés par des valeurs modulées (clés de cibles()), ramenées dans les
+    bornes de gdl_cadre.BORNES. Rend (réglages, rang du format ou None)."""
+    r = dict(reglages or {})
+    def borne(param, x):
+        lo, hi, pas = C.BORNES[param]
+        x = max(lo, min(hi, float(x)))
+        return max(lo, min(hi, round(x / pas) * pas)) if pas else x
+    for cle in ("baguette_largeur", "pp_largeur"):
+        if vals.get(cle) is not None:
+            r[cle] = borne(cle, vals[cle])
+    if vals.get("finition") is not None:
+        r["finition"] = C.FINITIONS[int(borne("finition", vals["finition"]))][0]
+    rang = int(borne("format", vals["format"])) if vals.get("format") is not None else None
+    return r, rang

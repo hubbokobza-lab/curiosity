@@ -96,17 +96,22 @@ La fonction doit rendre l'élément **à la taille demandée**. La disposition n
   | Serré | écart, taille |
   | Semis | densité, distance minimale, taille, rotation |
 
-  Les bornes et les pas sont dans `gdl_emprise.BORNES` :
+  Les bornes et le pas proposés à chaque branchement sont déclarés par `M.cible`
+  (`docs/modulation-interface.md`), autour des valeurs réglées :
 
-  | Réglage | Bornes | Pas |
+  | Réglage | Bornes proposées | Pas |
   |---|---|---|
-  | écart | 0 à 5 m | 5 mm |
-  | taille | 0,2 à 3 | — |
-  | densité | 0 à 50 par m² | — |
-  | distance | 0,02 à 20 m | 5 mm |
-  | rotation | ± 360° | — |
+  | écart | ÷ 2 à × 2 de l'écart réglé | 1 cm |
+  | taille | 0,7 à 1,3 | 0,05 |
+  | densité | ÷ 2 à × 2 de la densité réglée | 0,05 |
+  | distance | ÷ 2 à × 2 de la distance réglée | 5 cm |
+  | rotation | −180 à 180° | 15° |
 
-  L'utilisateur peut les resserrer dans chaque branchement. Les coordonnées sont : u, v = position dans la boîte de l'emprise (0 à 1) ; p = position en mètres dans le plan de l'emprise ; i = numéro de l'élément.
+  Les limites physiques (`gdl_emprise.BORNES` : écart 0 à 5 m, taille 0,2 à 3, densité 0 à 50 par m²,
+  distance 0,02 à 20 m) s'appliquent ensuite, quoi que l'utilisateur règle. Une densité modulée
+  peut monter au-dessus de la valeur réglée : le semis vise la densité moyenne sur l'emprise et
+  éclaircit en proportion de la densité locale.
+  L'utilisateur les change dans chaque branchement (champs Minimum, Maximum, Pas). Les coordonnées sont : u, v = position dans la boîte de l'emprise (0 à 1) ; p = position en mètres dans le plan de l'emprise ; i = numéro de l'élément.
 - **Couleur.** Le branchement « Couleur de l'élément » teinte chaque occurrence.
 
 ## 5. Ce qu'un générateur n'a pas à faire

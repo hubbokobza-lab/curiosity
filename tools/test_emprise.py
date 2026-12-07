@@ -101,6 +101,37 @@ g = sum(1 for p in pts if p[1] < 3)
 print("  densité modulée (forte à gauche) : %d à gauche, %d à droite" % (g, len(pts) - g))
 verifier(g > 2 * (len(pts) - g), "densité modulée sans effet")
 
+print("Modulation à bornes (docs/modulation-interface.md)")
+import gdl_modulation as M
+poly = [(0, 0), (6, 0), (6, 4), (0, 4)]
+b = M.cible("densite", "Densité", 0.5, 4.0, 0.05)[2]
+mod = {"actif": 1, "modules": [{"nom": "R", "type": "rampe", "rampe": "1-u"}],
+       "liens": [M.nouveau_lien("R", "disposition", "densite", b)]}
+loi = M.loi({"modulation": mod})
+vus = []
+def regl(nom, x, y, i, base):
+    v = loi("disposition", i, 0, x / 6.0, y / 4.0, {nom: base}, (x, y, 0.0)).get(nom, base)
+    if nom == "densite":
+        vus.append(v)
+    return v
+pts = E.semis(poly, [1.0], "aleatoire", 1.0, 0.2, 0.0, 3, reglage=regl)
+g = sum(1 for p in pts if p[1] < 3)
+print("  densité de 4 à 0,5 par rampe : %d à gauche, %d à droite ; valeurs de %.2f à %.2f"
+      % (g, len(pts) - g, min(vus), max(vus)))
+verifier(min(vus) >= 0.5 - 1e-9 and max(vus) <= 4.0 + 1e-9, "densité hors bornes")
+verifier(all(abs((v - 0.5) / 0.05 - round((v - 0.5) / 0.05)) < 1e-6 for v in vus), "densité hors pas")
+verifier(g > 2 * (len(pts) - g), "densité à bornes sans effet")
+b = M.cible("ecart", "Écart", 0.03, 0.3, 0.01, unite="m")[2]
+mod = {"actif": 1, "modules": [{"nom": "E", "type": "euclidien", "pas": 8, "impulsions": 3, "cadence": "element"}],
+       "liens": [M.nouveau_lien("E", "disposition", "ecart", b)]}
+loi = M.loi({"modulation": mod})
+r = E.serre(poly, lambda rng, i: ("t", 0.4, 0.5), "rangees", 0.05, 0.05, 1,
+            reglage=lambda nom, x, y, i, base: loi("disposition", i, 0, x / 6.0, y / 4.0, {nom: base}, (x, y, 0.0)).get(nom, base))
+xs = sorted(round(cx, 3) for _t, cx, cy, w, h in r if cy < 0.6)
+ecarts = sorted(set(round(b2 - a2 - 0.4, 2) for a2, b2 in zip(xs, xs[1:])))
+print("  écart euclidien E(3, 8) entre 0,03 et 0,30 m : %d éléments, écarts vus %s" % (len(r), ecarts))
+verifier(len(ecarts) >= 2, "écart euclidien sans effet")
+
 print("Refus")
 for nom, pts in (("non plane", [(0, 0, 0), (2, 0, 0), (2, 2, 0.3), (0, 2, 0)]),
                  ("recoupée", [(0, 0, 0), (2, 2, 0), (2, 0, 0), (0, 2, 0)]),
