@@ -8,12 +8,18 @@ Voir docs/modulation.md. Réglage stocké dans values["modulation"] :
      "modules": [{"nom": "LFO 1", "type": "lfo", "forme": "sinus", "periodes": 3, "axe": "u", ...}],
      "liens":   [{"module": "LFO 1", "role": "poteau", "param": "echelle_z",
                   "profondeur": 0.3, "decalage": 0.0, "min": None, "max": None, "pas": 0,
-                  "remplacer": 0, "couleur_a": [..], "couleur_b": [..]}]}
+                  "remplacer": 0, "couleur_a": [..], "couleur_b": [..],
+                  "roles": [], "u_min": 0.0, "u_max": 1.0, "un_sur": 1, "depart": 0, "indice": "i"}]}
 
 Un module rend f selon (u, v, i, j, p) : entre 0 et 1, entre -1 et 1 s'il est bipolaire, ou la
 valeur de l'expression pour une formule. Un lien ajoute profondeur × f (+ décalage) à la valeur
 de base du paramètre (Bitwig) ; « remplacer » ignore la base (ancienne loi de a à b).
 Plusieurs liens sur un même paramètre s'additionnent.
+
+Portée d'un lien (dans_portee) : il n'agit que sur son rôle (« role » ; vide : tous les rôles, ou
+seulement ceux cochés dans « roles »), entre u_min et u_max, et sur un élément sur « un_sur » à
+partir de « depart » (indice i des éléments, ou j des rangées si « indice » vaut "j"). Hors de sa
+portée, l'élément garde sa valeur de base. Défaut : tout, comme avant la portée.
 
 u, v : position de l'élément, 0..1 (le long de la courbe, sur la trame) ; i, j : indices ;
 p : position en mètres (x, y, z) dans le repère du générateur.
@@ -106,9 +112,62 @@ def nouveau_lien(module, role="", param="echelle_z", bornes=None):
     l = {"module": module, "role": role, "param": param, "profondeur": 0.2, "decalage": 0.0,
          "min": None, "max": None, "pas": 0.0, "remplacer": 0,
          "couleur_a": [40, 110, 200], "couleur_b": [230, 150, 40]}
+    l.update(PORTEE_TOUT)
     if bornes is not None:
         appliquer_bornes(l, bornes)
     return l
+
+
+# Portée d'un lien : sur quoi il agit (défaut : tout)
+PORTEE_TOUT = {"roles": [], "u_min": 0.0, "u_max": 1.0, "un_sur": 1, "depart": 0, "indice": "i"}
+INDICES = [("i", "éléments"), ("j", "rangées")]
+
+
+def dans_portee(l, role, u=None, i=None, j=None):
+    """Le lien l agit-il sur l'élément role (u, i, j) ? Rôle : celui du lien, sinon les rôles cochés
+    (l["roles"], vide : tous) ; étendue : u entre u_min et u_max ; un élément sur un_sur à partir de
+    depart, compté sur i (ou j). Un indice inconnu (objet continu) ne restreint rien."""
+    r = l.get("role")
+    if r not in (None, ""):
+        if r != role:
+            return False
+    else:
+        roles = l.get("roles")
+        if roles and role not in roles:
+            return False
+    a, b = _f(l, "u_min", 0.0), _f(l, "u_max", 1.0)
+    if u is not None and (a > 0.0 or b < 1.0):
+        lo, hi = sorted((a, b))
+        try:
+            if not lo - 1e-9 <= float(u) <= hi + 1e-9:
+                return False
+        except (TypeError, ValueError):
+            pass
+    n = int(_f(l, "un_sur", 1.0))
+    if n > 1:
+        k = j if l.get("indice") == "j" else i
+        if k is not None:
+            try:
+                if (int(k) - int(_f(l, "depart", 0.0))) % n != 0:
+                    return False
+            except (TypeError, ValueError):
+                pass
+    return True
+
+
+def portee_texte(l):
+    """Portée du lien en mots (vide : tout)."""
+    morceaux = []
+    if l.get("role") in (None, "") and l.get("roles"):
+        morceaux.append(", ".join(l["roles"]))
+    a, b = _f(l, "u_min", 0.0), _f(l, "u_max", 1.0)
+    if a > 0.0 or b < 1.0:
+        morceaux.append("u de %g à %g" % (a, b))
+    n = int(_f(l, "un_sur", 1.0))
+    if n > 1:
+        morceaux.append("1 %s sur %d (dès %d)" % ("rangée" if l.get("indice") == "j" else "élément", n,
+                                                  int(_f(l, "depart", 0.0))))
+    return " ; ".join(morceaux)
 
 
 # ----------------------------------------------------------------------------
@@ -616,7 +675,7 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None, courbe=Non
     for l in mod["liens"]:
         m = modules.get(l.get("module"))
         param = l.get("param")
-        if m is None or not param or l.get("role") not in (None, "", role):
+        if m is None or not param or not dans_portee(l, role, u, i, j):
             continue
         f = source(m, u, v, i, j, p, courbe)
         if l.get("mode") == "bornes":  # le module parcourt [min, max] (plusieurs liens : t additionnés)
@@ -748,7 +807,8 @@ def resume(mod):
     mod = lire(mod)
     if not mod["actif"] or not mod["liens"]:
         return ""
-    return "; ".join("%s -> %s%s" % (l.get("module"), (l.get("role") + " : ") if l.get("role") else "", l.get("param"))
+    return "; ".join("%s -> %s%s%s" % (l.get("module"), (l.get("role") + " : ") if l.get("role") else "", l.get("param"),
+                                       (" (%s)" % portee_texte(l)) if portee_texte(l) else "")
                      for l in mod["liens"])
 
 
