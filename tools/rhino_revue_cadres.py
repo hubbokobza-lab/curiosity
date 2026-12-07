@@ -241,6 +241,11 @@ def revue():
 
         note("")
         note("6. Captures")
+        vp.SetCameraLocations(P(4.0, 0, 1.5), P(4.0, -9.5, 1.6))   # premier affichage : laisse charger les textures
+        for _k in range(3):
+            vue.Redraw()
+            Rhino.RhinoApp.Wait()
+        vue.CaptureToBitmap(System.Drawing.Size(600, 400))
         capture("1-modeles", (4.0, 0, 1.5), (4.0, -9.5, 1.6))
         capture("2-modeles-biais", (1.4, 0, 1.5), (-1.6, -2.6, 1.9))
         capture("3-profils", (1.6, 0, 3.6), (1.6, -4.2, 3.6))

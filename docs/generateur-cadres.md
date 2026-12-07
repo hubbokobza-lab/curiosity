@@ -128,17 +128,72 @@ Les quatre réglages modulables sont déclarés par `gdl_cadres.cibles()` avec `
 **Ces cibles ne sont branchées à aucun onglet aujourd'hui** : un cadre seul n'a rien de répété, et la
 disposition commune ne sait pas encore les transmettre (point 2 ci-dessus).
 
-## État au 07/12, 6 h 30
+## Revue dans Rhino 9 (07/12, 6 h 15 à 6 h 19)
 
-**Rien n'a encore été vu dans Rhino.** Le créneau du 06/12 au soir n'a pas été obtenu avant la coupure.
+Un créneau, deux passages de `tools/rhino_revue_cadres.py` dans Rhino 9.1 (document « Sans titre », en
+centimètres) : un en Python 3, un en IronPython 2.7 (le moteur de Rhino 7). Tout est posé à 120 m sous
+le sol sur un calque « revue cadres », retiré à la fin : **0 objet restant**. Comptes rendus et
+captures : `travail/revue/cadres/revue-python3.txt`, `revue-ironpython.txt`, et 8 images par moteur.
 
-- Vérifié hors Rhino : compilation de tous les fichiers ; aucune construction propre à Python 3
-  (f-strings, annotations, `nonlocal`…) dans le code des cadres ; `tools/verif_py27.py` ;
-  `tools/test_modulation.py` ; lecture de la liste, tirage, taille et recadrage des images.
-- Non vérifié : toute la géométrie (solides fermés, onglets, cadre ovale en maillage), les matériaux
-  et les textures, la fenêtre de réglages, la pose sur rectangle et sa mise à jour, le branchement sur
-  la disposition, Rhino 7 et Rhino 9, le temps de génération et le nombre de pièces mesurés.
-- Prêt pour le créneau : `tools/rhino_revue_cadres.py` (IronPython) et `tools/rhino_revue_cadres_py3.py`
-  posent tout, contrôlent, capturent dans `travail/revue/cadres/` et nettoient.
+### (a) Ce qui marche, vu dans Rhino 9
 
-Les tests pour Hubert seront écrits après ce passage dans Rhino.
+| Contrôle | Résultat (passage IronPython) |
+|---|---|
+| Les 11 modèles, à 50 × 70 cm | 2 à 9 pièces chacun ; boîte 0,500 × 0,700 m exacte ; rien derrière le mur ; solides fermés |
+| Temps de pose | 1,0 s pour le premier (matériaux et texture du bois créés), 0,02 à 0,03 s ensuite, 0,4 s pour la caisse américaine, 0,13 s pour les cadres ronds et ovales |
+| Les 6 profils (baguette 6 cm, profondeur 4 cm) | baguette de 24 à 48 faces, solide fermé et valide pour chacun |
+| Rectangle tracé 0,80 × 0,60 debout | cadre à 0,800 × 0,600, face vers la caméra |
+| Rectangle agrandi à 1,00 × 0,90 | 1 cadre remis à jour ; un deuxième passage ne refait rien |
+| Refus | courbe ouverte, losange, triangle, cercle : chacun refusé avec sa phrase |
+| Rectangle à plat + fichier de l'utilisateur | cadre face en l'air, image du fichier |
+| Disposition commune (préréglage « Cadres au mur ») | 11 éléments « Cadre : … » branchés ; 27 cadres, 8 blocs, 0,2 s ; devant le mur, sans chevauchement |
+| Fenêtre de réglages | construite sans être montrée : 3 onglets, aperçu de 84 traits ; format, largeur libre et passe-partout trop large corrigés comme prévu |
+
+Vu sur les captures (mode Rendu) : images recadrées sans déformation, passe-partout, profils lisibles,
+caisse américaine avec sa toile flottante, toile sans cadre, miroir ovale doré, cadre rond laiton,
+accrochage par la disposition commune.
+
+Corrigé pendant le créneau, puis revu au second passage :
+
+- cadre rond ou ovale : la baguette en maillage était ouverte (sommets non réunis) ; elle est fermée ;
+- dorée à gorge : le boudin extérieur dépassait le format de 1 mm de chaque côté ; boîte exacte ;
+- veinage du bois : grosses marbrures en biais ; veines plus fines et plus droites.
+
+### (b) Ce qui reste
+
+- Le verre voile un peu l'image en mode Rendu (reflet du fond clair). À régler sur le matériau du
+  verre, ou décocher « Verre ».
+- Le veinage du bois reste une texture fabriquée, discrète de près ; une vraie photo de chêne et de
+  noyer serait plus juste.
+- Sous-verre à pinces : la boîte fait 0,502 × 0,702 m, les pinces dépassent de 1 mm par côté (voulu,
+  mais le format demandé est celui du verre).
+- Dans la disposition, tous les cadres de même taille montrent la même image (manque n° 1 ci-dessus).
+- La banque d'images n'est pas publiée (décision en tête de ce rapport).
+
+### (c) Non vérifié
+
+- **Rhino 7 lui-même** : seul son moteur (IronPython 2.7) a été essayé, dans Rhino 9.
+- La fenêtre de réglages **à la souris** (elle n'a pas été montrée) et le bouton « Mon fichier… ».
+- Le point au mur sans rectangle (deux clics), et l'entrée par le sélecteur.
+- Le téléchargement d'une image sur un poste sans `travail/images/` (ici toutes étaient sur place).
+- Un document en millimètres ou en mètres (revue faite en centimètres).
+
+### (d) Tests pour Hubert
+
+1. **Cadre sur un rectangle.** Vue de face : commande `Rectangle`, tracer 50 × 70 cm sur un mur.
+   Sélectionner le rectangle, lancer Curiosity, catégorie « Cadres et tableaux », « Baguette chêne », OK.
+   Attendu : un cadre exactement sur le rectangle, face vers vous, avec une image.
+2. **Mise à jour.** Agrandir le rectangle (poignées ou `Echelle1D`). Sélectionner le cadre, lancer
+   Curiosity. Attendu : le cadre se remet sur le rectangle, puis ses réglages s'ouvrent.
+3. **Réglages.** Dans la fenêtre : changer le profil (doucine, gorge, gradins), la finition, la
+   largeur de baguette, cocher le passe-partout et lui donner un supplément en bas. Attendu : l'aperçu
+   suit ; l'image n'est jamais déformée.
+4. **Image.** Onglet Image : changer le motif, puis le tirage n°. Puis « Mon fichier… » et choisir un
+   JPEG. Attendu : l'image change ; Propriétés > Texte utilisateur donne titre, auteur, licence.
+5. **Sans rectangle.** Rien de sélectionné, Curiosity, « Dorée à gorge », Entrée à la question de la
+   courbe, cliquer un point sur un mur, puis un point côté pièce.
+6. **Ronds et toile.** Poser « Miroir ovale doré », « Cadre rond laiton », « Toile sans cadre ».
+7. **Accrochage.** Tracer un rectangle de 4 × 2,5 m debout, lancer la disposition dans une emprise,
+   préréglage « Cadres au mur ». Attendu : une vingtaine de cadres, trois modèles, sans chevauchement.
+8. **Refus.** Sélectionner un cercle, lancer un cadre. Attendu : une phrase qui explique le refus.
+9. **Rhino 7** : refaire les tests 1 à 3.

@@ -320,8 +320,8 @@ def _profil(nom):
         return [("L", (0, 0), (0, 1)), ("L", (0, 1), (0.22, 1)), ("A", (0.22, 1), (0.42, 0.95), (0.56, 0.81)),
                 ("A", (0.56, 0.81), (0.70, 0.67), (0.90, 0.62)), ("L", (0.90, 0.62), (1, 0.62))]
     if nom == "gorge":
-        return [("L", (0, 0), (0, 0.84)), ("A", (0, 0.84), (0.09, 1.0), (0.18, 0.84)),
-                ("A", (0.18, 0.84), (0.44, 0.50), (0.82, 0.60)), ("A", (0.82, 0.60), (0.91, 0.74), (1, 0.60))]
+        return [("L", (0, 0), (0, 0.91)), ("A", (0, 0.91), (0.09, 1.0), (0.18, 0.91)),
+                ("A", (0.18, 0.91), (0.44, 0.50), (0.82, 0.60)), ("A", (0.82, 0.60), (0.91, 0.74), (1, 0.60))]
     if nom == "jonc":
         return [("L", (0, 0), (0, 0.45)), ("A", (0, 0.45), (0.5, 1.0), (1, 0.45))]
     if nom == "gradins":
@@ -447,8 +447,12 @@ def anneau_ovale(rect, largeurs, pieces, epaisseur=1.0, n=SEGMENTS):
             for i in range(n):
                 a, b = base + j * n + i, base + j * n + (i + 1) % n
                 m.Faces.AddFace(a, b, b + n, a + n)
+    # sommets confondus réunis (maillage fermé), puis arêtes vives du profil rendues
+    m.Vertices.CombineIdentical(True, True)
+    m.Weld(math.pi)
     m.Normals.ComputeNormals()
     m.UnifyNormals()
+    m.Unweld(math.radians(28.0), True)
     try:
         if m.SolidOrientation() < 0:
             m.Flip(True, True, True)
@@ -701,16 +705,16 @@ def _texture_bois(cle, rgb):
         d = os.path.join(gdl_sync.dossier(), "textures")
         if not os.path.isdir(d):
             os.makedirs(d)
-        f = os.path.join(d, "bois-%s-%s.png" % (cle, VERSION))
+        f = os.path.join(d, "bois-%s-%s.png" % (cle, VERSION + "b"))
         if os.path.exists(f):
             return f
         rnd = random.Random(sum(rgb))
         L, H = 96, 256
-        veines = [(rnd.random() * L, 0.6 + 2.2 * rnd.random(), 0.05 + 0.13 * rnd.random(), rnd.random() * 6.3,
-                   1.0 + 3.0 * rnd.random()) for _k in range(26)]
+        veines = [(rnd.random() * L, 0.5 + 1.3 * rnd.random(), 0.03 + 0.06 * rnd.random(), rnd.random() * 6.3,
+                   0.5 + 1.5 * rnd.random()) for _k in range(34)]
 
         def pixel(x, y):
-            k = 1.0 + 0.03 * math.sin(x * 0.21 + 1.3 * math.sin(y * 0.012))
+            k = 1.0 + 0.02 * math.sin(x * 0.21 + 1.3 * math.sin(y * 0.012))
             for c, lar, force, phase, onde in veines:
                 dx = abs(x - c - onde * math.sin(y * 2 * math.pi / H + phase))
                 dx = min(dx, L - dx)
