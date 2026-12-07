@@ -348,6 +348,40 @@ egal(M.bornes_de(cb, "poteau", "rotation")["min"], -30.0, "bornes des transforma
 egal(int(M.bornes_de(cb, "poteau", "B") is None), 1, "pas de bornes connues")
 egal(M.bornes_auto(10, True)["min"], 5, "bornes auto entières")
 
+# Courbure de la courbe d'entrée
+arc = [[3 * math.cos(math.pi * k / 60), 3 * math.sin(math.pi * k / 60), 0] for k in range(61)]  # demi-cercle R 3, à gauche
+C = M.Courbe(arc)
+egal(C.signee(0.5), 1 / 3.0, "courbure d'un cercle de 3 m", 1e-3)
+egal(M.Courbe([[0, 0, 0], [5, 0, 0], [9, 0, 0]]).signee(0.4), 0.0, "droite : courbure nulle")
+s1 = [[3 * math.sin(math.pi * k / 30), 3 - 3 * math.cos(math.pi * k / 30), 0] for k in range(31)]  # virage à gauche
+s2 = [[-3 * math.sin(math.pi * k / 30), 9 - 3 * math.cos(math.pi * k / 30), 0] for k in range(1, 31)]  # puis à droite
+S = [list(q) for q in s1] + [[x, y, z] for (x, y, z) in s2]
+CS = M.Courbe(S)
+egal(int(CS.signee(0.25) > 0.3 and CS.signee(0.75) < -0.3), 1, "S : gauche puis droite")
+mS = dict(M.nouveau_module("courbure"), nom="K")
+egal(M.courbure(mS, 0.25, S), 1.0, "courbure maximale : 1", 0.02)
+egal(M.courbure(dict(mS, sens="gauche"), 0.75, S), 0.0, "sens gauche : virage à droite ignoré")
+egal(M.courbure(dict(mS, sens="droite"), 0.75, S), 1.0, "sens droite", 0.02)
+egal(M.courbure(dict(mS, rayon=1.5), 0.25, S), 0.5, "rayon de référence 1,5 m sur un virage de 3 m", 0.02)
+egal(M.courbure(dict(mS, rayon=6.0), 0.25, S), 1.0, "virage plus serré que le rayon de référence : 1")
+egal(M.courbure(dict(mS, inverser=1), 0.25, S), 0.0, "inverser", 0.02)
+egal(M.courbure(mS, 0.3, None), 0.0, "sans courbe : 0")
+L = [[0, 0, 0], [10, 0, 0], [10, 10, 0]]  # polyligne en L, virage à gauche vu d'en haut
+CL = M.Courbe(L)
+egal(CL.signee(0.25, 2.0), 0.0, "polyligne lissée : nulle loin de l'angle")
+egal(CL.signee(0.5, 2.0), (math.pi / 2) / 2.0, "polyligne lissée : angle / longueur de lissage")
+egal(CL.signee(0.47, 2.0), (math.pi / 2) / 2.0, "fenêtre de lissage autour de l'angle")
+egal(CL.signee(0.44, 2.0), 0.0, "hors de la fenêtre")
+# branché : hauteur pilotée par la courbure, values["courbe"] lue par défaut
+b = M.cible("hauteur", "", 0.9, 1.2, 0.05)[2]
+vals = {"courbe": S, "modulation": {"actif": 1, "modules": [mS], "liens": [M.nouveau_lien("K", "g", "hauteur", b)]}}
+egal(M.valeur(vals, "g", "hauteur", 0.25), 1.2, "hauteur au virage le plus serré")
+egal(M.valeur(dict(vals, courbe=[[0, 0, 0], [9, 0, 0]]), "g", "hauteur", 0.25), 0.9, "hauteur sur une droite")
+egal(M.valeur(dict(vals, courbe=None), "g", "hauteur", 0.25, courbe=S), 1.2, "courbe passée en argument")
+egal(M.loi(vals)("g", 3, 0, 0.25, 0.0, {})["hauteur"], 1.2, "par élément (M.loi)")
+ferme = [[math.cos(2 * math.pi * k / 40), math.sin(2 * math.pi * k / 40), 0] for k in range(41)]
+egal(M.Courbe(ferme).signee(0.0, 0.5), 1.0, "courbe fermée : lissage à travers le départ", 0.08)
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit("%d erreur(s)" % len(erreurs))

@@ -69,6 +69,42 @@ profil = M.echantillonner(values, "banquette", "assise", n=32, base=0.45)  # [(u
   parcouru une fois sur la longueur, ou `repetitions` fois.
 - **Sans modulation active,** `valeur` rend `base`.
 
+### La courbe d'entrée (module « Courbure »)
+
+Le module « Courbure » vaut 0 là où la courbe d'entrée du générateur est droite et 1 là où elle tourne
+le plus serré, puis passe par les bornes et le pas du branchement, comme les autres modules.
+Il lit la courbe sous forme de **points `[x, y, z]` en mètres**, à l'abscisse u. Cette abscisse
+doit être la longueur d'arc divisée par la longueur, mesurée sur ces mêmes points.
+
+- **Courbe déjà dans `values["courbe"]`** (liste de points, comme le garde-corps et la cuisine) :
+  rien à faire. `M.loi(values)`, `M.valeur` et `M.echantillonner` la lisent d'eux-mêmes.
+- **Courbe gardée par identifiant** (`values["courbe_id"]` : banquette, dispositions) : passez les
+  points.
+
+  ```python
+  crv = rs.coercecurve(values["courbe_id"])
+  pts = M.points_de_courbe(crv, n=200, k=core.unit_factor(doc))  # polyligne : ses sommets
+  loi = M.loi(values, None, base, courbe=pts)
+  h = M.valeur(values, "banquette", "assise", u, base=0.45, courbe=pts)
+  ```
+- **Corniches** (profil balayé le long d'une courbe) : comme la banquette.
+- **Cuisine** : comme le garde-corps. Le module ne voit que le tracé, pas les meubles.
+- **Dispositions :** passez la courbe le long de laquelle les objets sont répartis.
+  - Pour une répartition sur une surface (grille en u, v), il n'y a pas de courbe : le module vaut 0,
+    ou 1 s'il est inversé.
+- **Repère :** la courbure ne dépend pas de l'origine. Des points relatifs au premier sommet, comme
+  dans le garde-corps, conviennent.
+- **Courbe lisse :** échantillonnez-la finement (`points_de_courbe` : 200 points à longueur égale).
+- **Polyligne :** elle n'a de courbure qu'à ses angles. C'est le réglage « Lissage » (en m) qui
+  l'étale : somme des angles de virage dans une fenêtre de cette longueur, divisée par la longueur.
+- **Sens :**
+  - la courbure est signée dans le plan de la courbe : positive à gauche, négative à droite, vue du
+    côté de la normale ;
+  - la normale est le haut pour une courbe à plat ;
+  - « à gauche seulement » ne garde que les virages à gauche, donc l'intérieur d'un virage à gauche
+    pour un garde-corps posé dans le sens du tracé.
+- **Courbe absente** (moins de 2 points) : le module vaut 0, ou 1 s'il est inversé.
+
 ### Garde-fous
 
 Après les bornes du branchement, `M.garde_fou(param, x, limites)` ramène une valeur dans les limites
@@ -107,6 +143,7 @@ Stockage, dans `values["modulation"]["liens"][k]` :
 | `pas` | suite de valeurs | « 0 1 0.5 », élément par élément ou rangée par rangée |
 | `formule` | expression | u, v, i, j, x, y, z, fonctions math, `bruit1(x, graine)` |
 | `euclidien` | 0 ou 1 | pas (nombre), impulsions, rotation ; cadence (élément par élément, le long de u, le long de v), tours |
+| `courbure` | 0 (droit) à 1 (virage le plus serré) | sens (les deux, gauche, droite), lissage (m), rayon qui donne 1 (m ; 0 : le plus serré de la courbe), inverser |
 | `sequenceur` | 0/1 ou valeur | nombre de pas (1 à 8), mode « marche/arrêt » (`marche1..8`) ou « curseurs » (`valeur1..8`, 0 à 1, affichés dans l'unité du branchement), cadence, tours |
 
 `M.euclide(n, k, rotation)` rend le motif de Bjorklund : E(3, 8) = 1 0 0 1 0 0 1 0.

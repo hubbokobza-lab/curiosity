@@ -28,9 +28,12 @@ import math, json, random
 TYPES = [("lfo", "LFO (oscillation)"), ("courbe", "Courbe dessinée"), ("bruit", "Bruit"),
          ("attracteur", "Attracteur (distance à un point)"), ("rampe", "Rampe selon u et v"),
          ("pas", "Pas à pas (suite de valeurs)"), ("formule", "Formule en u et v"),
-         ("euclidien", "Séquenceur euclidien"), ("sequenceur", "Séquenceur à 8 pas")]
+         ("euclidien", "Séquenceur euclidien"), ("sequenceur", "Séquenceur à 8 pas"),
+         ("courbure", "Courbure de la courbe")]
 ORIGINAUX = ("lfo", "courbe", "bruit", "attracteur", "rampe", "pas", "formule")  # convertibles en patch
 CADENCES = [("indice", "élément par élément"), ("u", "le long de u"), ("v", "le long de v")]
+SENS = [("deux", "Les deux sens"), ("gauche", "Virages à gauche seulement"),
+        ("droite", "Virages à droite seulement")]
 MODES_SEQ = [("marche", "Marche / arrêt"), ("curseurs", "Curseurs (une valeur par pas)")]
 NB_PAS_SEQ = 8
 FORMES = [("sinus", "Sinus"), ("triangle", "Triangle"), ("carre", "Carré"), ("scie", "Dents de scie"),
@@ -54,9 +57,10 @@ DEFAUTS = {
     "sequenceur": dict([("nombre", 4), ("mode", "marche"), ("cadence", "indice"), ("repetitions", 1.0)]
                        + [("marche%d" % k, 1 if k % 2 else 0) for k in range(1, NB_PAS_SEQ + 1)]
                        + [("valeur%d" % k, round((k - 1) / float(NB_PAS_SEQ - 1), 3)) for k in range(1, NB_PAS_SEQ + 1)]),
+    "courbure": {"rayon": 0.0, "sens": "deux", "lissage": 0.0, "inverser": 0},
 }
 NOMS = {"lfo": "LFO", "courbe": "Courbe", "bruit": "Bruit", "attracteur": "Attracteur", "rampe": "Rampe",
-        "pas": "Pas", "formule": "Formule", "euclidien": "Euclidien", "sequenceur": "Séquenceur"}
+        "pas": "Pas", "formule": "Formule", "euclidien": "Euclidien", "sequenceur": "Séquenceur", "courbure": "Courbure"}
 
 
 def vide():
@@ -289,9 +293,175 @@ def _pas_courant(m, nb, u, v, i, j):
     return k % nb
 
 
-def source(m, u, v=0.0, i=0, j=0, p=None):
-    """Valeur du module m pour un élément (i, j : indices ; None pour un point d'un objet continu)."""
+# ----------------------------------------------------------------------------
+# Courbure de la courbe d'entrée du générateur
+# ----------------------------------------------------------------------------
+class Courbe(object):
+    """Courbure signée d'une polyligne (points [x, y, z] en m, une courbe lisse échantillonnée ou une
+    vraie polyligne), en fonction de l'abscisse u (0 à 1, longueur d'arc).
+    Courbure discrète : angle de virage θ à chaque sommet, signé dans le plan de la courbe
+    (+ à gauche, − à droite, vu du côté de la normale : le haut pour une courbe à plat).
+    - lissage L > 0 : somme des θ dans une fenêtre de longueur L centrée en u, divisée par L
+      (une polyligne : 0 partout sauf autour des angles, sans lissage) ;
+    - lissage 0 : θ / (longueur moyenne des deux segments) interpolé entre les sommets (courbe lisse
+      échantillonnée finement)."""
+
+    def __init__(self, pts):
+        q = []
+        for p in pts or []:
+            p = [float(c) for c in list(p)[:3]] + [0.0] * (3 - len(list(p)[:3]))
+            if not q or sum((p[n] - q[-1][n]) ** 2 for n in range(3)) > 1e-12:
+                q.append(p)
+        self.pts = q
+        self.ferme = len(q) > 3 and sum((q[0][n] - q[-1][n]) ** 2 for n in range(3)) < 1e-10
+        self.s = [0.0]
+        for a, b in zip(q, q[1:]):
+            self.s.append(self.s[-1] + math.sqrt(sum((b[n] - a[n]) ** 2 for n in range(3))))
+        self.longueur = self.s[-1]
+        self.n = self._normale()
+        self.theta = [0.0] * len(q)
+        nb = len(q)
+        for k in range(nb):
+            if 0 < k < nb - 1:
+                a, b, c = q[k - 1], q[k], q[k + 1]
+            elif self.ferme and k == 0:
+                a, b, c = q[-2], q[0], q[1]
+            else:
+                continue
+            self.theta[k] = self._angle(a, b, c)
+        if self.ferme and nb > 1:
+            self.theta[-1] = 0.0  # même sommet que le premier : compté une fois
+        self._max = {}
+
+    def _normale(self):
+        q = self.pts
+        if not q or max(p[2] for p in q) - min(p[2] for p in q) < 1e-6:
+            return (0.0, 0.0, 1.0)
+        nx = ny = nz = 0.0  # Newell (polyligne refermée par la pensée)
+        for a, b in zip(q, q[1:] + q[:1]):
+            nx += (a[1] - b[1]) * (a[2] + b[2])
+            ny += (a[2] - b[2]) * (a[0] + b[0])
+            nz += (a[0] - b[0]) * (a[1] + b[1])
+        l = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if l < 1e-9:
+            return (0.0, 0.0, 1.0)
+        if nz < 0:
+            nx, ny, nz = -nx, -ny, -nz
+        return (nx / l, ny / l, nz / l)
+
+    def _angle(self, a, b, c):
+        t1 = [b[n] - a[n] for n in range(3)]
+        t2 = [c[n] - b[n] for n in range(3)]
+        x = [t1[1] * t2[2] - t1[2] * t2[1], t1[2] * t2[0] - t1[0] * t2[2], t1[0] * t2[1] - t1[1] * t2[0]]
+        sin_ = sum(x[n] * self.n[n] for n in range(3))
+        cos_ = sum(t1[n] * t2[n] for n in range(3))
+        return math.atan2(sin_, cos_)
+
+    def signee(self, u, lissage=0.0):
+        """Courbure signée (1/m) à l'abscisse u."""
+        nb = len(self.pts)
+        if nb < 3 or self.longueur <= 0:
+            return 0.0
+        s = max(0.0, min(1.0, float(u))) * self.longueur
+        L = max(0.0, float(lissage or 0.0))
+        if L > 0:
+            a, b = s - L / 2.0, s + L / 2.0
+            if not self.ferme:  # fenêtre gardée sur la courbe
+                if a < 0:
+                    a, b = 0.0, min(self.longueur, L)
+                if b > self.longueur:
+                    a, b = max(0.0, self.longueur - L), self.longueur
+            tot = 0.0
+            for k in range(nb - (1 if self.ferme else 0)):
+                sk = self.s[k]
+                for d in ((0.0, self.longueur, -self.longueur) if self.ferme else (0.0,)):
+                    if a - 1e-9 <= sk + d <= b + 1e-9:
+                        tot += self.theta[k]
+            return tot / max(1e-9, b - a)
+        kap = []
+        for k in range(nb):
+            l1 = self.s[k] - self.s[k - 1] if k > 0 else (self.longueur - self.s[-2] if self.ferme else 0.0)
+            l2 = self.s[k + 1] - self.s[k] if k < nb - 1 else 0.0
+            kap.append(self.theta[k] / max(1e-9, (l1 + l2) / 2.0) if self.theta[k] else 0.0)
+        for k in range(nb - 1):
+            if self.s[k] <= s <= self.s[k + 1]:
+                d = self.s[k + 1] - self.s[k]
+                t = (s - self.s[k]) / d if d > 0 else 0.0
+                return kap[k] * (1 - t) + kap[k + 1] * t
+        return kap[-1]
+
+    def valeur(self, u, sens="deux", lissage=0.0):
+        k = self.signee(u, lissage)
+        if sens == "gauche":
+            return max(0.0, k)
+        if sens == "droite":
+            return max(0.0, -k)
+        return abs(k)
+
+    def maximum(self, sens="deux", lissage=0.0, n=400):
+        cle = (sens, round(float(lissage or 0.0), 6))
+        if cle not in self._max:
+            us = [k / float(n) for k in range(n + 1)] + [x / self.longueur for x in self.s if self.longueur > 0]
+            self._max[cle] = max([self.valeur(w, sens, lissage) for w in us] or [0.0])
+        return self._max[cle]
+
+
+_COURBES = {}
+
+
+def courbe_de(pts):
+    """Courbe (mise en cache) d'une liste de points ; None si moins de 2 points."""
+    if not pts or len(pts) < 2:
+        return None
+    if isinstance(pts, Courbe):
+        return pts
+    cle = tuple(tuple(round(float(c), 6) for c in list(p)[:3]) for p in pts)
+    c = _COURBES.get(cle)
+    if c is None:
+        if len(_COURBES) > 32:
+            _COURBES.clear()
+        c = _COURBES[cle] = Courbe(pts)
+    return c
+
+
+def points_de_courbe(crv, n=200, k=1.0):
+    """Points [x, y, z] (en m si k est le facteur d'unités du document) d'une courbe Rhino, pour la
+    passer à loi/valeur(courbe=...). Polyligne : ses sommets ; sinon n points à longueur égale."""
+    ok, pl = False, None
+    try:
+        ok, pl = crv.TryGetPolyline()
+    except Exception:
+        ok = False
+    if ok and pl is not None:
+        pts = list(pl)
+    else:
+        ts = crv.DivideByCount(max(2, int(n)), True)
+        pts = [crv.PointAt(t) for t in ts]
+        if crv.IsClosed and pts:
+            pts.append(pts[0])
+    return [[p.X / k, p.Y / k, p.Z / k] for p in pts]
+
+
+def courbure(m, u, courbe):
+    """Sortie du module « courbure » : 0 où la courbe est droite, 1 où elle tourne le plus serré (ou
+    au rayon de référence m["rayon"], en m)."""
+    c = courbe_de(courbe)
+    f = 0.0
+    if c is not None:
+        sens = m.get("sens") or "deux"
+        L = max(0.0, _f(m, "lissage", 0.0))
+        r = _f(m, "rayon", 0.0)
+        ref = 1.0 / r if r > 0 else c.maximum(sens, L)
+        f = min(1.0, c.valeur(u, sens, L) / ref) if ref > 1e-12 else 0.0
+    return 1.0 - f if m.get("inverser") else f
+
+
+def source(m, u, v=0.0, i=0, j=0, p=None, courbe=None):
+    """Valeur du module m pour un élément (i, j : indices ; None pour un point d'un objet continu).
+    courbe : points de la courbe d'entrée du générateur (module « courbure »)."""
     typ = m.get("type") or "lfo"
+    if typ == "courbure":
+        return courbure(m, u, courbe)
     if typ == "euclidien":
         n = max(1, int(_f(m, "pas", 8)))
         motif = euclide(n, _f(m, "impulsions", 3), _f(m, "rotation", 0))
@@ -434,7 +604,7 @@ def _melange(a, b, t):
     return [int(round(a[k] + (b[k] - a[k]) * t)) for k in range(3)]
 
 
-def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
+def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None, courbe=None):
     """vals modifiés par les liens de mod qui visent role. base(role, param) -> valeur réglée
     du paramètre quand vals ne la donne pas (défaut du composant GDL) ; transformations : neutre."""
     mod = lire(mod)
@@ -448,7 +618,7 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
         param = l.get("param")
         if m is None or not param or l.get("role") not in (None, "", role):
             continue
-        f = source(m, u, v, i, j, p)
+        f = source(m, u, v, i, j, p, courbe)
         if l.get("mode") == "bornes":  # le module parcourt [min, max] (plusieurs liens : t additionnés)
             t = normaliser(m, f)
             if param == COULEUR:
@@ -490,9 +660,14 @@ def appliquer(mod, role, vals, u, v=0.0, i=0, j=0, p=None, base=None):
     return out
 
 
-def loi(values, loi_existante=None, base=None):
+def loi(values, loi_existante=None, base=None, courbe=None):
     """f(role, i, j, s, t, vals, p=None) -> vals, même signature que gdl_repartition.loi :
-    la loi existante (onglet Variation des anciens réglages) puis la modulation."""
+    la loi existante (onglet Variation des anciens réglages) puis la modulation.
+    courbe : points [x, y, z] de la courbe d'entrée (module « courbure ») ; par défaut
+    values["courbe"] quand c'est une liste de points."""
+    if courbe is None:
+        c = (values or {}).get("courbe")
+        courbe = c if isinstance(c, (list, tuple)) else None
     brut = (values or {}).get("modulation")
     if isinstance(brut, dict) and brut.get("version") == 2:  # patch à la VCV Rack (gdl_patch)
         import gdl_patch
@@ -502,7 +677,7 @@ def loi(values, loi_existante=None, base=None):
     else:
         mod = lire(brut)
         actif = mod["actif"]
-        appl = lambda role, out, s, t, i, j, q: appliquer(mod, role, out, s, t, i, j, q, base)
+        appl = lambda role, out, s, t, i, j, q: appliquer(mod, role, out, s, t, i, j, q, base, courbe)
 
     def f(role, i, j, s, t, vals, p=None):
         out = loi_existante(role, i, j, s, t, vals, p) if loi_existante else dict(vals or {})
@@ -513,21 +688,21 @@ def loi(values, loi_existante=None, base=None):
     return f
 
 
-def valeur(values, role, param, u, v=0.0, base=None, p=None):
+def valeur(values, role, param, u, v=0.0, base=None, p=None, courbe=None):
     """Valeur modulée de role/param au point d'abscisse u (0 à 1) d'un objet CONTINU (banquette :
     profil le long de la courbe), sans indice d'élément : les séquenceurs « élément par élément »
     y avancent avec u. base : valeur réglée du paramètre (rendue telle quelle sans modulation)."""
-    f = loi(values)
+    f = loi(values, courbe=courbe)
     vals = {} if base is None else {param: base}
     out = f(role, None, None, float(u), float(v), vals, p)
     return out.get(param, base)
 
 
-def echantillonner(values, role, param, n=32, base=None, v=0.0):
+def echantillonner(values, role, param, n=32, base=None, v=0.0, courbe=None):
     """[(u, valeur)] en n + 1 points réguliers de 0 à 1 : le profil d'un réglage le long d'un objet
     continu, à interpoler ou à poser en sections."""
     n = max(1, int(n))
-    return [(k / float(n), valeur(values, role, param, k / float(n), v, base)) for k in range(n + 1)]
+    return [(k / float(n), valeur(values, role, param, k / float(n), v, base, None, courbe)) for k in range(n + 1)]
 
 
 def depuis_loi(loi_):

@@ -85,6 +85,10 @@ CHAMPS = {
     "sequenceur": [("nombre", "Nombre de pas", "int", None, False), ("mode", "", "choice", M.MODES_SEQ, False),
                    ("cadence", "", "choice", M.CADENCES, False),
                    ("repetitions", "Le long de u ou v : nombre de tours", "real", None, True)],
+    "courbure": [("sens", "", "choice", M.SENS, False),
+                 ("lissage", "Lissage (m, 0 : aucun ; une polyligne n'a de courbure qu'aux angles)", "real", None, False),
+                 ("rayon", "Rayon qui donne 1 (m ; 0 : le virage le plus serré de la courbe)", "real", None, True),
+                 ("inverser", "Inverser (droit : 1)", "bool", None, True)],
 }
 # entiers des modules : (minimum, maximum) des champs
 LIMITES_INT = {"pas": (1, 32), "impulsions": (0, 32), "rotation": (0, 31), "nombre": (1, M.NB_PAS_SEQ),
@@ -166,10 +170,10 @@ class Graphe(ef.Drawable):
         g.DrawText(police, TRAIT, 1, h - 11, _fmt(lo))
 
 
-def _courbe_module(m, n=60):
+def _courbe_module(m, n=60, courbe=None):
     if _deux_d(m):
         return "carte", [[M.source(m, a / 23.0, b / 7.0, a, b, None) for a in range(24)] for b in range(8)]
-    return "courbe", [M.source(m, k / float(n), 0.0, k, 0, None) for k in range(n + 1)]
+    return "courbe", [M.source(m, k / float(n), 0.0, k, 0, None, courbe) for k in range(n + 1)]
 
 
 # ----------------------------------------------------------------------------
@@ -181,6 +185,7 @@ class EditeurModulation(ef.Panel):
         self.mod = _lire(v)
         self.cibles_de = cibles
         self.cibles = []
+        self.courbe = None  # points de la courbe d'entrée (module « courbure »), donnés par actualiser
         self.signaler = None
         self.graphes = []
         self._construire()
@@ -197,6 +202,8 @@ class EditeurModulation(ef.Panel):
             self._construire()
 
     def actualiser(self, vals):
+        c = (vals or {}).get("courbe")
+        self.courbe = c if isinstance(c, (list, tuple)) else None
         try:
             c = self.cibles_de(vals) or []
         except Exception as ex:
@@ -426,7 +433,7 @@ class EditeurModulation(ef.Panel):
             self.mod["liens"] = [l for l in self.mod["liens"] if l.get("module") != m.get("nom")]
             self._change(True)
         suppr.Click += _sans_plantage(retirer)
-        gr = Graphe().configurer(lambda m=m: _courbe_module(m))
+        gr = Graphe().configurer(lambda m=m: _courbe_module(m, courbe=self.courbe))
         self.graphes.append(gr)
         t.AddSeparateRow(_label(m.get("nom") or "", gras=True), typ, None, gr, _haut(suppr))
         champs = CHAMPS.get(m.get("type"), [])
@@ -643,17 +650,17 @@ class EditeurModulation(ef.Panel):
             mod = {"actif": 1, "modules": [m], "liens": [l]}
             n = 40
             cle = l.get("param")
-            vus = [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0).get(cle) for k in range(n + 1)]
+            vus = [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(cle) for k in range(n + 1)]
             if cle == M.COULEUR:
                 return "couleurs", vus
             return "courbe", [float(x) for x in vus]
         mod = {"actif": 1, "modules": [m], "liens": [dict(l, remplacer=1, min=None, max=None) if l.get("param") != M.COULEUR else l]}
         n = 40
         if l.get("param") == M.COULEUR:
-            return "couleurs", [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0)[M.COULEUR] for k in range(n + 1)]
+            return "couleurs", [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe)[M.COULEUR] for k in range(n + 1)]
         out = []
         for k in range(n + 1):
-            x = M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0)[l["param"]]
+            x = M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe)[l["param"]]
             out.append(M._borne(x, l) if not l.get("remplacer") else x)
         return "courbe", out
 
