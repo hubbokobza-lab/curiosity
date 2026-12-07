@@ -1,0 +1,65 @@
+# Socle courbe : l'objet suit sa courbe (07/12/2026)
+
+Demande d'Hubert : « modifier à postériori ces courbes et que l'objet se mette à jour », pour tous les
+générateurs (escalier, garde-corps, cuisine, banquette, mur-rideau…).
+
+## Recommandation : un lien tenu par Curiosity, pas l'Historique de Rhino
+
+| | Historique de Rhino | Lien Curiosity (`rhino/gdl_lien.py`) |
+|---|---|---|
+| Réglage de Rhino | Il faut que l'enregistrement de l'Historique soit actif. Il est **coupé** dans le Rhino 9 d'Hubert (`RecordingEnabled = False`). | Aucun. |
+| Objet déplacé ou modifié à la main | Le lien est rompu (comportement de Rhino). | L'objet revient sur sa courbe à la modification suivante (vu dans Rhino). |
+| Généralisation | Une commande C# par générateur (`ReplayHistory`). | Une entrée Python par générateur. |
+| Blocs partagés entre objets | Mal géré (une seule géométrie par objet). | Définition propre modifiée sur place, ou définition par valeurs remplacée. |
+| Fichier modifié sans le plugin, Rhino 7 | Rien n'est rejoué. | L'empreinte de la courbe le détecte ; `CuriosityRegenerer` rattrape. |
+| Annuler | Natif. | Régénération hors annulation : Ctrl+Z annule la courbe, ce qui régénère l'objet. **Non vérifié** (voir Risques). |
+
+`CuriosityEscalier` est passé au lien (commit `6f703fc`) : plus d'Historique, ni de dessin dans la commande.
+
+## Interface de `rhino/gdl_lien.py`
+
+- `lier(doc, attr, curve_id)` — à la pose, avant `AddInstanceObject`. Écrit sur l'objet `Curiosity courbe` (id) et `Curiosity courbe empreinte` (md5 des points de contrôle, nœuds et degré), et ajoute la courbe à l'index `doc.Strings` Curiosity/courbes_liees, que le plugin lit.
+- `objets_lies(doc, curve_ids=None)` — objets liés, y compris cachés ou verrouillés.
+- `etat(doc, obj, lien)` — « ok », « modifiée », « supprimée » ou « inconnu » (générateur non branché).
+- `regenerer(doc, obj, crv)` — `(True, id)` ou `(False, message)`.
+- `mettre_a_jour(doc, curve_ids=None)` — régénère ce qui a changé ; renvoie les comptes (régénérés, refus, orphelins).
+- Pour brancher un générateur, il suffit d'une ligne dans `GENERATEURS` (id de spec → module). Le module fournit `relire_courbe(doc, crv, values) -> (values, origine)`, qui lève `Refus(message)` si l'objet est impossible, et `spec_lien(values)`. Branchés : `escalier`, `gdl_garde_corps`.
+- Plugin (`plugin/Curiosity.cs`) :
+  - `LienCourbes` écoute `RhinoDoc.ReplaceRhinoObject`. Si l'objet est dans l'index, il est noté, puis `gdl_lien_maj.py` tourne au premier moment libre, enregistrement d'annulation coupé.
+  - La commande `CuriosityRegenerer` vérifie tout le document.
+  - `rhino/gdl_core.py` n'est pas modifié.
+
+## Résultats dans Rhino 9 (07/12, 6 h 24 – 6 h 31, par Almond)
+
+Document sans nom de 22 464 objets (pas à moi), calque « Revue escaliers », vidé ensuite. L'écoute du plugin a été reproduite telle quelle dans Almond, car le .rhp de la branche ne se charge pas à côté du paquet installé.
+
+- **Pose liée** : un escalier en L (17 hauteurs) et un garde-corps sur un arc (pose en 1,0 s) se posent, et l'index contient les deux courbes.
+- **Courbe modifiée (Échelle)** :
+  - L'escalier passe de 4,48 à 5,60 m de foulée et de 17 à 18 hauteurs, en 0,43 s ; même définition, modifiée sur place.
+  - Le garde-corps prend une nouvelle définition, en 3,7 s la première fois puis 0,43 s.
+  - Un seul événement par courbe.
+- **Courbe rendue trop courte** (1,34 m) : refus, l'escalier reste tel quel.
+- **Garde-corps déplacé à la main, puis sa courbe déplacée** : il revient sur la courbe (x = 1 200 cm, l'arc ayant été déplacé de 2 m).
+- **Courbe supprimée** : `mettre_a_jour` la compte comme orpheline, et l'objet reste.
+- **Coût**, document de 27 000 objets :
+  - écoute : 0,0023 ms par objet remplacé (recherche dans un index de 300 courbes) ;
+  - déplacer 5 000 objets : 401 ms au total, dont 4,8 ms d'écoute ;
+  - vérification complète des empreintes : 0,035 s.
+- **Défaut trouvé et corrigé** : le balayage Python sautait les objets cachés ou verrouillés. Il les inclut maintenant ; correction non revue dans Rhino.
+
+## Risques et non vérifié
+
+- **Annuler / Rétablir non testés.** Ctrl+Z ne se pilote pas de l'intérieur d'Almond : `doc.Undo()` y renvoie False, et `_Undo` ne s'exécute pas.
+  - Pendant la séquence, le premier escalier et sa courbe ont disparu, et je n'en ai pas établi la cause. C'est peut-être ce `_Undo` exécuté en différé.
+  - À essayer par Hubert : Ctrl+Z après une modification de courbe doit ramener la courbe **et** l'objet.
+- Le .rhp de la branche n'a jamais été chargé : même identifiant que le paquet installé.
+- L'écoute ne tourne qu'une fois le plugin chargé, c'est-à-dire à la première commande Curiosity. Une courbe modifiée avant est rattrapée par `CuriosityRegenerer`, pas automatiquement.
+- Une courbe copiée avec son objet : la copie de l'objet pointe vers la courbe d'origine. À traiter, par exemple en reliant au plus proche.
+- Rhino 7 : non testé (syntaxe vérifiée par `tools/verif_py27.py`).
+
+## Tests pour Hubert (plugin de la branche `escaliers`)
+
+1. Dessiner une polyligne en L, la sélectionner, `CuriosityEscalier`, OK. Tirer un point de contrôle : l'escalier se recalcule au relâcher.
+2. Ctrl+Z : la courbe **et** l'escalier reviennent. Rétablir : les deux repartent.
+3. Raccourcir la courbe à 1,50 m : message « non régénéré, impossible : … trop courte … », l'escalier ne bouge pas.
+4. Supprimer la courbe, puis `CuriosityRegenerer` : « … dont la courbe a été supprimée ».

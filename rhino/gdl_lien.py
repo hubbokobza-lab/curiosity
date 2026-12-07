@@ -92,7 +92,10 @@ def objets_lies(doc, curve_ids=None):
     """[(objet, id de courbe)] des objets liés (à ces courbes si curve_ids est donné)."""
     voulus = set(str(i).lower() for i in curve_ids) if curve_ids else None
     out = []
-    for o in doc.Objects:
+    es = rdo.ObjectEnumeratorSettings()
+    es.HiddenObjects = True    # sinon un objet caché ou verrouillé n'est jamais régénéré
+    es.LockedObjects = True
+    for o in doc.Objects.GetObjectList(es):
         lien = o.Attributes.GetUserString(CLE_COURBE)
         if lien and (voulus is None or lien.lower() in voulus):
             out.append((o, lien))
