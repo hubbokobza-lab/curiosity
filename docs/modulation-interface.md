@@ -183,3 +183,29 @@ Script `tools/rhino_modulation_bornes.py`. Il pose un garde-corps de 9 m (« Bar
   - les gestes à la souris dans l'onglet (cases du séquenceur, curseurs, champs Minimum, Maximum
     et Pas) ;
   - Rhino 7 lui-même. L'essai IronPython tourne dans Rhino 9.
+
+## 7. Module Courbure vérifié dans Rhino 9 (07/12, 6 h 31 – 6 h 33, verrou tenu)
+
+Script : `tools/rhino_modulation_courbure.py`.
+- Garde-corps posés à x = −50 m, loin du tri d'Hubert, avec un entraxe de 1 m.
+- Hauteur pilotée par la courbure, entre 0,90 et 1,20 m par pas de 5 cm.
+- Document rendu tel quel dans les deux passes : 1 194 objets avant et après en Python 3, 1 189 avant et après
+  en IronPython. L'écart de 5 objets entre les deux passes vient d'ailleurs, pas de cet essai.
+
+| Cas | Python 3.13 | Ce qu'on voit poteau par poteau |
+|---|---|---|
+| S lisse, les deux sens | 210 pièces, 9,5 s | 0,90 m aux deux bouts et à l'inflexion (u = 0,5), 1,20 m aux deux virages les plus serrés (courbure 0,17 m⁻¹, à gauche puis à droite) |
+| S, à gauche seulement | 0,6 s | Premier virage comme ci-dessus ; tout le second virage à 0,90 m |
+| S, à droite seulement | 0,6 s | L'inverse |
+| Zigzag (polyligne) sans lissage | 2,0 s | Courbure étalée entre les angles (0,95 à 1,20 m) : à éviter sur une polyligne |
+| Zigzag, lissage 1,5 m | 0,3 s | 0,90 m partout sauf aux poteaux des angles : 1,05 m aux deux angles de 45°, 1,20 m à l'angle droit |
+
+- **IronPython (copie en `#! python 2`) :** mêmes nombres de pièces et mêmes plages de hauteurs ;
+  82,6 s au total, chargement à froid de la bibliothèque compris.
+- **Captures :** `travail/revue/modulation/courbure_py3.png` et `courbure_ipy.png`. Elles sont peu
+  lisibles : les étiquettes du document d'Hubert sont dans la vue. Les hauteurs ci-dessus font foi.
+- **Pas vérifié :**
+  - l'onglet à l'écran (champs du module, graphe qui suit la courbe) ;
+  - Rhino 7 lui-même ;
+  - un générateur qui passe `courbe=` par identifiant (banquette, corniches) : seul le garde-corps
+    est branché, et la cuisine l'est d'office par `values["courbe"]`.
