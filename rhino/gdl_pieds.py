@@ -21,7 +21,7 @@ ID = "PIEDS"
 PREFIX = ID + ":"
 CATEGORIE = "Pieds et corniches"
 # À monter à chaque correction de la géométrie (le nom des blocs change).
-VERSION = "1"
+VERSION = "2"
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
@@ -73,7 +73,7 @@ CATALOGUE = {
     "sabre": {"nom": "Sabre", "style": ["annees30"], "genre": "ponctuel", "aligne": True,
               "reference": "pieds sabre d'André Arbus (années 30-40), d'après le klismos grec",
               "defauts": {"hauteur": 0.30, "haut": 0.045, "bas": 0.022, "inclinaison": 12.0,
-                          "retrait": 0.03, "portee": 1.20},
+                          "retrait": 0.045, "portee": 1.20},
               "couleurs": (NOYER, NOYER)},
     "tourne": {"nom": "Tourné à bagues", "style": ["boheme"], "genre": "ponctuel",
                "reference": "tournage en chapelet (« bobbin ») du mobilier anglais du XVIIe siècle",
@@ -874,7 +874,9 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         out.messages.append("Retrait trop grand pour ce contour (%.0f mm de large) : ramené à zéro."
                             % (min(Lx, Ly) * 1000))
         v["retrait"] = 0.0
-    out.poses = repartir(c, modele, v.get("retrait"), v.get("portee"))
+    # section carrée : le retrait est compté jusqu'à la face du pied (retrait nul = à fleur du contour)
+    r_axe = v.get("retrait", 0.0) + (v.get("haut", 0.0) / 2.0 if info.get("aligne") else 0.0)
+    out.poses = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"))
     if info["genre"] == "contour":
         g = _plinthe(c, v, info["couleurs"][0], z)
         if g is None:
@@ -923,7 +925,7 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         out.boite.Union(bb)
         out.pieces += 1
         if info["genre"] == "ponctuel":
-            deborde = max(deborde, p.debord - v.get("retrait", 0.0))
+            deborde = max(deborde, p.debord - r_axe)
     if deborde > 0.002:
         out.messages.append("Le bas des pieds dépasse le contour de %.0f mm : augmenter le retrait ou réduire "
                             "l'inclinaison." % (deborde * 1000))
