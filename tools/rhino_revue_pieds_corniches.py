@@ -310,9 +310,9 @@ def principal():
     vp = vue.ActiveViewport
     camera = (vp.CameraLocation, vp.CameraTarget, vp.Camera35mmLensLength)
     mode = Rhino.Display.DisplayModeDescription.FindByName("Shaded")
-    angles = {"pieds": [("a", (-0.55, -1.0, 0.42)), ("b", (0.9, -0.6, -0.12))],
-              "corniche": [("a", (-0.2, 1.0, -0.45)), ("b", (-1.0, 0.35, 0.5))],
-              "couronnement": [("a", (-0.55, -1.0, 0.5)), ("b", (0.8, -0.7, -0.25))]}
+    angles = {"pieds": [("a", (-0.55, -1.0, 0.42))],
+              "corniche": [("a", (-0.2, 1.0, -0.45))],
+              "couronnement": [("a", (-0.55, -1.0, 0.5))]}
     try:
         for nom, bb, genre in groupes:
             for suf, d in angles[genre]:

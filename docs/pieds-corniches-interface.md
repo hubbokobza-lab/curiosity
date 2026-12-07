@@ -56,7 +56,7 @@ modulateurs ; le défaut dépend du modèle.
 | `haut` | Section en tête | 0,010 | 0,40 | 0,001 |
 | `bas` | Section au sol | 0,005 | 0,80 | 0,001 |
 | `inclinaison` | Inclinaison (degrés) | 0 | 25 | 1 |
-| `retrait` | Retrait depuis le bord | 0 | 0,50 | 0,005 |
+| `retrait` | Retrait depuis le bord (jusqu'à l'axe du pied ; jusqu'à sa face pour sabre, gaine, gradins, bloc) | 0 | 0,50 | 0,005 |
 | `portee` | Portée maximale entre pieds | 0,30 | 3,00 | 0,05 |
 | `sabot` | Hauteur du sabot | 0 | 0,20 | 0,005 |
 | `bagues` | Nombre de bagues (tourné, gradins) | 1 | 12 | 1 |
@@ -123,7 +123,7 @@ dessous = pt.hauteur              # cote du dessous du meuble
     `inclinaison`, `haut`, `bas`, `rotation` (degrés, autour de l'axe du pied). La hauteur n'est pas
     modulable pied par pied (le meuble doit rester d'aplomb).
 
-`PI.CIBLES` : `[("pied", "Pieds", [(param, libellé), …])]`, à ajouter aux cibles de modulation de son
+`PI.cibles()` : `[("pied", "Pieds", [M.cible(…), …])]` avec bornes et pas, à ajouter aux cibles de modulation de son
 générateur (`spec["modulation"]`).
 
 `PI.parametres(prefixe="pied_", modele="fuseau")` → liste de `gdl_core.P` (modèle, hauteur, sections,
@@ -203,7 +203,7 @@ accroche=None, renverse=None, retours=True, ferme=None, decalage=0.0, gradins=No
 Résultat `CO.Corniche` : `geometrie` (`[(Brep, couleur, "corniche")]`), `boite`, `pieces`, `solide`
 (True si tous les volumes sont fermés), `longueur` (m), `messages`.
 
-`CO.CIBLES`, `CO.parametres(prefixe="corniche_", cle="doucine", emploi="corniche")`, `CO.contraindre` :
+`CO.cibles()`, `CO.parametres(prefixe="corniche_", cle="doucine", emploi="corniche")`, `CO.contraindre` :
 comme pour les pieds. `CO.lire(values, prefixe)` → dictionnaire d'arguments : `CO.corniche(trace, **CO.lire(values))`.
 `CO.decrire(courbe_rhino, k)` → `(tracé en mètres, None)` ou `(None, texte du refus)` : le tracé (droites,
 parties courbes échantillonnées, tangentes) se range dans ses `values` et se passe à `corniche`.
