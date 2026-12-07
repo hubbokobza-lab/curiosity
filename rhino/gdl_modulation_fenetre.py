@@ -22,7 +22,7 @@ ACCENT = ed.Color.FromArgb(40, 110, 200)
 CLAIR = ed.Color.FromArgb(150, 150, 150)
 PARAMS_TOUT_BLOC = [(M.COULEUR, "Couleur de l'élément")]
 PAS = {"periodes": 0.5, "phase": 0.05, "largeur": 0.05, "echelle": 0.05, "x": 0.5, "y": 0.5, "z": 0.5,
-       "rayon": 0.5, "profondeur": 0.05, "decalage": 0.05}  # incréments des champs numériques
+       "rayon": 0.5, "profondeur": 0.05, "decalage": 0.05, "u_min": 0.05, "u_max": 0.05}  # incréments des champs numériques
 HAUTEUR = 560  # hauteur de l'onglet Modulation (défile au-delà)
 
 
@@ -92,9 +92,9 @@ CHAMPS = {
 }
 # entiers des modules : (minimum, maximum) des champs
 LIMITES_INT = {"pas": (1, 32), "impulsions": (0, 32), "rotation": (0, 31), "nombre": (1, M.NB_PAS_SEQ),
-               "graine": (0, 99999), "octaves": (1, 6)}
+               "graine": (0, 99999), "octaves": (1, 6), "un_sur": (1, 99), "depart": (0, 98)}
 # champs dont le changement redessine la carte (nombre de pas, mode…)
-RECONSTRUIRE = ("rampe", "axe", "type", "module", "role", "param", "mode", "cadence", "nombre")
+RECONSTRUIRE = ("rampe", "axe", "type", "module", "role", "param", "mode", "cadence", "nombre", "un_sur")
 MODES_LIEN = [("bornes", "Entre deux bornes (minimum, maximum, pas)"),
               ("", "Ajouter à la valeur réglée (profondeur, ancien réglage)")]
 AIDE_FORMULE = "u, v (0 à 1), i, j (numéros), x, y, z (m) ; cos, sin, sqrt, pi, abs, min, max…"
@@ -594,6 +594,7 @@ class EditeurModulation(ef.Panel):
         else:
             t.AddRow(self._rangee(l, [("profondeur", "Profondeur", "real", None, False),
                                       ("decalage", "Décalage", "real", None, False)]))
+        t.AddRow(self._rangee_portee(l))
         ex = ef.Expander()
         ex.Header = _label("Réglages avancés", petit=True)
         ex.Expanded = False
@@ -619,6 +620,44 @@ class EditeurModulation(ef.Panel):
         t.AddRow(ex)
         boite.Content = t
         return boite
+
+    def _rangee_portee(self, l):
+        """Sur quoi agit le branchement : rôles cochés (quand il vise tous les éléments), de u à u,
+        un élément (ou une rangée) sur n. Défaut : tout."""
+        for k, v in M.PORTEE_TOUT.items():
+            l.setdefault(k, list(v) if isinstance(v, list) else v)
+        r = ef.StackLayout()
+        r.Orientation = ef.Orientation.Horizontal
+        r.Spacing = 6
+        r.VerticalContentAlignment = ef.VerticalAlignment.Center
+        r.Items.Add(ef.StackLayoutItem(_label("Portée", gras=True)))
+        tous = [(x, lab) for x, lab, _p in self.cibles]
+        if l.get("role") in (None, "") and len(tous) > 1:  # tous les éléments : cocher ceux visés
+            coches = []
+
+            def h(s, e):
+                pris = [x for (x, _lab), c in zip(tous, coches) if c.Checked]
+                l["roles"] = [] if len(pris) == len(tous) else pris
+                self._change()
+            for x, lab in tous:
+                c = ef.CheckBox()
+                c.Text = lab
+                c.Checked = not l["roles"] or x in l["roles"]
+                c.CheckedChanged += _sans_plantage(h)
+                coches.append(c)
+                r.Items.Add(ef.StackLayoutItem(c))
+        for cle, lab in (("u_min", "de u"), ("u_max", "à")):
+            r.Items.Add(ef.StackLayoutItem(_label(lab)))
+            c = self._champ(l, cle, "real", None)
+            c.MinValue, c.MaxValue = 0.0, 1.0
+            r.Items.Add(ef.StackLayoutItem(c))
+        r.Items.Add(ef.StackLayoutItem(_label("un sur")))
+        r.Items.Add(ef.StackLayoutItem(self._champ(l, "un_sur", "int", None)))
+        if int(l.get("un_sur") or 1) > 1:
+            r.Items.Add(ef.StackLayoutItem(self._champ(l, "indice", "choice", M.INDICES)))
+            r.Items.Add(ef.StackLayoutItem(_label("à partir du n°")))
+            r.Items.Add(ef.StackLayoutItem(self._champ(l, "depart", "int", None)))
+        return r
 
     def _rangee_bornes(self, l):
         """Minimum, maximum et pas du branchement, dans l'unité du réglage."""
@@ -646,21 +685,23 @@ class EditeurModulation(ef.Panel):
         m = dict((x.get("nom"), x) for x in self.mod["modules"]).get(l.get("module"))
         if m is None:
             return "courbe", []
+        role = l.get("role") or (l.get("roles") or [""])[0]  # hors portée : valeur de base
         if l.get("mode") == "bornes":  # valeurs prises, entre les bornes, arrondies au pas
             mod = {"actif": 1, "modules": [m], "liens": [l]}
             n = 40
             cle = l.get("param")
-            vus = [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(cle) for k in range(n + 1)]
+            vus = [M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(cle) for k in range(n + 1)]
             if cle == M.COULEUR:
-                return "couleurs", vus
-            return "courbe", [float(x) for x in vus]
+                return "couleurs", [x if x is not None else [200, 200, 200] for x in vus]
+            return "courbe", [float(x) if x is not None else float(l.get("min") or 0.0) for x in vus]
         mod = {"actif": 1, "modules": [m], "liens": [dict(l, remplacer=1, min=None, max=None) if l.get("param") != M.COULEUR else l]}
         n = 40
         if l.get("param") == M.COULEUR:
-            return "couleurs", [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe)[M.COULEUR] for k in range(n + 1)]
+            return "couleurs", [M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(M.COULEUR, [200, 200, 200])
+                                for k in range(n + 1)]
         out = []
         for k in range(n + 1):
-            x = M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0, courbe=self.courbe)[l["param"]]
+            x = M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(l["param"], 0.0)
             out.append(M._borne(x, l) if not l.get("remplacer") else x)
         return "courbe", out
 

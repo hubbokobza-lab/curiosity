@@ -129,7 +129,35 @@ physiques de l'objet (échelles de 0,05 à 20, valeurs infinies…).
   reste disponible dans les réglages avancés.
 
 Stockage, dans `values["modulation"]["liens"][k]` :
-`{"module", "role", "param", "mode": "bornes", "min", "max", "pas", "entier", "unite", "couleur_a", "couleur_b"}`.
+`{"module", "role", "param", "mode": "bornes", "min", "max", "pas", "entier", "unite", "couleur_a", "couleur_b",
+"roles", "u_min", "u_max", "un_sur", "depart", "indice"}`.
+
+### Portée d'un branchement : sur quoi il agit (07/12)
+
+Chaque branchement choisit ce qu'il module ; hors de sa portée, l'élément garde sa valeur de base.
+Par défaut, la portée est tout l'objet, comme avant : un réglage enregistré sans ces clés ne change
+pas.
+
+| Clé | Défaut | Effet |
+|---|---|---|
+| `role` | `""` | un rôle (« Barreaux ») ; vide : « Tous les éléments » |
+| `roles` | `[]` | quand `role` est vide, rôles cochés (vide : tous) ; un rôle choisi dans `role` passe avant |
+| `u_min`, `u_max` | 0, 1 | étendue le long de la courbe ou de la surface (u, 0 à 1) |
+| `un_sur`, `depart` | 1, 0 | un élément sur n, à partir du n° `depart` |
+| `indice` | `"i"` | `"i"` : compté sur les éléments ; `"j"` : sur les rangées (une rangée sur deux) |
+
+- **Dans l'onglet :** une ligne « Portée » sous chaque branchement : cases des rôles (quand il vise
+  tous les éléments), « de u … à … », « un sur n », puis éléments/rangées et « à partir du n° ».
+- **Dans le code :** `M.dans_portee(lien, role, u, i, j)` dit si un lien agit ; `M.appliquer`,
+  `M.loi` et `M.valeur` le font d'eux-mêmes. `M.portee_texte(lien)` la dit en mots (texte
+  utilisateur « Modulation »).
+- **Objet continu** (`M.valeur`, sans indice) : `u_min`/`u_max` s'appliquent ; « un sur n » est
+  ignoré, faute d'élément à compter.
+- **Ce que le générateur doit faire pour que la portée marche :** déclarer un rôle par famille
+  d'éléments dans `cibles` (§ 1 : poteaux, barreaux, lisses ; façades, caissons ; baguette…), puis
+  appeler la loi avec ce même nom de rôle et avec le vrai `u` et les vrais `i`, `j` de chaque élément.
+  Un rôle non déclaré ne se coche pas ; un `u` toujours nul rend l'étendue inopérante.
+- **Pas dans la vue patch** (`"version": 2`), en pause.
 
 ## 4. Modules
 

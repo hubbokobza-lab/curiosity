@@ -382,6 +382,32 @@ egal(M.loi(vals)("g", 3, 0, 0.25, 0.0, {})["hauteur"], 1.2, "par élément (M.lo
 ferme = [[math.cos(2 * math.pi * k / 40), math.sin(2 * math.pi * k / 40), 0] for k in range(41)]
 egal(M.Courbe(ferme).signee(0.0, 0.5), 1.0, "courbe fermée : lissage à travers le départ", 0.08)
 
+# Portée d'un lien : rôles, étendue en u, un élément sur n (défaut : tout, comme avant)
+lfo = dict(M.nouveau_module("rampe"), nom="R")
+bh = M.cible("hauteur", "", 1.0, 2.0, 0.0)[2]
+def _mod(**portee):
+    l = M.nouveau_lien("R", "", "hauteur", bh)
+    l.update(portee)
+    return {"actif": 1, "modules": [lfo], "liens": [l]}
+f = M.loi({"modulation": _mod()})
+egal(len([r for r in ("poteau", "barreau") if "hauteur" in f(r, 0, 0, 0.5, 0.0, {"hauteur": 9.0}) and
+          f(r, 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0]), 2, "défaut : tous les rôles")
+f = M.loi({"modulation": _mod(roles=["barreau"])})
+egal(f("poteau", 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "rôle non coché : valeur de base")
+egal(f("barreau", 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0, True, "rôle coché : modulé")
+f = M.loi({"modulation": _mod(u_min=0.2, u_max=0.6)})
+egal(f("x", 0, 0, 0.1, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "avant u_min : valeur de base")
+egal(f("x", 0, 0, 0.7, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "après u_max : valeur de base")
+egal(f("x", 0, 0, 0.4, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0, True, "dans l'étendue : modulé")
+egal(M.valeur({"modulation": _mod(u_min=0.2, u_max=0.6)}, "x", "hauteur", 0.8, base=1.5), 1.5, "M.valeur hors étendue : base")
+f = M.loi({"modulation": _mod(un_sur=2, depart=1)})
+egal([f("x", i, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0 for i in range(4)], [False, True, False, True], "un élément sur deux")
+f = M.loi({"modulation": _mod(un_sur=3, indice="j")})
+egal([f("x", 0, j, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0 for j in range(4)], [True, False, False, True], "une rangée sur trois")
+egal(M.valeur({"modulation": _mod(un_sur=2, depart=1)}, "x", "hauteur", 0.8, base=1.5) != 1.5, True, "objet continu : un sur n ignoré")
+egal(M.dans_portee({"role": "poteau", "roles": ["barreau"]}, "poteau"), True, "rôle du lien prioritaire sur les cases")
+egal(M.portee_texte(dict(M.PORTEE_TOUT)) == "", True, "portée par défaut : rien à dire")
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit("%d erreur(s)" % len(erreurs))
