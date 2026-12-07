@@ -422,10 +422,26 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
     def ok_bord(x, y):
         return dedans(poly, x, y) and (marge <= 0 or _dist_bord(poly, x, y) >= marge)
 
+    # densité modulée : moyenne et maximum relevés sur une grille de l'emprise ; le semis vise la
+    # moyenne et éclaircit (tirage) en proportion de d / maximum, que la modulation monte ou descende
+    dbase = borner("densite", densite)
+    dmoy, dmax = dbase, dbase
+    if reglage is not _neutre:
+        vus = []
+        for gx in range(16):
+            for gy in range(16):
+                x = bx0 + (gx + 0.5) * (bx1 - bx0) / 16.0
+                y = by0 + (gy + 0.5) * (by1 - by0) / 16.0
+                if dedans(poly, x, y):
+                    vus.append(borner("densite", _lire(reglage, "densite", x, y, 0, densite)))
+        if vus:
+            dmoy, dmax = sum(vus) / len(vus), max(vus)
+    dmax = max(1e-9, dmax)
+
     pts = []
     if repartition in ("trame", "quinconce"):
         # trame : un point par 1/densité m² (ou à la distance minimale si elle est plus grande)
-        p = max(borner("distance", distance), 1.0 / math.sqrt(max(1e-6, borner("densite", densite))))
+        p = max(borner("distance", distance), 1.0 / math.sqrt(max(1e-6, dmax)))
         dy = p * (math.sqrt(3) / 2.0 if repartition == "quinconce" else 1.0)
         nx = int((bx1 - bx0) // p) + 1
         ny = int((by1 - by0) // dy) + 1
@@ -441,14 +457,14 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
                 if ok_bord(x, y):
                     # densité modulée sur une trame : on éclaircit (tirage) là où elle baisse
                     d = _lire(reglage, "densite", x, y, len(pts), densite)
-                    if rng.random() > borner("densite", d) / max(1e-9, densite):
+                    if rng.random() > borner("densite", d) / dmax:
                         continue
                     pts.append((x, y))
                 if len(pts) >= maximum:
                     break
     else:
         # aléatoire à distance minimale (Poisson par fléchettes), densité locale par tirage
-        cible = min(maximum, int(round(borner("densite", densite) * A)))
+        cible = min(maximum, int(round(dmoy * A)))
         dmin = max(0.01, min(borner("distance", distance), min(BORNES["distance"][1], distance)))
         cell = dmin / math.sqrt(2)
         grille = {}
@@ -459,7 +475,7 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
             if not ok_bord(x, y):
                 continue
             d = _lire(reglage, "densite", x, y, len(pts), densite)
-            if rng.random() > borner("densite", d) / max(1e-9, densite):
+            if rng.random() > borner("densite", d) / dmax:
                 continue
             r = val("distance", x, y, len(pts), distance)
             gx, gy = int(math.floor(x / cell)), int(math.floor(y / cell))

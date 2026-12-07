@@ -80,7 +80,7 @@ L'onglet Modulation commun, rôle « Disposition », fait varier selon la positi
 | Serré | écart, taille |
 | Semis | densité, distance minimale, taille, rotation |
 
-S'y ajoute la **couleur** de chaque élément. Les **bornes et les pas** sont déclarés par le générateur (`gdl_emprise.BORNES`) et rappelés dans le libellé de chaque cible, par exemple « Écart entre éléments (m) [0 à 5] ». L'utilisateur les resserre dans chaque branchement.
+S'y ajoute la **couleur** de chaque élément. Les **bornes et les pas** sont déclarés par `M.cible` (interface de `origin/recette`, 59a5e21) : ils deviennent les champs Minimum, Maximum et Pas du branchement (écart ÷ 2 à × 2 par pas de 1 cm, taille 0,7 à 1,3 par 0,05, densité ÷ 2 à × 2, rotation ± 180° par 15°). Les modules euclidien et séquenceur s'y branchent comme les autres : un E(3, 8) sur l'écart donne des cadres groupés par trois.
 
 ### Léger
 
@@ -145,7 +145,7 @@ Remplissage du mur 4 × 2,5 m :
 | **Grille peu remplie** avec des tailles très différentes : les cellules sont à la taille du plus grand élément (25 %). C'est le comportement attendu d'une grille ; la stratégie Rangées ou Tassé remplit mieux. | faible |
 | **Un débord sur le cercle** en semis : le contrôle porte sur la boîte de l'élément tourné, plus grande que l'élément ; probablement pas un vrai débord. | faible |
 | **Régénération automatique** quand on modifie la courbe : non. Il faut rouvrir les options. Le mécanisme commun (Historique de Rhino ou lien tenu par Curiosity) est à l'étude dans la branche escaliers ; l'objet garde déjà l'id de sa courbe. | à brancher |
-| **Bornes et pas déclarés par le générateur** : l'interface commune de `modulation` n'a pas encore de champ pour cela. Les bornes sont appliquées par la disposition (`gdl_emprise.BORNES`) et affichées dans le libellé, mais pas pré-remplies dans le branchement. **Il manque à `modulation`** : un 3ᵉ élément facultatif dans les cibles, `(param, libellé, (min, max, pas))`, repris comme valeurs par défaut du lien. | à faire dans `modulation` |
+| **Bornes et pas déclarés par le générateur** : fait le 06/12 au soir avec `M.cible`. Au passage, une densité modulée au-dessus de la valeur réglée était plafonnée à celle-ci : corrigé (le semis vise la densité moyenne et éclaircit selon d / maximum). Vérifié hors Rhino (`tools/test_emprise.py`), pas dans Rhino. | fait |
 | **Encombrement réel** d'un élément de générateur (`encombrement`) : déclaré dans l'interface, mais pas encore utilisé (la boîte est mesurée sur la géométrie). | faible |
 
 ## (c) Non vérifié
