@@ -483,3 +483,137 @@ def intervalles_plan(pts, disp, profondeur=0.6, cote_angle=1.0):
     if fin > s + EPS:
         out.append((s, fin))
     return out
+
+
+# ----------------------------------------------------------------------------
+# Largeurs : modulation des meubles de remplissage, remplacement qui change la largeur
+# ----------------------------------------------------------------------------
+# Largeurs proposées par type quand on remplace un module (pas de 15 ou 30 cm)
+LARGEURS_TYPE = {
+    "bas": (0.3, 0.45, 0.6, 0.75, 0.9),
+    "vide": (0.3, 0.45, 0.6, 0.75, 0.9),
+    "evier": (0.6, 0.8, 0.9, 1.2),
+    "plaques": (0.6, 0.75, 0.9),
+    "lave_vaisselle": (0.45, 0.6),
+    "colonne": (0.45, 0.6),
+    "frigo": (0.6,),
+}
+LARGEUR_MIN, LARGEUR_MAX = 0.3, 0.9   # meubles bas de remplissage (modulation)
+
+
+def remplissage(m):
+    """Module que la cuisine peut retailler ou retirer : meuble bas non épinglé, sans élément choisi,
+    ou fileuse."""
+    if m.get("type") == "fileuse":
+        return True
+    return (m.get("type") == "bas" and not m.get("epingle") and not m.get("src") and not m.get("src_haut")
+            and not m.get("haut"))
+
+
+def _remplir_course(L, largeur_de, k0, s0):
+    """Meubles bas pour une course de longueur L : largeurs données par largeur_de(k, s) (k : rang
+    dans la cuisine, s : abscisse du milieu du meuble), bornées ; le reste (moins de 30 cm) est pris
+    par le dernier meuble, coupé en deux s'il dépasserait 90 cm. Sans fileuse au milieu."""
+    out = []
+    x, k = 0.0, k0
+    while L - x >= LARGEUR_MIN - EPS:
+        reste = L - x
+        w = float(largeur_de(k, s0 + x))
+        w = max(LARGEUR_MIN, min(LARGEUR_MAX, w))
+        if w > reste + EPS:
+            w = reste if reste <= LARGEUR_MAX + EPS else w
+        out.append(round(w, 4))
+        x += w
+        k += 1
+    r = L - x
+    if r > 0.005:
+        if out:
+            w = out[-1] + r
+            if w <= LARGEUR_MAX + EPS:
+                out[-1] = round(w, 4)
+            else:
+                out[-1:] = [round(w / 2.0, 4), round(w - round(w / 2.0, 4), 4)]
+        else:
+            return [], k, r   # course trop courte : une fileuse
+    return [module("bas", w) for w in out], k, 0.0
+
+
+def moduler_largeurs(troncon, largeur_de, s_debut=0.0, k0=0):
+    """Tronçon dont chaque course de meubles de remplissage (entre deux modules fixes) est
+    redécoupée selon largeur_de(k, s). Les modules fixes gardent leur place et leur largeur ; la
+    longueur totale ne change pas. Rend (tronçon, rang suivant). Idempotent pour une même loi."""
+    out, course = [], []
+    x, k = 0.0, k0
+
+    def vider(x_fin):
+        L = sum(float(m["l"]) for m in course)
+        if not course:
+            return
+        if L < LARGEUR_MIN - EPS:
+            out.extend(course)
+            return
+        mods, kk, r = _remplir_course(L, largeur_de, vider.k, s_debut + x_fin - L)
+        vider.k = kk
+        out.extend(mods)
+        if r > 0.005:
+            out.append(module("fileuse", round(r, 4)))
+    vider.k = k
+    for m in troncon:
+        if remplissage(m):
+            course.append(m)
+        else:
+            vider(x)
+            del course[:]
+            out.append(m)
+        x += float(m["l"])
+    vider(x)
+    return out, vider.k
+
+
+def changer_largeur(troncon, k, largeur, longueur):
+    """Le module k prend la largeur donnée (épinglé). Les meubles de remplissage les plus proches
+    s'ajustent : retaillés à une largeur standard ou retirés quand il faut de la place, élargis quand
+    il en reste ; le jeu final va à une fileuse. None : pas la place dans ce tronçon."""
+    t = [dict(m) for m in troncon]
+    t[k]["l"] = round(float(largeur), 4)
+    t[k]["epingle"] = 1
+    ordre = sorted([j for j in range(len(t)) if j != k and remplissage(t[j])], key=lambda j: (t[j]["type"] != "fileuse", abs(j - k), j))   # les fileuses d'abord
+    trop = sum(float(m["l"]) for m in t) - longueur
+    retires = set()
+    for j in ordre:
+        if trop <= EPS:
+            break
+        w = float(t[j]["l"])
+        if t[j]["type"] == "fileuse":
+            nw = max(0.0, w - trop)
+        else:
+            nw = max([0.0] + [s for s in LARGEURS_TYPE["bas"] if s <= w - trop + EPS])
+        trop -= w - nw
+        if nw < 0.005:
+            retires.add(j)
+        else:
+            t[j]["l"] = round(nw, 4)
+    if trop > EPS:
+        return None
+    t = [m for j, m in enumerate(t) if j not in retires]
+    # place rendue : le meuble de remplissage voisin s'élargit à une largeur standard, sinon une fileuse
+    libre_ = longueur - sum(float(m["l"]) for m in t)
+    if libre_ > 0.005:
+        kn = k - len([j for j in retires if j < k])   # rang du module changé après les retraits
+        # 1) le meuble de remplissage contigu s'élargit à une largeur standard
+        for j in sorted([j for j in (kn - 1, kn + 1) if 0 <= j < len(t) and t[j].get("type") == "bas"
+                         and remplissage(t[j])], key=lambda j: -j):
+            w = float(t[j]["l"])
+            nw = max([w] + [s for s in LARGEURS_TYPE["bas"] if s <= w + libre_ + EPS])
+            if nw > w + EPS:
+                t[j]["l"] = round(nw, 4)
+                libre_ -= nw - w
+                break
+        # 2) un meuble bas standard à côté, 3) une fileuse pour le jeu
+        w = max([0.0] + [s for s in LARGEURS_TYPE["bas"] if s <= libre_ + EPS])
+        if w > 0:
+            t.insert(kn + 1, module("bas", w))
+            libre_ -= w
+        if libre_ > 0.005:
+            t.insert(kn + 1, module("fileuse", round(libre_, 4)))
+    return t
