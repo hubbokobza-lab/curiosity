@@ -60,6 +60,10 @@ import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
 _reload(gdl_cuisine)
+import banquette_plan
+_reload(banquette_plan)
+import gdl_banquette
+_reload(gdl_banquette)
 import gdl_mur
 _reload(gdl_mur)
 import gdl_plafond
@@ -102,6 +106,8 @@ def _spec_du_choix(choix):
         return gdl_pieds.spec(choix[len(gdl_pieds.PREFIX):])
     if choix.startswith(gdl_corniches.PREFIX):
         return gdl_corniches.spec(choix[len(gdl_corniches.PREFIX):])
+    if choix.startswith(gdl_banquette.PREFIX):
+        return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -133,7 +139,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_corniches):  # générateurs sur une courbe (ou une emprise)
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_corniches, gdl_banquette):  # générateurs sur une courbe (ou une emprise)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -148,10 +154,10 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID):
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID, gdl_banquette.ID):
         # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps, une cuisine, une disposition dans une emprise, des pieds ou une corniche "
-                      "se posent sur une courbe : lancez Curiosity sans sélection.")
+        rs.MessageBox("Un garde-corps, une cuisine, une banquette, une disposition dans une emprise, des pieds ou une "
+                      "corniche se posent sur une courbe : sélectionnez la courbe puis lancez Curiosity.")
         return None
     if "maillage" in new:
         return new, False
@@ -176,6 +182,7 @@ def changer_maillage(oid):
 def main():
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
     sel = rs.SelectedObjects() or []
+    gdl = []
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
@@ -215,6 +222,9 @@ def main():
             return
         if nom == gdl_corniches.ID:
             gdl_core.edit_object(gdl_corniches.spec(), oid)
+            return
+        if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
+            gdl_banquette.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
