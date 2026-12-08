@@ -22,7 +22,7 @@ ACCENT = ed.Color.FromArgb(40, 110, 200)
 CLAIR = ed.Color.FromArgb(150, 150, 150)
 PARAMS_TOUT_BLOC = [(M.COULEUR, "Couleur de l'élément")]
 PAS = {"periodes": 0.5, "phase": 0.05, "largeur": 0.05, "echelle": 0.05, "x": 0.5, "y": 0.5, "z": 0.5,
-       "rayon": 0.5, "profondeur": 0.05, "decalage": 0.05}  # incréments des champs numériques
+       "rayon": 0.5, "profondeur": 0.05, "decalage": 0.05, "u_min": 0.05, "u_max": 0.05}  # incréments des champs numériques
 HAUTEUR = 560  # hauteur de l'onglet Modulation (défile au-delà)
 
 
@@ -79,7 +79,24 @@ CHAMPS = {
     "rampe": [("rampe", "Rampe", "choice", M.RAMPES, False), ("bipolaire", "Autour de zéro (−1 à 1)", "bool", None, True)],
     "pas": [("valeurs", "Valeurs (répétées)", "string", None, False), ("axe", "", "choice", [("u", "élément par élément"), ("v", "rangée par rangée")], False)],
     "formule": [("expression", "f(u, v) =", "string", None, False)],
+    "euclidien": [("pas", "Pas", "int", None, False), ("impulsions", "Impulsions", "int", None, False),
+                  ("rotation", "Rotation", "int", None, False), ("cadence", "", "choice", M.CADENCES, False),
+                  ("repetitions", "Le long de u ou v : nombre de tours", "real", None, True)],
+    "sequenceur": [("nombre", "Nombre de pas", "int", None, False), ("mode", "", "choice", M.MODES_SEQ, False),
+                   ("cadence", "", "choice", M.CADENCES, False),
+                   ("repetitions", "Le long de u ou v : nombre de tours", "real", None, True)],
+    "courbure": [("sens", "", "choice", M.SENS, False),
+                 ("lissage", "Lissage (m, 0 : aucun ; une polyligne n'a de courbure qu'aux angles)", "real", None, False),
+                 ("rayon", "Rayon qui donne 1 (m ; 0 : le virage le plus serré de la courbe)", "real", None, True),
+                 ("inverser", "Inverser (droit : 1)", "bool", None, True)],
 }
+# entiers des modules : (minimum, maximum) des champs
+LIMITES_INT = {"pas": (1, 32), "impulsions": (0, 32), "rotation": (0, 31), "nombre": (1, M.NB_PAS_SEQ),
+               "graine": (0, 99999), "octaves": (1, 6), "un_sur": (1, 99), "depart": (0, 98)}
+# champs dont le changement redessine la carte (nombre de pas, mode…)
+RECONSTRUIRE = ("rampe", "axe", "type", "module", "role", "param", "mode", "cadence", "nombre", "un_sur")
+MODES_LIEN = [("bornes", "Entre deux bornes (minimum, maximum, pas)"),
+              ("", "Ajouter à la valeur réglée (profondeur, ancien réglage)")]
 AIDE_FORMULE = "u, v (0 à 1), i, j (numéros), x, y, z (m) ; cos, sin, sqrt, pi, abs, min, max…"
 
 
@@ -153,10 +170,10 @@ class Graphe(ef.Drawable):
         g.DrawText(police, TRAIT, 1, h - 11, _fmt(lo))
 
 
-def _courbe_module(m, n=60):
+def _courbe_module(m, n=60, courbe=None):
     if _deux_d(m):
         return "carte", [[M.source(m, a / 23.0, b / 7.0, a, b, None) for a in range(24)] for b in range(8)]
-    return "courbe", [M.source(m, k / float(n), 0.0, k, 0, None) for k in range(n + 1)]
+    return "courbe", [M.source(m, k / float(n), 0.0, k, 0, None, courbe) for k in range(n + 1)]
 
 
 # ----------------------------------------------------------------------------
@@ -168,6 +185,7 @@ class EditeurModulation(ef.Panel):
         self.mod = _lire(v)
         self.cibles_de = cibles
         self.cibles = []
+        self.courbe = None  # points de la courbe d'entrée (module « courbure »), donnés par actualiser
         self.signaler = None
         self.graphes = []
         self._construire()
@@ -184,6 +202,8 @@ class EditeurModulation(ef.Panel):
             self._construire()
 
     def actualiser(self, vals):
+        c = (vals or {}).get("courbe")
+        self.courbe = c if isinstance(c, (list, tuple)) else None
         try:
             c = self.cibles_de(vals) or []
         except Exception as ex:
@@ -282,7 +302,7 @@ class EditeurModulation(ef.Panel):
             self.mod["modules"].append(m)
             if not self.mod["liens"] and self.cibles:  # premier module : un branchement prêt à régler
                 role, _lr, params = self.cibles[0]
-                self.mod["liens"].append(M.nouveau_lien(m["nom"], role, params[0][0] if params else "echelle_z"))
+                self.mod["liens"].append(self._nouveau_lien(m["nom"], role, params[0][0] if params else "echelle_z"))
             self._change(True)
         ajout.SelectedIndexChanged += _sans_plantage(ajouter)
         t.AddSeparateRow(_label("Modules", gras=True), None, ajout)
@@ -292,8 +312,8 @@ class EditeurModulation(ef.Panel):
             t.AddRow(self._carte_module(m))
         return t
 
-    def _champ(self, d, cle, genre, options, defaut=None):
-        """Contrôle lié à d[cle], qui appelle _change à chaque modification."""
+    def _champ(self, d, cle, genre, options, defaut=None, apres=None, increment=None, decimales=None):
+        """Contrôle lié à d[cle], qui appelle _change à chaque modification (apres() juste avant)."""
         v = d.get(cle, defaut)
         if genre == "choice":
             c = ef.DropDown()
@@ -306,7 +326,9 @@ class EditeurModulation(ef.Panel):
 
             def h(s, e, c=c):
                 d[cle] = options[c.SelectedIndex][0]
-                self._change(cle in ("rampe", "axe", "type", "module", "role", "param"))
+                if apres is not None:
+                    apres()
+                self._change(cle in RECONSTRUIRE)
             c.SelectedIndexChanged += _sans_plantage(h)
             return c
         if genre == "bool":
@@ -320,14 +342,18 @@ class EditeurModulation(ef.Panel):
             return c
         if genre in ("real", "int"):
             c = ef.NumericStepper()
-            c.DecimalPlaces = 0 if genre == "int" else 2
-            c.Increment = 1.0 if genre == "int" else PAS.get(cle, 0.1)
+            c.DecimalPlaces = 0 if genre == "int" else (2 if decimales is None else decimales)
+            c.Increment = 1.0 if genre == "int" else (increment or PAS.get(cle, 0.1))
+            if genre == "int" and cle in LIMITES_INT:
+                c.MinValue, c.MaxValue = LIMITES_INT[cle]
             c.Value = float(v or 0.0)
             c.Width = 70
 
             def h(s, e, c=c):
                 d[cle] = int(c.Value) if genre == "int" else float(c.Value)
-                self._change()
+                if apres is not None:
+                    apres()
+                self._change(genre == "int" and cle in RECONSTRUIRE)
             c.ValueChanged += _sans_plantage(h)
             return c
         if genre == "borne":  # nombre ou vide (pas de borne)
@@ -407,7 +433,7 @@ class EditeurModulation(ef.Panel):
             self.mod["liens"] = [l for l in self.mod["liens"] if l.get("module") != m.get("nom")]
             self._change(True)
         suppr.Click += _sans_plantage(retirer)
-        gr = Graphe().configurer(lambda m=m: _courbe_module(m))
+        gr = Graphe().configurer(lambda m=m: _courbe_module(m, courbe=self.courbe))
         self.graphes.append(gr)
         t.AddSeparateRow(_label(m.get("nom") or "", gras=True), typ, None, gr, _haut(suppr))
         champs = CHAMPS.get(m.get("type"), [])
@@ -417,6 +443,11 @@ class EditeurModulation(ef.Panel):
             t.AddRow(self._rangee(m, base))
         if m.get("type") == "formule":
             t.AddRow(_label(AIDE_FORMULE, petit=True, gris=True))
+        if m.get("type") == "sequenceur":
+            t.AddRow(self._pas_sequenceur(m))
+        if m.get("type") == "euclidien":
+            motif = M.euclide(m.get("pas", 8), m.get("impulsions", 3), m.get("rotation", 0))
+            t.AddRow(_label("Motif : " + " ".join("●" if x else "○" for x in motif), petit=True, gris=True))
         if plus:
             ex = ef.Expander()
             ex.Header = _label("Réglages avancés", petit=True)
@@ -425,6 +456,69 @@ class EditeurModulation(ef.Panel):
             t.AddRow(ex)
         boite.Content = t
         return boite
+
+    def _lien_du_module(self, m):
+        """Premier branchement en bornes qui part de m (pour afficher les pas dans ses unités)."""
+        for l in self.mod["liens"]:
+            if l.get("module") == m.get("nom") and l.get("mode") == "bornes" and l.get("param") != M.COULEUR:
+                return l
+        return None
+
+    def _pas_sequenceur(self, m):
+        """Les pas du séquenceur : cases (marche/arrêt) ou curseurs (une valeur par pas, entre les
+        bornes du branchement, arrondie à son pas)."""
+        r = ef.StackLayout()
+        r.Orientation = ef.Orientation.Horizontal
+        r.Spacing = 8
+        n = max(1, min(M.NB_PAS_SEQ, int(m.get("nombre") or 4)))
+        curseurs = (m.get("mode") or "marche") == "curseurs"
+        l = self._lien_du_module(m)
+        for k in range(1, n + 1):
+            col = ef.StackLayout()
+            col.Spacing = 2
+            col.HorizontalContentAlignment = ef.HorizontalAlignment.Center
+            if not curseurs:
+                c = ef.CheckBox()
+                c.Text = str(k)
+                c.Checked = bool(m.get("marche%d" % k))
+
+                def h(s, e, c=c, k=k):
+                    m["marche%d" % k] = 1 if c.Checked else 0
+                    self._change()
+                c.CheckedChanged += _sans_plantage(h)
+                col.Items.Add(ef.StackLayoutItem(c))
+            else:
+                sl = ef.Slider()
+                sl.MinValue, sl.MaxValue = 0, 100
+                sl.Value = int(round(100 * float(m.get("valeur%d" % k) or 0.0)))
+                sl.Width = 70
+                lab = _label("", petit=True)
+
+                def montrer(lab=lab, k=k):
+                    t = float(m.get("valeur%d" % k) or 0.0)
+                    if l is not None:
+                        lab.Text = "%d : %s %s" % (k, _fmt(M.dans_bornes(t, l)), l.get("unite") or "")
+                    else:
+                        lab.Text = "%d : %d %%" % (k, int(round(100 * t)))
+
+                def h(s, e, sl=sl, k=k, montrer=montrer):
+                    m["valeur%d" % k] = sl.Value / 100.0
+                    montrer()
+                    self._change()
+                sl.ValueChanged += _sans_plantage(h)
+                montrer()
+                col.Items.Add(ef.StackLayoutItem(sl))
+                col.Items.Add(ef.StackLayoutItem(lab))
+            r.Items.Add(ef.StackLayoutItem(col))
+        return r
+
+    # -- branchements
+    def _bornes(self, role, param):
+        b = M.bornes_de(self.cibles, role, param)
+        return b if b is not None else {"min": 0.0, "max": 1.0, "pas": 0.0}
+
+    def _nouveau_lien(self, module, role, param):
+        return M.nouveau_lien(module, role, param, self._bornes(role, param))
 
     def _section_liens(self):
         t = ef.DynamicLayout()
@@ -437,8 +531,8 @@ class EditeurModulation(ef.Panel):
             role, params = "", [("echelle_z", "")]
             if self.cibles:
                 role, _lr, params = self.cibles[0]
-            self.mod["liens"].append(M.nouveau_lien(self.mod["modules"][0]["nom"], role,
-                                                    params[0][0] if params else "echelle_z"))
+            self.mod["liens"].append(self._nouveau_lien(self.mod["modules"][0]["nom"], role,
+                                                        params[0][0] if params else "echelle_z"))
             self._change(True)
         btn.Click += _sans_plantage(brancher)
         t.AddSeparateRow(_label("Branchements", gras=True), None, btn)
@@ -449,10 +543,13 @@ class EditeurModulation(ef.Panel):
         return t
 
     def _params_du_role(self, role):
+        def lib(c):  # libellé avec l'unité déclarée par le générateur
+            u = (c[2] or {}).get("unite") if len(c) > 2 else ""
+            return (c[0], "%s (%s)" % (c[1], u) if u and "(" not in c[1] else c[1])
         for r, _lab, params in self.cibles:
             if r == role:
-                return list(params) + PARAMS_TOUT_BLOC
-        return list(core_transformations()) + PARAMS_TOUT_BLOC
+                return [lib(c) for c in params] + PARAMS_TOUT_BLOC
+        return [lib(c) for c in core_transformations()] + PARAMS_TOUT_BLOC
 
     def _carte_lien(self, l):
         boite = ef.GroupBox()
@@ -475,43 +572,136 @@ class EditeurModulation(ef.Panel):
         haut.Orientation = ef.Orientation.Horizontal
         haut.Spacing = 6
         haut.VerticalContentAlignment = ef.VerticalAlignment.Center
-        cm, cr, cp = (self._champ(l, "module", "choice", mods), self._champ(l, "role", "choice", roles),
-                      self._champ(l, "param", "choice", params))
+        def rebornes():  # autre rôle ou autre paramètre : ses bornes et son pas par défaut
+            if l.get("mode") == "bornes":
+                M.appliquer_bornes(l, self._bornes(l.get("role"), l.get("param")))
+        cm, cr, cp = (self._champ(l, "module", "choice", mods), self._champ(l, "role", "choice", roles, apres=rebornes),
+                      self._champ(l, "param", "choice", params, apres=rebornes))
         cm.Width, cr.Width, cp.Width = 110, 130, 250  # sinon la liste prend la largeur du plus long nom GDL
         for c in (cm, _label("→"), cr, cp):
             haut.Items.Add(ef.StackLayoutItem(c))
         gr = Graphe().configurer(lambda l=l: self._courbe_lien(l), 150, 40)
         self.graphes.append(gr)
         t.AddSeparateRow(haut, None, gr, _haut(suppr))
+        bornes = l.get("mode") == "bornes"
         if l.get("param") == M.COULEUR:
-            t.AddRow(self._rangee(l, [("couleur_a", "De", "color", None, False), ("couleur_b", "à", "color", None, False),
-                                      ("profondeur", "Profondeur", "real", None, False),
-                                      ("decalage", "Décalage", "real", None, False)]))
+            champs = [("couleur_a", "De", "color", None, False), ("couleur_b", "à", "color", None, False)]
+            if not bornes:
+                champs += [("profondeur", "Profondeur", "real", None, False), ("decalage", "Décalage", "real", None, False)]
+            t.AddRow(self._rangee(l, champs))
+        elif bornes:
+            t.AddRow(self._rangee_bornes(l))
         else:
             t.AddRow(self._rangee(l, [("profondeur", "Profondeur", "real", None, False),
                                       ("decalage", "Décalage", "real", None, False)]))
-            ex = ef.Expander()
-            ex.Header = _label("Réglages avancés", petit=True)
-            ex.Expanded = False
-            ex.Content = self._rangee(l, [("min", "Min.", "borne", None, True), ("max", "Max.", "borne", None, True),
-                                          ("pas", "Arrondi", "real", None, True),
-                                          ("remplacer", "Remplacer la valeur (au lieu d'ajouter)", "bool", None, True)])
-            t.AddRow(ex)
+        t.AddRow(self._rangee_portee(l))
+        ex = ef.Expander()
+        ex.Header = _label("Réglages avancés", petit=True)
+        ex.Expanded = False
+        av = ef.DynamicLayout()
+        av.Spacing = ed.Size(6, 4)
+
+        def changer_mode():
+            if l.get("mode") == "bornes":
+                M.appliquer_bornes(l, self._bornes(l.get("role"), l.get("param")))
+            else:
+                l.update({"mode": "", "min": None, "max": None, "pas": 0.0, "remplacer": 0})
+        r = ef.StackLayout()
+        r.Orientation = ef.Orientation.Horizontal
+        r.Spacing = 6
+        r.Items.Add(ef.StackLayoutItem(_label("Réglage")))
+        r.Items.Add(ef.StackLayoutItem(self._champ(l, "mode", "choice", MODES_LIEN, apres=changer_mode)))
+        av.AddRow(r)
+        if not bornes and l.get("param") != M.COULEUR:
+            av.AddRow(self._rangee(l, [("min", "Min.", "borne", None, True), ("max", "Max.", "borne", None, True),
+                                       ("pas", "Arrondi", "real", None, True),
+                                       ("remplacer", "Remplacer la valeur (au lieu d'ajouter)", "bool", None, True)]))
+        ex.Content = av
+        t.AddRow(ex)
         boite.Content = t
         return boite
+
+    def _rangee_portee(self, l):
+        """Sur quoi agit le branchement : rôles cochés (quand il vise tous les éléments), de u à u,
+        un élément (ou une rangée) sur n. Défaut : tout."""
+        for k, v in M.PORTEE_TOUT.items():
+            l.setdefault(k, list(v) if isinstance(v, list) else v)
+        r = ef.StackLayout()
+        r.Orientation = ef.Orientation.Horizontal
+        r.Spacing = 6
+        r.VerticalContentAlignment = ef.VerticalAlignment.Center
+        r.Items.Add(ef.StackLayoutItem(_label("Portée", gras=True)))
+        tous = [(x, lab) for x, lab, _p in self.cibles]
+        if l.get("role") in (None, "") and len(tous) > 1:  # tous les éléments : cocher ceux visés
+            coches = []
+
+            def h(s, e):
+                pris = [x for (x, _lab), c in zip(tous, coches) if c.Checked]
+                l["roles"] = [] if len(pris) == len(tous) else pris
+                self._change()
+            for x, lab in tous:
+                c = ef.CheckBox()
+                c.Text = lab
+                c.Checked = not l["roles"] or x in l["roles"]
+                c.CheckedChanged += _sans_plantage(h)
+                coches.append(c)
+                r.Items.Add(ef.StackLayoutItem(c))
+        for cle, lab in (("u_min", "de u"), ("u_max", "à")):
+            r.Items.Add(ef.StackLayoutItem(_label(lab)))
+            c = self._champ(l, cle, "real", None)
+            c.MinValue, c.MaxValue = 0.0, 1.0
+            r.Items.Add(ef.StackLayoutItem(c))
+        r.Items.Add(ef.StackLayoutItem(_label("un sur")))
+        r.Items.Add(ef.StackLayoutItem(self._champ(l, "un_sur", "int", None)))
+        if int(l.get("un_sur") or 1) > 1:
+            r.Items.Add(ef.StackLayoutItem(self._champ(l, "indice", "choice", M.INDICES)))
+            r.Items.Add(ef.StackLayoutItem(_label("à partir du n°")))
+            r.Items.Add(ef.StackLayoutItem(self._champ(l, "depart", "int", None)))
+        return r
+
+    def _rangee_bornes(self, l):
+        """Minimum, maximum et pas du branchement, dans l'unité du réglage."""
+        r = ef.StackLayout()
+        r.Orientation = ef.Orientation.Horizontal
+        r.Spacing = 6
+        r.VerticalContentAlignment = ef.VerticalAlignment.Center
+        entier = bool(l.get("entier"))
+        etendue = abs(float(l.get("max") or 0.0) - float(l.get("min") or 0.0)) or 1.0
+        inc = float(l.get("pas") or 0.0) or (1.0 if entier else etendue / 20.0)
+        dec = 0 if entier else 3
+        unite = l.get("unite") or ""
+        for cle, lab in (("min", "Minimum"), ("max", "Maximum")):
+            r.Items.Add(ef.StackLayoutItem(_label(lab)))
+            r.Items.Add(ef.StackLayoutItem(self._champ(l, cle, "real", None, increment=inc, decimales=dec)))
+            if unite:
+                r.Items.Add(ef.StackLayoutItem(_label(unite, gris=True)))
+        r.Items.Add(ef.StackLayoutItem(_label("Pas" if entier else "Pas (0 : continu)")))
+        r.Items.Add(ef.StackLayoutItem(self._champ(l, "pas", "real", None, increment=1.0 if entier else (inc or 0.01),
+                                                   decimales=dec)))
+        return r
 
     def _courbe_lien(self, l):
         """Apport du branchement le long de u (v au milieu), ou dégradé de couleur."""
         m = dict((x.get("nom"), x) for x in self.mod["modules"]).get(l.get("module"))
         if m is None:
             return "courbe", []
+        role = l.get("role") or (l.get("roles") or [""])[0]  # hors portée : valeur de base
+        if l.get("mode") == "bornes":  # valeurs prises, entre les bornes, arrondies au pas
+            mod = {"actif": 1, "modules": [m], "liens": [l]}
+            n = 40
+            cle = l.get("param")
+            vus = [M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(cle) for k in range(n + 1)]
+            if cle == M.COULEUR:
+                return "couleurs", [x if x is not None else [200, 200, 200] for x in vus]
+            return "courbe", [float(x) if x is not None else float(l.get("min") or 0.0) for x in vus]
         mod = {"actif": 1, "modules": [m], "liens": [dict(l, remplacer=1, min=None, max=None) if l.get("param") != M.COULEUR else l]}
         n = 40
         if l.get("param") == M.COULEUR:
-            return "couleurs", [M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0)[M.COULEUR] for k in range(n + 1)]
+            return "couleurs", [M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(M.COULEUR, [200, 200, 200])
+                                for k in range(n + 1)]
         out = []
         for k in range(n + 1):
-            x = M.appliquer(mod, l.get("role"), {}, k / float(n), 0.5, k, 0)[l["param"]]
+            x = M.appliquer(mod, role, {}, k / float(n), 0.5, k, 0, courbe=self.courbe).get(l["param"], 0.0)
             out.append(M._borne(x, l) if not l.get("remplacer") else x)
         return "courbe", out
 

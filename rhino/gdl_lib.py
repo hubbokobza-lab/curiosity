@@ -224,8 +224,7 @@ def meta_of(part):
     fn = os.path.join(part.path, "libpartdocs.xml")
     txt = ""
     if os.path.exists(fn):
-        with io.open(fn, encoding="utf-8-sig") as f:
-            txt = f.read().replace("\r", "\n")
+        txt = gdl.library.lire_texte(fn).replace(u"\r", u"\n")
 
     def tag(t):
         m = re.search(r"<%s[^>]*>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</%s>" % (t, t), txt, re.S)

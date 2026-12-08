@@ -206,7 +206,7 @@ rnd = _rnd.Random(7)
 for essai in range(300):
     mods = []
     for k in range(rnd.randint(1, 3)):
-        m = M.nouveau_module(rnd.choice([t for t, _l in M.TYPES]), mods)
+        m = M.nouveau_module(rnd.choice(list(M.ORIGINAUX)), mods)  # séquenceurs : pas dans le patch
         if m["type"] == "lfo":
             m.update(forme=rnd.choice([f_ for f_, _l in M.FORMES]), periodes=rnd.choice([1, 2.5]), axe=rnd.choice("uv"),
                      phase=rnd.choice([0, 0.3]), bipolaire=rnd.randint(0, 1))
@@ -273,6 +273,140 @@ r = GP.Patch(pt).appliquer("poteau", {}, 0.4)
 egal(r["echelle_z"], 0.05, "patch : échelle négative ramenée")
 M.remettre_bornes()
 egal(len(M.message_bornes()), 0, "message remis à zéro")
+
+# --- Bornes et pas (06/12) ---
+egal(M.euclide(8, 3), [1, 0, 0, 1, 0, 0, 1, 0], "E(3, 8)")
+egal(M.euclide(5, 2), [1, 0, 1, 0, 0], "E(2, 5)")
+egal(M.euclide(8, 3, 1), [0, 1, 0, 0, 1, 0, 0, 1], "E(3, 8) tourné d'un pas")
+egal(sum(M.euclide(16, 5)), 5, "E(5, 16) : 5 impulsions")
+egal(M.euclide(4, 9), [1, 1, 1, 1], "plus d'impulsions que de pas")
+b = M.cible("hauteur", "Hauteur", 0.9, 1.2, 0.05, unite="m")[2]
+lfo = dict(M.nouveau_module("lfo"), nom="L", periodes=3.0)
+mod = {"actif": 1, "modules": [lfo], "liens": [M.nouveau_lien("L", "x", "hauteur", b)]}
+vus = set()
+for k in range(201):
+    x = M.appliquer(mod, "x", {}, k / 200.0)["hauteur"]
+    if not (0.9 - 1e-9 <= x <= 1.2 + 1e-9):
+        erreurs.append("borne dépassée : %r" % x)
+    if abs(round((x - 0.9) / 0.05) * 0.05 + 0.9 - x) > 1e-6:
+        erreurs.append("pas non respecté : %r" % x)
+    vus.add(round(x, 6))
+egal(int(0.9 in vus and 1.2 in vus), 1, "le LFO atteint les deux bornes")
+# bornes inversées (max < min) : parcours de max vers min, toujours dans l'intervalle
+l = M.nouveau_lien("L", "x", "hauteur", dict(b, min=1.2, max=0.9))
+for k in range(21):
+    x = M.appliquer({"actif": 1, "modules": [lfo], "liens": [l]}, "x", {}, k / 20.0)["hauteur"]
+    if not (0.9 - 1e-9 <= x <= 1.2 + 1e-9):
+        erreurs.append("bornes inversées dépassées : %r" % x)
+# entier : nombre de barreaux de 3 à 7
+be = M.cible("nombre", "Nombre", 3, 7, entier=True)[2]
+rampe = dict(M.nouveau_module("rampe"), nom="R")
+xs = [M.appliquer({"actif": 1, "modules": [rampe], "liens": [M.nouveau_lien("R", "x", "nombre", be)]}, "x", {}, k / 10.0)["nombre"] for k in range(11)]
+egal(int(all(isinstance(x, int) for x in xs)), 1, "valeurs entières")
+egal(xs[0], 3, "entier : minimum")
+egal(xs[-1], 7, "entier : maximum")
+# pas de 0,6 m entre 0,6 et 3,0 (module de 60 cm)
+bm = M.cible("largeur", "Largeur", 0.6, 3.0, 0.6, unite="m")[2]
+xs = [M.appliquer({"actif": 1, "modules": [rampe], "liens": [M.nouveau_lien("R", "x", "largeur", bm)]}, "x", {}, k / 50.0)["largeur"] for k in range(51)]
+egal(sorted(set(round(x, 6) for x in xs)), [0.6, 1.2, 1.8, 2.4, 3.0], "module de 60 cm")
+# formule hors 0..1 : bornée ; bipolaire : ramenée à 0..1
+f = dict(M.nouveau_module("formule"), nom="F", expression="5*u - 2")
+xs = [M.appliquer({"actif": 1, "modules": [f], "liens": [M.nouveau_lien("F", "x", "hauteur", b)]}, "x", {}, k / 10.0)["hauteur"] for k in range(11)]
+egal(min(xs), 0.9, "formule : min")
+egal(max(xs), 1.2, "formule : max")
+# séquenceur euclidien élément par élément, et le long de u
+eu = dict(M.nouveau_module("euclidien"), nom="E")
+bo = M.cible("rotation", "Rotation", 0.0, 90.0, 0.0)[2]
+modE = {"actif": 1, "modules": [eu], "liens": [M.nouveau_lien("E", "x", "rotation", bo)]}
+egal([M.appliquer(modE, "x", {}, 0.0, 0.0, i)["rotation"] for i in range(10)],
+     [90.0, 0.0, 0.0, 90.0, 0.0, 0.0, 90.0, 0.0, 90.0, 0.0], "euclidien par indice")
+euu = dict(eu, cadence="u", repetitions=1.0)
+modU = {"actif": 1, "modules": [euu], "liens": [M.nouveau_lien("E", "x", "rotation", bo)]}
+egal([M.appliquer(modU, "x", {}, (k + 0.5) / 8.0, 0.0, 99)["rotation"] for k in range(8)],
+     [90.0, 0.0, 0.0, 90.0, 0.0, 0.0, 90.0, 0.0], "euclidien le long de u")
+egal(M.appliquer(modU, "x", {}, 1.0, 0.0, 0)["rotation"], 0.0, "u = 1 : dernier pas")
+# séquenceur 8 pas : marche/arrêt et curseurs, nombre de pas 3
+sq = dict(M.nouveau_module("sequenceur"), nom="S", nombre=3, marche1=1, marche2=0, marche3=1)
+modS = {"actif": 1, "modules": [sq], "liens": [M.nouveau_lien("S", "x", "hauteur", b)]}
+egal([M.appliquer(modS, "x", {}, 0.0, 0.0, i)["hauteur"] for i in range(6)], [1.2, 0.9, 1.2, 1.2, 0.9, 1.2], "séquenceur marche/arrêt")
+sq.update(mode="curseurs", valeur1=0.0, valeur2=0.5, valeur3=0.52)
+egal([M.appliquer(modS, "x", {}, 0.0, 0.0, i)["hauteur"] for i in range(3)], [0.9, 1.05, 1.05], "curseurs arrondis au pas")
+# objet continu : évaluation en abscisse quelconque, sans indice
+vals = {"modulation": {"actif": 1, "modules": [dict(M.nouveau_module("lfo"), nom="L", periodes=1.0, bipolaire=0)],
+                       "liens": [M.nouveau_lien("L", "profil", "epaisseur", M.cible("epaisseur", "", 0.05, 0.15, 0.0)[2])]}}
+egal(M.valeur(vals, "profil", "epaisseur", 0.25), 0.15, "continu : sommet du sinus à u = 0,25")
+egal(M.valeur(vals, "profil", "epaisseur", 0.75), 0.05, "continu : creux à u = 0,75")
+egal(M.valeur({}, "profil", "epaisseur", 0.3, base=0.1), 0.1, "continu sans modulation : valeur de base")
+ech = M.echantillonner(vals, "profil", "epaisseur", 8)
+egal(len(ech), 9, "échantillons")
+vals["modulation"]["modules"] = [dict(M.nouveau_module("sequenceur"), nom="L", nombre=2, marche1=1, marche2=0)]
+egal([M.valeur(vals, "profil", "epaisseur", u) for u in (0.1, 0.6, 1.0)], [0.15, 0.05, 0.05], "séquenceur sur objet continu")
+# bornes_de : déclarées par le générateur, sinon celles des transformations, sinon None
+cb = [("poteau", "Poteaux", [M.cible("A", "Largeur", 0.04, 0.12, 0.01, unite="m"), ("B", "Profondeur")])]
+egal(M.bornes_de(cb, "poteau", "A")["max"], 0.12, "bornes déclarées")
+egal(M.bornes_de(cb, "poteau", "rotation")["min"], -30.0, "bornes des transformations")
+egal(int(M.bornes_de(cb, "poteau", "B") is None), 1, "pas de bornes connues")
+egal(M.bornes_auto(10, True)["min"], 5, "bornes auto entières")
+
+# Courbure de la courbe d'entrée
+arc = [[3 * math.cos(math.pi * k / 60), 3 * math.sin(math.pi * k / 60), 0] for k in range(61)]  # demi-cercle R 3, à gauche
+C = M.Courbe(arc)
+egal(C.signee(0.5), 1 / 3.0, "courbure d'un cercle de 3 m", 1e-3)
+egal(M.Courbe([[0, 0, 0], [5, 0, 0], [9, 0, 0]]).signee(0.4), 0.0, "droite : courbure nulle")
+s1 = [[3 * math.sin(math.pi * k / 30), 3 - 3 * math.cos(math.pi * k / 30), 0] for k in range(31)]  # virage à gauche
+s2 = [[-3 * math.sin(math.pi * k / 30), 9 - 3 * math.cos(math.pi * k / 30), 0] for k in range(1, 31)]  # puis à droite
+S = [list(q) for q in s1] + [[x, y, z] for (x, y, z) in s2]
+CS = M.Courbe(S)
+egal(int(CS.signee(0.25) > 0.3 and CS.signee(0.75) < -0.3), 1, "S : gauche puis droite")
+mS = dict(M.nouveau_module("courbure"), nom="K")
+egal(M.courbure(mS, 0.25, S), 1.0, "courbure maximale : 1", 0.02)
+egal(M.courbure(dict(mS, sens="gauche"), 0.75, S), 0.0, "sens gauche : virage à droite ignoré")
+egal(M.courbure(dict(mS, sens="droite"), 0.75, S), 1.0, "sens droite", 0.02)
+egal(M.courbure(dict(mS, rayon=1.5), 0.25, S), 0.5, "rayon de référence 1,5 m sur un virage de 3 m", 0.02)
+egal(M.courbure(dict(mS, rayon=6.0), 0.25, S), 1.0, "virage plus serré que le rayon de référence : 1")
+egal(M.courbure(dict(mS, inverser=1), 0.25, S), 0.0, "inverser", 0.02)
+egal(M.courbure(mS, 0.3, None), 0.0, "sans courbe : 0")
+L = [[0, 0, 0], [10, 0, 0], [10, 10, 0]]  # polyligne en L, virage à gauche vu d'en haut
+CL = M.Courbe(L)
+egal(CL.signee(0.25, 2.0), 0.0, "polyligne lissée : nulle loin de l'angle")
+egal(CL.signee(0.5, 2.0), (math.pi / 2) / 2.0, "polyligne lissée : angle / longueur de lissage")
+egal(CL.signee(0.47, 2.0), (math.pi / 2) / 2.0, "fenêtre de lissage autour de l'angle")
+egal(CL.signee(0.44, 2.0), 0.0, "hors de la fenêtre")
+# branché : hauteur pilotée par la courbure, values["courbe"] lue par défaut
+b = M.cible("hauteur", "", 0.9, 1.2, 0.05)[2]
+vals = {"courbe": S, "modulation": {"actif": 1, "modules": [mS], "liens": [M.nouveau_lien("K", "g", "hauteur", b)]}}
+egal(M.valeur(vals, "g", "hauteur", 0.25), 1.2, "hauteur au virage le plus serré")
+egal(M.valeur(dict(vals, courbe=[[0, 0, 0], [9, 0, 0]]), "g", "hauteur", 0.25), 0.9, "hauteur sur une droite")
+egal(M.valeur(dict(vals, courbe=None), "g", "hauteur", 0.25, courbe=S), 1.2, "courbe passée en argument")
+egal(M.loi(vals)("g", 3, 0, 0.25, 0.0, {})["hauteur"], 1.2, "par élément (M.loi)")
+ferme = [[math.cos(2 * math.pi * k / 40), math.sin(2 * math.pi * k / 40), 0] for k in range(41)]
+egal(M.Courbe(ferme).signee(0.0, 0.5), 1.0, "courbe fermée : lissage à travers le départ", 0.08)
+
+# Portée d'un lien : rôles, étendue en u, un élément sur n (défaut : tout, comme avant)
+lfo = dict(M.nouveau_module("rampe"), nom="R")
+bh = M.cible("hauteur", "", 1.0, 2.0, 0.0)[2]
+def _mod(**portee):
+    l = M.nouveau_lien("R", "", "hauteur", bh)
+    l.update(portee)
+    return {"actif": 1, "modules": [lfo], "liens": [l]}
+f = M.loi({"modulation": _mod()})
+egal(len([r for r in ("poteau", "barreau") if "hauteur" in f(r, 0, 0, 0.5, 0.0, {"hauteur": 9.0}) and
+          f(r, 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0]), 2, "défaut : tous les rôles")
+f = M.loi({"modulation": _mod(roles=["barreau"])})
+egal(f("poteau", 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "rôle non coché : valeur de base")
+egal(f("barreau", 0, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0, True, "rôle coché : modulé")
+f = M.loi({"modulation": _mod(u_min=0.2, u_max=0.6)})
+egal(f("x", 0, 0, 0.1, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "avant u_min : valeur de base")
+egal(f("x", 0, 0, 0.7, 0.0, {"hauteur": 9.0})["hauteur"], 9.0, "après u_max : valeur de base")
+egal(f("x", 0, 0, 0.4, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0, True, "dans l'étendue : modulé")
+egal(M.valeur({"modulation": _mod(u_min=0.2, u_max=0.6)}, "x", "hauteur", 0.8, base=1.5), 1.5, "M.valeur hors étendue : base")
+f = M.loi({"modulation": _mod(un_sur=2, depart=1)})
+egal([f("x", i, 0, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0 for i in range(4)], [False, True, False, True], "un élément sur deux")
+f = M.loi({"modulation": _mod(un_sur=3, indice="j")})
+egal([f("x", 0, j, 0.5, 0.0, {"hauteur": 9.0})["hauteur"] != 9.0 for j in range(4)], [True, False, False, True], "une rangée sur trois")
+egal(M.valeur({"modulation": _mod(un_sur=2, depart=1)}, "x", "hauteur", 0.8, base=1.5) != 1.5, True, "objet continu : un sur n ignoré")
+egal(M.dans_portee({"role": "poteau", "roles": ["barreau"]}, "poteau"), True, "rôle du lien prioritaire sur les cases")
+egal(M.portee_texte(dict(M.PORTEE_TOUT)) == "", True, "portée par défaut : rien à dire")
 
 if erreurs:
     print("\n".join(erreurs))

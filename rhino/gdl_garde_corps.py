@@ -131,13 +131,25 @@ def cibles(values):
         t, nom = R.nature(src)
         if not t:
             continue
-        params = list(R.TRANSFORMATIONS)
+        params = [M.cible(n, l, **_sans_unite(M.BORNES_TRANSFO.get(n))) for n, l in R.TRANSFORMATIONS]
         if t == "gdl":
-            params += F.parametres_numeriques(nom)
+            base = _base(values)
+            for n, l in F.parametres_numeriques(nom):
+                v = base(role, n)
+                entier = isinstance(v, int) or (n[:1] == "i" and n[1:2].isupper())
+                params.append((n, l, M.bornes_auto(v, entier)))
         out.append((role, lab, [c for c in params if c[0].lower() not in HORS_CIBLES]))
-    # « des entrées partout » : réglages du générateur évalués le long du tracé
-    out.append((GENERATEUR, "Garde-corps", [("hauteur", "Hauteur (m)")]))
+    # « des entrées partout » : réglages du générateur évalués le long du tracé (bornes : un garde-corps
+    # courant, de 90 cm à 1,20 m, par pas de 5 cm)
+    out.append((GENERATEUR, "Garde-corps", [M.cible("hauteur", "Hauteur", 0.9, 1.2, 0.05, unite="m")]))
     return out
+
+
+def _sans_unite(b):
+    """Bornes -> arguments de M.cible (mini, maxi, pas, entier, unite)."""
+    b = b or {"min": 0.0, "max": 1.0}
+    return {"mini": b["min"], "maxi": b["max"], "pas": b.get("pas", 0.0), "entier": b.get("entier", False),
+            "unite": b.get("unite", "")}
 
 
 def _base(values):

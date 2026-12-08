@@ -392,9 +392,31 @@ class Interpreter(object):
         if "wido_frame_thickness" not in self.ctx and "gs_frame_thk" in env:
             # Archicad la tire de l'épaisseur de cadre de la porte ou fenêtre : on prend gs_frame_thk
             self.ctx["wido_frame_thickness"] = env["gs_frame_thk"]
+        self._vantaux_doubles(part, env)
         self._run_scripts(part, env)
         self._epaisseur_probable()
         return self.scene
+
+    OUVERTURE_DOUBLE = re.compile(r"^\s*iOpeningMethod\s*=\s*2\b", re.I | re.M)
+    # type d'ouvrant à 1 vantail -> le même à 2 vantaux (GeneralDoorUnit, script de paramètres)
+    VANTAUX_DOUBLES = {1.0: 5.0, 3.0: 6.0}
+
+    def _vantaux_doubles(self, part, env):
+        # Les portes doubles (iOpeningMethod = 2 dans leur script maître) sont enregistrées avec un
+        # ouvrant à 1 vantail ; Archicad le passe à 2 vantaux dans le script de paramètres de
+        # GeneralDoorUnit, que le moteur n'exécute pas. Sans cela : un seul vantail de toute la largeur.
+        v = env.get("gs_leaf_optype_m")
+        if v is None:
+            return
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return
+        if v not in self.VANTAUX_DOUBLES:
+            return
+        maitre = part.script("1d.gdl") if hasattr(part, "script") else None
+        if maitre and self.OUVERTURE_DOUBLE.search(maitre):
+            env["gs_leaf_optype_m"] = self.VANTAUX_DOUBLES[v]
 
     EPAISSEUR_PROBABLE = 0.01  # m
 
