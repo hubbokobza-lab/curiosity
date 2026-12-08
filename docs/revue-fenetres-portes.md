@@ -1,4 +1,4 @@
-# Revue de la branche fenetres-portes (05/12/2026, soir)
+# Revue de la branche fenetres-portes (05/12/2026, repris le 06/12 et le 08/12)
 
 Périmètre : les portes et fenêtres de la bibliothèque 27 (dossiers 1.2 Portes 27 et 1.3 Fenêtres 27).
 Il y en a 130 hébergées par un mur. 112 ont une géométrie ; les 18 « Ouvertures … vides » ne font que
@@ -6,7 +6,7 @@ percer le mur et sont déjà classées « Supprimé » dans `tri_manuel.csv`. Re
 le paquet anglais `Doors and Windows` (doublon Archicad 28) et les châssis de toit et lucarnes,
 hébergés par un toit.
 
-`main` (7dff08e) et `origin/catalogue` (05f46c4) sont intégrés.
+`main` (7dff08e), `origin/catalogue` (05f46c4) et `origin/recette` (5e4145e, le 08/12) sont intégrés.
 
 ## Globales de script : quelle valeur est juste ?
 
@@ -38,53 +38,73 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 
 ## (a) Défauts trouvés et corrigés
 
-| Défaut | Correction | Commit |
-|---|---|---|
-| Oriel 27 à 7,85 m (disque de l'avancée et du toit non recoupé) | CUTPLANE x, y, z avec une valeur nulle (repris de main). Dans Rhino : 3,05 × 0,38 × 1,75 m | 3c6b7ed (fusion de main) |
-| Portes en arche et cintrées à 3 à 6 m (Porte arche double 4,3 m) | Arc 3000 le plus court, repris de main. Dans Rhino : 1,87 × 2,14 m | 3c6b7ed |
-| Porte tambour à 4,6 m | Idem : 2,1 × 2,1 m dans Rhino | 3c6b7ed |
-| Inversion gauche / droite : seulement par la commande Miroir | Option « Ouverture : Normale / Inversee » à la question de l'allège | fb027c4 |
-| Le trou du mur ne suit pas une modification : rien ne le disait | Message dans la ligne de commande à la pose et après une modification de l'objet | fb027c4 |
-| Test : Rhino gardait les modules d'une autre branche (`KeyError: 'path'`) | `tools/rhino_mur_test.py` relit les modules de ce dossier | b9f3071 |
-| Porte tambour : 5 pièces invalides (vitrages courbes et chapeau), à cause de points consécutifs confondus dans les contours | Points confondus retirés avant REVOLVE et avant les faces planes (`rhino/gdl_scene.py`), puis révolutions du catalogue reprises (43ffbb1, b72dcc0, identiques à `recette`). Pas encore revu dans Rhino | 0d49ac5, 7898abc, 94035a4 |
-| Porte garage au-dessus tête : 30 pièces en double. La macro `sectGar_3d` est appelée 4 fois, une par section, chaque appel limité par des CUTPOLY posés sous symétrie (`MULZ -1`). Les coupes ne prenaient pas : tout le tablier sortait 4 fois | Cause traitée par la correction des coupes sous symétrie du catalogue (b72dcc0). **À confirmer dans Rhino** | 94035a4 |
-| Montant du dormant ouvert et invalide sur les portes battantes : CPRISM de la macro `DoorFrame` recoupé par 3 CUTPLANE et un CUTFORM ; la coupe laisse une couture mal codée | Une pièce invalide après une coupe passe par `Brep.Repair` (sans effet sur les pièces valides). **À confirmer dans Rhino** | 37744d2 |
+« Vu dans Rhino » : constaté sur une capture ou par le contrôle de pièces dans Rhino 9, après la correction.
+
+| Défaut | Correction | Commit | Vu dans Rhino |
+|---|---|---|---|
+| Oriel 27 à 7,85 m (disque de l'avancée et du toit non recoupé) | CUTPLANE x, y, z avec une valeur nulle (repris de main) | 3c6b7ed | Oui : 3,05 × 0,38 × 1,75 m |
+| Portes en arche et cintrées de 3 à 6 m de large | Arc 3000 le plus court (repris de main) | 3c6b7ed | Oui : Porte arche double 1,87 × 2,14 m |
+| Porte tambour à 4,6 m | Idem | 3c6b7ed | Oui : 2,1 × 2,1 m |
+| **Portes doubles à un seul vantail** (13 objets : Porte double, asymétrique, avec imposte, tierce vitrée, 2 fixes latéraux, arches doubles, Double porte d'entrée, Porte double métallique…). Elles sont enregistrées avec un ouvrant « 1 vantail » ; Archicad le passe à 2 vantaux dans le script de paramètres de `GeneralDoorUnit`, que le moteur n'exécute pas | `gdl/interp.py`, `_vantaux_doubles` : si le script maître fixe `iOpeningMethod = 2`, l'ouvrant 1 → 5 et 3 → 6, comme Archicad | 9a04942 | Oui : deux vantaux, inégaux sur l'asymétrique |
+| Porte tambour : 5 pièces invalides (vitrages courbes et chapeau) | Une révolution d'un segment (contour de 2 points) donne une surface ouverte ; points confondus retirés des contours | 0d49ac5, 57309fd | Oui : 44 pièces, 0 invalide |
+| Porte garage au-dessus tête : tablier sorti 4 fois (30 doublons). `sectGar_3d` est appelé une fois par section, limité par des CUTPOLY sous `MULZ -1` | Coupes sous symétrie (correctif du catalogue b72dcc0, repris) | 94035a4 | Oui : 72 pièces, 0 doublon |
+| Inversion gauche / droite : seulement par la commande Miroir | Option « Ouverture : Normale / Inversee » à la question de l'allège | fb027c4 | Non |
+| Le trou du mur ne suit pas une modification, et rien ne le disait | Message dans la ligne de commande à la pose et après une modification | fb027c4 | Non |
+| Pose dans le mur : `rs.GetPointOnObject` n'existe pas (erreur d'Hubert) | Correctif de la coordination (8a77f9a), relu et gardé : `GetPoint` contraint au brep du mur. Aucun autre appel `rs.` inexistant dans `rhino/` et `tools/rhino*` (58 fichiers comparés aux sources de Rhino 7 et de Rhino 9) | 8a77f9a | Non |
+| Test : Rhino gardait les modules d'une autre branche | `tools/rhino_mur_test.py` relit les modules de ce dossier | b9f3071 | Oui |
 
 ## (b) Défauts trouvés et non corrigés
 
 | Défaut | Gravité |
 |---|---|
-| Le trou du mur est percé une fois pour toutes. S'il faut déplacer l'objet ou changer sa taille : Ctrl+Z, puis reposer. Un message le dit désormais, mais le trou ne se recalcule pas | Moyenne : surprend, mais rien de faux n'est produit |
-| Les 3 portes coulissantes « avec tierce vitrée » sans imposte (côtés 1 et 2) font 2,44 m de haut, comme les variantes avec imposte. À vérifier à l'œil : soit l'imposte apparaît alors qu'elle ne devrait pas, soit la hauteur est celle d'Archicad | À voir |
-| Porte garage au-dessus tête : 2,64 m de profondeur. C'est le rail du plafond, ce qui est plausible | Faible, à confirmer à l'œil |
-| Construction lente : 3 à 7 s par objet dans Rhino (première pose) | Faible |
-| Porte double, Porte double asymétrique : à l'œil, un seul panneau, sans montant central entre les deux vantaux (vue de face, ouverture 0) | À voir : peut-être le rendu fermé d'Archicad, à comparer |
-| Devantures et Porte double métallique : 1 à 3 doublons (une face plate de largeur nulle, des panneaux répétés) | Faible |
-| Porte double à galandage : le caisson du galandage (12 faces) n'est pas fermé | Faible |
+| Le trou du mur est percé une fois pour toutes : pour déplacer l'objet ou changer sa taille, Ctrl+Z puis reposer. Un message le dit | Moyenne |
+| **Montant du dormant ouvert et invalide** sur toutes les portes battantes (CPRISM de `DoorFrame` recoupé par 3 CUTPLANE et un CUTFORM : couture mal codée). `Brep.Repair` puis la reconstruction par faces rejointes (37744d2, 57309fd) n'y suffisent pas : toujours invalide le 06/12 | Faible à moyenne : la pièce s'affiche juste, mais un booléen ou un export peut la refuser. Piste : construire ce CPRISM coupé directement en extrusion du contour déjà coupé |
+| Fenêtre historique triple cintrée : un vitrage rectangulaire dépasse au-dessus de l'arc | Défaut mineur, visible |
+| Fenêtre ronde : un disque plein, sans cadre visible | Défaut mineur |
+| Portes coulissantes extérieures (simple et double) : vantaux seuls, sans rail | Défaut mineur |
+| Porte double : les deux chants des vantaux au milieu sont deux faces confondues (1 doublon) | Faible, invisible |
+| Devantures et Porte double métallique : 1 à 3 doublons (face plate de largeur nulle) | Faible, invisible |
+| Porte double à galandage : le caisson n'est pas fermé | Faible |
+| Construction : 3 à 10 s par objet dans Rhino 9 à la première pose (jusqu'à 60 s quand Rhino est chargé) | Faible |
+
+## Classement à l'œil des 112 (captures du 06/12, `travail/revue/fenetres-portes/objets/p_000.png` à `p_106.png`)
+
+- **Justes : 108.** Devantures, portes d'entrée, portes battantes (simples, doubles depuis 9a04942,
+  arches, cintrées, impostes, tierces et fixes du bon côté), coulissantes, galandages, portes de
+  terrasse, portes de garage, porte rapide et à enroulement, pivotante, tambour, pliantes, toutes
+  les fenêtres rectangulaires, à guillotine, coulissantes et historiques, fenêtres de forme
+  (anse de panier, cintrée, courbe, demi-lune, déformée, losange, ovale, pentagonale, plusieurs
+  côtés, quart de lune, trapèzes, triangulaire), mur de briques de verre, les trois Oriels.
+- **Défaut mineur : 4.** Fenêtre historique triple cintrée, Fenêtre ronde, Porte coulissante
+  extérieure, Porte coulissante double extérieure. Gardées dans le sélecteur : elles restent utilisables.
+- **Défaut de pièce non visible : toutes les portes battantes** (montant invalide, voir (b)).
+- **À retirer du sélecteur : aucune.** Le tri d'Hubert du 07/12 a écarté les 3 Oriels. **Il reste
+  109 portes et fenêtres dans le sélecteur, toutes regardées une fois.** Plus rien n'est à revoir,
+  sauf les corrections non vues de (a).
 
 ## (c) Ce que je n'ai pas pu vérifier
 
-- **Revue à l'œil : 34 objets sur 112 regardés** (Devantures, Portes d'entrée, toutes les Portes battantes,
-  Porte double métallique, Porte métallique). Captures : `travail/revue/fenetres-portes/objets/p_000.png`
-  à `p_032.png`. Classement : tous **justes** (tailles, arcs, impostes, tierces du bon côté), sauf la
-  réserve sur les Portes doubles en (b). Aucun n'est à retirer. La vue « derrière » de ces captures
-  est en fait la même que la vue « devant » (script corrigé depuis). Les 78 suivants (portes coulissantes,
-  garage, tambour, fenêtres, oriels) ne sont pas regardés : le script reprend à l'objet 34 dès que
-  Rhino est libre.
-- Ancien constat, avant ces captures : **la revue à l'œil des 112 objets n'était pas faite.** Les 130 objets sont posés dans Rhino 9
-  (calque « Revue fenetres-portes », à x = 500 m) et leurs dimensions sont relevées. Mais les
-  captures par rangée sont illisibles, parce que les étiquettes cachent les objets. Quant à la
-  capture objet par objet, elle a échoué sur une erreur de mon script
-  (`DisplayModeDescription`, corrigée), et elle a laissé une fenêtre d'erreur ouverte dans Rhino.
-  Rien n'est donc classé « juste / défaut mineur / à retirer » à l'œil, et rien n'est retiré du
-  sélecteur au-delà des 18 ouvertures vides.
-- `tools/controle_rhino.py` est passé sur les 112 objets (épaisseur de mur 0,25 m). Ses résultats
-  sont en (b) : aucune fenêtre n'est signalée ; seules des portes le sont, par des doublons ou par
-  une pièce ouverte. Aucune n'est assez fausse pour être retirée du sélecteur sur ces seuls chiffres.
-- L'option « Ouverture inversée » et le message sur le trou n'ont pas été vus dans Rhino.
-  `tools/rhino_mur_test.py` pose maintenant une troisième porte, inversée, pour les vérifier.
-- Les variantes (autres largeurs, nombre de vantaux, ouvrant) et la fenêtre d'options.
-- Rhino 7.
+- Dans Rhino : l'option « Ouverture inversée », les messages sur le trou, la pose avec le
+  correctif 8a77f9a. Rhino est fermé le 08/12 ; `tools/rhino_mur_test.py` pose une fenêtre, une
+  porte et une porte inversée pour les voir.
+- Les variantes (autres largeurs, nombre de vantaux, ouvrant ouvert) et la fenêtre d'options.
+- Rhino 7 : le code passe le contrôle Python 2.7 (`tools/verif_py27.py`) et `py_compile`, mais n'a pas été lancé dans Rhino 7.
+- Le classement s'appuie sur deux vues par objet, valeurs par défaut, mur de 25 cm.
+
+## Refonte façon FRA-SUI (à reprendre plus tard, rien d'engagé)
+
+La bibliothèque FRA-SUI d'Archicad réunit les portes et fenêtres en quelques objets paramétrables
+(type d'ouvrant, nombre de vantaux, impostes, allèges, tablettes, volets). Pour Curiosity, cela
+voudrait dire :
+- remplacer les 109 entrées du sélecteur par une dizaine de familles (porte battante, coulissante,
+  fenêtre, fenêtre de forme, garage…), dont les variantes actuelles deviennent des préréglages ;
+- exposer dans la fenêtre d'options les réglages qui changent la forme (vantaux, imposte, tierce,
+  cintrage) avec des bornes, et cacher le reste ;
+- simplifier la pose : un clic sur la face du mur suffit, l'allège et le sens d'ouverture se
+  règlent après coup, et le trou se recalcule quand l'objet change (même mécanisme que la
+  régénération des générateurs) ;
+- vérifier que le moteur exécute alors les scripts de paramètres (VALUES, PARAMETERS) : la
+  correction des vantaux doubles (9a04942) n'en est qu'un cas particulier.
 
 ## (d) Tests pour Hubert
 
@@ -95,8 +115,8 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 2. **Porte inversée.** Même chose avec Portes battantes → Porte. À la question de l'allège,
    cliquer l'option « Ouverture » pour la passer à « Inversee », puis valider 0. On doit voir le
    battant s'ouvrir de l'autre côté, avec la même largeur et le même trou.
-3. **Oriel.** Poser Oriels → Oriel dans un mur. On doit voir une avancée d'environ 3 m de large,
-   et pas un disque de 8 m.
+3. **Porte double.** Poser Portes battantes → Porte double dans un mur. On doit voir deux
+   vantaux séparés par un montant au milieu, et non un seul panneau large.
 4. **Porte en arche.** Poser Portes battantes → Porte arche double. Elle doit faire environ
    1,9 m de large sur 2,1 m de haut, avec un arc régulier.
 5. **Modification.** Sélectionner la fenêtre posée au test 1, lancer `Curiosity`, changer sa
