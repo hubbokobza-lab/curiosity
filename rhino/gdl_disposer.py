@@ -95,6 +95,7 @@ def _charger_modules():
         for e in getattr(mod, "DISPOSABLES", ()) or ():
             try:
                 enregistrer(**e)
+                _REGISTRE[e["nom"]]["module"] = m
             except Exception as ex:
                 print("Disposition : élément de %s refusé (%s)" % (m, ex))
 
@@ -750,10 +751,14 @@ def _coches_vegetation():
     """Cochés au départ de la variante Végétation : le premier sujet de chacune des trois premières
     familles de la branche végétation (un arbre, un arbuste, un buisson…), plus nombreux à mesure
     qu'ils sont petits. Vide si la branche n'est pas chargée (gabarits A et B)."""
-    out = []
-    for i, (f, items) in enumerate(familles_coches()[:3]):
-        if items and items[0][0].startswith(GEN) and f != "Éléments de générateurs":
-            out.append([items[0][0], float(2 ** i)])
+    fams, ordre = {}, []
+    for n, e in sorted(registre().items(), key=lambda x: (x[1].get("ordre", 0), x[0])):
+        if e.get("module") != "gdl_vegetation":
+            continue
+        if e["famille"] not in fams:
+            fams[e["famille"]] = n
+            ordre.append(e["famille"])
+    out = [[GEN + fams[f], float(2 ** i)] for i, f in enumerate(ordre[:3])]
     return out or None
 
 

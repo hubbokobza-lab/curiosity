@@ -176,6 +176,56 @@ Le temps de pose d'un groupe va de 0,3 à 0,5 s pour six groupes. Les objets de 
 **Défauts** : aucun vu dans ces essais.
 - Dans une pièce de 10 × 6 m, la grille ne pose que 2 groupes de tables : les groupes sont larges (table et chaises des quatre côtés), avec une marge de 0,9 m et un passage de 1 m. C'est conforme aux réglages, mais peu rempli ; la stratégie « tassé » en poserait davantage.
 
+## Cases à cocher, variantes, rayon par élément (08/12 au soir)
+
+Demande d'Hubert : « pour les dispositions, j'aimerais pouvoir choisir plusieurs types de végétation en les cochant dans une même emprise » ; « on se perd, il y a bcp bcp d'éléments ». Commits : `8949957` et le suivant (correctif des cochés de la variante Végétation).
+
+**Le geste par défaut est « je coche ».** L'onglet Éléments commence par une liste à cocher (`rhino/gdl_coches.py`) :
+
+- rangée par famille, dans cet ordre :
+  - les éléments des générateurs (Cadres, Arbres, Arbustes, Herbe, Graminées, Vivaces, Buissons) ;
+  - les groupes de mobilier ;
+  - le mobilier de la bibliothèque (Assises, Fauteuils et canapés, Tables, Bureaux, Chambre, Luminaires) ;
+- un champ « Filtrer » et un lien « tout / rien » par famille ;
+- une part par élément coché, 1 par défaut ;
+- autant d'éléments cochés qu'on veut, sans la limite A à E.
+
+Les emplacements A à E passent en réglages avancés. Ils servent pour un objet hors liste (autre objet de la bibliothèque, bloc du fichier) ou des tailles imposées, et s'ajoutent aux cochés. Le réglage modulé « choix » numérote les éléments dans cet ordre : cochés d'abord, puis A à E.
+
+Défauts relevés par la végétation :
+
+1. **Sans contact** : décoché par défaut dans la variante Végétation. Coché, chaque élément est maintenant tenu à son propre rayon (somme des deux rayons), et non plus à deux fois le rayon du plus grand. Un réglage « recouvrement admis » laisse les houppiers se chevaucher (0,3 : 30 %).
+2. **Rayon par élément** : il vient de l'`encombrement` déclaré.
+   - Chaque élément reste à son rayon du bord.
+   - Le semis aléatoire se fait par passes, du plus grand au plus petit ; sinon, les petits, plus nombreux, prenaient toute la place avant les arbres (1 arbre posé au lieu de 4 dans l'essai hors Rhino).
+3. **Variantes** :
+   - `"variantes": n` dans `DISPOSABLES`, ou le réglage « Variantes par élément » (4 dans la variante Végétation) ;
+   - chaque place tire une variante (graine × numéro, reproductible) ;
+   - la fonction la reçoit dans `reglages["variante"]` (la végétation la lit déjà) ;
+   - une définition de bloc par variante.
+4. **Vignettes des groupes** : la définition du groupe, la même que celle posée.
+
+### Vu dans Rhino 9 (08/12, 18 h 55 – 18 h 58)
+
+Verrou pris. Le document contenait la planche de végétation d'Hubert (3 061 objets) : je n'y ai pas touché. Essais à x < −200 m dans le calque `dispositions-coches`, tout retiré ensuite (calque, 8 objets, 59 définitions créées par l'essai).
+
+| Essai | Éléments | Blocs | Temps | Dépassement de la boîte |
+|---|---|---|---|---|
+| Végétation cochée par défaut (chêne, érable du Japon, pelouse, parts 1 / 2 / 4), sans contact décoché, 4 variantes, 12 × 8 m | 89 | 7 | 0,2 s | 0,11 m |
+| Même chose, sans contact, recouvrement 0,3 | 62 | 5 | < 0,1 s | 0 |
+| Deux sujets de chaque famille cochés | 107 | 44 | 0,5 s | **0,49 m** (14 sujets) |
+| Mobilier coché : chaise (part 3), table, groupe table et chaises, tassé | 33 | 3 | 1,3 s | 0 chevauchement |
+
+- **Vignettes** des groupes table et canapé : rendues.
+- **Liste à cocher** : ouverte dans une fenêtre non modale, puis fermée. Capture : `travail/revue/dispositions/coches_fenetre.png`. Elle rend `[[source, part], …]` des cochés.
+- **Disposition** : capture `emprise_coches_vegetation.png`. Les érables varient bien (4 variantes, plusieurs blocs). Aucun chêne ne tient dans 12 × 8 m : son encombrement est plus grand que la place laissée par la marge.
+
+Défauts :
+
+- **Débordement** : certains sujets dépassent l'emprise de 0,49 m. Leur géométrie est plus large que l'`encombrement` qu'ils déclarent, sans doute selon la variante. À corriger côté végétation (`_boite`), ou en mesurant la définition posée.
+- **Ordre des familles** : les Cadres viennent en tête de la liste, avant la végétation. Le premier essai a donc coché un cadre dans la variante Végétation ; c'est corrigé, ce sont maintenant les sujets de la branche végétation.
+- **Fenêtre d'options complète** : non vue. La liste a été vue seule, dans une fenêtre d'essai ; ni l'onglet Éléments ni le geste à la souris n'ont été vus.
+
 ## (a) Ce qui marche
 
 ### Vu dans Rhino 9
