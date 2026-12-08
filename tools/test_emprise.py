@@ -182,6 +182,27 @@ pas_vus = [round(b2 - a2, 2) for a2, b2 in zip(bas, bas[1:])]
 print("  pas modulé par une rampe (0,8 à 2 m) sur le premier côté : %s" % pas_vus)
 verifier(pas_vus and pas_vus[0] < pas_vus[-1], "pas modulé sans effet")
 
+print("Semis : rayon par élément (un arbre et une touffe ne demandent pas la même place)")
+poly = [(0, 0), (20, 0), (20, 12), (0, 12)]
+rayons = [2.5, 0.25]
+for rec in (0.0, 0.3, 1.0):
+    pts = E.semis(poly, [1.0, 6.0], "aleatoire", 3.0, 0.3, 0.1, 5, rayons=rayons, recouvrement=rec)
+    trop_pres = 0
+    for a in range(len(pts)):
+        for b in range(a + 1, len(pts)):
+            ta, xa, ya = pts[a][:3]
+            tb, xb, yb = pts[b][:3]
+            req = max(0.3, (rayons[ta] + rayons[tb]) * (1 - rec))
+            if math.hypot(xa - xb, ya - yb) < req - 1e-9:
+                trop_pres += 1
+    bord = sum(1 for t, x, y, _r, _s in pts if E._dist_bord(poly, x, y) < max(0.1, rayons[t]) - 1e-9)
+    nb = [sum(1 for p in pts if p[0] == t) for t in (0, 1)]
+    print("  recouvrement %.1f : %d arbres, %d touffes ; trop près=%d, au bord=%d" % (rec, nb[0], nb[1], trop_pres, bord))
+    verifier(trop_pres == 0 and bord == 0, "rayons par élément non tenus (recouvrement %.1f)" % rec)
+un = E.semis(poly, [1.0, 6.0], "aleatoire", 3.0, 5.0, 2.5, 5)
+print("  ancienne règle (distance = 2 × le plus grand rayon) : %d éléments en tout" % len(un))
+verifier(len(pts) > 3 * len(un), "rayons par élément : pas plus d'éléments qu'avec le plus grand rayon")
+
 print("Refus")
 for nom, pts in (("non plane", [(0, 0, 0), (2, 0, 0), (2, 2, 0.3), (0, 2, 0)]),
                  ("recoupée", [(0, 0, 0), (2, 2, 0), (2, 0, 0), (0, 2, 0)]),

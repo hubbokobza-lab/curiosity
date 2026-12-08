@@ -21,7 +21,7 @@ l'empreinte de l'élément est son plan X Y, Z vers le haut), mur (debout : l'em
 son dos -> le mur, son avant -Y vers la pièce), comme les objets d'Archicad.
 """
 from __future__ import division, print_function, absolute_import
-import math, json, time
+import math, json, time, random
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -52,7 +52,8 @@ _REGISTRE = {}
 MODULES = ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # branches qui fournissent DISPOSABLES
 
 
-def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libelle=None):
+def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libelle=None, famille=None,
+                variantes=1):
     """Branche un élément de générateur.
 
     objet(dims, reglages) -> [(géométrie Rhino en mètres, (r, g, b), kind)]
@@ -62,10 +63,24 @@ def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libe
     tailles : [(A, B, ZZYZX)] proposées par défaut (la première sert au semis).
     reglages : dict passé tel quel à objet (style, essence…).
     encombrement(dims, reglages) -> (A, B, ZZYZX) : boîte réelle, si elle diffère de dims (évite un calcul).
+    famille : rubrique de la liste à cocher (« Arbres », « Assises »…). Par défaut, le texte entre
+        parenthèses à la fin du libellé (« Chêne (arbre) » -> « Arbre »), sinon « Éléments de générateurs ».
+    variantes : nombre de variantes de l'élément. Chaque place en tire une au hasard (tirage
+        reproductible : même graine, même résultat), passée dans reglages["variante"] (0 à n - 1).
     """
     _REGISTRE[nom] = {"nom": nom, "objet": objet, "tailles": list(tailles or [(0.5, 0.5, 0.5)]),
                       "reglages": dict(reglages or {}), "encombrement": encombrement,
-                      "libelle": libelle or nom}
+                      "libelle": libelle or nom, "famille": famille or _famille_du_libelle(libelle or nom),
+                      "variantes": max(1, int(variantes or 1)), "ordre": len(_REGISTRE)}
+
+
+def _famille_du_libelle(lab):
+    lab = (lab or "").strip()
+    if lab.endswith(")") and "(" in lab:
+        f = lab[lab.rindex("(") + 1:-1].strip()
+        if f:
+            return f[0].upper() + f[1:]
+    return "Éléments de générateurs"
 
 
 def _charger_modules():
@@ -120,7 +135,7 @@ def _nature(source):
     return t, nom
 
 
-def _executer(source, dims):
+def _executer(source, dims, variante=0):
     """[(géométrie en mètres, couleur, kind)] de l'élément à ces dimensions."""
     t, nom = _nature(source)
     if t == "gabarit":
@@ -131,14 +146,17 @@ def _executer(source, dims):
         if e is None:
             print("Disposition : élément « %s » non branché." % nom)
             return []
-        return e["objet"](dict(dims), dict(e["reglages"]))
+        reg = dict(e["reglages"])
+        if variante:
+            reg["variante"] = int(variante)
+        return e["objet"](dict(dims), reg)
     if t == "gdl":
         import gdl_dispositions
         return gdl_dispositions._run(nom, dict((k, v) for k, v in dims.items() if v))
     return []
 
 
-def _definition(doc, source, dims):
+def _definition(doc, source, dims, variante=0):
     t, nom = _nature(source)
     if t == "bloc":
         return R.definition(doc, source)
@@ -153,13 +171,18 @@ def _definition(doc, source, dims):
         return doc.InstanceDefinitions[idx] if idx >= 0 else None
     cle = sorted((k, round(v, 4)) for k, v in dims.items() if v)
     src = R.GDL + ("gabarit" if t == "gabarit" else (GEN + nom if t == "gen" else nom))
-    return R.definition(doc, src, lambda _n: _executer(source, dims), cle)
+    if variante:
+        cle = cle + [("variante", int(variante))]
+    return R.definition(doc, src, lambda _n: _executer(source, dims, variante), cle)
 
 
 def _vignette(nom):
     """Vignette du choix de bloc (nom GDL, ou « gen:… »)."""
     if nom.startswith(GROUPE):
-        return []
+        d = _definition(sc.doc, nom, {})   # même définition que celle posée ensuite
+        if d is None:
+            return []
+        return [(rg.InstanceReferenceGeometry(d.Id, rg.Transform.Identity), (150, 150, 150), "bloc")]
     if nom.startswith(GEN):
         e = registre().get(nom[len(GEN):])
         if e is None:
@@ -181,6 +204,22 @@ def _tailles(texte, debout, epaisseur):
         if a > 0 and b > 0:
             out.append((a, epaisseur, b) if debout else (a, b, epaisseur))
     return out
+
+
+def _encombrement(el):
+    """Boîte (A, B, ZZYZX) d'un élément du mélange à sa première taille : celle que déclare son
+    générateur (encombrement), sinon la taille elle-même."""
+    src, tl = el[0], el[1]
+    e = registre().get(_gen(src) or "") if _gen(src) else None
+    if e is not None and e.get("encombrement"):
+        try:
+            d = tl[0]
+            b = e["encombrement"]({"A": d[0], "B": d[1], "ZZYZX": d[2]}, dict(e["reglages"]))
+            if b and len(b) == 3:
+                return tuple(float(x) for x in b)
+        except Exception as ex:
+            print("Disposition : encombrement de %s illisible (%s)" % (src, ex))
+    return tl[0]
 
 
 def _empreinte(dims, debout):
@@ -207,7 +246,8 @@ PRESETS = {
                    "tailles_a": "0.5x0.5", "epaisseur_a": 1.25},
     "vegetation": {"mode": "semis", "repartition": "aleatoire", "densite": 1.5, "distance": 0.6, "marge": 0.2,
                    "var_taille": 0.3, "var_rotation": 180.0, "tailles_a": "0.5x0.5", "epaisseur_a": 0.8,
-                   "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0},
+                   "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0,
+                   "sans_contact": 0, "variantes": 4},
     # mobilier de la bibliothèque, à sa propre taille (tailles vides)
     "tables": {"mode": "serre", "strategie": "grille", "ecart": 1.0, "marge": 0.9, "element_a": GROUPE + "table_rect"},
     "salons": {"mode": "serre", "strategie": "tasse", "ecart": 1.2, "marge": 0.6, "element_a": GROUPE + "canape",
@@ -230,13 +270,55 @@ def _groupes():
     return [(GROUPE + t, "Groupe : " + GD.TYPES[t]["famille"]) for t in GD.ORDRE]
 
 
+# mobilier de la bibliothèque proposé dans la liste à cocher (objets d'Archicad 27, tri gardé)
+def _mobilier():
+    import gdl_dispositions as GD
+    return [("Assises", GD.CHAISES + GD.CHAISES_BUREAU + GD.PMR), ("Fauteuils et canapés", GD.FAUTEUILS + GD.CANAPES),
+            ("Tables", GD.TABLES_RECT + GD.TABLES_RONDES + GD.TABLES_BASSES), ("Bureaux", GD.BUREAUX + GD.ECRANS),
+            ("Chambre", GD.LITS + GD.CHEVETS), ("Luminaires", GD.LAMPES)]
+
+
+def familles_coches():
+    """[(famille, [(source, libellé)])] de la liste à cocher : éléments des générateurs par famille
+    (végétation : arbres, arbustes…), groupes de mobilier, mobilier de la bibliothèque."""
+    fams, ordre = {}, []
+    for n, e in sorted(registre().items(), key=lambda x: (x[1].get("ordre", 0), x[0])):
+        f = e.get("famille") or "Éléments de générateurs"
+        if f not in fams:
+            fams[f] = []
+            ordre.append(f)
+        lab = e["libelle"]
+        if lab.endswith(")") and "(" in lab:   # la famille est déjà dans la rubrique
+            lab = lab[:lab.rindex("(")].strip()
+        fams[f].append((GEN + n, lab))
+    out = [(f, fams[f]) for f in ordre]
+    gr = _groupes()
+    if gr:
+        out.append(("Groupes de mobilier", [(src, lab.replace("Groupe : ", "")) for src, lab in gr]))
+    try:
+        vus = set()
+        for f, objets in _mobilier():
+            items = []
+            for nom, lab in objets:
+                if nom not in vus:
+                    vus.add(nom)
+                    items.append((R.GDL + nom, lab))
+            out.append((f, items))
+    except Exception as ex:
+        print("Disposition : mobilier de la bibliothèque indisponible (%s)" % ex)
+    return out
+
+
 def _composants():
     return [(GEN + n, e["libelle"]) for n, e in sorted(registre().items())] + _groupes()
 
 
 def _tabs():
     import gdl_fenetre as F
-    elements = []
+    import gdl_coches
+    elements = [gdl_coches.liste_coches("coches", "Éléments à disposer : cochez-en autant que voulu (part de chacun "
+                                        "dans le mélange à droite)", familles_coches, None),
+                P("variantes", "Variantes par élément (arbres non identiques…)", "int", 1, 1, 12)]
     for k, lab in zip(ELEMENTS, LETTRES):
         elements += [
             F.choix_bloc("element_" + k, "Élément " + lab, _composants(), _vignette,
@@ -246,9 +328,8 @@ def _tabs():
               "string", ""),
             P("epaisseur_" + k, "%s : épaisseur (mur) ou hauteur (sol)" % lab, "length", 0.5, 0.001, 10.0),
         ]
-        if k != "a":
-            for p in elements[-4:]:
-                core.avance(p)
+        for p in elements[-4:]:  # emplacements A à E : réglages avancés (objet hors liste, tailles imposées)
+            core.avance(p)
     elements.append(core.avance(P("ajuster", "Mettre les blocs Rhino aux tailles demandées", "bool", 0)))
     return [
         ("Emprise", [
@@ -276,7 +357,9 @@ def _tabs():
             P("repartition", "Répartition", "choice", "aleatoire", options=list(E.REPARTITIONS)),
             P("densite", "Densité (éléments par m²)", "real", 1.0, 0.0, 50.0),
             P("distance", "Distance minimale entre deux éléments", "length", 0.5, 0.02, 20.0),
-            P("sans_contact", "Éléments sans contact (distance au moins égale à leur taille)", "bool", 1),
+            P("sans_contact", "Éléments sans contact (chacun tenu à son propre encombrement)", "bool", 1),
+            P("recouvrement", "Sans contact : recouvrement admis (0,3 : les houppiers se chevauchent de 30 %)",
+              "real", 0.0, 0.0, 0.9),
             P("var_taille", "Variation de taille (0,2 : ± 20 %)", "real", 0.0, 0.0, 0.9),
             P("var_rotation", "Variation de rotation (± °)", "real", 0.0, 0.0, 180.0),
             core.avance(P("rotation", "Rotation de base (°)", "real", 0.0, -360.0, 360.0)),
@@ -300,7 +383,7 @@ def cibles(values):
     par défaut déclarés par M.cible (docs/modulation-interface.md), autour des valeurs réglées."""
     taille = M.cible("taille", "Taille (échelle)", 0.7, 1.3, 0.05)
     n = max(1, len(_lettres_definies(values)))
-    choix = M.cible("choix", "Objet choisi (1 = A, 2 = B…)", 1, max(2, n), 1, entier=True)
+    choix = M.cible("choix", "Objet choisi (1 = premier coché, 2 = deuxième…)", 1, max(2, n), 1, entier=True)
     rotation = M.cible("rotation", "Rotation", -180.0, 180.0, 15.0, unite="°")
     mode = values.get("mode") or "serre"
     if mode == "serre":
@@ -323,8 +406,11 @@ def cibles(values):
 
 
 def _lettres_definies(values):
-    """Indices (0 = A…) des éléments renseignés ; A l'est toujours (gabarit par défaut)."""
-    return [i for i, e in enumerate(ELEMENTS) if e == "a" or values.get("element_" + e)]
+    """Éléments du mélange, dans l'ordre du réglage « choix » : les cochés, puis les emplacements A à E."""
+    import gdl_coches
+    n = [src for src, _p in gdl_coches.normaliser(values.get("coches"))]
+    n += [e for e in ELEMENTS if values.get("element_" + e)]
+    return n or ["a"]
 
 
 # ----------------------------------------------------------------------------
@@ -364,15 +450,19 @@ def build(values):
                            "prenez le mode serré.")
         return []
     # éléments : source, tailles (A, B, ZZYZX), part, lettre (0 = A), naturel (objet à sa propre taille)
-    elems = []
-    for li, e in enumerate(ELEMENTS):
+    import gdl_coches
+    entrees = [(src, part, "", 0.5) for src, part in gdl_coches.normaliser(values.get("coches"))]
+    for e in ELEMENTS:   # emplacements A à E (réglages avancés), après les éléments cochés
         src = values.get("element_" + e) or ""
-        if e != "a" and not src:
-            continue
+        if not src and not (e == "a" and not entrees):
+            continue   # A vide (gabarit) seulement quand rien n'est coché
+        entrees.append((src, max(0.0, _f(values, "proportion_" + e, 1.0 if e == "a" else 0.0)),
+                        values.get("tailles_" + e), _f(values, "epaisseur_" + e, 0.5)))
+    elems = []
+    for li, (src, part, txt, ep) in enumerate(entrees):
         if src.startswith(R.SELECTION):
             continue
-        ep = _f(values, "epaisseur_" + e, 0.5)
-        tl = _tailles(values.get("tailles_" + e), debout, ep)
+        tl = _tailles(txt, debout, ep)
         nat = _nature(src)[0]
         naturel = False
         if nat == "bloc" and not (values.get("ajuster") and tl):
@@ -398,7 +488,6 @@ def build(values):
             naturel = True
         if not tl:
             tl = [(0.5, 0.5, 0.5)]
-        part = max(0.0, _f(values, "proportion_" + e, 1.0 if e == "a" else 0.0))
         elems.append((src, tl, part, li, naturel))
     if not elems:
         _dernier["msg"] = "Aucun élément à disposer."
@@ -429,7 +518,7 @@ def build(values):
         return loi(ROLE, i, 0, uu, vv, {}, (x, y, 0.0)).get(M.COULEUR)
 
     def choix(x, y, i, u=None):
-        """Élément imposé par la modulation (réglage « choix », 1 = A…), sinon None (tirage du mélange)."""
+        """Élément imposé par la modulation (réglage « choix », 1 = premier élément coché…), sinon None."""
         if loi is None:
             return None
         uu, vv = _uv(x, y, u)
@@ -438,10 +527,7 @@ def build(values):
             li = int(round(float(c))) - 1
         except (TypeError, ValueError):
             return None
-        for ke, el in enumerate(elems):
-            if el[3] == li:
-                return ke
-        return None
+        return li if 0 <= li < len(elems) else None
 
     def element(rng, x, y, i, u=None):
         ke = choix(x, y, i, u)
@@ -485,20 +571,18 @@ def build(values):
         # grande taille) du bord de l'emprise, quelle que soit sa rotation
         vt = _f(values, "var_taille", 0.0)
         smax = E.borner("taille", 1.0 + vt) if loi is None else E.BORNES["taille"][1]
-        rayon = max(0.5 * math.hypot(*_empreinte(x[1][0], debout)) for x in elems) * smax
-        dist = _f(values, "distance", 0.5)
-        semer = reglage
-        if values.get("sans_contact", 1):
-            # deux éléments ne se touchent pas, quelle que soit leur rotation : centres à 2 × demi-diagonale
-            dist = max(dist, 2 * rayon)
-            semer = lambda nom, x, y, i, base: (max(2 * rayon, reglage(nom, x, y, i, base)) if nom == "distance"
-                                                else reglage(nom, x, y, i, base))
+        # rayon de chaque élément : demi-diagonale de son empreinte (encombrement déclaré s'il y en a),
+        # à sa plus grande taille. Chacun reste à son rayon du bord ; « sans contact » tient deux
+        # éléments à la somme de leurs rayons (moins le recouvrement admis), pas à celle du plus grand.
+        rayons = [0.5 * math.hypot(*_empreinte(_encombrement(x), debout)) * smax for x in elems]
+        sans_contact = bool(values.get("sans_contact", 1))
         for i, (ke, x, y, rot, s) in enumerate(E.semis(poly, parts, values.get("repartition") or "aleatoire",
-                                                       _f(values, "densite", 1.0), dist,
-                                                       max(marge, rayon), graine,
+                                                       _f(values, "densite", 1.0), _f(values, "distance", 0.5),
+                                                       marge, graine,
                                                        int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
                                                        _f(values, "var_taille", 0.0), _f(values, "rotation", 0.0),
-                                                       _f(values, "var_rotation", 0.0), semer)):
+                                                       _f(values, "var_rotation", 0.0), reglage, rayons,
+                                                       _f(values, "recouvrement", 0.0) if sans_contact else 1.0)):
             c = choix(x, y, i)
             if c is not None:
                 ke = c
@@ -508,14 +592,18 @@ def build(values):
     defs = {}
     ajuster = bool(values.get("ajuster", 0))
     suspendre = bool(values.get("suspendre", 0)) and not debout
+    nvar = max(1, int(values.get("variantes") or 1))
     for i, (ke, dims, x, y, rot, s) in enumerate(places):
         src = elems[ke][0]
         nat = _nature(src)[0]
         naturel = elems[ke][4]
-        cle = (ke, "naturel") if naturel else (ke, tuple(round(v, 4) for v in dims))
+        # variante tirée par place (reproductible : graine et numéro), éléments de générateur seulement
+        nv = max(nvar, (registre().get(_gen(src)) or {}).get("variantes", 1)) if nat == "gen" else 1
+        var = random.Random(graine * 100003 + i).randrange(nv) if nv > 1 else 0
+        cle = (ke, "naturel", var) if naturel else (ke, tuple(round(v, 4) for v in dims), var)
         if cle not in defs:
             dd = {} if naturel else {"A": dims[0], "B": dims[1], "ZZYZX": dims[2]}
-            defs[cle] = _definition(doc, src, dd)
+            defs[cle] = _definition(doc, src, dd, var)
         d = defs[cle]
         if d is None:
             continue
@@ -658,9 +746,22 @@ def _constrain(values, changed=""):
     return values
 
 
+def _coches_vegetation():
+    """Cochés au départ de la variante Végétation : le premier sujet de chacune des trois premières
+    familles de la branche végétation (un arbre, un arbuste, un buisson…), plus nombreux à mesure
+    qu'ils sont petits. Vide si la branche n'est pas chargée (gabarits A et B)."""
+    out = []
+    for i, (f, items) in enumerate(familles_coches()[:3]):
+        if items and items[0][0].startswith(GEN) and f != "Éléments de générateurs":
+            out.append([items[0][0], float(2 ** i)])
+    return out or None
+
+
 def spec(preset=None):
     tabs = _tabs()
-    base = PRESETS.get(preset or "", {})
+    base = dict(PRESETS.get(preset or "", {}))
+    if preset == "vegetation":
+        base["coches"] = _coches_vegetation()
     for _t, ps in tabs:
         for p in ps:
             if p.name in base:
