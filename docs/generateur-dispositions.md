@@ -129,7 +129,7 @@ Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier 
 | Des réglages modulés par élément | **En partie** : taille, rotation, écart et couleur, oui. Les réglages propres d'un élément de générateur (baguette, passe-partout) ne le sont pas : `objet(dims, reglages)` reçoit des réglages fixes. Il faudrait passer les valeurs modulées dans `reglages`. |
 | Le mode salon | **En partie** : il existe, mais tient le plus souvent sur une seule rangée. La composition sur plusieurs rangées autour d'une pièce maîtresse n'est pas faite. |
 
-### Vérifié hors Rhino seulement
+### Vérifié hors Rhino
 
 `tools/test_emprise.py` vérifie :
 
@@ -141,15 +141,40 @@ Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier 
 - **Choix modulé** : un séquenceur « 0 1 » donne bien A B A B…
 - **Pas modulé** : une rampe de 0,8 à 2 m donne 0,8 → 1,1 m le long du premier côté.
 
-**Pas vu dans Rhino.** Le 08/12 à 8 h 22, le verrou était libre, mais Rhino n'était pas ouvert : le pont Almond refusait la connexion et aucun Rhino ne tournait. Je n'en ai pas lancé. Le script d'essai est prêt (essais à x < −50 m, calque à soi, tout retiré ensuite) : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py`. Il pose :
+### Vu dans Rhino 9 (08/12, 13 h 24)
 
-- contour dans une pièce en L avec Canapé 27 et Fauteuil 1 27 ;
-- groupes de tables en grille ;
-- salons tassés ;
-- Vitrine 27 à sa taille ;
-- choix A/B modulé ;
-- une surface plane comme emprise ;
-- la végétation sans contact.
+Verrou pris de 13 h 24 à 13 h 26 ; pilotage par Almond, sans fenêtre (réglages passés par script). Le document ouvert était vide et sans nom (0 objet).
+
+Conditions :
+
+- courbes dans le calque `dispositions-mobilier`, à x < −50 m ;
+- tout a été retiré ensuite : calque, 18 objets, 21 définitions ;
+- script : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py` ;
+- captures : `travail/revue/dispositions/emprise_mobilier_contour.png`, `emprise_mobilier_groupes.png`, `emprise_mobilier_choix.png`.
+
+| Essai | Éléments | Blocs | Temps | Chevauchements / débords |
+|---|---|---|---|---|
+| Contour, pièce en L 8 × 7 m, Canapé 27 + Fauteuil 1 27 à leur taille | 15 | 2 | 0,8 s (1re exécution GDL) | 0 / 0 |
+| Contour, passage 1,5 m, retrait 0,1 m | 13 | 2 | < 0,1 s | 0 / 0 |
+| Groupes : table rectangulaire et chaises, en grille, 12 × 8 m | 6 | 1 | 0,3 s | 0 / 0 |
+| Groupes : salons (canapé, fauteuils, table basse) et tables rondes, tassés | 6 | 2 | 0,5 s | 0 / 0 |
+| Serré : Vitrine 27 à sa taille (tailles vides) | 9 | 1 | 0,6 s | 0 / 0 |
+| Contour, choix A/B modulé (séquenceur « 0 1 ») | 17 | 2 | < 0,1 s | 0 / 0 |
+| Contour, même choix avec une portée de u = 0 à 0,5 | 18 | 2 | < 0,1 s | 0 / 0 |
+| Surface plane 10 × 6 m comme emprise (groupes de tables) | 2 | 1 | < 0,1 s | 0 / 0 |
+| Végétation, « sans contact » (gabarits tournés) | 9 | 1 | < 0,1 s | — / 0 |
+
+Vu sur les captures :
+
+- **Contour** : canapés et fauteuils dos aux murs, tournés vers la pièce, y compris dans l'angle intérieur du L ; avec un passage de 1,5 m, il en reste moins.
+- **Groupes** : chaque table est entourée de ses chaises ; les salons sont posés face à face avec leur table basse ; les groupes ne se chevauchent pas.
+- **Choix modulé** : canapé et fauteuil alternent sur tout le tour. Avec la portée, l'alternance s'arrête à mi-périmètre et le tirage du mélange reprend.
+- **Sans contact** : les gabarits ne se touchent plus.
+
+Le temps de pose d'un groupe va de 0,3 à 0,5 s pour six groupes. Les objets de la bibliothèque sont alors déjà chargés par les essais précédents.
+
+**Défauts** : aucun vu dans ces essais.
+- Dans une pièce de 10 × 6 m, la grille ne pose que 2 groupes de tables : les groupes sont larges (table et chaises des quatre côtés), avec une marge de 0,9 m et un passage de 1 m. C'est conforme aux réglages, mais peu rempli ; la stratégie « tassé » en poserait davantage.
 
 ## (a) Ce qui marche
 
@@ -212,7 +237,7 @@ Remplissage du mur 4 × 2,5 m :
 - **Une surface plane comme emprise** : non essayée (seulement des courbes).
 - **Un élément de générateur branché** (`gen:`) : aucune branche n'en fournit encore. Le chemin est écrit, mais pas exercé.
 
-- **Mobilier (08/12)** : le mode contour, les groupes, les objets à leur taille et le choix modulé n'ont pas été vus dans Rhino. Ni le temps d'exécution des groupes, ni leur boîte mesurée avec des chaises de part et d'autre, ne sont connus.
+- **Mobilier (08/12)** : vu dans Rhino 9 par script seulement. Restent à voir : la fenêtre (onglet Contour, choix « Groupe : … » dans « Choisir un bloc… », vignettes des groupes, qui sont vides), Rhino 7, et un document d'Hubert chargé (objets du tri à leur taille, autres que Canapé 27, Fauteuil 1 27 et Vitrine 27).
 
 ## (d) Tests pour Hubert
 
