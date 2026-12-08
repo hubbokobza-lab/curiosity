@@ -1,0 +1,175 @@
+# Générateur de cuisine : une courbe, la meilleure cuisine, des modules remplaçables — 06/12/2026
+
+Demande d'Hubert (relayée par le coordinateur le 06/12 à 20 h 45) : « tracer une courbe, le générateur
+fabrique la meilleure cuisine dont il est capable, et l'utilisateur peut sélectionner chaque module
+et les remplacer un par un ». Branche `cuisine`, partie de `recette`, rien dans `main`.
+
+Commits : `3079ecc` (pose en pièces, remplacement, composition), `515a514` (essai dans Rhino),
+`cab505b` (meuble bas entre la colonne et l'évier), et le commit de ce rapport (essai Ctrl+Z).
+
+## Comment ça marche
+
+1. On trace une polyligne au pied des murs (la pièce est à **droite** du sens de tracé), on la
+   sélectionne, on lance **Curiosity**. Sans fenêtre, la cuisine est composée et posée.
+2. On sélectionne un module posé (meuble, évier, plaques, coin, plan de travail), on relance
+   **Curiosity** : une liste propose les remplaçants de même largeur, ou deux meubles qui tiennent
+   dans la même place, ou ce qu'il y a au-dessus (meuble haut, hotte, rien), et en dernier
+   « Réglages de toute la cuisine… » (la fenêtre habituelle `gdl_fenetre`, avec aperçu).
+   Le module est remplacé sur place. Les voisins, le plan de travail et la crédence sont recalculés.
+   **Un Ctrl+Z** annule le remplacement.
+
+## (a) Ce qui marche
+
+Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai_generateur_cuisine.py`,
+`tools/essai_cuisine_annuler.py`) :
+
+- **Refus expliqués.**
+  - Arc ou courbe libre : « une cuisine suit des murs droits : la courbe doit être une ligne ou une
+    polyligne… (Polyligne, ou Convertir en polyligne) ».
+  - Courbe en pente : « la courbe doit être à plat, à hauteur constante ».
+  - Courbe trop courte : « la courbe mesure 0.40 m : il faut au moins 0,60 m pour un module ».
+  - Autres refus prévus dans le code : objet qui n'est pas une courbe, courbe qui se recoupe.
+  - Une ligne droite est acceptée.
+- **Composition sans question.**
+
+  | Tracé | Modules | Pièces | Triangle évier–plaques–frigo |
+  |---|---|---|---|
+  | L 3,6 × 2,4 m | frigo, bas, évier, lave-vaisselle, fileuse ; coin ; plaques, bas, fileuse | 10 | 5,6 m |
+  | I 4,2 m | frigo, bas, évier, lave-vaisselle, bas, plaques, bas | 8 | 6,0 m |
+  | U 2,4 × 3,2 × 2,4 m | frigo, évier, fileuse ; lave-vaisselle, bas ; plaques, bas, fileuse | 11 | 4,8 m |
+
+  Pièces : un objet par module, un par coin, un pour le plan de travail et la crédence.
+
+  Le générateur applique ces règles de composition :
+  - la colonne frigo est en bout de tracé ;
+  - le lave-vaisselle est contre l'évier ;
+  - il y a un meuble bas de plan de travail entre l'évier et les plaques ;
+  - les plaques ne sont ni en bout de tracé ni contre une colonne ;
+  - la hotte est au-dessus des plaques ;
+  - les coins sont des meubles d'angle, ou des coins « serrés » quand la place manque ;
+  - le plan de travail est d'un seul tenant, avec la crédence ;
+  - une fileuse bouche le jeu.
+- **Temps de génération.**
+  - 13,9 s pour la première cuisine de la séance : lecture et interprétation des objets Archicad.
+  - Moins de 0,1 s pour les suivantes (I et U), les définitions étant en cache.
+- **Pièces légères.** Chaque pièce est une instance de bloc. Les éléments Archicad sont eux-mêmes
+  des blocs partagés.
+- **Remplacement sur place.**
+  - L'évier remplacé par « Plaques électriques » : la hotte suit, toujours 10 pièces.
+  - Le lave-vaisselle (60 cm) remplacé par « Deux meubles bas de 30 et 30 cm » : 11 pièces. Les
+    meubles hauts au-dessus mesurent bien 0..0,30 m chacun, mesurés dans le repère du module. La
+    capture qui paraissait fausse ne l'était pas.
+  - « Sans hauts » depuis les réglages de toute la cuisine : la cuisine est régénérée, avec le même
+    nombre de pièces.
+- **Un seul Ctrl+Z par remplacement.**
+  - Méthode : le remplacement est enveloppé dans un enregistrement d'annulation, comme le fait la
+    commande Curiosity, puis `doc.Undo()` est lancé dans un appel séparé.
+  - Résultat : on revient aux 10 pièces d'origine, avec le lave-vaisselle à sa place.
+- **Courbe et position gardées sur chaque pièce**, en textes utilisateur :
+  - `Curiosity cuisine` : l'identifiant commun ;
+  - `Curiosity courbe` : l'id de la courbe, vérifié sur les 10 pièces ;
+  - `Curiosity position` : `m:tronçon:rang`, `c:n` ou `plan` ;
+  - `Curiosity origine` ;
+  - les réglages complets (JSON).
+- **Nettoyage.** Après l'essai, il ne restait ni calque d'essai, ni définition de la cuisine.
+- **Tests hors Rhino.** `tools/test_cuisine.py` : 0 échec. `tools/verif_py27.py` : OK.
+
+## (b) Ce qui reste
+
+- **Régénération quand la courbe change.** Les données sont gardées, mais rien ne suit la courbe
+  automatiquement. Le mécanisme commun est étudié par la branche `escaliers`.
+- **Modulateurs (bornes et pas).** Les réglages de la cuisine n'en déclarent pas encore (point 4 de
+  la consigne). Candidats :
+  - profondeur : 0,55 à 0,70 m, pas de 0,05 ;
+  - largeur des modules : 0,30 à 0,90 m, pas de 0,15 ;
+  - hauteur du plan de travail : figée par les meubles Archicad.
+- **Styles et références.** Les façades sont celles d'Archicad 27, sans style.
+  - Les styles revival années 30, Art déco, japandi, bohème, années 50 et années 70 ne sont pas
+    faits.
+  - Il faudrait des façades et des poignées par style : briques `poignees` et `pieds-corniches`,
+    à importer, pas à recopier.
+- **Plinthe.** Elle n'est pas recalculée à part : chaque meuble Archicad porte la sienne.
+- **Un remplacement qui change la largeur** (un meuble de 90 à la place de 60) n'est pas proposé.
+  Seuls la même largeur, ou deux meubles qui la remplissent, le sont.
+- **Commande dédiée.** Tout passe par la commande Curiosity : le greffon n'a pas été recompilé
+  pendant que Rhino tournait.
+
+## (c) Non vérifié
+
+- **Rhino 7 (IronPython 2.7).** La syntaxe est vérifiée par `verif_py27.py`, mais rien n'a été
+  lancé dans Rhino 7.
+- **La liste de choix (`rs.ListBox`) et la fenêtre de réglages**, ouvertes à la main : les essais
+  évitent les fenêtres modales et appellent directement les mêmes fonctions.
+- **Le Ctrl+Z de l'utilisateur après la vraie commande Curiosity.** L'essai a reproduit
+  l'enregistrement d'annulation de la commande, pas la commande elle-même.
+- **Un tracé dessiné dans l'autre sens** (pièce à gauche), un tracé à plus de trois tronçons, et des
+  angles qui ne sont pas droits.
+- **Le rendu en Rendu ou en Arctique.** Les captures sont en Ombré.
+
+## (d) Tests pour Hubert
+
+1. **Créer une cuisine.**
+   - Tracez une polyligne en L au sol, dans le sens où la pièce est à droite : `Polyligne`, 0,0 →
+     360,0 → 360,-240 (en cm), Entrée.
+   - Laissez-la sélectionnée et lancez **Curiosity**.
+   - Attendu : une cuisine en L sans aucune fenêtre (environ 14 s la première fois), et un résumé
+     dans la ligne de commande avec les pièces et le triangle.
+2. **Sélectionner un module.** Cliquez sur l'évier. Attendu : seul l'évier se sélectionne, et son nom
+   est « Cuisine : Évier 60 cm (tronçon 1, module 3) ».
+3. **Remplacer l'évier.**
+   - Avec l'évier sélectionné, lancez **Curiosity** et choisissez « Évier : Évier Belfast (60 cm) ».
+   - Attendu : l'évier est remplacé sur place, le plan de travail suit, la nouvelle pièce est
+     sélectionnée.
+4. **Annuler.** `Ctrl+Z` une fois : l'ancien évier revient, et tout le reste est identique.
+5. **Couper un meuble en deux.**
+   - Sélectionnez un meuble bas de 60, lancez **Curiosity**, puis « Deux meubles bas de 30 et 30 cm ».
+   - Attendu : deux meubles de 30, avec deux meubles hauts de 30 au-dessus.
+6. **Changer ce qu'il y a au-dessus.**
+   - Sélectionnez les plaques, lancez **Curiosity**, puis « Au-dessus : Meuble haut ».
+   - Attendu : la hotte est remplacée par un meuble haut.
+7. **Changer les réglages de toute la cuisine.**
+   - Sélectionnez une pièce, lancez **Curiosity**, puis « Réglages de toute la cuisine… ».
+   - La fenêtre habituelle s'ouvre. Décochez « Meubles hauts », puis OK.
+   - Attendu : la cuisine est régénérée sans hauts, en un seul Ctrl+Z.
+8. **Vérifier les refus.**
+   - Sélectionnez un arc, puis lancez **Curiosity**. Attendu : le refus expliqué dans la ligne de
+     commande.
+   - Même chose avec une ligne de 40 cm.
+9. **Vérifier ce qui est gardé sur une pièce.** Sélectionnez une pièce et ouvrez
+   `Propriétés > Attributs utilisateur`. Attendu : `Curiosity courbe` donne l'id de la polyligne, et
+   `Curiosity position` donne la place du module.
+
+## Références
+
+- **Éléments.**
+  - « Éléments de cuisine » et « Équipement ménager » de la bibliothèque Archicad 27 (CC BY 4.0,
+    GRAPHISOFT) : meuble bas bloc, armoire murale, meuble d'angle, colonne, évier, tables de cuisson,
+    hotte, lave-vaisselle, réfrigérateur.
+  - Ils sont interprétés et assemblés par Curiosity.
+- **Règles de composition.**
+  - Le triangle de travail des études de Cornell et de Lillian Gilbreth.
+  - Les recommandations de la NKBA (National Kitchen & Bath Association) : la somme des trois côtés
+    va de 4 à 7,9 m, et les trois cuisines d'essai sont dans cette plage.
+  - La cuisine de Francfort de Margarete Schütte-Lihotzky (1926), pour l'enchaînement
+    évier – plan – cuisson le long d'un mur.
+
+## Ajout du 06/12, 21 h 30 — modulateurs et remplacement qui change la largeur
+
+- **Fusion de `origin/recette` (59a5e21).** Les réglages modulables sont déclarés (`spec["modulation"] = cibles`), avec leurs bornes et leur pas :
+  - **Meubles bas de remplissage, Largeur** : 30 à 90 cm, pas de 15 cm, élément par élément le long du tracé. Les modules fixes (évier, plaques, électroménager, colonnes, modules épinglés) gardent leur place. Chaque course de remplissage est redécoupée, et le dernier meuble de la course prend le reste.
+  - **Meubles hauts, Hauteur au-dessus du plan de travail** : 45 à 75 cm, pas de 5 cm, élément par élément.
+  - **Cuisine** : profondeur de 55 à 70 cm par pas de 5 cm, épaisseur du plan de travail de 2 à 6 cm par pas de 1 cm. Ces deux réglages prennent une seule valeur pour toute la cuisine : celle du début du tracé.
+  - La hauteur sous le plan de travail n'est pas proposée : les meubles Archicad la gardent à 90 cm.
+- **Remplacement qui change la largeur.** Les choix d'un module proposent « Évier 80 cm au lieu de 60 (les voisins s'ajustent) ». Les largeurs disponibles par type :
+
+  | Type | Largeurs |
+  |---|---|
+  | Meuble bas | 30, 45, 60, 75, 90 cm |
+  | Évier | 60, 80, 90, 120 cm |
+  | Plaques | 60, 75, 90 cm |
+  | Lave-vaisselle | 45, 60 cm |
+  | Colonne | 45, 60 cm |
+
+  Quand le module s'élargit, la fileuse cède sa place en premier, puis les meubles de remplissage les plus proches se réduisent à une largeur standard ou sont retirés. Quand il rétrécit, le voisin contigu s'élargit, sinon un meuble standard est ajouté, puis une fileuse pour le jeu. Une largeur qui ne tient pas dans le tronçon n'est pas proposée. Le module changé reste sélectionné.
+- **Tests.** `tools/test_cuisine.py` : 50 tests réussis, 0 échec. `tools/test_modulation.py` : OK. `tools/verif_py27.py` : OK.
+- **Non vérifié dans Rhino.** Le script `tools/essai_cuisine_modulation.py` est prêt (cuisine en I de 6 m modulée, évier de 80 cm, mesures et capture), mais il n'a pas été lancé. L'onglet Modulation de la fenêtre de cuisine n'a pas été ouvert. La couleur, proposée d'office par l'onglet, n'est pas appliquée aux pièces de cuisine.

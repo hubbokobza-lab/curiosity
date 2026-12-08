@@ -48,12 +48,30 @@ import gdl_garde_corps
 _reload(gdl_garde_corps)
 import gdl_dispositions
 _reload(gdl_dispositions)
+import gdl_emprise
+_reload(gdl_emprise)
+import gdl_disposer
+_reload(gdl_disposer)
+import gdl_pieds
+_reload(gdl_pieds)
+import gdl_corniches
+_reload(gdl_corniches)
 import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
 _reload(gdl_cuisine)
+import banquette_plan
+_reload(banquette_plan)
+import gdl_banquette
+_reload(gdl_banquette)
 import gdl_mur
 _reload(gdl_mur)
+import gdl_cadre_images
+_reload(gdl_cadre_images)
+import gdl_cadre
+_reload(gdl_cadre)
+import gdl_cadres
+_reload(gdl_cadres)
 import gdl_plafond
 _reload(gdl_plafond)
 import gdl_vegetation_formes
@@ -92,10 +110,20 @@ def _spec_du_choix(choix):
         return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
     if choix.startswith(gdl_dispositions.PREFIX):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
+    if choix.startswith(gdl_disposer.PREFIX):  # disposition dans une emprise (serré, semis)
+        return gdl_disposer.spec(choix[len(gdl_disposer.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith(gdl_vegetation.PREFIX):
         return gdl_vegetation.spec(choix[len(gdl_vegetation.PREFIX):])
+    if choix.startswith(gdl_pieds.PREFIX):
+        return gdl_pieds.spec(choix[len(gdl_pieds.PREFIX):])
+    if choix.startswith(gdl_corniches.PREFIX):
+        return gdl_corniches.spec(choix[len(gdl_corniches.PREFIX):])
+    if choix.startswith(gdl_banquette.PREFIX):
+        return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
+    if choix.startswith(gdl_cadre.PREFIX):
+        return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -127,7 +155,8 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_vegetation):  # générateurs posés sur une géométrie
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_corniches, gdl_banquette, gdl_cadre,
+                gdl_vegetation):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -142,8 +171,13 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID):  # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps ou une cuisine se pose le long d'une courbe : lancez Curiosity sans sélection.")
+    if new.get("id") == gdl_cadre.ID:
+        rs.MessageBox("Un cadre se pose sur un rectangle ou en un point : lancez Curiosity sans objet Curiosity sélectionné.")
+        return None
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID, gdl_banquette.ID):
+        # se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps, une cuisine, une banquette, une disposition dans une emprise, des pieds ou une "
+                      "corniche se posent sur une courbe : sélectionnez la courbe puis lancez Curiosity.")
         return None
     if new.get("id") == gdl_vegetation.ID:
         rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
@@ -170,8 +204,22 @@ def changer_maillage(oid):
 
 
 def main():
+    sc.sticky[gdl_cuisine.STICKY_COURBE] = None
     sel = rs.SelectedObjects() or []
-    gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+    gdl = []
+    if sel:
+        gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+        pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
+        if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
+            if len(pieces) > 1:
+                print("Plusieurs pièces de cuisine sélectionnées : remplacement de la première seulement.")
+            gdl_cuisine.changer(pieces[0])
+            return
+        courbes = [o for o in sel if rs.IsCurve(o)]
+        if not gdl and courbes:
+            # courbe sélectionnée : le générateur choisi ensuite (cuisine…) la prend sans la redemander
+            sc.sticky[gdl_cuisine.STICKY_COURBE] = str(courbes[0])
+            sel = []
     # Sélection sans objet Curiosity : c'est la géométrie d'un générateur (courbe d'un garde-corps,
     # points, courbes ou surfaces d'une plantation). On ouvre le sélecteur ; le générateur choisi
     # reprend la sélection.
@@ -187,11 +235,26 @@ def main():
         if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
             gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
             return
+        if nom == gdl_disposer.ID:  # emprise : options (la courbe modifiée est relue à l'OK)
+            gdl_core.edit_object(gdl_disposer.spec(), oid)
+            return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)
             return
         if nom == gdl_vegetation.ID:  # plantation : réglages, et relecture de sa géométrie d'origine
             gdl_vegetation.modifier(oid)
+            return
+        if nom == gdl_pieds.ID:
+            gdl_core.edit_object(gdl_pieds.spec(), oid)
+            return
+        if nom == gdl_corniches.ID:
+            gdl_core.edit_object(gdl_corniches.spec(), oid)
+            return
+        if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
+            gdl_banquette.modifier(oid)
+            return
+        if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
+            gdl_cadre.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])

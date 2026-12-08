@@ -1,0 +1,210 @@
+# -*- coding: utf-8 -*-
+"""Contrôle de rhino/gdl_emprise.py hors Rhino : aucun chevauchement, aucun débord, refus expliqués.
+
+    python3 tools/test_emprise.py
+"""
+from __future__ import division, print_function
+import os, sys, math, random, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rhino"))
+import gdl_emprise as E
+
+ERREURS = []
+
+
+def verifier(cond, msg):
+    if not cond:
+        ERREURS.append(msg)
+
+
+def cercle(r, n=48, cx=0.0, cy=0.0):
+    return [(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+FORMES = {
+    "mur 4 x 2,5": [(0, 0), (4, 0), (4, 2.5), (0, 2.5)],
+    "pièce en L": [(0, 0), (6, 0), (6, 3), (3, 3), (3, 5), (0, 5)],
+    "triangle": [(0, 0), (5, 0), (2.5, 3.5)],
+    "rond 1,5": cercle(1.5),
+}
+CADRES = [(0.3, 0.4), (0.5, 0.7), (0.4, 0.3), (0.6, 0.45), (0.25, 0.25), (0.8, 0.6)]
+
+
+def tirer(rng, i):
+    k = rng.randrange(len(CADRES))
+    return k, CADRES[k][0], CADRES[k][1]
+
+
+def controle_serre(nom, poly, strat, graine, ecart=0.05, marge=0.05, **kw):
+    t0 = time.time()
+    r = E.serre(poly, tirer, strat, ecart, marge, graine, **kw)
+    dt = time.time() - t0
+    rects = [(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2) for (_t, cx, cy, w, h) in r]
+    for k, q in enumerate(rects):
+        verifier(E.rect_dedans(poly, q[0], q[1], q[2], q[3], marge - 1e-6),
+                 "%s / %s / %d : élément %d déborde" % (nom, strat, graine, k))
+        for m in range(k + 1, len(rects)):
+            p = rects[m]
+            sep = (q[2] + ecart - 1e-6 <= p[0] or p[2] + ecart - 1e-6 <= q[0] or
+                   q[3] + ecart - 1e-6 <= p[1] or p[3] + ecart - 1e-6 <= q[1])
+            if strat == "grille":  # cellules : l'écart est entre cellules, pas forcément entre éléments
+                sep = sep or not (q[0] < p[2] and p[0] < q[2] and q[1] < p[3] and p[1] < q[3])
+            verifier(sep, "%s / %s / %d : éléments %d et %d trop proches" % (nom, strat, graine, k, m))
+    rempli = sum((q[2] - q[0]) * (q[3] - q[1]) for q in rects) / E.aire(poly)
+    return len(r), rempli, dt
+
+
+print("Mode serré (cadres de 6 tailles, écart 5 cm, marge 5 cm)")
+for nom, poly in FORMES.items():
+    for strat, _lab in E.STRATEGIES:
+        res = [controle_serre(nom, poly, strat, g) for g in (1, 2, 3)]
+        print("  %-12s %-9s éléments %-12s remplissage %-16s %.2f s"
+              % (nom, strat, "/".join(str(n) for n, _r, _t in res),
+                 "/".join("%.0f %%" % (100 * r) for _n, r, _t in res), max(t for _n, _r, t in res)))
+        verifier(all(n > 0 for n, _r, _t in res), "%s / %s : rien de posé" % (nom, strat))
+        if strat != "grille":
+            verifier(len(set(n for n, _r, _t in res)) > 1 or strat == "salon" or nom == "rond 1,5",
+                     "%s / %s : la graine ne change rien" % (nom, strat))
+
+# alignement des rangées
+for al in ("bas", "centre", "haut"):
+    r = E.serre(FORMES["mur 4 x 2,5"], tirer, "rangees", 0.05, 0.05, 4, alignement=al)
+    print("  rangées alignées %-6s : %d éléments" % (al, len(r)))
+
+# écart modulé (plus large à droite) : toujours sans chevauchement
+mod = lambda nom, x, y, i, base: (0.02 + 0.1 * x / 4.0) if nom == "ecart" else base
+r = E.serre(FORMES["mur 4 x 2,5"], tirer, "rangees", 0.05, 0.05, 1, reglage=mod)
+print("  écart modulé de 2 à 12 cm : %d éléments" % len(r))
+
+print("Mode semis")
+for nom, poly in FORMES.items():
+    for rep, _lab in E.REPARTITIONS:
+        t0 = time.time()
+        pts = E.semis(poly, [3, 1], rep, densite=2.0, distance=0.4, marge=0.1, graine=7,
+                      desordre=0.3, var_taille=0.2, var_rotation=180)
+        dt = time.time() - t0
+        for (_t, x, y, rot, s) in pts:
+            verifier(E.dedans(poly, x, y), "%s / %s : point hors emprise" % (nom, rep))
+            verifier(0.79 <= s <= 1.21, "%s / %s : échelle %.2f hors variation" % (nom, rep, s))
+        if rep == "aleatoire":
+            for a in range(len(pts)):
+                for b in range(a + 1, len(pts)):
+                    d = math.hypot(pts[a][1] - pts[b][1], pts[a][2] - pts[b][2])
+                    verifier(d >= 0.4 - 1e-9, "%s : deux points à %.2f m" % (nom, d))
+        n0 = sum(1 for p in pts if p[0] == 0)
+        print("  %-12s %-10s %3d points (A %d, B %d, attendu ~%d)  %.2f s"
+              % (nom, rep, len(pts), n0, len(pts) - n0, 2.0 * E.aire(poly), dt))
+
+# densité modulée : plus dense à gauche
+mod = lambda nom, x, y, i, base: (4.0 * (1 - x / 6.0)) if nom == "densite" else base
+pts = E.semis(FORMES["pièce en L"], [1], "aleatoire", densite=4.0, distance=0.2, graine=3, reglage=mod)
+g = sum(1 for p in pts if p[1] < 3)
+print("  densité modulée (forte à gauche) : %d à gauche, %d à droite" % (g, len(pts) - g))
+verifier(g > 2 * (len(pts) - g), "densité modulée sans effet")
+
+print("Modulation à bornes (docs/modulation-interface.md)")
+import gdl_modulation as M
+poly = [(0, 0), (6, 0), (6, 4), (0, 4)]
+b = M.cible("densite", "Densité", 0.5, 4.0, 0.05)[2]
+mod = {"actif": 1, "modules": [{"nom": "R", "type": "rampe", "rampe": "1-u"}],
+       "liens": [M.nouveau_lien("R", "disposition", "densite", b)]}
+loi = M.loi({"modulation": mod})
+vus = []
+def regl(nom, x, y, i, base):
+    v = loi("disposition", i, 0, x / 6.0, y / 4.0, {nom: base}, (x, y, 0.0)).get(nom, base)
+    if nom == "densite":
+        vus.append(v)
+    return v
+pts = E.semis(poly, [1.0], "aleatoire", 1.0, 0.2, 0.0, 3, reglage=regl)
+g = sum(1 for p in pts if p[1] < 3)
+print("  densité de 4 à 0,5 par rampe : %d à gauche, %d à droite ; valeurs de %.2f à %.2f"
+      % (g, len(pts) - g, min(vus), max(vus)))
+verifier(min(vus) >= 0.5 - 1e-9 and max(vus) <= 4.0 + 1e-9, "densité hors bornes")
+verifier(all(abs((v - 0.5) / 0.05 - round((v - 0.5) / 0.05)) < 1e-6 for v in vus), "densité hors pas")
+verifier(g > 2 * (len(pts) - g), "densité à bornes sans effet")
+b = M.cible("ecart", "Écart", 0.03, 0.3, 0.01, unite="m")[2]
+mod = {"actif": 1, "modules": [{"nom": "E", "type": "euclidien", "pas": 8, "impulsions": 3, "cadence": "element"}],
+       "liens": [M.nouveau_lien("E", "disposition", "ecart", b)]}
+loi = M.loi({"modulation": mod})
+r = E.serre(poly, lambda rng, i: ("t", 0.4, 0.5), "rangees", 0.05, 0.05, 1,
+            reglage=lambda nom, x, y, i, base: loi("disposition", i, 0, x / 6.0, y / 4.0, {nom: base}, (x, y, 0.0)).get(nom, base))
+xs = sorted(round(cx, 3) for _t, cx, cy, w, h in r if cy < 0.6)
+ecarts = sorted(set(round(b2 - a2 - 0.4, 2) for a2, b2 in zip(xs, xs[1:])))
+print("  écart euclidien E(3, 8) entre 0,03 et 0,30 m : %d éléments, écarts vus %s" % (len(r), ecarts))
+verifier(len(ecarts) >= 2, "écart euclidien sans effet")
+
+print("Contour (adossé au mur, face vers l'intérieur, passage libre)")
+for nom, poly in (("pièce 6 x 4 (sens direct)", [(0, 0), (6, 0), (6, 4), (0, 4)]),
+                  ("pièce en L (sens horaire)", [(0, 0), (0, 5), (3, 5), (3, 3), (6, 3), (6, 0)]),
+                  ("triangle", [(0, 0), (7, 0), (2, 5)])):
+    for passage in (0.6, 1.2):
+        tailles = [("canape", 2.0, 0.9), ("fauteuil", 0.8, 0.8), ("buffet", 1.6, 0.5)]
+        r = E.contour(poly, lambda rng, i, x, y, u: tailles[rng.randrange(3)], ecart=0.3, marge=0.2,
+                      passage=passage, graine=2)
+        quads = [E.rectangle(cx, cy, w, d, rot) for _t, cx, cy, rot, w, d in r]
+        devant = [E.rectangle(cx, cy, w, d, rot, passage) for _t, cx, cy, rot, w, d in r]
+        chev = sum(1 for a in range(len(r)) for b in range(len(r)) if a != b and E.chevauchent(quads[a], devant[b]))
+        deb = sum(1 for _t, cx, cy, rot, w, d in r
+                  if not E.quad_dedans(poly, E.rectangle(cx, cy, w - 1e-3, d - 1e-3, rot, passage)))
+        # dos au mur : le milieu du dos est sur le contour (à 1 mm près)
+        dos = 0
+        for _t, cx, cy, rot, w, d in r:
+            c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+            bx, by = cx - (d / 2.0) * s_, cy + (d / 2.0) * c
+            if E._dist_bord(poly, bx, by) > 1e-3:
+                dos += 1
+        print("  %-28s passage %.1f : %2d éléments, chevauchements=%d débords=%d dos hors mur=%d"
+              % (nom, passage, len(r), chev, deb, dos))
+        verifier(len(r) >= 3, "%s : trop peu d'éléments" % nom)
+        verifier(chev == 0 and deb == 0 and dos == 0, "%s : contour faux" % nom)
+
+print("Contour : pas et choix modulés")
+poly = [(0, 0), (8, 0), (8, 5), (0, 5)]
+b = M.cible("choix", "Objet", 1, 2, 1, entier=True)[2]
+mod = {"actif": 1, "modules": [{"nom": "S", "type": "pas", "valeurs": "0 1", "cadence": "element"}],
+       "liens": [M.nouveau_lien("S", "disposition", "choix", b)]}
+loi = M.loi({"modulation": mod})
+choisis = []
+def tirer(rng, i, x, y, u):
+    c = int(loi("disposition", i, 0, u, 0, {"choix": 0}, (x, y, 0.0)).get("choix", 0))
+    choisis.append(c)
+    return (("A", 1.0, 0.5) if c == 1 else ("B", 0.6, 0.6))
+r = E.contour(poly, tirer, ecart=0.2, marge=0.2, passage=0.8)
+print("  choix A/B en alternance : %s" % "".join(t for t, _x, _y, _r, _w, _d in r[:12]))
+verifier(set(choisis) == {1, 2}, "choix modulé sans effet")
+bp = M.cible("pas", "Pas", 0.8, 2.0, 0.1, unite="m")[2]
+mod = {"actif": 1, "modules": [{"nom": "R", "type": "rampe", "rampe": "u"}],
+       "liens": [M.nouveau_lien("R", "disposition", "pas", bp)]}
+loi = M.loi({"modulation": mod})
+regl = lambda nom, x, y, i, base, u: loi("disposition", i, 0, u, 0, {nom: base}, (x, y, 0.0)).get(nom, base)
+r = E.contour(poly, lambda rng, i, x, y, u: ("A", 0.6, 0.5), marge=0.2, passage=0.8, reglage=regl)
+bas = sorted(cx for _t, cx, cy, _r, _w, _d in r if cy < 0.3)  # le côté du bas seul
+pas_vus = [round(b2 - a2, 2) for a2, b2 in zip(bas, bas[1:])]
+print("  pas modulé par une rampe (0,8 à 2 m) sur le premier côté : %s" % pas_vus)
+verifier(pas_vus and pas_vus[0] < pas_vus[-1], "pas modulé sans effet")
+
+print("Refus")
+for nom, pts in (("non plane", [(0, 0, 0), (2, 0, 0), (2, 2, 0.3), (0, 2, 0)]),
+                 ("recoupée", [(0, 0, 0), (2, 2, 0), (2, 0, 0), (0, 2, 0)]),
+                 ("minuscule", [(0, 0, 0), (0.05, 0, 0), (0.05, 0.05, 0), (0, 0.05, 0)]),
+                 ("alignée", [(0, 0, 0), (1, 0, 0), (2, 0, 0)])):
+    try:
+        E.plan_local(pts)
+        ERREURS.append("emprise %s acceptée" % nom)
+    except E.Refus as ex:
+        print("  %-10s -> %s" % (nom, ex))
+
+print("Plans")
+o, ex, ey, n, poly, debout = E.plan_local([(0, 0, 0), (4, 0, 0), (4, 0, 2.5), (0, 0, 2.5)])
+print("  mur dans le plan y = 0 : x =", ex, " y =", ey, " normale =", n, " debout =", debout)
+verifier(debout and abs(ey[2] - 1) < 1e-9 and abs(ex[2]) < 1e-9, "mur : axes faux")
+o, ex, ey, n, poly, debout = E.plan_local([(0, 0, 3), (0, 4, 3), (5, 4, 3), (5, 0, 3)])
+print("  plafond tracé à l'envers : normale =", n, " debout =", debout)
+verifier(not debout and n[2] > 0.99, "sol : normale vers le bas")
+
+print()
+if ERREURS:
+    print("%d ERREURS :" % len(ERREURS))
+    for e in ERREURS[:30]:
+        print("  " + e)
+    sys.exit(1)
+print("OK")
