@@ -55,7 +55,7 @@ def controle():
             assert math.hypot(a[0] - b[0], a[1] - b[1]) >= 0.8 - 1e-9
     al = S.le_long([(0, 0, 0), (10, 0, 0), (10, 10, 0)], 2.0)
     assert len(al) == 11, len(al)
-    al2 = S.le_long([(0, 0, 0), (10, 0, 0)], 2.0, lambda u: 2.0 if u > 0.5 else 1.0)
+    al2 = S.le_long([(0, 0, 0), (10, 0, 0)], 2.0, lambda u, p: 2.0 if u > 0.5 else 1.0)
     assert len(al2) > 6
     print("semis : %d sujets dans 100 m² à 0,5/m² et 0,8 m ; alignement : %d" % (len(pts), len(al)))
     print("OK" if ok else "ÉCHEC")

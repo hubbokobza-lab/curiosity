@@ -83,6 +83,29 @@ def _rot_repere(rep, axe, ang):
     return (_rot(rep[0], axe, ang), _rot(rep[1], axe, ang), _rot(rep[2], axe, ang))
 
 
+def _tx(rep, ang):
+    """Repère tourné autour de son propre axe x (sans produit vectoriel : c'est le calcul le plus
+    répété du générateur)."""
+    c, s = math.cos(ang), math.sin(ang)
+    x, y, z = rep
+    return (x, (y[0] * c + z[0] * s, y[1] * c + z[1] * s, y[2] * c + z[2] * s),
+            (z[0] * c - y[0] * s, z[1] * c - y[1] * s, z[2] * c - y[2] * s))
+
+
+def _ty(rep, ang):
+    c, s = math.cos(ang), math.sin(ang)
+    x, y, z = rep
+    return ((x[0] * c - z[0] * s, x[1] * c - z[1] * s, x[2] * c - z[2] * s), y,
+            (z[0] * c + x[0] * s, z[1] * c + x[1] * s, z[2] * c + x[2] * s))
+
+
+def _tz(rep, ang):
+    c, s = math.cos(ang), math.sin(ang)
+    x, y, z = rep
+    return ((x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s),
+            (y[0] * c - x[0] * s, y[1] * c - x[1] * s, y[2] * c - x[2] * s), z)
+
+
 def _melange(a, b, t):
     return tuple(int(round(a[k] + (b[k] - a[k]) * t)) for k in range(3))
 
@@ -240,6 +263,8 @@ def _enveloppe(part, pts, bandes, secteurs, sol=False):
         r[b] = [0.45 * ligne[s] + 0.18 * (ligne[s - 1] + ligne[(s + 1) % secteurs]) + 0.09 * moy
                 for s in range(secteurs)]
     rmax = max(max(l) for l in r) or 0.01
+    if sol:   # touffe : une masse posée au sol, pas une gerbe sur un pied
+        r = [[max(v, 0.6 * rmax) for v in ligne] for ligne in r]
     anneaux = []
     if sol:
         base = len(S)
@@ -347,7 +372,7 @@ class Squelette(object):
             if nt > 1:  # cépée : les troncs partent du sol en s'écartant
                 tour = 2 * math.pi * (k + 0.3 * self._alea()) / nt
                 rep = _rot_repere(rep, HAUT, tour)
-                rep = _rot_repere(rep, rep[0], math.radians(e["ecart_troncs"] * (1.0 + 0.3 * self._alea())))
+                rep = _tx(rep, math.radians(e["ecart_troncs"] * (1.0 + 0.3 * self._alea())))
                 pos = _mul(rep[1], -R * 0.8)
                 lon = L * (1.0 - 0.25 * self.rnd.random())
                 ray = R * 0.75
@@ -386,8 +411,8 @@ class Squelette(object):
             else:
                 a = c / float(n)
             a = a * fc + self._alea() * cv * fc / n + compens
-            rep = _rot_repere(rep, rep[0], math.radians(a))
-            rep = _rot_repere(rep, rep[1], math.radians(self._alea() * cv * fc * 0.5 / n))
+            rep = _tx(rep, math.radians(a))
+            rep = _ty(rep, math.radians(self._alea() * cv * fc * 0.5 / n))
             if att:  # attraction verticale : la tige se redresse (ou retombe si att < 0)
                 z = rep[2]
                 decl = math.acos(max(-1.0, min(1.0, z[2])))
@@ -407,8 +432,8 @@ class Squelette(object):
                     decl = math.degrees(math.acos(max(-1.0, min(1.0, rep[2][2]))))
                     ad = e["angle_division"][niveau] + self._alea() * e["angle_division_v"][niveau]
                     ad = max(8.0, ad - 0.5 * decl)
-                    r2 = _rot_repere(rep, rep[2], 2 * math.pi * self.rnd.random())
-                    r2 = _rot_repere(r2, r2[0], math.radians(ad))
+                    r2 = _tz(rep, 2 * math.pi * self.rnd.random())
+                    r2 = _tx(r2, math.radians(ad))
                     self._pousser(niveau, pos, r2, longueur, rayon, i + 1, rel, -0.5 * ad / (n - i - 1))
         if e["palmes"]:
             return tige
@@ -455,8 +480,8 @@ class Squelette(object):
                 tr = tour
             else:  # branches à plat, d'un côté puis de l'autre
                 tr = (90.0 if j % 2 else -90.0) + self._alea() * e["rotation_v"][nv]
-            r2 = _rot_repere(rep, rep[2], math.radians(tr))
-            r2 = _rot_repere(r2, r2[0], math.radians(a))
+            r2 = _tz(rep, math.radians(tr))
+            r2 = _tx(r2, math.radians(a))
             self._pousser(nv, pos, r2, Lc, rc, 0, rel, 0.0)
 
     def _feuiller(self, tige):
@@ -469,8 +494,8 @@ class Squelette(object):
             t = 0.12 + 0.88 * (j + 0.5) / nb
             pos, rep, _r = tige.en(max(t, tige.debut))
             tour += 137.5
-            r2 = _rot_repere(rep, rep[2], math.radians(tour))
-            r2 = _rot_repere(r2, r2[0], math.radians(e["feuille_angle"] * (1.0 + 0.3 * self._alea())))
+            r2 = _tz(rep, math.radians(tour))
+            r2 = _tx(r2, math.radians(e["feuille_angle"] * (1.0 + 0.3 * self._alea())))
             d = r2[2]
             c = _cross(d, HAUT)   # le limbe regarde vers le haut : lisible en plan
             c = _unit(c, r2[0]) if _long(c) > 0.2 else r2[0]
@@ -885,10 +910,10 @@ ESPECES = {
     "chene": {"genre": "arbre", "nom": "Chêne pédonculé", "latin": "Quercus robur", "hauteur": 14.0,
               "envergure": 12.0, "forme": 2, "base": 0.24, "ratio": 0.028, "ratio_puissance": 1.3,
               "evasement": 0.9, "longueur": [1.0, 0.55, 0.42, 0.3], "segments": [8, 6, 3, 1],
-              "courbe": [0, 20, 10, 0], "courbe_retour": [0, -25, 0, 0], "courbe_v": [20, 80, 50, 0],
+              "courbe": [0, 5, 10, 0], "courbe_retour": [0, -25, 0, 0], "courbe_v": [20, 70, 50, 0],
               "divisions": [0.3, 0.25, 0, 0], "angle_division": [28, 32, 0, 0],
               "angle": [0, 66, 50, 45], "angle_v": [0, -22, 12, 10], "branches": [0, 20, 17, 0],
-              "attraction": [0, 0.3, 0.25, 0], "feuilles": 13, "feuille_taille": 0.5,
+              "attraction": [0, 0.45, 0.25, 0], "feuilles": 13, "feuille_taille": 0.5,
               "couleurs": {"bois": (98, 84, 70), "feuilles": (78, 118, 56)}},
     "bouleau": {"genre": "arbre", "nom": "Bouleau verruqueux", "latin": "Betula pendula", "hauteur": 12.0,
                 "envergure": 6.0, "forme": 7, "base": 0.3, "ratio": 0.014, "evasement": 0.4,

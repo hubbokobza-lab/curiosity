@@ -74,7 +74,53 @@ def _signature(graine, courbure, feuillage, saison):
     return hashlib.md5(txt.encode("utf-8")).hexdigest()[:6]
 
 
+_RAPIDE = [True]   # passe à False si le remplissage en bloc échoue une fois (autre version de Rhino)
+
+
+def _mesh_en_bloc(sommets, faces, k):
+    """Maillage rempli en deux appels (tableaux copiés d'un bloc) au lieu d'un appel par sommet et
+    par face : quinze fois plus rapide sous Rhino 8 et 9, où chaque appel à Rhino coûte cher."""
+    import clr
+    import System
+    from System.Runtime.InteropServices import GCHandle, GCHandleType, Marshal
+    plat = []
+    for p in sommets:
+        plat.append(p[0] * k)
+        plat.append(p[1] * k)
+        plat.append(p[2] * k)
+    idx = []
+    for f in faces:
+        idx.append(f[0])
+        idx.append(f[1])
+        idx.append(f[2])
+        idx.append(f[3] if len(f) == 4 else f[2])
+    me = rg.Mesh()
+    for source, typ, n, par in ((System.Array[System.Single](plat), rg.Point3f, len(sommets), 3),
+                                (System.Array[System.Int32](idx), rg.MeshFace, len(faces), 4)):
+        cible = System.Array.CreateInstance(clr.GetClrType(typ), n)
+        prise = GCHandle.Alloc(cible, GCHandleType.Pinned)
+        try:
+            Marshal.Copy(source, 0, prise.AddrOfPinnedObject(), par * n)
+        finally:
+            prise.Free()
+        if par == 3:
+            me.Vertices.AddVertices(cible)
+        else:
+            me.Faces.AddFaces(cible)
+    if me.Vertices.Count != len(sommets) or me.Faces.Count != len(faces):
+        raise ValueError("maillage incomplet")
+    me.Normals.ComputeNormals()
+    me.Compact()
+    return me
+
+
 def _mesh(sommets, faces, k):
+    if _RAPIDE[0] and len(faces) > 50:
+        try:
+            return _mesh_en_bloc(sommets, faces, k)
+        except Exception as ex:
+            _RAPIDE[0] = False
+            print("Végétation : maillage en bloc indisponible (%s) ; remplissage sommet par sommet." % ex)
     me = rg.Mesh()
     for p in sommets:
         me.Vertices.Add(p[0] * k, p[1] * k, p[2] * k)
@@ -150,9 +196,10 @@ def _defauts_disposition(cle):
     e = V.ESPECES[cle]
     env = e["envergure"]
     if e["genre"] == "touffe":
-        return {"entraxe": round(env * 0.8, 2), "densite": round(min(12.0, 1.1 / (env * env)), 2),
+        return {"entraxe": round(env * 0.8, 2), "densite": round(min(1500.0, 160.0 / (env * env)), 0),
                 "distance": round(env * 0.45, 2)}
-    return {"entraxe": round(env * 0.8, 1), "densite": round(0.9 / (env * env), 3), "distance": round(env * 0.6, 1)}
+    # densité en sujets pour 100 m² : un arbre pour 100 m² se lit mieux que 0,01 par m²
+    return {"entraxe": round(env * 0.8, 1), "densite": round(90.0 / (env * env), 2), "distance": round(env * 0.6, 1)}
 
 
 def _tabs(cle):
@@ -174,7 +221,7 @@ def _tabs(cle):
         ]),
         ("Disposition", [
             P("entraxe", "Sur une courbe : écart entre les sujets", "length", d["entraxe"], 0.05, 200.0),
-            P("densite", "Dans un massif : sujets par m²", "real", d["densite"], 0.0, 50.0),
+            P("densite", "Dans un massif : sujets pour 100 m²", "real", d["densite"], 0.0, 5000.0),
             P("distance", "Dans un massif : distance minimale entre sujets", "length", d["distance"], 0.0, 100.0),
             P("ferme", "Courbe fermée", "choice", "massif",
               options=[("massif", "Massif à l'intérieur"), ("alignement", "Alignement sur le contour")]),
@@ -208,7 +255,7 @@ def _contraindre(values, changed=""):
         v.update(_defauts_disposition(cle))
     v["courbure"] = max(0.0, min(2.0, _f(v, "courbure", 1.0)))
     v["feuillage"] = max(0.3, min(2.0, _f(v, "feuillage", 1.0)))
-    v["densite"] = max(0.0, min(50.0, _f(v, "densite", 1.0)))
+    v["densite"] = max(0.0, min(5000.0, _f(v, "densite", 1.0)))
     if v.get("part_b", 0) + v.get("part_c", 0) > 100:
         v["part_c"] = max(0, 100 - int(v.get("part_b", 0)))
     mod = v.get("modulation")
@@ -428,18 +475,25 @@ def positions(values):
         (isinstance(values.get("modulation"), dict) and values["modulation"].get("version") == 2
          and values["modulation"].get("actif"))
 
-    def facteur(u, v=0.0):
-        d = loi(ROLE, 0, 0, u, v, {"densite": 1.0}, None).get("densite", 1.0)
+    def facteur(u, v=0.0, p=None):
+        d = loi(ROLE, 0, 0, u, v, {"densite": 1.0}, p).get("densite", 1.0)
         return _borne("densite", d, lim)
-    garder = moyenne = None
-    if module:
-        ech = [facteur(rnd.random(), rnd.random()) for _i in range(200)]
-        if max(ech) - min(ech) > 1e-6 or abs(ech[0] - 1.0) > 1e-6:
-            maxi = max(max(ech), 1e-6)
-            moyenne = sum(ech) / len(ech)
-            garder = lambda u, v: facteur(u, v) / maxi
+
+    def densite_modulee(x0, y0, x1, y1, z):
+        """(garder, moyenne) d'un massif : la densité modulée est sondée sur son rectangle (le
+        nombre de sujets suit sa moyenne, chaque sujet est gardé selon sa valeur locale)."""
+        if not module:
+            return None, 1.0
+        ech = []
+        for _i in range(300):
+            u, v = rnd.random(), rnd.random()
+            ech.append(facteur(u, v, (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z)))
+        if max(ech) - min(ech) < 1e-6 and abs(ech[0] - 1.0) < 1e-6:
+            return None, 1.0
+        maxi = max(max(ech), 1e-6)
+        return (lambda u, v, p: facteur(u, v, p) / maxi), sum(ech) / len(ech)
     entraxe = max(0.02, _f(values, "entraxe", 1.0))
-    densite, dmin = _f(values, "densite", 1.0), max(0.0, _f(values, "distance", 0.0))
+    densite, dmin = _f(values, "densite", 1.0) / 100.0, max(0.0, _f(values, "distance", 0.0))
     out = []
     for s in values.get("supports") or []:
         if s["type"] == "points":
@@ -448,16 +502,20 @@ def positions(values):
                 out.append((p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0))
         elif s["type"] == "ligne":
             if s.get("ferme") and (values.get("ferme") or "massif") == "massif":
-                out.extend(S.dans_contour(s["pts"], densite, dmin, rnd, garder, _f(values, "marge", 0.0),
-                                          moyenne if moyenne is not None else 1.0))
+                xs, ys = [p[0] for p in s["pts"]], [p[1] for p in s["pts"]]
+                garder, moyenne = densite_modulee(min(xs), min(ys), max(xs), max(ys), s["pts"][0][2])
+                out.extend(S.dans_contour(s["pts"], densite, dmin, rnd, garder, _f(values, "marge", 0.0), moyenne))
             else:
                 pts = list(s["pts"]) + ([s["pts"][0]] if s.get("ferme") else [])
-                al = S.le_long(pts, entraxe, (lambda u: facteur(u)) if garder is not None else None)
+                al = S.le_long(pts, entraxe, (lambda u, p: facteur(u, 0.0, p)) if module else None)
                 if s.get("ferme") and len(al) > 1:
                     al = al[:-1]   # contour fermé : le dernier sujet retomberait sur le premier
                 out.extend(al)
         else:
-            out.extend(S.sur_grille(s, densite, dmin, rnd, garder, moyenne if moyenne is not None else 1.0))
+            zs = [z for z in s["z"] if z is not None]
+            garder, moyenne = densite_modulee(s["x0"], s["y0"], s["x0"] + s["dx"] * (s["nx"] - 1),
+                                              s["y0"] + s["dy"] * (s["ny"] - 1), sum(zs) / len(zs))
+            out.extend(S.sur_grille(s, densite, dmin, rnd, garder, moyenne))
         if len(out) > MAX_SUJETS:
             print("Végétation : plus de %d sujets, plantation arrêtée là (baisser la densité)." % MAX_SUJETS)
             return out[:MAX_SUJETS]
@@ -668,8 +726,8 @@ def modifier(oid):
 # ----------------------------------------------------------------------------
 # Démonstration : semis de trois essences dans une courbe fermée
 # ----------------------------------------------------------------------------
-def demo_semis(doc=None, contour=None, essences=("miscanthus", "lavande", "stipa"), parts=(50, 30, 20),
-               detail="intermediaire", densite=1.6, distance=0.45, graine=1):
+def demo_semis(doc=None, contour=None, essences=("lavande", "stipa", "miscanthus"), parts=(45, 35, 20),
+               detail="intermediaire", densite=220.0, distance=0.4, graine=1):
     """Semis de trois essences mêlées dans une courbe fermée (sélectionnée, ou désignée).
     Démonstration isolée : le semis définitif sera celui de la branche dispositions."""
     doc = doc or sc.doc

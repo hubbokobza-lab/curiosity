@@ -27,7 +27,7 @@ def _point_a(pts, cumul, s):
 
 def le_long(pts, entraxe, facteur=None):
     """Sujets le long d'une ligne brisée, tous les « entraxe » mètres (extrémités comprises, écart
-    ajusté pour tomber juste). facteur(u) -> densité relative (modulation) : l'écart local vaut
+    ajusté pour tomber juste). facteur(u, point) -> densité relative (modulation) : l'écart local vaut
     entraxe / facteur ; sans facteur, écarts égaux."""
     cumul = [0.0]
     for a, b in zip(pts, pts[1:]):
@@ -46,7 +46,7 @@ def le_long(pts, entraxe, facteur=None):
     while s <= L + 1e-9 and len(out) < 20000:
         p = _point_a(pts, cumul, min(s, L))
         out.append((p[0], p[1], p[2], s / L, 0.0))
-        s += entraxe / max(0.1, facteur(s / L))
+        s += entraxe / max(0.1, facteur(s / L, p))
     return out
 
 
@@ -69,7 +69,7 @@ def dedans(pts, x, y):
 
 def _lancer(x0, y0, x1, y1, nombre, dmin, rnd, accepte, garder=None):
     """Lancer de fléchettes : « nombre » points au plus dans le rectangle, à dmin au moins les uns
-    des autres, gardés si accepte(x, y) rend une altitude. garder(u, v) : probabilité (modulation
+    des autres, gardés si accepte(x, y) rend une altitude. garder(u, v, point) : probabilité (modulation
     de la densité)."""
     out = []
     pas = max(dmin, 1e-6)
@@ -80,10 +80,10 @@ def _lancer(x0, y0, x1, y1, nombre, dmin, rnd, accepte, garder=None):
         essais += 1
         x, y = x0 + lx * rnd.random(), y0 + ly * rnd.random()
         u, v = (x - x0) / lx, (y - y0) / ly
-        if garder is not None and rnd.random() > garder(u, v):
-            continue
         z = accepte(x, y)
         if z is None:
+            continue
+        if garder is not None and rnd.random() > garder(u, v, (x, y, z)):
             continue
         if dmin > 0:
             ci, cj = int(math.floor(x / pas)), int(math.floor(y / pas))
@@ -102,7 +102,7 @@ def _lancer(x0, y0, x1, y1, nombre, dmin, rnd, accepte, garder=None):
 
 def dans_contour(pts, densite, dmin, rnd, garder=None, marge=0.0, moyenne=1.0):
     """Semis dans un contour fermé (sommets), « densite » sujets par m². L'altitude est la moyenne
-    de celles du contour. garder(u, v) : probabilité de garder un sujet (densité modulée), dont
+    de celles du contour. garder(u, v, point) : probabilité de garder un sujet (densité modulée), dont
     « moyenne » est la valeur moyenne (le nombre de sujets en tient compte)."""
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     z = sum(p[2] for p in pts) / float(len(pts))

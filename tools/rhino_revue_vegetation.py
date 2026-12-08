@@ -85,7 +85,8 @@ def revue():
         c = boite.Center
         d = rg.Vector3d(direction[0], direction[1], direction[2])
         d.Unitize()
-        vp.SetCameraLocations(c, c + d * boite.Diagonal.Length * 2.0)
+        vp.Camera35mmLensLength = 150.0   # longue focale : peu de perspective, les rangs se lisent
+        vp.SetCameraLocations(c, c + d * boite.Diagonal.Length * 6.0)
         vp.ZoomBoundingBox(boite)
         vue.Redraw()
         chemin = os.path.join(SORTIE, "%s_%s.png" % (nom, MOTEUR))
@@ -99,6 +100,28 @@ def revue():
 
     erreur = None
     try:
+        # ---- 0. fenêtre d'options : construite sans être affichée (onglets, aperçu, changement d'essence)
+        try:
+            import gdl_modulation_fenetre as MF
+            sp = G.spec("chene")
+            tabs = list(sp["tabs"]) + [t for t in [MF.onglet(sp)] if t]
+            vals = core.defaults_of(sp["tabs"], sp["general"])
+            vals["supports"] = [{"type": "points", "pts": [[0, 0, 0]]}]
+            dlg = core.OptionsDialog(sp["dialog_title"], sp["general"], tabs, vals, k, core.unit_label(doc),
+                                     sp["constrain"], sp["build"], None)
+            dire(u"Fenêtre : onglets %s ; aperçu %d lignes ; cibles de modulation %s" % (
+                [t for t, _p in tabs], len(dlg.view.lines), [c[0] for c in G.cibles(vals)[0][2]]))
+            dlg.ctrl["espece"].SelectedIndex = 1
+            dlg.changed = "espece"
+            dlg._refresh(None, None)
+            v2 = dlg.values
+            dire(u"   essence changée -> %s, hauteur %.1f m, écart %.1f m, densité %.2f pour 100 m², supports gardés : %s" % (
+                v2["espece"], v2["hauteur"], v2["entraxe"], v2["densite"], "supports" in v2))
+            dlg.timer.Stop()
+            dlg.Dispose()
+        except Exception:
+            dire(u"   FENÊTRE : " + traceback.format_exc())
+
         # ---- 1. mesures : toutes les essences, trois détails, quatre variantes
         lignes = [u"| Essence | Genre | Détail | Faces (pire des 4 variantes) | Plafond | Temps par variante |",
                   u"|---|---|---|---|---|---|"]
@@ -119,7 +142,7 @@ def revue():
         # ---- 2. planches : une colonne par essence, un rang par niveau de détail (silhouette devant)
         def planche(nom, cles, y):
             ids, x = [], 0.0
-            pas_y = max(V.ESPECES[c]["envergure"] for c in cles) * 1.25
+            pas_y = max(max(V.ESPECES[c]["envergure"] * 1.25, V.ESPECES[c]["hauteur"] * 1.5) for c in cles)
             for cle in cles:
                 env = V.ESPECES[cle]["envergure"]
                 x += env * 0.65
@@ -127,13 +150,13 @@ def revue():
                     ds = G.variantes(doc, cle, detail, 4)
                     ids.append(instance(ds[0], x, y + r * pas_y))
                 x += env * 0.65
-            capture(nom, ids)
+            capture(nom, ids, (-0.25, -1.0, 0.75))
             return ids
         planche("arbres_1", ["chene", "bouleau", "pin_parasol", "palmier"], 0.0)
-        planche("arbres_2", ["peuplier", "tilleul_rue", "cypres"], 100.0)
-        planche("arbustes", ["erable_japon", "olivier", "amelanchier", "laurier_tin"], 200.0)
-        planche("touffes_1", ["miscanthus", "lavande", "fougere", "hortensia"], 300.0)
-        planche("touffes_2", ["stipa", "hosta", "buis", "gaura", "prairie", "pelouse"], 320.0)
+        planche("arbres_2", ["peuplier", "tilleul_rue", "cypres"], 150.0)
+        planche("arbustes", ["erable_japon", "olivier", "amelanchier", "laurier_tin"], 300.0)
+        planche("touffes_1", ["miscanthus", "lavande", "fougere", "hortensia"], 350.0)
+        planche("touffes_2", ["stipa", "hosta", "buis", "gaura", "prairie", "pelouse"], 370.0)
 
         # ---- 3. variantes : les quatre variantes d'un chêne, détail complet
         ids = [instance(d, 15.0 * i, 400.0) for i, d in enumerate(G.variantes(doc, "chene", "complet", 4))]
@@ -185,7 +208,7 @@ def revue():
         crv2 = rg.LineCurve(P3(0, 650), P3(60, 650))
         cid2 = doc.Objects.AddCurve(crv2, attr)
         lien = dict(M.nouveau_lien("Rampe", G.ROLE, "courbure"), profondeur=2.0, decalage=-1.0)
-        plantation("bouleau", [cid2], {"detail": "intermediaire", "entraxe": 7.5, "rotation": 0, "taille_v": 0,
+        plantation("miscanthus", [cid2], {"detail": "complet", "entraxe": 7.5, "rotation": 0, "taille_v": 0, "hauteur": 6.0,
                                        "modulation": {"actif": 1, "modules": [rampe], "liens": [lien]}},
                    "alignement_courbure_modulee")
 
@@ -214,7 +237,7 @@ def revue():
         sid = doc.Objects.AddSurface(srf, attr)
         att = dict(M.nouveau_module("attracteur"), nom="Attracteur", x=20.0, y=15.0, z=0.0, rayon=22.0)
         lien = dict(M.nouveau_lien("Attracteur", G.ROLE, "densite"), profondeur=2.0, decalage=-0.9)
-        plantation("bouleau", [sid], {"detail": "intermediaire", "densite": 0.05, "distance": 2.5,
+        plantation("bouleau", [sid], {"detail": "intermediaire", "densite": 5.0, "distance": 2.5,
                                       "espece_b": "amelanchier", "part_b": 30, "espece_c": "miscanthus", "part_c": 30,
                                       "modulation": {"actif": 1, "modules": [att], "liens": [lien]}},
                    "massif_surface", (-0.35, -1.0, 0.6))
