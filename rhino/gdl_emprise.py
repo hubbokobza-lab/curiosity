@@ -6,6 +6,8 @@ Deux modes, pour ne plus placer les objets un par un :
     serre(...)  « nesting » : des rectangles de tailles variées, écart réglable, sans chevauchement ni
                 débord (cadres sur un mur, vitrines dans une pièce). Stratégies : grille, rangées
                 alignées (bas, haut, centre), accrochage « salon » autour d'un axe, aléatoire tassé.
+    contour(...) le long du contour : chaque élément adossé au bord, face vers l'intérieur, au pas et au
+                retrait réglés, avec un passage libre devant lui (canapés, buffets, bibliothèques, bancs).
     semis(...)  des points répartis dans l'emprise : densité, distance minimale, mélange d'éléments
                 avec proportions, variation de taille et de rotation (luminaires, végétation).
                 Répartition aléatoire (Poisson) ou en trame (droite ou en quinconce, avec désordre).
@@ -28,6 +30,9 @@ BORNES = {
     "densite": (0.0, 50.0, 0.0),      # éléments par m² (semis)
     "distance": (0.02, 20.0, 0.005),  # m, distance minimale entre deux points (semis)
     "rotation": (-360.0, 360.0, 0.0),  # degrés
+    "pas": (0.0, 50.0, 0.005),        # m, d'un élément au suivant le long du contour (0 : largeur + écart)
+    "retrait": (0.0, 5.0, 0.005),     # m, du mur au dos de l'élément (contour)
+    "passage": (0.0, 5.0, 0.005),     # m, libre devant chaque élément (contour)
 }
 
 
@@ -501,3 +506,105 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         rot = val("rotation", x, y, i, rotation + (rng.uniform(-1, 1) * var_rotation if var_rotation else 0.0))
         out.append((t, x, y, rot, s))
     return out
+
+
+# ----------------------------------------------------------------------------
+# Mode contour : adossé au bord, face vers l'intérieur
+# ----------------------------------------------------------------------------
+def aire_signee(poly):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2.0
+
+
+def rectangle(cx, cy, w, d, rot, devant=0.0):
+    """Coins du rectangle w × d centré en (cx, cy), tourné de rot degrés ; devant > 0 le prolonge
+    d'autant du côté de son avant (-y local, comme un objet d'Archicad)."""
+    c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    y0, y1 = -d / 2.0 - devant, d / 2.0
+    return [(cx + x * c - y * s, cy + x * s + y * c) for x, y in ((-w / 2.0, y0), (w / 2.0, y0), (w / 2.0, y1), (-w / 2.0, y1))]
+
+
+def chevauchent(p, q, tol=1e-6):
+    """Deux polygones convexes se recouvrent (axes séparateurs ; un contact ne compte pas)."""
+    for poly in (p, q):
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            ax, ay = -(b[1] - a[1]), b[0] - a[0]
+            pp = [ax * x + ay * y for x, y in p]
+            qq = [ax * x + ay * y for x, y in q]
+            n = math.hypot(ax, ay) or 1.0
+            if max(pp) <= min(qq) + tol * n or max(qq) <= min(pp) + tol * n:
+                return False
+    return True
+
+
+def quad_dedans(poly, quad):
+    """Le quadrilatère est entièrement dans le contour (coins dedans, aucun bord ne le traverse)."""
+    if not all(dedans(poly, x, y) for x, y in quad):
+        return False
+    for a, b in zip(quad, quad[1:] + quad[:1]):
+        for c, d in zip(poly, poly[1:] + poly[:1]):
+            if _croise(a, b, c, d):
+                return False
+    return True
+
+
+def contour(poly, tirer, pas=0.0, retrait=0.0, ecart=0.05, marge=0.05, passage=0.6, graine=1, maximum=0,
+            reglage=None, essai=0.05):
+    """Le long de chaque côté du contour, des éléments adossés au bord, leur avant (-y local) vers
+    l'intérieur. tirer(rng, i, x, y, u) -> (type, largeur le long du bord, profondeur).
+    pas : d'un début d'élément au suivant (0 : largeur + écart) ; retrait : du bord au dos ; marge : aux
+    extrémités de chaque côté ; passage : bande libre devant chaque élément, qui doit rester dans
+    l'emprise et ne toucher aucun autre élément.
+    reglage(nom, x, y, i, base, u) : pas, ecart, retrait, rotation modulés (u : abscisse sur le contour,
+    de 0 à 1). Un élément qui ne tient pas (angle, côté trop court) est essayé plus loin, tous les
+    essai m. Rend [(type, cx, cy, rotation en degrés, largeur, profondeur)]."""
+    rng = random.Random(graine)
+    regl = reglage or (lambda nom, x, y, i, base, u: base)
+    maximum = int(maximum or 0) or 20000
+    sens = 1.0 if aire_signee(poly) > 0 else -1.0   # contour direct : intérieur à gauche
+    cotes = list(zip(poly, poly[1:] + poly[:1]))
+    perim = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in cotes) or 1.0
+    poses = []   # (type, cx, cy, rot, w, d, rectangle, rectangle avec passage)
+    s0 = 0.0
+    i = 0
+    for a, b in cotes:
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        if L < 1e-9:
+            continue
+        dx, dy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        nx, ny = -dy * sens, dx * sens              # normale vers l'intérieur
+        base_rot = math.degrees(math.atan2(nx, -ny))  # +y local (le dos) vers l'extérieur
+        t = marge
+        while t < L - marge and len(poses) < maximum:
+            px, py = a[0] + dx * t, a[1] + dy * t
+            u = (s0 + t) / perim
+            typ, w, d = tirer(rng, i, px, py, u)
+            if t + w > L - marge + 1e-9:
+                break
+            r = borner("retrait", _lire_u(regl, "retrait", px, py, i, retrait, u))
+            cx = px + dx * w / 2.0 + nx * (r + d / 2.0)
+            cy = py + dy * w / 2.0 + ny * (r + d / 2.0)
+            rot = base_rot + borner("rotation", _lire_u(regl, "rotation", cx, cy, i, 0.0, u))
+            pv = borner("passage", passage)
+            q = rectangle(cx, cy, w, d, rot)
+            qp = rectangle(cx, cy, w, d, rot, pv)
+            ok = quad_dedans(poly, rectangle(cx, cy, w - 2e-4, d - 2e-4, rot, pv))  # contact au mur toléré
+            if ok:
+                for e in poses:
+                    if chevauchent(q, e[7]) or chevauchent(qp, e[6]):
+                        ok = False
+                        break
+            if not ok:
+                t += essai
+                continue
+            poses.append((typ, cx, cy, rot, w, d, q, qp))
+            i += 1
+            p_ = borner("pas", _lire_u(regl, "pas", px, py, i, pas, u))
+            e_ = borner("ecart", _lire_u(regl, "ecart", px, py, i, ecart, u))
+            t += p_ if p_ > 1e-9 else w + e_
+        s0 += L
+    return [e[:6] for e in poses]
+
+
+def _lire_u(reglage, nom, x, y, i, base, u):
+    v = reglage(nom, x, y, i, base, u)
+    return base if v is None else v

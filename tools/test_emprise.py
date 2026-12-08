@@ -132,6 +132,56 @@ ecarts = sorted(set(round(b2 - a2 - 0.4, 2) for a2, b2 in zip(xs, xs[1:])))
 print("  écart euclidien E(3, 8) entre 0,03 et 0,30 m : %d éléments, écarts vus %s" % (len(r), ecarts))
 verifier(len(ecarts) >= 2, "écart euclidien sans effet")
 
+print("Contour (adossé au mur, face vers l'intérieur, passage libre)")
+for nom, poly in (("pièce 6 x 4 (sens direct)", [(0, 0), (6, 0), (6, 4), (0, 4)]),
+                  ("pièce en L (sens horaire)", [(0, 0), (0, 5), (3, 5), (3, 3), (6, 3), (6, 0)]),
+                  ("triangle", [(0, 0), (7, 0), (2, 5)])):
+    for passage in (0.6, 1.2):
+        tailles = [("canape", 2.0, 0.9), ("fauteuil", 0.8, 0.8), ("buffet", 1.6, 0.5)]
+        r = E.contour(poly, lambda rng, i, x, y, u: tailles[rng.randrange(3)], ecart=0.3, marge=0.2,
+                      passage=passage, graine=2)
+        quads = [E.rectangle(cx, cy, w, d, rot) for _t, cx, cy, rot, w, d in r]
+        devant = [E.rectangle(cx, cy, w, d, rot, passage) for _t, cx, cy, rot, w, d in r]
+        chev = sum(1 for a in range(len(r)) for b in range(len(r)) if a != b and E.chevauchent(quads[a], devant[b]))
+        deb = sum(1 for _t, cx, cy, rot, w, d in r
+                  if not E.quad_dedans(poly, E.rectangle(cx, cy, w - 1e-3, d - 1e-3, rot, passage)))
+        # dos au mur : le milieu du dos est sur le contour (à 1 mm près)
+        dos = 0
+        for _t, cx, cy, rot, w, d in r:
+            c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+            bx, by = cx - (d / 2.0) * s_, cy + (d / 2.0) * c
+            if E._dist_bord(poly, bx, by) > 1e-3:
+                dos += 1
+        print("  %-28s passage %.1f : %2d éléments, chevauchements=%d débords=%d dos hors mur=%d"
+              % (nom, passage, len(r), chev, deb, dos))
+        verifier(len(r) >= 3, "%s : trop peu d'éléments" % nom)
+        verifier(chev == 0 and deb == 0 and dos == 0, "%s : contour faux" % nom)
+
+print("Contour : pas et choix modulés")
+poly = [(0, 0), (8, 0), (8, 5), (0, 5)]
+b = M.cible("choix", "Objet", 1, 2, 1, entier=True)[2]
+mod = {"actif": 1, "modules": [{"nom": "S", "type": "pas", "valeurs": "0 1", "cadence": "element"}],
+       "liens": [M.nouveau_lien("S", "disposition", "choix", b)]}
+loi = M.loi({"modulation": mod})
+choisis = []
+def tirer(rng, i, x, y, u):
+    c = int(loi("disposition", i, 0, u, 0, {"choix": 0}, (x, y, 0.0)).get("choix", 0))
+    choisis.append(c)
+    return (("A", 1.0, 0.5) if c == 1 else ("B", 0.6, 0.6))
+r = E.contour(poly, tirer, ecart=0.2, marge=0.2, passage=0.8)
+print("  choix A/B en alternance : %s" % "".join(t for t, _x, _y, _r, _w, _d in r[:12]))
+verifier(set(choisis) == {1, 2}, "choix modulé sans effet")
+bp = M.cible("pas", "Pas", 0.8, 2.0, 0.1, unite="m")[2]
+mod = {"actif": 1, "modules": [{"nom": "R", "type": "rampe", "rampe": "u"}],
+       "liens": [M.nouveau_lien("R", "disposition", "pas", bp)]}
+loi = M.loi({"modulation": mod})
+regl = lambda nom, x, y, i, base, u: loi("disposition", i, 0, u, 0, {nom: base}, (x, y, 0.0)).get(nom, base)
+r = E.contour(poly, lambda rng, i, x, y, u: ("A", 0.6, 0.5), marge=0.2, passage=0.8, reglage=regl)
+bas = sorted(cx for _t, cx, cy, _r, _w, _d in r if cy < 0.3)  # le côté du bas seul
+pas_vus = [round(b2 - a2, 2) for a2, b2 in zip(bas, bas[1:])]
+print("  pas modulé par une rampe (0,8 à 2 m) sur le premier côté : %s" % pas_vus)
+verifier(pas_vus and pas_vus[0] < pas_vus[-1], "pas modulé sans effet")
+
 print("Refus")
 for nom, pts in (("non plane", [(0, 0, 0), (2, 0, 0), (2, 2, 0.3), (0, 2, 0)]),
                  ("recoupée", [(0, 0, 0), (2, 2, 0), (2, 0, 0), (0, 2, 0)]),
