@@ -32,7 +32,7 @@ import gdl_core as core
 from gdl_core import P
 import gdl_modulation as M
 import gdl_vegetation_formes as V
-import gdl_vegetation_semis as S
+import gdl_vegetation_pose as S
 
 ID = "VEGETATION"
 PREFIX = ID + ":"
@@ -47,11 +47,9 @@ MAX_SUJETS = 20000
 # Ce que la modulation peut faire varier, avec les bornes et le pas par défaut du générateur.
 # hauteur : bornes en proportion de la hauteur réglée ; courbure : valeurs rangées par pas, parce
 # que chaque valeur demande ses propres blocs (0,5 : cinq jeux de variantes au plus).
-MODULABLES = [("hauteur", "Hauteur (m)"), ("densite", "Densité (facteur, 1 : réglage)"),
-              ("courbure", "Courbure (facteur, 1 : essence type)"), ("rotation", "Rotation (°)"),
-              ("echelle", "Échelle")]
 BORNES = {"hauteur": (0.3, 2.5, 0.0), "densite": (0.0, 3.0, 0.0), "courbure": (0.0, 2.0, 0.5),
-          "echelle": (0.2, 3.0, 0.0)}
+          "echelle": (0.2, 3.0, 0.0)}   # garde-fous, quoi que l'utilisateur règle dans le branchement
+NIVEAUX = [d for d, _l in V.DETAILS]   # niveau de détail modulé : 1 silhouette, 2 intermédiaire, 3 complet
 STATS = {}   # nom de bloc -> (faces, secondes) des variantes générées dans cette session
 
 
@@ -266,7 +264,20 @@ def _contraindre(values, changed=""):
 
 
 def cibles(values):
-    return [(ROLE, "Sujets plantés", list(MODULABLES))]
+    """Ce que l'onglet Modulation fait varier d'un sujet à l'autre (docs/modulation-interface.md) :
+    bornes et pas proposés autour des valeurs réglées, que l'utilisateur change dans le branchement."""
+    h = _f(values, "hauteur", 1.0)
+    n = len(_melange_de(values)) if values.get("espece") in V.ESPECES else 1
+    r = [M.cible("hauteur", "Hauteur", round(0.6 * h, 3), round(1.4 * h, 3), 0.0, unite="m"),
+         M.cible("densite", "Densité (facteur, 1 : réglage)", 0.2, 2.0, 0.05),
+         M.cible("echelle", "Échelle", 0.7, 1.3, 0.05),
+         M.cible("rotation", "Rotation", -180.0, 180.0, 15.0, unite="°"),
+         # chaque valeur de courbure et chaque niveau demandent leurs blocs : valeurs rangées par pas
+         M.cible("courbure", "Courbure (facteur, 1 : essence type)", 0.5, 1.5, 0.5),
+         M.cible("detail", "Niveau de détail (1 silhouette, 2 intermédiaire, 3 complet)", 1, 3, entier=True)]
+    if n > 1:
+        r.append(M.cible("essence", "Essence du mélange (1 : la première)", 1, n, entier=True))
+    return [(ROLE, "Sujets plantés", r)]
 
 
 def bornes(values):
@@ -332,11 +343,52 @@ def _noms(values):
 
 
 def familles():
-    """Entrées du sélecteur : Végétation > Arbre, Arbuste, Touffe ; une variante par essence."""
+    """Entrées du sélecteur : Végétation > Arbres, Arbustes, Buissons, Vivaces, Graminées, Herbe ;
+    une variante par essence."""
     fam = {}
-    for genre, lab in V.GENRES:
-        fam[lab] = [(nom, PREFIX + cle, None, "Essentiel", PROVENANCE) for cle, nom in V.especes(genre)]
+    for f_, lab in V.FAMILLES:
+        fam[lab] = [(nom, PREFIX + cle, None, "Essentiel", PROVENANCE) for cle, nom in V.de_famille(f_)]
     return {CATEGORIE: fam}
+
+
+# ----------------------------------------------------------------------------
+# Éléments pour la disposition dans une emprise (docs/disposition-interface.md)
+# ----------------------------------------------------------------------------
+def disposable(dims, reglages):
+    """Un sujet de l'essence reglages["espece"], à la hauteur de la place (dims["ZZYZX"], mètres),
+    pied à l'origine : [(maillage, couleur, "solid")], un maillage par matière (bois, feuillage…)."""
+    cle = reglages.get("espece")
+    e = V.ESPECES[cle]
+    h = float(dims.get("ZZYZX") or 0.0) or e["hauteur"]
+    m = V.generer(cle, reglages.get("detail") or "intermediaire", int(reglages.get("graine") or 1),
+                  int(reglages.get("variante") or 0))
+    f = h / e["hauteur"]
+    return [(_mesh(m.parts[n][0], m.parts[n][1], f), m.couleurs.get(n, (120, 140, 90)), "solid")
+            for n in m.ordre]
+
+
+def _boite(dims, reglages):
+    """Boîte réelle (envergure, envergure, hauteur) du sujet à la hauteur de la place."""
+    e = V.ESPECES[reglages.get("espece")]
+    h = float(dims.get("ZZYZX") or 0.0) or e["hauteur"]
+    env = e["envergure"] * h / e["hauteur"]
+    return (env, env, h)
+
+
+def _disposables():
+    lab = dict(V.FAMILLES)
+    out = []
+    for cle in V.ORDRE:
+        e = V.ESPECES[cle]
+        out.append({"nom": e["nom"], "objet": disposable,
+                    "tailles": [(e["envergure"], e["envergure"], e["hauteur"])],
+                    "reglages": {"espece": cle, "detail": "intermediaire"},
+                    "encombrement": _boite,
+                    "libelle": "%s (%s)" % (e["nom"], lab[V.famille(cle)].lower())})
+    return out
+
+
+DISPOSABLES = _disposables()
 
 
 # ----------------------------------------------------------------------------
@@ -468,9 +520,9 @@ def _borne(param, x, lim):
 
 def positions(values):
     """[(x, y, z, u, v)] des sujets (mètres, repère de la plantation), selon les supports."""
-    rnd = random.Random(int(values.get("graine") or 0) * 31 + 7)
+    graine = int(values.get("graine") or 0) * 31 + 7
     loi = M.loi(values)
-    lim = bornes(values)["densite"]
+    lim = BORNES["densite"]
     module = bool(M.lire(values.get("modulation"))["actif"]) or \
         (isinstance(values.get("modulation"), dict) and values["modulation"].get("version") == 2
          and values["modulation"].get("actif"))
@@ -479,32 +531,19 @@ def positions(values):
         d = loi(ROLE, 0, 0, u, v, {"densite": 1.0}, p).get("densite", 1.0)
         return _borne("densite", d, lim)
 
-    def densite_modulee(x0, y0, x1, y1, z):
-        """(garder, moyenne) d'un massif : la densité modulée est sondée sur son rectangle (le
-        nombre de sujets suit sa moyenne, chaque sujet est gardé selon sa valeur locale)."""
-        if not module:
-            return None, 1.0
-        ech = []
-        for _i in range(300):
-            u, v = rnd.random(), rnd.random()
-            ech.append(facteur(u, v, (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z)))
-        if max(ech) - min(ech) < 1e-6 and abs(ech[0] - 1.0) < 1e-6:
-            return None, 1.0
-        maxi = max(max(ech), 1e-6)
-        return (lambda u, v, p: facteur(u, v, p) / maxi), sum(ech) / len(ech)
     entraxe = max(0.02, _f(values, "entraxe", 1.0))
     densite, dmin = _f(values, "densite", 1.0) / 100.0, max(0.0, _f(values, "distance", 0.0))
     out = []
-    for s in values.get("supports") or []:
+    for ns, s in enumerate(values.get("supports") or []):
         if s["type"] == "points":
             n = len(s["pts"])
             for i, p in enumerate(s["pts"]):
                 out.append((p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0))
         elif s["type"] == "ligne":
             if s.get("ferme") and (values.get("ferme") or "massif") == "massif":
-                xs, ys = [p[0] for p in s["pts"]], [p[1] for p in s["pts"]]
-                garder, moyenne = densite_modulee(min(xs), min(ys), max(xs), max(ys), s["pts"][0][2])
-                out.extend(S.dans_contour(s["pts"], densite, dmin, rnd, garder, _f(values, "marge", 0.0), moyenne))
+                z = sum(p[2] for p in s["pts"]) / float(len(s["pts"]))
+                out.extend(S.massif(s["pts"], densite, dmin, graine + ns, facteur if module else None,
+                                    _f(values, "marge", 0.0), None, z))
             else:
                 pts = list(s["pts"]) + ([s["pts"][0]] if s.get("ferme") else [])
                 al = S.le_long(pts, entraxe, (lambda u, p: facteur(u, 0.0, p)) if module else None)
@@ -512,10 +551,7 @@ def positions(values):
                     al = al[:-1]   # contour fermé : le dernier sujet retomberait sur le premier
                 out.extend(al)
         else:
-            zs = [z for z in s["z"] if z is not None]
-            garder, moyenne = densite_modulee(s["x0"], s["y0"], s["x0"] + s["dx"] * (s["nx"] - 1),
-                                              s["y0"] + s["dy"] * (s["ny"] - 1), sum(zs) / len(zs))
-            out.extend(S.sur_grille(s, densite, dmin, rnd, garder, moyenne))
+            out.extend(S.sur_grille(s, densite, dmin, graine + ns, facteur if module else None))
         if len(out) > MAX_SUJETS:
             print("Végétation : plus de %d sujets, plantation arrêtée là (baisser la densité)." % MAX_SUJETS)
             return out[:MAX_SUJETS]
@@ -541,19 +577,30 @@ def planter(doc, values):
     M.remettre_bornes()
     blocs = {}
 
-    def defs(cle, courbure):
-        c = (cle, round(courbure, 3))
+    def defs(cle, courbure, niveau):
+        c = (cle, round(courbure, 3), niveau)
         if c not in blocs:
-            blocs[c] = variantes(doc, cle, detail, nvar, graine, c[1], feuillage, saison)
+            blocs[c] = variantes(doc, cle, niveau, nvar, graine, c[1], feuillage, saison)
         return blocs[c]
+    niveau0 = NIVEAUX.index(detail) + 1 if detail in NIVEAUX else 2
     avant = set(STATS)
     out = []
     for i, (x, y, z, u, v) in enumerate(positions(values)):
-        cle = melange[S.choisir([p for _c, p in melange], rnd)][0]
+        ic = S.choisir([p for _c, p in melange], rnd)
+        cle = melange[ic][0]
         nominal = V.ESPECES[cle]["hauteur"]
         h0 = nominal * rapport
-        vals = loi(ROLE, i, 0, u, v, {"hauteur": h0, "courbure": courbure0}, (x, y, z))
+        vals = loi(ROLE, i, 0, u, v, {"hauteur": h0, "courbure": courbure0, "essence": ic + 1,
+                                      "detail": niveau0}, (x, y, z))
         h = vals.get("hauteur", h0)
+        ie = max(0, min(len(melange) - 1, int(round(vals.get("essence", ic + 1))) - 1))
+        if ie != ic:   # essence choisie par la modulation : sa hauteur type, sauf hauteur modulée
+            cle = melange[ie][0]
+            nominal = V.ESPECES[cle]["hauteur"]
+            if h == h0:
+                h = nominal * rapport
+            h0 = nominal * rapport
+        niveau = NIVEAUX[max(0, min(len(NIVEAUX) - 1, int(round(vals.get("detail", niveau0))) - 1))]
         if h != h0:   # hauteur modulée : bornée en proportion de la hauteur réglée de cette essence
             h = _borne("hauteur", h, (lim["hauteur"][0] * nominal / V.ESPECES[cle0]["hauteur"],
                                       lim["hauteur"][1] * nominal / V.ESPECES[cle0]["hauteur"], 0.0))
@@ -565,7 +612,7 @@ def planter(doc, values):
             ech *= _borne("echelle", vals["echelle"], lim["echelle"])
         rot = (2 * math.pi * rnd.random() if values.get("rotation", 1) else 0.0) \
             + math.radians(vals.get("rotation", 0.0))
-        ds = defs(cle, courbure)
+        ds = defs(cle, courbure, niveau)
         if not ds:
             continue
         d = ds[int(rnd.random() * len(ds)) % len(ds)]
@@ -575,7 +622,7 @@ def planter(doc, values):
         out.append((d, xf))
     noms = set(d.Name for ds in blocs.values() for d in ds)
     nouveaux = [STATS[n] for n in noms if n in STATS and n not in avant]
-    bilan = {"sujets": len(out), "blocs": len(noms), "essences": len(set(c for c, _k in blocs)),
+    bilan = {"sujets": len(out), "blocs": len(noms), "essences": len(set(c[0] for c in blocs)),
              "faces_bloc": max([_faces(doc, n) for n in noms] or [0]),
              "generes": len(nouveaux), "temps_generation": sum(t for _f_, t in nouveaux),
              "temps": time.time() - t0, "bornes": M.message_bornes()}
@@ -721,29 +768,3 @@ def modifier(oid):
     rs.SelectObject(new_id)
     doc.Views.Redraw()
     return new_id
-
-
-# ----------------------------------------------------------------------------
-# Démonstration : semis de trois essences dans une courbe fermée
-# ----------------------------------------------------------------------------
-def demo_semis(doc=None, contour=None, essences=("lavande", "stipa", "miscanthus"), parts=(45, 35, 20),
-               detail="intermediaire", densite=220.0, distance=0.4, graine=1):
-    """Semis de trois essences mêlées dans une courbe fermée (sélectionnée, ou désignée).
-    Démonstration isolée : le semis définitif sera celui de la branche dispositions."""
-    doc = doc or sc.doc
-    if contour is None:
-        contour = rs.GetObject("Courbe fermée du massif", rs.filter.curve, preselect=True)
-    if not contour:
-        return None
-    supports, refus = lire_supports(doc, [contour])
-    if not supports or not supports[0].get("ferme"):
-        print("Végétation : il faut une courbe fermée pour un massif.")
-        return None
-    spec_ = spec(essences[0])
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
-    values.update({"detail": detail, "densite": densite, "distance": distance, "graine": graine,
-                   "espece_b": essences[1], "part_b": parts[1], "espece_c": essences[2], "part_c": parts[2],
-                   "taille_v": 25})
-    o = _origine(supports)
-    values["supports"] = _deplacer(supports, o)
-    return poser(doc, spec_, _contraindre(values), o, [contour])

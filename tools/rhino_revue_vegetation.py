@@ -4,7 +4,7 @@
 
 Pose, loin de l'origine et sur un calque à lui, des planches (essences x trois niveaux de détail),
 un sujet isolé aux trois saisons, un alignement sur une courbe avec hauteur modulée, la
-démonstration de semis de trois essences dans une courbe fermée, un massif sur une surface en
+semis de trois essences mêlées dans une courbe fermée, un massif sur une surface en
 relief avec densité modulée. Enregistre les captures et les mesures (faces, temps) dans
 travail/revue/vegetation/, puis retire tout (objets, blocs, calque) et rend la vue.
 Une erreur est écrite dans travail/revue/vegetation/erreur.txt."""
@@ -22,7 +22,7 @@ SORTIE = os.path.join(RACINE, "travail", "revue", "vegetation")
 if not os.path.isdir(SORTIE):
     os.makedirs(SORTIE)
 MOTEUR = "ipy" if sys.platform == "cli" else "py3"
-X0, Y0 = 4000.0, -4000.0   # mètres : loin de tout
+X0, Y0 = -4000.0, -4000.0   # mètres : loin de tout, du côté des x négatifs (x < -50 m)
 
 
 def ecrire(nom, texte):
@@ -216,16 +216,29 @@ def revue():
         contour = rg.Curve.CreateInterpolatedCurve(
             [P3(0, 700), P3(7, 698), P3(11, 703), P3(8, 708), P3(2, 707), P3(0, 700)], 3)
         ctid = doc.Objects.AddCurve(contour, attr)
-        t0 = time.time()
-        did = G.demo_semis(doc, ctid)
-        dire(u"demo_semis : %s en %.2f s" % ("posé" if did else "RIEN", time.time() - t0))
-        if did:
-            o = doc.Objects.FindId(did)
-            at = o.Attributes.Duplicate()
-            at.LayerIndex = ic
-            doc.Objects.ModifyAttributes(did, at, True)
-            capture("demo_semis", [did, ctid], (-0.3, -1.0, 0.55))
-            capture("demo_semis_plan", [did, ctid], (0.0, -0.02, 1.0))
+        plantation("lavande", [ctid], {"detail": "intermediaire", "densite": 220.0, "distance": 0.4, "taille_v": 25,
+                                       "espece_b": "stipa", "part_b": 35, "espece_c": "miscanthus", "part_c": 20},
+                   "melange_trois_essences", (-0.3, -1.0, 0.55))
+
+        # ---- 6 bis. éléments déclarés à la disposition dans une emprise (gdl_disposer lit DISPOSABLES)
+        dire(u"DISPOSABLES : %d éléments" % len(G.DISPOSABLES))
+        for e in G.DISPOSABLES:
+            t0 = time.time()
+            A, B, Z = e["tailles"][0]
+            geos = e["objet"]({"A": A, "B": B, "ZZYZX": Z}, dict(e["reglages"]))
+            bb = rg.BoundingBox.Empty
+            for g_, _c, _k in geos:
+                bb.Union(g_.GetBoundingBox(True))
+            dire(u"   %s : %d maillages, %d faces, haut de %.2f m (demandé %.2f), %.0f ms" % (
+                e["libelle"], len(geos), sum(g_.Faces.Count for g_, _c, _k in geos),
+                bb.Max.Z - bb.Min.Z, Z, 1000.0 * (time.time() - t0)))
+        try:
+            import gdl_disposer
+            noms = [n for n, _l in gdl_disposer.choix()] if hasattr(gdl_disposer, "choix") else list(gdl_disposer.registre())
+            dire(u"gdl_disposer voit %d éléments, dont végétation : %s" % (
+                len(noms), any(u"Lavande" in n for n in noms)))
+        except Exception:
+            dire(u"gdl_disposer : " + traceback.format_exc())
 
         # ---- 7. massif sur une surface en relief, densité modulée (attracteur)
         pts_s = []

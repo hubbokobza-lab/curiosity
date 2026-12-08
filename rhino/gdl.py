@@ -76,8 +76,8 @@ import gdl_plafond
 _reload(gdl_plafond)
 import gdl_vegetation_formes
 _reload(gdl_vegetation_formes)
-import gdl_vegetation_semis
-_reload(gdl_vegetation_semis)
+import gdl_vegetation_pose
+_reload(gdl_vegetation_pose)
 import gdl_vegetation
 _reload(gdl_vegetation)
 

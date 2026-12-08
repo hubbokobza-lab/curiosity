@@ -5,13 +5,13 @@ de maillages légers.
 
 ## Ce que c'est
 
-Trois entrées au sélecteur, catégorie **Végétation** : **Arbre**, **Arbuste**, **Touffe**, avec une
+Six familles au sélecteur, catégorie **Végétation** : **Arbres**, **Arbustes**, **Buissons**, **Vivaces**, **Graminées**, **Herbe**, avec une
 variante par essence.
 
 | Fichier | Rôle |
 |---|---|
 | `rhino/gdl_vegetation_formes.py` | Les formes, en Python pur (aucun appel à Rhino) : arbres et arbustes par la méthode de Weber et Penn, touffes par couches d'éléments, essences par défaut, plafonds de faces. |
-| `rhino/gdl_vegetation_semis.py` | Où planter : le long d'une ligne, dans un contour, sur une surface relevée en grille. **Provisoire**, isolé, à remplacer par l'outil de la branche `dispositions`. |
+| `rhino/gdl_vegetation_pose.py` | Où planter. Le semis dans un contour est celui de l'outil commun (`gdl_emprise.semis`) ; le fichier n'ajoute que l'alignement le long d'une courbe ouverte et la pose sur un relief. |
 | `rhino/gdl_vegetation.py` | Côté Rhino : blocs des variantes, fenêtre de réglages, lecture des points, courbes et surfaces, plantation, modification, démonstration de semis. |
 | `rhino/gdl.py` | Branchement dans la commande Curiosity (voir « Fichier commun modifié »). |
 | `tools/test_vegetation.py` | Contrôle hors Rhino (plafonds, temps, semis) et rendu PNG des essences. |
@@ -180,7 +180,7 @@ Rhino**, les temps ci-dessous sont donc des majorants.
 
 ## Entrée par la géométrie existante
 
-On sélectionne, puis on lance Curiosity et on choisit Arbre, Arbuste ou Touffe (on peut aussi
+On sélectionne, puis on lance Curiosity et on choisit une essence dans Végétation (on peut aussi
 lancer d'abord : la commande demande alors de désigner les objets). On ne dessine rien dans la
 commande.
 
@@ -260,12 +260,49 @@ G.variantes(doc, "lavande", …) # les mêmes, en définitions de blocs
 G.purger(doc)                  # retire les blocs de variantes qui ne servent plus
 ```
 
-Le semis de `gdl_vegetation_semis.py` (lancer de fléchettes avec distance minimale, tirage des
-essences selon leur part) est provisoire : quand l'outil commun sera là, `gdl_vegetation.positions`
-l'appellera et ce fichier disparaîtra. Rien d'autre n'en dépend.
+### Disposition dans une emprise (08/12)
 
-**Démonstration** : `gdl_vegetation.demo_semis()` sème lavande, stipa et miscanthus (45, 35 et
-20 %) dans une courbe fermée sélectionnée.
+`gdl_vegetation.DISPOSABLES` déclare les 21 essences à l'outil commun (`gdl_disposer`, qui lit déjà
+ce module) : une entrée par essence, libellée avec sa famille (« Lavande (vivaces) »), à sa taille
+réelle (envergure × envergure × hauteur), niveau intermédiaire. `disposable(dims, reglages)` rend
+les maillages du sujet à la hauteur demandée, pied à l'origine. On sème donc un massif mêlé sans
+placer les plantes une par une : courbe fermée, Curiosity, « Disposition dans une emprise », mode
+semis, éléments choisis dans le menu.
+
+Le générateur de végétation lui-même (points, courbes, surfaces) sème maintenant avec
+`gdl_emprise.semis` ; le semis provisoire et `demo_semis` sont retirés.
+
+### Modulation (08/12)
+
+Réglages déclarés par `M.cible`, rôle « Sujets plantés », avec la portée (étendue en u, un sur n) :
+
+| Réglage | Bornes proposées | Pas |
+|---|---|---|
+| hauteur | 0,6 à 1,4 × la hauteur réglée | continu |
+| densité (facteur) | 0,2 à 2 | 0,05 |
+| échelle | 0,7 à 1,3 | 0,05 |
+| rotation | −180 à 180° | 15° |
+| courbure | 0,5 à 1,5 | 0,5 |
+| niveau de détail | 1 (silhouette) à 3 (complet) | entier |
+| essence du mélange | 1 à 3, quand il y a un mélange | entier |
+
+Garde-fous appliqués ensuite, quoi qu'on règle : hauteur 0,3 à 2,5 × la hauteur réglée, densité 0 à 3,
+courbure 0 à 2, échelle 0,2 à 3.
+
+### Ce qui manque à l'outil commun pour la végétation
+
+1. **Variantes par élément** : la disposition fait une définition de bloc par élément ; tous les
+   chênes d'un semis sont donc le même. Il faudrait qu'un élément puisse déclarer n variantes
+   (par exemple `"variantes": 4`, la fonction recevant `reglages["variante"]`), tirées au hasard.
+2. **Niveau de détail et saison** : ce sont des réglages de l'élément, figés dans `DISPOSABLES`
+   (intermédiaire, été). Il faudrait des réglages d'élément exposés dans la fenêtre, sinon il faut
+   trois entrées par essence.
+3. **Alignement le long d'une courbe ouverte** : `gdl_emprise.contour` suit un contour fermé.
+4. **Relief** : le semis est plan ; sur une surface, la végétation garde sa propre pose.
+5. **Proportions du mélange** : à confirmer dans Rhino (les parts existent dans `semis`, pas vues
+   dans la fenêtre depuis cette branche).
+6. **Distance minimale par élément** : une seule distance pour tout le mélange, alors qu'un arbre
+   et une touffe n'ont pas le même encombrement (`encombrement` est déclaré, pas encore utilisé).
 
 ## Fichier commun modifié
 
@@ -298,14 +335,17 @@ faites après le passage Rhino et pas encore revues dedans :
 
 ### (b) Ce qui reste
 
-- Intégrer `origin/recette` : modulation avec portée (`docs/modulation-interface.md`) et outil
-  commun de disposition (`docs/disposition-interface.md`) ; déclarer `DISPOSABLES` pour arbres,
-  arbustes et touffes, puis retirer `gdl_vegetation_semis.py` et `demo_semis`.
+- Passage dans Rhino de tout ce qui a été fait le 08/12 (voir (c)) : `tools/rhino_revue_vegetation.py`
+  est prêt, il travaille vers x = −4000 m et nettoie à la fin.
 - Pots, jarres, jardinières (profil de révolution réutilisable) et plantes d'intérieur : **pas commencé**.
 - Lien avec l'Historique de Rhino, vignettes dans le sélecteur, matériaux de rendu.
 
 ### (c) Non vérifié
 
+- **Rien de la journée du 08/12 n'a été exécuté dans Rhino** (Rhino fermé) : fusion de la recette,
+  `DISPOSABLES` vus par `gdl_disposer`, semis par `gdl_emprise`, modulateurs `M.cible` (essence et
+  niveau de détail modulés compris), six familles au sélecteur. Contrôlé hors Rhino : compilation,
+  `tools/test_vegetation.py` (semis, densité modulée, marge, relief, familles), `tools/test_emprise.py`.
 - Rhino 7 (IronPython 2.7) : jamais exécuté, seulement une syntaxe prudente et `tools/verif_py27.py`.
 - La fenêtre réellement ouverte et manipulée à la main ; les gestes « créer » puis « modifier »
   une plantation existante.
@@ -313,9 +353,9 @@ faites après le passage Rhino et pas encore revues dedans :
 
 ### (d) Essais pour Hubert
 
-1. Dessiner une courbe fermée, la sélectionner, lancer Curiosity, choisir « Touffe » : le massif
+1. Dessiner une courbe fermée, la sélectionner, lancer Curiosity, choisir une vivace (Végétation > Vivaces) : le massif
    doit se semer dans le contour. Changer la densité, valider.
-2. Dessiner une courbe ouverte, choisir « Arbre », essence tilleul de rue : un alignement.
+2. Dessiner une courbe ouverte, choisir Végétation > Arbres, tilleul de rue : un alignement.
 3. Sélectionner la plantation, relancer Curiosity : la fenêtre doit rouvrir avec les réglages ;
    passer de « intermédiaire » à « silhouette » et regarder le poids du fichier.
 

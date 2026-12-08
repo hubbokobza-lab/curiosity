@@ -28,6 +28,12 @@ DETAILS = [("silhouette", "Silhouette (plan masse)"), ("intermediaire", "Interm�
            ("complet", "Feuillage complet")]
 SAISONS = [("ete", "Été"), ("automne", "Automne"), ("hiver", "Hiver (caducs sans feuilles)")]
 GENRES = [("arbre", "Arbre"), ("arbuste", "Arbuste"), ("touffe", "Touffe")]
+# Les six familles demandées (le genre dit comment la plante est construite, la famille où on la range)
+FAMILLES = [("arbre", "Arbres"), ("arbuste", "Arbustes"), ("buisson", "Buissons"), ("vivace", "Vivaces"),
+            ("graminee", "Graminées"), ("herbe", "Herbe")]
+_FAMILLE_TOUFFE = {"pelouse": "herbe", "prairie": "herbe", "stipa": "graminee", "miscanthus": "graminee",
+                   "lavande": "vivace", "fougere": "vivace", "hosta": "vivace", "gaura": "vivace",
+                   "buis": "buisson", "hortensia": "buisson"}
 # Plafond de faces par plante (une face = un triangle ou un quadrilatère du maillage Rhino)
 PLAFONDS = {
     "arbre": {"silhouette": 150, "intermediaire": 2500, "complet": 15000},
@@ -1066,6 +1072,17 @@ ORDRE = ["chene", "bouleau", "pin_parasol", "peuplier", "palmier", "tilleul_rue"
          "erable_japon", "olivier", "amelanchier", "laurier_tin",
          "pelouse", "prairie", "stipa", "miscanthus", "lavande", "fougere", "hosta", "gaura", "buis",
          "hortensia"]
+
+
+def famille(cle):
+    """Famille d'une essence : arbre, arbuste, buisson, vivace, graminee ou herbe."""
+    g = ESPECES[cle]["genre"]
+    return g if g != "touffe" else _FAMILLE_TOUFFE.get(cle, "vivace")
+
+
+def de_famille(fam):
+    """[(clé, nom)] des essences d'une famille."""
+    return [(c, ESPECES[c]["nom"]) for c in ORDRE if famille(c) == fam]
 
 
 def especes(genre=None):

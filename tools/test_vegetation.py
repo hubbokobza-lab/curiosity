@@ -10,7 +10,7 @@ import sys, os, time, math, zlib, struct, random
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RACINE, "rhino"))
 import gdl_vegetation_formes as V
-import gdl_vegetation_semis as S
+import gdl_vegetation_pose as S
 
 
 def controle():
@@ -47,12 +47,29 @@ def controle():
                     assert m.nb_faces() <= V.plafond(cle, detail)
     # semis
     carre = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)]
-    pts = S.dans_contour(carre, 0.5, 0.8, random.Random(1))
+    pts = S.massif(carre, 0.5, 0.8, 1, None, 0.0, None, 2.0)
     assert 30 <= len(pts) <= 50, len(pts)
     for i, a in enumerate(pts):
-        assert 0 <= a[0] <= 10 and 0 <= a[1] <= 10
+        assert 0 <= a[0] <= 10 and 0 <= a[1] <= 10 and a[2] == 2.0 and 0 <= a[3] <= 1
         for b in pts[:i]:
             assert math.hypot(a[0] - b[0], a[1] - b[1]) >= 0.8 - 1e-9
+    # densité modulée : plus de sujets du côté où le facteur monte ; marge tenue
+    mod = S.massif(carre, 2.0, 0.2, 3, lambda u, v, p: 0.2 + 1.6 * u, 1.0)
+    gauche = len([p for p in mod if p[0] < 5]); droite = len(mod) - gauche
+    assert droite > 1.5 * gauche, (gauche, droite)
+    assert all(1.0 - 1e-9 <= p[0] <= 9.0 + 1e-9 and 1.0 - 1e-9 <= p[1] <= 9.0 + 1e-9 for p in mod)
+    # relief : grille de 11 x 11 points tous les mètres, pente en x, un trou (None) dans un coin
+    zg = [0.1 * i for _j in range(11) for i in range(11)]
+    zg[0] = None
+    g = {"x0": 0.0, "y0": 0.0, "dx": 1.0, "dy": 1.0, "nx": 11, "ny": 11, "z": zg}
+    rel = S.sur_grille(g, 1.0, 0.3, 5)
+    assert len(rel) > 60 and all(abs(p[2] - 0.1 * p[0]) < 1e-6 for p in rel), len(rel)
+    assert not [p for p in rel if p[0] < 1 and p[1] < 1]
+    # les six familles ont chacune des essences, et toute essence a sa famille
+    for fam, _lab in V.FAMILLES:
+        assert V.de_famille(fam), fam
+    assert sum(len(V.de_famille(f)) for f, _l in V.FAMILLES) == len(V.ORDRE)
+
     al = S.le_long([(0, 0, 0), (10, 0, 0), (10, 10, 0)], 2.0)
     assert len(al) == 11, len(al)
     al2 = S.le_long([(0, 0, 0), (10, 0, 0)], 2.0, lambda u, p: 2.0 if u > 0.5 else 1.0)
