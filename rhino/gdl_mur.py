@@ -144,9 +144,15 @@ def demander_mur(path):
                        rs.filter.polysurface | rs.filter.extrusion | rs.filter.surface)
     if mur:
         brep = _brep_of(mur)
-        pt = rs.GetPointOnObject(mur, "Position de l'ouverture, sur la face du mur côté ouverture")
-        if pt is None or brep is None:
+        if brep is None:
             return None
+        # rhinoscriptsyntax n'a pas de GetPointOnObject : point contraint au mur par RhinoCommon.
+        gp = Rhino.Input.Custom.GetPoint()
+        gp.SetCommandPrompt("Position de l'ouverture, sur la face du mur côté ouverture")
+        gp.Constrain(brep, -1, -1, False)
+        if gp.Get() != Rhino.Input.GetResult.Point:
+            return None
+        pt = gp.Point()
         r = mur_solide(brep, rg.Point3d(pt))
         if r is None:
             rs.MessageBox("Impossible de mesurer l'épaisseur du mur à cet endroit.")

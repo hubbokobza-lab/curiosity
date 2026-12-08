@@ -1,0 +1,263 @@
+#! python 3
+# -*- coding: utf-8 -*-
+"""Revue des banquettes dans Rhino, à lancer par _-RunPythonScript (aucune fenêtre).
+
+Trace des courbes d'essai à 1 km de l'origine sur un calque « banquette-revue », pose les modèles
+(droite, L, courbe libre, fer à cheval, U, courbe fermée), les options d'angles et de bouts, essaie
+les refus et la régénération après modification de la courbe, enregistre une capture par cas dans
+travail/revue/banquette/ (dossier commun) et un journal, puis retire tout et rend la vue.
+Variable BANQUETTE_LEGER=1 (ou tools/rhino_revue_banquette_ipy.py, IronPython) : sans captures."""
+from __future__ import division, print_function, absolute_import
+import sys, os, time, io, math, traceback
+RACINE = os.environ.get("CURIOSITY_RACINE") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SORTIE = os.path.join(os.path.dirname(os.path.dirname(RACINE)), "travail", "revue", "banquette")
+if not os.path.isdir(SORTIE):
+    os.makedirs(SORTIE)
+MOTEUR = "ipy" if sys.platform == "cli" else "py3"
+LEGER = bool(os.environ.get("BANQUETTE_LEGER")) or bool(globals().get("BANQUETTE_LEGER"))
+JOURNAL = []
+
+
+def dire(t):
+    JOURNAL.append(t)
+    print(t)
+
+
+def ecrire_journal():
+    with io.open(os.path.join(SORTIE, "journal_%s.txt" % MOTEUR), "w", encoding="utf-8") as f:
+        f.write(u"\n".join(JOURNAL) + u"\n")
+
+
+try:
+    for d in (os.path.join(RACINE, "rhino"), RACINE):
+        if d in sys.path:
+            sys.path.remove(d)
+        sys.path.insert(0, d)
+    for nom in list(sys.modules):
+        if nom.startswith("gdl") or nom.startswith("banquette"):
+            del sys.modules[nom]
+    import Rhino
+    import Rhino.Geometry as rg
+    import Rhino.DocObjects as rdo
+    import scriptcontext as sc
+    import System
+    import gdl_core as core
+    import gdl_banquette as GB
+    import banquette_plan as B
+
+    doc = sc.doc
+    k = core.unit_factor(doc)
+    dire("Revue banquette (%s, Rhino %s) dans « %s », %s" % (MOTEUR, Rhino.RhinoApp.Version, doc.Name or "Sans titre",
+                                                         time.strftime("%d/%m %H:%M")))
+    avant_objets = set(o.Id for o in doc.Objects)
+    avant_defs = set(d.Id for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted)
+    calque = doc.Layers.FindByFullPath("banquette-revue", -1)
+    if calque < 0:
+        lay = rdo.Layer()
+        lay.Name = "banquette-revue"
+        calque = doc.Layers.Add(lay)
+    OX, OY = 1000.0, 1000.0   # mètres : loin du travail en cours
+    place = [0]
+
+    def P3(x, y, z=0.0):
+        return rg.Point3d(x * k, y * k, z * k)
+
+    def courbe(geo):
+        a = rdo.ObjectAttributes()
+        a.LayerIndex = calque
+        return doc.Objects.AddCurve(geo, a)
+
+    def origine():
+        """Emplacement suivant sur une grille de 9 m."""
+        i = place[0]
+        place[0] += 1
+        return OX + 9.0 * (i % 8), OY + 9.0 * (i // 8)
+
+    def droite(L=4.0):
+        x, y = origine()
+        return courbe(rg.LineCurve(P3(x, y), P3(x + L, y)))
+
+    def el(a=3.2, b=2.4):
+        x, y = origine()
+        return courbe(rg.PolylineCurve([P3(x, y), P3(x + a, y), P3(x + a, y + b)]))
+
+    def u():
+        x, y = origine()
+        return courbe(rg.PolylineCurve([P3(x, y + 2.2), P3(x, y), P3(x + 3.4, y), P3(x + 3.4, y + 2.2)]))
+
+    def libre():
+        x, y = origine()
+        pts = [P3(x, y), P3(x + 1.5, y + 0.9), P3(x + 3.0, y - 0.2), P3(x + 4.6, y + 0.8), P3(x + 6.0, y + 0.3)]
+        return courbe(rg.Curve.CreateInterpolatedCurve(pts, 3))
+
+    def fer_a_cheval(R=1.7):
+        x, y = origine()
+        c = rg.Circle(rg.Plane(P3(x + 2.5, y + 1.0), rg.Vector3d.XAxis, rg.Vector3d.YAxis), R * k)
+        return courbe(rg.ArcCurve(rg.Arc(c, rg.Interval(math.radians(200), math.radians(520)))))
+
+    def cercle(R=1.2):
+        x, y = origine()
+        return courbe(rg.ArcCurve(rg.Circle(rg.Plane(P3(x + 2.5, y + 1.5), rg.Vector3d.XAxis, rg.Vector3d.YAxis), R * k)))
+
+    def etat(oid):
+        """Pièces de la définition : nombre, sommets, faces, maillages ouverts ou invalides."""
+        obj = doc.Objects.FindId(oid)
+        n = s = f = 0
+        mauvais = []
+        for o in obj.InstanceDefinition.GetObjects():
+            g = o.Geometry
+            n += 1
+            if isinstance(g, rg.Mesh):
+                s += g.Vertices.Count
+                f += g.Faces.Count
+                if not g.IsValid:
+                    mauvais.append("invalide")
+                elif not g.IsClosed and not (g.Faces.QuadCount == 0 and g.Faces.Count % 6 == 0):
+                    nus = g.GetNakedEdges()   # (les boutons du capitonnage sont de petits dômes ouverts)
+                    mauvais.append("ouvert (%d bords)" % (len(nus) if nus is not None else 0))
+        bb = obj.Geometry.GetBoundingBox(True)
+        return n, s, f, mauvais, bb
+
+    vue = doc.Views.ActiveView
+    vp = vue.ActiveViewport
+    camera = (vp.CameraLocation, vp.CameraTarget, vp.Camera35mmLensLength, vp.IsParallelProjection, vp.DisplayMode)
+
+    def capture(nom, bb, direction=(-0.55, 1.0, 0.6)):
+        if LEGER:
+            return
+        c = bb.Center
+        d = bb.Diagonal.Length
+        v = rg.Vector3d(direction[0], direction[1], direction[2])
+        v.Unitize()
+        vp.SetCameraLocations(c, c + v * d * 2.0)
+        vp.ZoomBoundingBox(bb)
+        vue.Redraw()
+        bmp = vue.CaptureToBitmap(System.Drawing.Size(1300, 800))
+        bmp.Save(os.path.join(SORTIE, nom + ".png"))
+
+    def poser(nom, cid, modele, reglages=None, vues=((-0.55, 1.0, 0.6),)):
+        t0 = time.time()
+        oid = GB.poser(doc, cid, GB.spec(modele), reglages, demander=False)
+        dt = time.time() - t0
+        if oid is None:
+            dire("%-34s | REFUSÉE" % nom)
+            return None
+        n, s, f, mauvais, bb = etat(oid)
+        dire("%-34s | %d pièces, %6d sommets, %6d faces | %.2f s | %s%s" % (
+            nom, n, s, f, dt, doc.Objects.FindId(oid).Attributes.GetUserString("Banquette"),
+            (" | DÉFAUT : " + ", ".join(mauvais)) if mauvais else ""))
+        for i, dvue in enumerate(vues):
+            capture(nom + ("" if i == 0 else "_%d" % (i + 1)), bb, dvue)
+        return oid
+
+    if not LEGER:
+        if vp.IsParallelProjection:
+            vp.ChangeToPerspectiveProjection(True, 50.0)
+        mode = Rhino.Display.DisplayModeDescription.FindByName("Shaded")
+        if mode is not None:
+            vp.DisplayMode = mode
+
+    AV, DOS = (-0.55, 1.0, 0.6), (0.6, -1.0, 0.7)
+    HAUT = (0.0, 0.05, 1.0)
+    # 1. Les modèles sur une droite, un L et une courbe libre
+    for modele, court in (("Brasserie capitonnée", "brasserie"), ("Art déco cannelée", "artdeco"),
+                          ("Japandi sur socle bois", "japandi"), ("Dossier haut de restaurant", "hautdossier"),
+                          ("Vague (modulée)", "vague")):
+        poser("modele_%s_droite" % court, droite(), modele)
+        poser("modele_%s_L" % court, el(), modele, vues=(AV, HAUT))
+        poser("modele_%s_libre" % court, libre(), modele, vues=(AV, HAUT))
+    poser("modele_annees70_fer_a_cheval", fer_a_cheval(), "Fer à cheval années 70", vues=(AV, HAUT))
+    poser("modele_annees70_L", el(4.0, 3.2), "Fer à cheval années 70", vues=(AV, HAUT))
+    poser("modele_annees70_libre", libre(), "Fer à cheval années 70", {"inverser": 1}, vues=(DOS, HAUT))
+    poser("modele_hautdossier_U", u(), "Dossier haut de restaurant", vues=(AV, HAUT))
+    poser("modele_artdeco_cercle_dehors", cercle(), "Art déco cannelée", {"inverser": 1}, vues=(AV, HAUT))
+    poser("modele_japandi_pieds", droite(), "Japandi sur socle bois", {"appui": "pieds", "hauteur_socle": 0.18})
+
+    # 2. Angles : les quatre options, angle rentrant puis sortant
+    for ang, _lab in GB.ANGLES:
+        for inv in (0, 1):
+            poser("angle_%s_%s" % (ang, "sortant" if inv else "rentrant"), el(), "Brasserie capitonnée",
+                  {"angle": ang, "inverser": inv, "debut": "droite", "fin": "droite"},
+                  vues=((DOS if inv else AV), HAUT))
+
+    # 3. Bouts : les cinq options (même bout au début et à la fin)
+    for bout, _lab in GB.BOUTS:
+        poser("bout_%s" % bout, droite(3.0), "Art déco cannelée", {"debut": bout, "fin": bout}, vues=(AV, (0.9, 0.6, 0.5)))
+
+    # 4. Refus expliqués
+    x, y = origine()
+    refus = [
+        ("courbe en pente", rg.LineCurve(P3(x, y, 0), P3(x + 3, y, 0.4))),
+        ("courbe gauche", rg.Curve.CreateInterpolatedCurve([P3(x, y, 0), P3(x + 1, y + 1, 0.3), P3(x + 2, y, 0), P3(x + 3, y + 1, 0.5)], 3)),
+        ("courbe trop courte", rg.LineCurve(P3(x, y), P3(x + 0.3, y))),
+        ("courbe en huit", rg.PolylineCurve([P3(x, y), P3(x + 3, y + 2), P3(x + 3, y), P3(x, y + 2)])),
+        ("arc de 40 cm, assise dedans", rg.ArcCurve(rg.Arc(rg.Circle(P3(x, y), 0.4 * k), math.pi))),
+        ("baïonnette de 50 cm", rg.PolylineCurve([P3(x, y), P3(x + 2, y), P3(x + 2, y + 0.5), P3(x + 4, y + 0.5)])),
+    ]
+    for nom, geo in refus:
+        cid = courbe(geo)
+        trace, _o, r = GB.lire_courbe(doc, doc.Objects.FindId(cid).Geometry)
+        if not r:
+            v = core.defaults_of(GB.spec()["tabs"], [])
+            v["trace"] = trace
+            r = GB._plan(v, False)["refus"]
+        dire("refus %-28s | %s" % (nom, r or "ACCEPTÉE (anormal)"))
+
+    # 5. Régénération : la courbe change, la banquette suit (même objet)
+    x, y = origine()
+    cid = courbe(rg.PolylineCurve([P3(x, y), P3(x + 3, y), P3(x + 3, y + 2)]))
+    oid = poser("regen_avant", cid, "Art déco cannelée")
+    if oid is not None:
+        bb0 = doc.Objects.FindId(oid).Geometry.GetBoundingBox(True)
+        n0 = GB.recalculer(doc)
+        doc.Objects.Replace(cid, rg.PolylineCurve([P3(x + 0.5, y + 0.3), P3(x + 4.5, y + 0.3), P3(x + 4.5, y + 3.3)]))
+        t0 = time.time()
+        n1 = GB.recalculer(doc, [cid])
+        o2 = doc.Objects.FindId(oid)
+        bb1 = o2.Geometry.GetBoundingBox(True) if o2 is not None else bb0
+        dire("régénération : %d refaite(s) sans changement (attendu 0), %d après changement (attendu 1), même objet : %s, "
+             "boîte x %.2f..%.2f -> %.2f..%.2f m, %.2f s"
+             % (n0, n1, o2 is not None, bb0.Min.X / k - x, bb0.Max.X / k - x, bb1.Min.X / k - x, bb1.Max.X / k - x,
+                time.time() - t0))
+        capture("regen_apres", bb1)
+        obj = doc.Objects.FindId(oid)
+        dire("textes utilisateur : %s = %s ; GDL_ID = %s ; GDL_PARAMS : %d caractères" % (
+            GB.LIEN, obj.Attributes.GetUserString(GB.LIEN), obj.Attributes.GetUserString(core.USER_ID),
+            len(obj.Attributes.GetUserString(core.USER_PARAMS) or "")))
+
+    # 6. Fenêtre : onglets et cibles de modulation (sans l'ouvrir)
+    sp = GB.spec("Vague (modulée)")
+    dire("onglets : %s ; cibles : %s" % ([t for t, _p in sp["tabs"]], [c[0] for c in GB.cibles({})[0][2]]))
+    dire("sélecteur : %s" % sorted(GB.familles()[GB.CATEGORIE][GB.FAMILLE], key=lambda e: e[0])[0:1])
+
+    if not LEGER:   # vue d'ensemble
+        boite = rg.BoundingBox.Empty
+        for o in doc.Objects:
+            if o.Id not in avant_objets:
+                boite.Union(o.Geometry.GetBoundingBox(True))
+        capture("ensemble", boite, (-0.3, -0.6, 1.0))
+except Exception:
+    dire("ERREUR\n" + traceback.format_exc())
+finally:
+    try:
+        if not LEGER:
+            vp.SetCameraLocations(camera[1], camera[0])
+            if camera[3]:
+                vp.ChangeToParallelProjection(True)
+            vp.Camera35mmLensLength = camera[2]
+            vp.DisplayMode = camera[4]
+        for o in list(doc.Objects):
+            if o.Id not in avant_objets:
+                doc.Objects.Delete(o, True)
+        for _passe in range(5):
+            for d in list(doc.InstanceDefinitions):
+                if d is not None and not d.IsDeleted and d.Id not in avant_defs and not d.InUse(0):
+                    doc.InstanceDefinitions.Delete(d.Index, True, True)
+        doc.Layers.Delete(calque, True)
+        restes = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Id not in avant_defs]
+        dire("Nettoyage : %d objets avant, %d maintenant ; définitions restantes : %s" % (
+            len(avant_objets), len(list(doc.Objects)), restes))
+        doc.Views.Redraw()
+    except Exception:
+        dire("ERREUR au nettoyage\n" + traceback.format_exc())
+    ecrire_journal()
