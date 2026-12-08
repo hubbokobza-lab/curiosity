@@ -96,6 +96,61 @@ L'objet garde :
 
 En rouvrant ses options (objet sélectionné, commande Curiosity), on relit la courbe si elle a changé ; si elle a été effacée, on garde le contour mémorisé.
 
+## Mobilier de la bibliothèque (08/12)
+
+Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier ? ». Commit `f12047b`.
+
+- **Tout objet de la bibliothèque est disposable.** Dans « Choisir un bloc… », on prend n'importe lequel des objets gardés au tri et on laisse « Tailles » vide : l'objet est exécuté à ses réglages par défaut et sa boîte donne son encombrement. Il est posé à sa taille (une seule définition, mise à l'échelle si la taille est modulée). Avec des tailles saisies, il est mis à la taille de sa place, comme avant.
+- **Cinq éléments, de A à E** (B à E en réglages avancés). Chacun a sa part dans le mélange ; une part nulle n'est jamais tirée au hasard, mais elle peut être choisie par la modulation.
+- **Mode « le long du contour »** (`gdl_emprise.contour`) :
+  - chaque élément est adossé au bord, face (−Y) vers l'intérieur ;
+  - réglages : pas (0 : largeur + écart), écart, retrait du mur, marge aux angles, **passage libre** devant chaque élément ;
+  - la bande de passage doit rester dans l'emprise et ne toucher aucun autre élément. Un élément qui ne tient pas (angle, côté trop court) est essayé plus loin, tous les 5 cm ;
+  - sens du tracé indifférent. Refusé sur un mur, avec un message.
+- **Groupes** : les dispositions existantes (`gdl_dispositions` : table et chaises autour, table ronde, canapé et fauteuils face à face avec table basse, lit et chevets, postes de travail…) sont proposées comme éléments (« Groupe : … »), à leurs réglages de départ. Posés en mode serré, ils ne se chevauchent pas, et l'écart entre éléments devient le passage libre entre groupes. L'orientation est celle du groupe : avant vers −Y.
+- **Modulation** (`M.cible`, portée de `docs/modulation-interface.md` §3) :
+
+  | Mode | Réglages modulables |
+  |---|---|
+  | Contour | pas, écart, retrait, rotation (±15° par 5°), choix de l'objet |
+  | Serré | écart, taille, choix |
+  | Semis | densité, distance, taille, rotation, choix |
+
+  - **Choix de l'objet** : un entier, 1 = A, 2 = B… Hors de la portée d'un branchement, le tirage du mélange reprend.
+  - **u** : le long du contour, c'est l'abscisse sur le périmètre (de 0 à 1) ; l'étendue « de u … à … » de la portée y prend donc son sens.
+  - En mode serré, la place n'est pas connue au moment du choix : le choix y suit le numéro de l'élément (séquenceurs, euclidien, « un sur n »), pas la position.
+- **Nouvelles variantes** : « Tables et chaises en groupes », « Salons », « Mobilier le long des murs ».
+
+### Les trois besoins des cadres
+
+| Besoin | Couvert ? |
+|---|---|
+| Un objet différent par élément | **Oui** : mélange A à E avec parts, et choix modulé (motif A B A B, euclidien, rampe par zone). |
+| Des réglages modulés par élément | **En partie** : taille, rotation, écart et couleur, oui. Les réglages propres d'un élément de générateur (baguette, passe-partout) ne le sont pas : `objet(dims, reglages)` reçoit des réglages fixes. Il faudrait passer les valeurs modulées dans `reglages`. |
+| Le mode salon | **En partie** : il existe, mais tient le plus souvent sur une seule rangée. La composition sur plusieurs rangées autour d'une pièce maîtresse n'est pas faite. |
+
+### Vérifié hors Rhino seulement
+
+`tools/test_emprise.py` vérifie :
+
+- **Contour**, sur une pièce rectangulaire (sens direct), une pièce en L (sens horaire) et un triangle, avec un passage de 0,6 et de 1,2 m :
+  - de 4 à 8 éléments ;
+  - aucun chevauchement, passage compris ;
+  - aucun débord ;
+  - le milieu du dos est sur le mur à 1 mm près.
+- **Choix modulé** : un séquenceur « 0 1 » donne bien A B A B…
+- **Pas modulé** : une rampe de 0,8 à 2 m donne 0,8 → 1,1 m le long du premier côté.
+
+**Pas vu dans Rhino.** Le 08/12 à 8 h 22, le verrou était libre, mais Rhino n'était pas ouvert : le pont Almond refusait la connexion et aucun Rhino ne tournait. Je n'en ai pas lancé. Le script d'essai est prêt (essais à x < −50 m, calque à soi, tout retiré ensuite) : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py`. Il pose :
+
+- contour dans une pièce en L avec Canapé 27 et Fauteuil 1 27 ;
+- groupes de tables en grille ;
+- salons tassés ;
+- Vitrine 27 à sa taille ;
+- choix A/B modulé ;
+- une surface plane comme emprise ;
+- la végétation sans contact.
+
 ## (a) Ce qui marche
 
 ### Vu dans Rhino 9
@@ -157,6 +212,8 @@ Remplissage du mur 4 × 2,5 m :
 - **Une surface plane comme emprise** : non essayée (seulement des courbes).
 - **Un élément de générateur branché** (`gen:`) : aucune branche n'en fournit encore. Le chemin est écrit, mais pas exercé.
 
+- **Mobilier (08/12)** : le mode contour, les groupes, les objets à leur taille et le choix modulé n'ont pas été vus dans Rhino. Ni le temps d'exécution des groupes, ni leur boîte mesurée avec des chaises de part et d'autre, ne sont connus.
+
 ## (d) Tests pour Hubert
 
 1. **Cadres au mur.**
@@ -178,3 +235,14 @@ Remplissage du mur 4 × 2,5 m :
 6. **Refus et retour en arrière.**
    - Gestes : lancer la disposition sur une courbe ouverte.
    - On doit voir : « La courbe n'est pas fermée… ». Puis, sur une disposition posée, Ctrl+Z (Cmd+Z) : elle doit disparaître en un pas.
+7. **Mobilier le long des murs.**
+   - Gestes : tracer au sol une pièce en L. Lancer Curiosity → Dispositions mobilier → Disposition dans une emprise → « Mobilier le long des murs ». Cliquer la courbe.
+   - On doit voir : canapés et fauteuils dos aux murs, tournés vers la pièce, à leur taille, avec au moins 90 cm libres devant eux.
+   - Ensuite : onglet Contour → Passage 1,5 m. Il y en a moins, surtout dans l'angle intérieur.
+8. **Groupes de tables.**
+   - Gestes : tracer un rectangle de 12 × 8 m. Choisir « Tables et chaises en groupes ».
+   - On doit voir : des tables entourées de leurs chaises, en grille, à 1 m les unes des autres.
+   - Ensuite : Éléments → Élément A → « Choisir un bloc… » → un autre « Groupe : … » ou un objet de la bibliothèque, tailles vides.
+9. **Choix modulé.**
+   - Gestes : sur la variante contour, onglet Modulation : un module « Pas » avec les valeurs « 0 1 », branché sur Disposition · Objet choisi.
+   - On doit voir : canapé, fauteuil, canapé, fauteuil… le long des murs.

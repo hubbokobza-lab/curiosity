@@ -126,7 +126,14 @@ Les éléments d'un générateur n'ont rien à prévoir pour :
 
 Tout est porté par la disposition. L'objet posé garde l'id de sa courbe (texte utilisateur « Curiosity Emprise ») et ses réglages ; en rouvrant ses options (objet sélectionné, commande Curiosity), on relit la courbe si elle a changé.
 
-## 6. Essayer sans Rhino
+## 6. Autres éléments, sans rien déclarer
+
+- **Objet de la bibliothèque** : à sa propre taille, quand on laisse « Tailles » vide. Son encombrement est la boîte de l'objet exécuté à ses réglages par défaut.
+- **Groupe de `gdl_dispositions`** (`groupe:<type>`, par exemple `groupe:table_rect`) : posé comme un seul élément.
+- **Choix modulé** : le réglage modulable « choix » (1 = A … 5 = E) impose l'élément à chaque place.
+- **Le long du contour** : `gdl_emprise.contour(poly, tirer, pas, retrait, ecart, marge, passage, …)`, avec `tirer(rng, i, x, y, u) -> (type, largeur, profondeur)`, rend `[(type, cx, cy, rotation, largeur, profondeur)]`. Son `reglage` reçoit un 6ᵉ argument, `u` : l'abscisse sur le contour.
+
+## 7. Essayer sans Rhino
 
 Le placement se teste en Python pur :
 
