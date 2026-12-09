@@ -56,6 +56,8 @@ import gdl_pieds
 _reload(gdl_pieds)
 import gdl_corniches
 _reload(gdl_corniches)
+import gdl_moulure
+_reload(gdl_moulure)
 import gdl_cuisine_plan
 _reload(gdl_cuisine_plan)
 import gdl_cuisine
@@ -100,6 +102,8 @@ def _spec_du_choix(choix):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith(gdl_pieds.PREFIX):
         return gdl_pieds.spec(choix[len(gdl_pieds.PREFIX):])
+    if choix.startswith(gdl_moulure.PREFIX):
+        return gdl_moulure.spec(choix[len(gdl_moulure.PREFIX):])
     if choix.startswith(gdl_corniches.PREFIX):
         return gdl_corniches.spec(choix[len(gdl_corniches.PREFIX):])
     if choix.startswith("MAIN:"):
@@ -133,7 +137,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_corniches):  # générateurs sur une courbe (ou une emprise)
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure):  # générateurs sur une courbe (ou une emprise)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -148,9 +152,9 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID):
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID, gdl_moulure.ID):
         # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps, une cuisine, une disposition dans une emprise, des pieds ou une corniche "
+        rs.MessageBox("Un garde-corps, une cuisine, une disposition dans une emprise, des pieds ou une moulure "
                       "se posent sur une courbe : lancez Curiosity sans sélection.")
         return None
     if "maillage" in new:
@@ -212,6 +216,9 @@ def main():
             return
         if nom == gdl_pieds.ID:
             gdl_core.edit_object(gdl_pieds.spec(), oid)
+            return
+        if nom == gdl_moulure.ID:
+            gdl_core.edit_object(gdl_moulure.spec(), oid)
             return
         if nom == gdl_corniches.ID:
             gdl_core.edit_object(gdl_corniches.spec(), oid)

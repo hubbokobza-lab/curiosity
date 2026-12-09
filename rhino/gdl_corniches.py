@@ -275,6 +275,56 @@ class Profil(object):
         return [_courbe(s, o, ex * self.saillie, ey * self.hauteur, 0.0) for s in self.unite]
 
 
+class ProfilLibre(Profil):
+    """Profil dessiné par l'utilisateur : segments en mètres autour du point d'accroche (0, 0), à l'échelle
+    donnée. segments : [{"d": degré, "k": noeuds, "w": poids, "p": [[x, y], …]}] (voir decrire_profil)."""
+    def __init__(self, segments, echelle=1.0):
+        self.cle, self.renverse, self.gradins = "libre", False, 0
+        self.hauteur = self.saillie = float(echelle or 1.0)
+        self.unite = []
+        for g in segments:
+            pts = [(float(p[0]), float(p[1])) for p in g["p"]]
+            if int(g["d"]) == 1 and len(pts) == 2:
+                self.unite.append(("l", pts[0], pts[1]))
+            else:
+                self.unite.append(("n", (int(g["d"]), list(g["k"]), list(g["w"]))) + tuple(pts))
+
+
+def decrire_profil(crv, accroche, k=1.0):
+    """Courbe fermée et plane dessinée par l'utilisateur -> (segments en mètres, None) ou (None, refus).
+    accroche : point du dessin qui se posera sur la courbe d'appui. Dessinée à plat (vue de dessus) : x du
+    dessin = saillie, y = hauteur. Dessinée debout : l'horizontale du plan = saillie, z = hauteur."""
+    if crv is None or not crv.IsClosed:
+        return None, "le profil doit être une courbe fermée."
+    ok, plan = crv.TryGetPlane(1e-3 * k)
+    if not ok:
+        return None, "le profil doit être une courbe plane."
+    n = plan.Normal
+    if abs(n.Z) > 0.7:
+        u, v = rg.Vector3d.XAxis, rg.Vector3d.YAxis
+    else:
+        v = rg.Vector3d.ZAxis
+        u = _unit(rg.Vector3d.CrossProduct(v, n))
+        if u.X < -1e-9 or (abs(u.X) <= 1e-9 and u.Y < 0):
+            u = -u
+    morceaux = crv.DuplicateSegments()
+    if morceaux is None or len(morceaux) == 0:
+        morceaux = [crv]
+    segs = []
+    for m in morceaux:
+        nc = m.ToNurbsCurve()
+        if nc is None:
+            return None, "profil impossible à lire."
+        pts, poids = [], []
+        for i in range(nc.Points.Count):
+            cp = nc.Points[i]
+            d = cp.Location - accroche
+            pts.append([round((d * u) / k, 6), round((d * v) / k, 6)])
+            poids.append(round(cp.Weight, 9))
+        segs.append({"d": nc.Degree, "k": [round(x, 9) for x in nc.Knots], "w": poids, "p": pts})
+    return segs, None
+
+
 def profil(cle, hauteur=None, saillie=None, renverse=False, gradins=None):
     return Profil(cle, hauteur, saillie, renverse, gradins)
 
@@ -288,6 +338,15 @@ def _courbe(seg, P, mx, my, y0):
     """Segment de profil posé dans l'espace : point (x, y) -> P + x·mx + (y + y0)·my."""
     if seg[0] == "l":
         return rg.LineCurve(_pt(seg[1], P, mx, my, y0), _pt(seg[2], P, mx, my, y0))
+    if seg[0] == "n":   # courbe quelconque (profil dessiné) : ("n", (degré, noeuds, poids), points…)
+        deg, noeuds, poids = seg[1]
+        pts = seg[2:]
+        nc = rg.NurbsCurve(3, True, deg + 1, len(pts))
+        for i, q in enumerate(pts):
+            nc.Points.SetPoint(i, _pt(q, P, mx, my, y0), poids[i])
+        for i, kv in enumerate(noeuds):
+            nc.Knots[i] = kv
+        return nc
     nc = rg.NurbsCurve(3, True, 3, 3)
     for i, w in enumerate((1.0, W, 1.0)):
         nc.Points.SetPoint(i, _pt(seg[1 + i], P, mx, my, y0), w)
@@ -431,8 +490,8 @@ def corniche(courbe, profil="doucine", hauteur=None, saillie=None, emploi="corni
     acc0, renv0, cote0 = _EMPLOI.get(emploi, _EMPLOI["corniche"])
     accroche = accroche or acc0
     renverse = renv0 if renverse is None else bool(renverse)
-    pr = Profil(profil, hauteur, saillie, renverse, gradins)
-    couleur = couleur or CATALOGUE[profil]["couleur"]
+    pr = profil if isinstance(profil, Profil) else Profil(profil, hauteur, saillie, renverse, gradins)
+    couleur = couleur or (CATALOGUE[pr.cle]["couleur"] if pr.cle in CATALOGUE else PLATRE)
     haut = _unit(_v(tr["haut"]))
     clos = bool(tr.get("ferme"))
     decalage = borner("decalage", decalage or 0.0)
