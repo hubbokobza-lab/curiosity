@@ -143,6 +143,14 @@ namespace Curiosity
         protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("fenetre.py");
     }
 
+    /// CuriosityIFC : importe un fichier IFC en maillages rangés par classe, avec leurs propriétés (Rhino 8 et 9).
+    [CommandStyle(Style.ScriptRunner)]
+    public class IfcCommand : Command
+    {
+        public override string EnglishName => "CuriosityIFC";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("gdl_ifc.py");
+    }
+
     /// CuriosityMiseAJour : vérifie tout de suite la dernière version des objets sur GitHub.
     [CommandStyle(Style.ScriptRunner)]
     public class MiseAJourCommand : Command

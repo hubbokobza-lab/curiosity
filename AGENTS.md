@@ -4,7 +4,7 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
-Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte deux choses : une **bibliothèque d'objets paramétriques** (les objets GDL d'Archicad, lus par un interpréteur écrit en Python) et des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtres et portes, moulures, cuisine, dispositions, végétation). Un objet posé garde ses réglages et se régénère quand on le modifie.
+Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte deux choses : une **bibliothèque d'objets paramétriques** (les objets GDL d'Archicad, lus par un interpréteur écrit en Python) et des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtres et portes, moulures, banquette, cuisine, dispositions, végétation), plus un **import IFC**. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
 
@@ -12,11 +12,11 @@ Le dépôt a trois étages. **Regarder la bonne branche avant de conclure qu'une
 
 | Branche | Contenu | Règle |
 |---|---|---|
-| `main` | Ce qui est publié : interpréteur, bibliothèque, sélecteur, plugin. Peu de générateurs. | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
-| `recette` | `main` plus les branches de travail réunies, pour tout essayer d'un coup. C'est là que vit l'essentiel du code des générateurs. | Reconstruite par fusion des branches ; ne pas y développer directement. |
-| une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche, puis est fusionné dans `recette`. |
+| `main` | Ce qui est publié ou en cours de publication : interpréteur, bibliothèque, sélecteur, plugin, et depuis le 28/12/2026 tous les générateurs de `recette` (plugin 0.4.0). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
+| `recette` | `main` plus les branches de travail réunies, pour tout essayer d'un coup avant de fusionner dans `main`. | Reconstruite par fusion des branches ; ne pas y développer directement. |
+| une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `ifc`, `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche, puis est fusionné dans `recette`. |
 
-État au 28/12/2026 : les modulateurs sont retirés de l'interface (le code reste, voir §8) ; le lien « l'objet suit sa courbe » n'existe que sur `escaliers` ; `tables` et `armoire` ne sont pas commencées ; le mobilier de `catalogue` n'est pas dans `recette`.
+État au 28/12/2026 : `recette` et `ifc` sont fusionnées dans `main` ; le plugin 0.4.0 est sur le serveur de test du Gestionnaire de paquets, pas encore public ; presque rien n'a été essayé à la main (voir `diag.html`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; le lien « l'objet suit sa courbe » n'existe que sur `escaliers` ; `tables` et `armoire` ne sont pas commencées ; le mobilier de `catalogue` n'est pas dans `recette`.
 
 ## 3. Architecture
 
@@ -47,22 +47,28 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 
-### 3.3 Les générateurs (branche `recette`)
+### 3.3 Les générateurs
 
 | Générateur | Module | Entrée | Note |
 |---|---|---|---|
 | Garde-corps | `gdl_garde_corps.py` | courbe | `docs/revue-garde-corps.md` |
 | Mur-rideau, boiseries | `gdl_mur_rideau.py` | surface ou mur | `docs/revue-mur-rideau.md` |
 | Escalier | `escalier.py`, `escalier_plan.py` | ligne de foulée | `docs/revue-escaliers.md` |
-| Fenêtres, portes | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
+| Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
+| Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
 | Pieds de meuble | `gdl_pieds.py` | contour | `docs/pieds-corniches-interface.md` |
-| Banquette | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
+| Banquette (pinceau de motif : courant, angle, début, fin) | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
 | Cuisine | `gdl_cuisine.py`, `gdl_cuisine_plan.py` | courbe | `docs/generateur-cuisine.md` |
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
+| Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
+
+**N'importe quel bloc du dessin comme élément.** Mur-rideau (panneau, montant, traverse), garde-corps (poteau, barreau, panneau, main courante, lisse) et banquette (motif courant, angle, bouts) acceptent un bloc du fichier, ou des objets désignés convertis en bloc, à la place du composant par défaut. `gdl_ajuste_bloc.py` fait l'ajustement commun : `boite(idef)`, `case(bb, largeur, hauteur, mode)` pour remplir une case, `barre(bb, longueur)` pour une pièce longue ; la phrase à montrer à l'utilisateur est `CONVENTION`. Le long d'une courbe, l'ajustement (étirer, espacer, couper) vient de `gdl_moulure.py`. Un bloc n'est jamais obligatoire : sans bloc désigné, l'outil se replie sur le composant par défaut et le dit.
+
+**Fenêtre dans un mur.** L'outil lit la bibliothèque FRA-SUI d'Archicad là où elle est installée (dossier `hsf/` du poste de développement ou dossier de données de Curiosity) ; ses sources ne sont **jamais** dans git ni dans une publication (macros en CC BY-ND). Si elle manque, un message dit quoi faire. Une copie du mur d'origine est rangée dans l'objet mur (`gdl_mur_hote.py`) ; le mur visible est l'origine moins les trous des fenêtres présentes, recalculé quand une fenêtre est modifiée, déplacée, copiée ou supprimée.
 
 Convention de découpage : le **calcul** est dans un module en Python pur (`*_plan.py`, `gdl_emprise.py`, `gdl_vegetation_formes.py`), testable sans Rhino ; la **pose** est dans le module `gdl_*.py` correspondant.
 
@@ -119,7 +125,7 @@ Dans Rhino, les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écri
 - **Sélection d'une surface** : elle doit ouvrir le sélecteur normal (végétation, cadres et mur-rideau s'y posent tous). Ne pas l'attribuer d'office à un générateur.
 - **Modulateurs** : `gdl_modulation.py` et sa fenêtre existent toujours, cachés par `MODULATION_VISIBLE` dans `gdl_modulation_fenetre.py` (variable d'environnement `CURIOSITY_MODULATION=1` pour les revoir). Les objets posés avec une modulation la gardent. Ne pas s'en servir dans du code nouveau.
 - **Booléens** : calculés par Rhino ; quand l'un échoue, la pièce est gardée entière. Un solide ouvert vient souvent de là.
-- **Portes et fenêtres** : leur repère GDL a x le long du mur, y vers le haut, z dans l'épaisseur ; `gdl_mur.py` fait la pose et le perçage. Le trou n'est pas recalculé quand on change la largeur d'un objet posé.
+- **Portes et fenêtres** : leur repère GDL a x le long du mur, y vers le haut, z dans l'épaisseur ; `gdl_mur.py` fait la pose et le perçage. Pour une porte ou une fenêtre de la bibliothèque, le trou n'est pas recalculé quand on change la largeur d'un objet posé ; l'outil « Fenêtre dans un mur » (§3.3), lui, le refait.
 - **Luminaires suspendus** : leur origine est au plafond (`gdl_plafond.py`).
 - **Annulation** : ne jamais lancer `_Undo` par script dans le document d'un utilisateur.
 
@@ -127,9 +133,17 @@ Dans Rhino, les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écri
 
 Quand un agent pilote un Rhino ouvert par un utilisateur : travailler loin de l'origine sur un calque à son nom, tout effacer en partant, ne rien supprimer qui ne soit à soi, ne pas changer les vues, ne pas ouvrir de fichier ni laisser de fenêtre modale ouverte, ne jamais tuer le processus. Si plusieurs agents partagent le même Rhino, un seul à la fois.
 
+Règles tirées d'un incident du 28/12/2026 :
+
+- **Nettoyer par identifiants.** Un script d'essai note l'identifiant de chaque objet, bloc, calque et matériau qu'il crée, et ne supprime que ceux-là. Jamais « tout ce qui est apparu depuis le début ».
+- **Aucune question en ligne de commande** dans un script d'essai : une question restée ouverte bloque Rhino et avale la commande suivante.
+- **Passages courts** (dix minutes au plus), et vérifier que la commande est finie avant de rendre la main à un autre agent.
+- **Compter les objets vivants** : `doc.Objects.Count` inclut les objets supprimés ; utiliser `GetObjectList` avec des réglages explicites.
+- Relever le document, la vue active et le cadrage avant, et les comparer après.
+
 ## 10. Ce qui revient à l'éditeur
 
-La fusion dans `main`, la publication du paquet Rhino et des objets ([PUBLIER.md](PUBLIER.md)), et toute décision sur les droits (objets d'éditeurs, mobilier inspiré de modèles existants). Un agent prépare et signale ; il ne publie pas.
+La fusion dans `main`, la publication du paquet Rhino et des objets ([PUBLIER.md](PUBLIER.md)), et toute décision sur les droits (objets d'éditeurs, mobilier inspiré de modèles existants). Un agent prépare et signale ; il ne publie que sur demande explicite de l'éditeur, et d'abord sur le serveur de test (`tools/paquet.sh --test`).
 
 ## 11. Où lire ensuite
 

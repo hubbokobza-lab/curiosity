@@ -1,6 +1,6 @@
 # Import IFC
 
-Première version, branche `ifc`, 28/12/2026. **Rhino 8 et 9 seulement.** Lecture vérifiée hors Rhino ; pose vérifiée par script dans Rhino 9.2 sur Mac, avec l'exemple de 4 éléments. Pas encore essayés : la commande à la main (choix du fichier, réglages, téléchargement), un vrai fichier dans Rhino, Rhino 8, Windows.
+Première version, 28/12/2026 (plugin 0.4.0). **Rhino 8 et 9 seulement.** Lecture vérifiée hors Rhino ; pose vérifiée par script dans Rhino 9.2 sur Mac, avec l'exemple de 4 éléments. Pas encore essayés : la commande à la main (choix du fichier, réglages, téléchargement), un vrai fichier dans Rhino, Rhino 8, Windows.
 
 ## Ce que fait l'import
 
@@ -21,13 +21,7 @@ Première version, branche `ifc`, 28/12/2026. **Rhino 8 et 9 seulement.** Lectur
 
 ## Les gestes
 
-1. Dans Rhino 9 (ou 8), taper :
-
-   ```
-   _-RunPythonScript "/Volumes/PartageBouchaud/04-PRODUCTION/HORSPISTE/HORSPISTE-BOA/En-cours/BRAINSTORM/IA/261204 curiosity/branches/ifc/rhino/gdl_ifc.py"
-   ```
-
-   Pour s'en servir souvent, en faire un alias (`IFC`) dans les préférences de Rhino, précédé de `! `.
+1. Dans Rhino 9 (ou 8), lancer la commande `CuriosityIFC` (plugin 0.4.0 ou plus). Avec un plugin plus ancien : `_-RunPythonScript "<dossier Curiosity>/rhino/gdl_ifc.py"`.
 2. La première fois, accepter le téléchargement d'IfcOpenShell. Rhino ne répond pas pendant ce temps.
 3. Choisir le fichier.
 4. Régler au besoin **ParEtage** et **Ignorer**, puis Entrée. Échap arrête l'import ; ce qui est déjà posé reste.
