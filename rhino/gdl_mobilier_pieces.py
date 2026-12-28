@@ -12,8 +12,7 @@
     table_plateau     table à plateau, piètement de fer croisé       réglages : diamètre, hauteur
     enfilade_lamelles enfilade à portes à lamelles                   réglage : longueur
 
-Matériaux de rendu : MATERIAUX les associe aux couleurs ; habiller(doc, attributs, rgb) les pose.
-Textures de bois : TEXTURES, images dessinées par tools/textures_bois.py ; fil() pose leurs coordonnées.
+Couleurs, matériaux et images : gdl_matieres. fil() pose les coordonnées des bois débités.
 
 La correspondance avec les photos est tenue à part, hors du dépôt.
 
@@ -22,75 +21,20 @@ Y profondeur avec l'avant en y = 0, Z hauteur, maillages fermés, trois niveaux 
 Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
 """
 from __future__ import division, print_function, absolute_import
-import io
 import math
 import Rhino.Geometry as rg
 import os
 import gdl_mobilier
 from gdl_mobilier import tube, anneau, _fini, DETAILS
-from gdl_mobilier import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE
+from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, BOULE,
+                          METAL, OPALE, CHENE_CLAIR, CERISIER, NOYER_FONCE, TISSU_GRIS, INOX,
+                          ACIER_NOIR, STRATIFIE, FEUTRE, LAITON, TRAVERTIN, NOYER_FIL, NOYER_RAMAGES,
+                          habiller, plaquer_tout)
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp5"
+VERSION = "mobp6"
 
-CHROME = (196, 200, 204)
-CUIR_NOIR = (34, 34, 36)
-CAOUTCHOUC = (28, 28, 28)
-LAINE = (200, 196, 189)
-PLISSE = (198, 172, 226)
-CORDON = (242, 238, 246)
-BOULE = (150, 92, 46)
-METAL = (120, 118, 114)
-OPALE = (250, 246, 236)
-CHENE_CLAIR = (201, 164, 126)
-CERISIER = (205, 158, 108)
-NOYER_FONCE = (98, 62, 40)
-TISSU_GRIS = (176, 176, 173)
-INOX = (178, 179, 177)
-ACIER_NOIR = (30, 30, 31)
-STRATIFIE = (112, 113, 115)
-FEUTRE = (236, 236, 230)
-LAITON = (184, 143, 80)
-TRAVERTIN = (222, 208, 186)
-NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
-NOYER_RAMAGES = (164, 122, 80)
-
-# Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
-# nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
-MATERIAUX = {
-    CHROME: ("Métal chromé", 1.0, 0.10, 1.0, 0.0),
-    INOX: ("Inox brossé", 1.0, 0.34, 1.0, 0.0),
-    LAITON: ("Laiton brossé", 1.0, 0.28, 1.0, 0.0),
-    METAL: ("Métal mat", 1.0, 0.50, 1.0, 0.0),
-    ACIER_NOIR: ("Acier laqué noir", 0.0, 0.35, 1.0, 0.0),
-    CUIR_NOIR: ("Cuir noir", 0.0, 0.52, 1.0, 0.0),
-    CAOUTCHOUC: ("Caoutchouc", 0.0, 0.85, 1.0, 0.0),
-    LAINE: ("Tissu laine", 0.0, 1.0, 1.0, 0.0),
-    TISSU_GRIS: ("Tissu gris", 0.0, 1.0, 1.0, 0.0),
-    FEUTRE: ("Feutre", 0.0, 1.0, 1.0, 0.0),
-    PLISSE: ("Papier plissé", 0.0, 0.90, 1.0, 0.0),
-    CORDON: ("Cordon", 0.0, 0.90, 1.0, 0.0),
-    BOULE: ("Céramique vernissée", 0.0, 0.22, 1.0, 0.0),
-    OPALE: ("Verre opale", 0.0, 0.30, 1.0, 0.25),
-    CHENE_CLAIR: ("Chêne clair", 0.0, 0.65, 1.0, 0.0),
-    CERISIER: ("Bois miel", 0.0, 0.50, 1.0, 0.0),
-    NOYER_FONCE: ("Noyer foncé", 0.0, 0.48, 1.0, 0.0),
-    STRATIFIE: ("Stratifié mat", 0.0, 0.60, 1.0, 0.0),
-    TRAVERTIN: ("Travertin", 0.0, 0.65, 1.0, 0.0),
-    NOYER_FIL: ("Noyer de fil", 0.0, 0.55, 1.0, 0.0),
-    NOYER_RAMAGES: ("Noyer ramageux", 0.0, 0.55, 1.0, 0.0),
-    # pièces de gdl_mobilier
-    BOIS_FONCE: ("Hêtre teinté", 0.0, 0.38, 1.0, 0.0),
-    CANNAGE: ("Cannage", 0.0, 0.80, 1.0, 0.0),
-    CUIR: ("Cuir patiné", 0.0, 0.62, 1.0, 0.0),
-    PIED_FONCE: ("Bois noirci", 0.0, 0.45, 1.0, 0.0),
-    TISSU: ("Bouclette", 0.0, 1.0, 1.0, 0.0),
-    CHENE: ("Chêne", 0.0, 0.55, 1.0, 0.0),
-}
-
-TEXTURES = {NOYER_FIL: "noyer_fil.jpg", NOYER_RAMAGES: "noyer_ramages.jpg", CHENE_CLAIR: "chene_fil.jpg",
-            CERISIER: "cerisier_fil.jpg", NOYER_FONCE: "noyer_fonce_fil.jpg", BOIS_FONCE: "hetre_fil.jpg"}
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
 # côtés des tubes, points par mètre, pas des révolutions, points par boudin
@@ -552,92 +496,6 @@ def table_cannelee(dims, reglages):
 # ----------------------------------------------------------------------------
 # Matériaux de rendu
 # ----------------------------------------------------------------------------
-IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
-
-
-_COPIES = {}
-
-
-def image_locale(nom):
-    """Copie de l'image sur le poste, à côté des objets téléchargés : les fichiers Rhino la retrouvent
-    sans accès au dossier du module. À défaut, l'image du module.
-
-    Le nom porte l'empreinte du contenu : une image redessinée ne remplace pas celle des anciens fichiers."""
-    if nom in _COPIES and os.path.exists(_COPIES[nom]):
-        return _COPIES[nom]
-    source = os.path.join(IMAGES, nom)
-    try:
-        import hashlib
-        import gdl_sync
-        with io.open(source, "rb") as f:
-            contenu = f.read()
-        d = os.path.join(gdl_sync.dossier(), "textures")
-        if not os.path.isdir(d):
-            os.makedirs(d)
-        base, ext = os.path.splitext(nom)
-        copie = os.path.join(d, "%s_%s%s" % (base, hashlib.md5(contenu).hexdigest()[:8], ext))
-        if not os.path.exists(copie) or os.path.getsize(copie) != len(contenu):
-            with io.open(copie, "wb") as f:
-                f.write(contenu)
-        _COPIES[nom] = copie
-        return copie
-    except Exception:
-        return source
-
-
-def materiau(doc, rgb):
-    """Indice du matériau physique de cette couleur dans le document (créé au besoin), ou -1."""
-    fiche = MATERIAUX.get(tuple(int(q) for q in rgb))
-    if fiche is None:
-        return -1
-    import Rhino
-    nom, metal, rugosite, opacite, lumiere = fiche
-    nom = u"Curiosity - " + (nom if isinstance(nom, type(u"")) else nom.decode("utf-8"))
-    # Rhino recopie ensuite le matériau pour chaque morceau du bloc ; le panneau Matériaux n'en montre qu'un par nom
-    for m in doc.Materials:
-        if not m.IsDeleted and m.Name == nom:
-            return m.Index
-    m = Rhino.DocObjects.Material()
-    m.Name = nom
-    c = [q / 255.0 for q in rgb]
-    m.DiffuseColor = _couleur(rgb)
-    m.ToPhysicallyBased()
-    p = m.PhysicallyBased
-    p.BaseColor = Rhino.Display.Color4f(c[0], c[1], c[2], 1.0)
-    p.Metallic = metal
-    p.Roughness = rugosite
-    p.Opacity = opacite
-    if lumiere:
-        p.Emission = Rhino.Display.Color4f(c[0] * lumiere, c[1] * lumiere, c[2] * lumiere, 1.0)
-    image = TEXTURES.get(tuple(int(q) for q in rgb))
-    if image:
-        try:
-            t = Rhino.DocObjects.Texture()
-            t.FileName = image_locale(image)
-            m.SetTexture(t, Rhino.DocObjects.TextureType.PBR_BaseColor)
-            # Pour un fichier transmis : l'image entre dans la table du document. Rhino la ressort alors
-            # dans un dossier propre à chaque ouverture ; sans cela, le bois est noir dès la deuxième.
-            doc.Bitmaps.AddBitmap(t.FileName, True)
-        except Exception as ex:              # sans image, il reste la couleur unie
-            print("texture de bois indisponible : %s" % ex)
-    return doc.Materials.Add(m)
-
-
-def _couleur(rgb):
-    from System.Drawing import Color
-    return Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
-
-
-def habiller(doc, attributs, rgb):
-    """Pose couleur d'objet et matériau de rendu sur des attributs d'objet."""
-    import Rhino
-    attributs.ObjectColor = _couleur(rgb)
-    attributs.ColorSource = Rhino.DocObjects.ObjectColorSource.ColorFromObject
-    i = materiau(doc, rgb)
-    if i >= 0:
-        attributs.MaterialIndex = i
-        attributs.MaterialSource = Rhino.DocObjects.ObjectMaterialSource.MaterialFromObject
-    return attributs
 
 
 # ----------------------------------------------------------------------------
@@ -1140,7 +998,7 @@ def construire(cle, values=None):
         A = largeur_cadre(v.get("places") or 3)
     elif cle == "chaise_tube":
         Z = Z0 + float(v["hauteur_assise"]) - 0.488
-    return p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v)
+    return plaquer_tout(p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v))
 
 
 def spec(cle):

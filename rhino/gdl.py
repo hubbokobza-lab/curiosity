@@ -56,6 +56,8 @@ import gdl_mur
 _reload(gdl_mur)
 import gdl_plafond
 _reload(gdl_plafond)
+import gdl_matieres
+_reload(gdl_matieres)
 import gdl_mobilier
 _reload(gdl_mobilier)
 import gdl_mobilier_pieces

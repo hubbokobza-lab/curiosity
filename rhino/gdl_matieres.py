@@ -1,0 +1,250 @@
+# -*- coding: utf-8 -*-
+"""Matières du mobilier : couleurs, matériaux de rendu et images, en un seul endroit.
+
+Une pièce ne connaît que la couleur de chacun de ses morceaux. Ce module en déduit :
+- le matériau de rendu (MATERIAUX) et son image (TEXTURES), créés par habiller() ;
+- les coordonnées de texture, posées par plaquer_tout() à la fin de construire(). Un morceau dont la
+  fonction a déjà posé ses coordonnées, en mètres (tubes, bois débité), les garde.
+Images dessinées par tools/textures_bois.py et tools/textures_matieres.py ; aucune image extérieure.
+Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
+"""
+from __future__ import division, print_function, absolute_import
+import io
+import os
+import Rhino.Geometry as rg
+
+CHROME = (196, 200, 204)
+CUIR_NOIR = (34, 34, 36)
+CAOUTCHOUC = (28, 28, 28)
+LAINE = (200, 196, 189)
+PLISSE = (198, 172, 226)
+CORDON = (242, 238, 246)
+BOULE = (150, 92, 46)
+METAL = (120, 118, 114)
+OPALE = (250, 246, 236)
+CHENE_CLAIR = (201, 164, 126)
+CERISIER = (205, 158, 108)
+NOYER_FONCE = (98, 62, 40)
+TISSU_GRIS = (176, 176, 173)
+INOX = (178, 179, 177)
+ACIER_NOIR = (30, 30, 31)
+STRATIFIE = (112, 113, 115)
+FEUTRE = (236, 236, 230)
+LAITON = (184, 143, 80)
+TRAVERTIN = (222, 208, 186)
+NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
+NOYER_RAMAGES = (164, 122, 80)
+BOIS_FONCE = (74, 46, 30)                    # hêtre courbé teinté
+CANNAGE = (206, 178, 124)
+CUIR = (128, 66, 36)                         # cuir patiné
+PIED_FONCE = (46, 32, 24)
+TISSU = (168, 160, 146)                      # bouclette écrue
+CHENE = (170, 128, 84)
+
+# Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
+# nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
+MATERIAUX = {
+    CHROME: ("Métal chromé", 1.0, 0.10, 1.0, 0.0),
+    INOX: ("Inox brossé", 1.0, 0.34, 1.0, 0.0),
+    LAITON: ("Laiton brossé", 1.0, 0.28, 1.0, 0.0),
+    METAL: ("Métal mat", 1.0, 0.50, 1.0, 0.0),
+    ACIER_NOIR: ("Acier laqué noir", 0.0, 0.35, 1.0, 0.0),
+    CUIR_NOIR: ("Cuir noir", 0.0, 0.52, 1.0, 0.0),
+    CAOUTCHOUC: ("Caoutchouc", 0.0, 0.85, 1.0, 0.0),
+    LAINE: ("Tissu laine", 0.0, 1.0, 1.0, 0.0),
+    TISSU_GRIS: ("Tissu gris", 0.0, 1.0, 1.0, 0.0),
+    FEUTRE: ("Feutre", 0.0, 1.0, 1.0, 0.0),
+    PLISSE: ("Papier plissé", 0.0, 0.90, 1.0, 0.0),
+    CORDON: ("Cordon", 0.0, 0.90, 1.0, 0.0),
+    BOULE: ("Céramique vernissée", 0.0, 0.22, 1.0, 0.0),
+    OPALE: ("Verre opale", 0.0, 0.30, 1.0, 0.25),
+    CHENE_CLAIR: ("Chêne clair", 0.0, 0.65, 1.0, 0.0),
+    CERISIER: ("Bois miel", 0.0, 0.50, 1.0, 0.0),
+    NOYER_FONCE: ("Noyer foncé", 0.0, 0.48, 1.0, 0.0),
+    STRATIFIE: ("Stratifié mat", 0.0, 0.60, 1.0, 0.0),
+    TRAVERTIN: ("Travertin", 0.0, 0.65, 1.0, 0.0),
+    NOYER_FIL: ("Noyer de fil", 0.0, 0.55, 1.0, 0.0),
+    NOYER_RAMAGES: ("Noyer ramageux", 0.0, 0.55, 1.0, 0.0),
+    # pièces de gdl_mobilier
+    BOIS_FONCE: ("Hêtre teinté", 0.0, 0.38, 1.0, 0.0),
+    CANNAGE: ("Cannage", 0.0, 0.80, 1.0, 0.0),
+    CUIR: ("Cuir patiné", 0.0, 0.62, 1.0, 0.0),
+    PIED_FONCE: ("Bois noirci", 0.0, 0.45, 1.0, 0.0),
+    TISSU: ("Bouclette", 0.0, 1.0, 1.0, 0.0),
+    CHENE: ("Chêne", 0.0, 0.55, 1.0, 0.0),
+}
+
+# Images : fichier, côté réel couvert (en mètres), sens.
+# "long" : le fil suit la plus grande dimension du morceau ; "droit" : à la verticale, ou en profondeur à plat.
+BOIS = "long"
+TEXTURES = {
+    NOYER_FIL: ("noyer_fil.jpg", 1.0, BOIS),
+    NOYER_RAMAGES: ("noyer_ramages.jpg", 1.0, BOIS),
+    CHENE_CLAIR: ("chene_fil.jpg", 1.0, BOIS),
+    CHENE: ("chene_dore_fil.jpg", 1.0, BOIS),
+    CERISIER: ("cerisier_fil.jpg", 1.0, BOIS),
+    NOYER_FONCE: ("noyer_fonce_fil.jpg", 1.0, BOIS),
+    BOIS_FONCE: ("hetre_fil.jpg", 1.0, BOIS),
+    PIED_FONCE: ("bois_noirci_fil.jpg", 1.0, BOIS),
+    TISSU_GRIS: ("tissu_gris.jpg", 0.50, "droit"),
+    LAINE: ("tissu_laine.jpg", 0.50, "droit"),
+    TISSU: ("tissu_bouclette.jpg", 0.40, "droit"),
+    FEUTRE: ("feutre.jpg", 0.30, "droit"),
+    CUIR: ("cuir_patine.jpg", 0.45, "droit"),
+    CUIR_NOIR: ("cuir_noir.jpg", 0.40, "droit"),
+    CANNAGE: ("cannage.jpg", 0.11, "droit"),
+    TRAVERTIN: ("travertin.jpg", 0.80, "droit"),
+    INOX: ("inox_brosse.jpg", 0.25, BOIS),
+    LAITON: ("laiton_brosse.jpg", 0.25, BOIS),
+}
+IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
+
+
+# ----------------------------------------------------------------------------
+# Coordonnées de texture
+# ----------------------------------------------------------------------------
+def plaquer(m, sens):
+    """Copie du maillage avec l'image projetée, en mètres, sur les trois plans principaux. Chaque face
+    prend le plan qui lui fait front ; aux changements de plan les points sont doublés, avec les mêmes
+    normales : la forme et son ombrage ne changent pas."""
+    if m.Normals.Count != m.Vertices.Count:
+        m.Normals.ComputeNormals()
+    if m.FaceNormals.Count != m.Faces.Count:
+        m.FaceNormals.ComputeFaceNormals()
+    v = 2
+    if sens == BOIS:
+        b = m.GetBoundingBox(True).Diagonal
+        d = (b.X, b.Y, b.Z)
+        v = d.index(max(d))
+    # pour chaque plan (axe de la normale) : axe en travers de l'image, axe le long
+    plans = []
+    for a in range(3):
+        l = v if a != v else (1 if a == 2 else 2)
+        plans.append((3 - a - l, l))
+    pts = m.Vertices.ToPoint3dArray()
+    nor = [m.Normals[i] for i in range(m.Normals.Count)]
+    out = rg.Mesh()
+    deja = {}
+    for i in range(m.Faces.Count):
+        f = m.Faces[i]
+        q = m.FaceNormals[i]
+        n = (abs(q.X), abs(q.Y), abs(q.Z))
+        a = n.index(max(n))
+        tr, lo = plans[a]
+        s = []
+        for k in ((f.A, f.B, f.C, f.D) if f.IsQuad else (f.A, f.B, f.C)):
+            c = deja.get((k, a))
+            if c is None:
+                p = pts[k]
+                c = deja[k, a] = out.Vertices.Add(p)
+                out.Normals.Add(nor[k])
+                p = (p.X, p.Y, p.Z)
+                out.TextureCoordinates.Add(p[tr], p[lo])
+            s.append(c)
+        out.Faces.AddFace(*s)
+    return out
+
+
+def plaquer_tout(morceaux):
+    """[(maillage, rgb, kind)] prêt pour les images : coordonnées posées au besoin, puis mises à l'échelle."""
+    out = []
+    for m, rgb, kind in morceaux:
+        image = TEXTURES.get(tuple(int(q) for q in rgb))
+        if image is not None:
+            _nom, cote, sens = image
+            if m.TextureCoordinates.Count != m.Vertices.Count:
+                m = plaquer(m, sens)
+            if cote != 1.0:
+                for i in range(m.TextureCoordinates.Count):
+                    t = m.TextureCoordinates[i]
+                    m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X / cote, t.Y / cote))
+        out.append((m, rgb, kind))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Matériaux
+# ----------------------------------------------------------------------------
+_COPIES = {}
+
+
+def image_locale(nom):
+    """Copie de l'image sur le poste, à côté des objets téléchargés : les fichiers Rhino la retrouvent
+    sans accès au dossier du module. À défaut, l'image du module.
+
+    Le nom porte l'empreinte du contenu : une image redessinée ne remplace pas celle des anciens fichiers."""
+    if nom in _COPIES and os.path.exists(_COPIES[nom]):
+        return _COPIES[nom]
+    source = os.path.join(IMAGES, nom)
+    try:
+        import hashlib
+        import gdl_sync
+        with io.open(source, "rb") as f:
+            contenu = f.read()
+        d = os.path.join(gdl_sync.dossier(), "textures")
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        base, ext = os.path.splitext(nom)
+        copie = os.path.join(d, "%s_%s%s" % (base, hashlib.md5(contenu).hexdigest()[:8], ext))
+        if not os.path.exists(copie) or os.path.getsize(copie) != len(contenu):
+            with io.open(copie, "wb") as f:
+                f.write(contenu)
+        _COPIES[nom] = copie
+        return copie
+    except Exception:
+        return source
+
+
+def materiau(doc, rgb):
+    """Indice du matériau physique de cette couleur dans le document (créé au besoin), ou -1."""
+    fiche = MATERIAUX.get(tuple(int(q) for q in rgb))
+    if fiche is None:
+        return -1
+    import Rhino
+    nom, metal, rugosite, opacite, lumiere = fiche
+    nom = u"Curiosity - " + (nom if isinstance(nom, type(u"")) else nom.decode("utf-8"))
+    # Rhino recopie ensuite le matériau pour chaque morceau du bloc ; le panneau Matériaux n'en montre qu'un par nom
+    for m in doc.Materials:
+        if not m.IsDeleted and m.Name == nom:
+            return m.Index
+    m = Rhino.DocObjects.Material()
+    m.Name = nom
+    c = [q / 255.0 for q in rgb]
+    m.DiffuseColor = _couleur(rgb)
+    m.ToPhysicallyBased()
+    p = m.PhysicallyBased
+    p.BaseColor = Rhino.Display.Color4f(c[0], c[1], c[2], 1.0)
+    p.Metallic = metal
+    p.Roughness = rugosite
+    p.Opacity = opacite
+    if lumiere:
+        p.Emission = Rhino.Display.Color4f(c[0] * lumiere, c[1] * lumiere, c[2] * lumiere, 1.0)
+    image = TEXTURES.get(tuple(int(q) for q in rgb), (None,))[0]
+    if image:
+        try:
+            t = Rhino.DocObjects.Texture()
+            t.FileName = image_locale(image)
+            m.SetTexture(t, Rhino.DocObjects.TextureType.PBR_BaseColor)
+            # Pour un fichier transmis : l'image entre dans la table du document. Rhino la ressort alors
+            # dans un dossier propre à chaque ouverture ; sans cela, le bois est noir dès la deuxième.
+            doc.Bitmaps.AddBitmap(t.FileName, True)
+        except Exception as ex:              # sans image, il reste la couleur unie
+            print("texture indisponible : %s" % ex)
+    return doc.Materials.Add(m)
+
+
+def _couleur(rgb):
+    from System.Drawing import Color
+    return Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+
+
+def habiller(doc, attributs, rgb):
+    """Pose couleur d'objet et matériau de rendu sur des attributs d'objet."""
+    import Rhino
+    attributs.ObjectColor = _couleur(rgb)
+    attributs.ColorSource = Rhino.DocObjects.ObjectColorSource.ColorFromObject
+    i = materiau(doc, rgb)
+    if i >= 0:
+        attributs.MaterialIndex = i
+        attributs.MaterialSource = Rhino.DocObjects.ObjectMaterialSource.MaterialFromObject
+    return attributs

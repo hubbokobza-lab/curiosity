@@ -28,18 +28,13 @@ Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
 from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
+from gdl_matieres import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE, habiller, plaquer_tout
 
 ID = "MOBILIER"
 PREFIX = ID + ":"
-VERSION = "mob4"
+VERSION = "mob5"
 DETAILS = [("silhouette", "Silhouette"), ("intermediaire", "Intermédiaire"), ("complet", "Complet")]
 
-BOIS_FONCE = (74, 46, 30)      # hêtre courbé teinté
-CANNAGE = (206, 178, 124)
-CUIR = (128, 66, 36)           # cuir patiné
-PIED_FONCE = (46, 32, 24)
-TISSU = (168, 160, 146)        # bouclette écrue
-CHENE = (170, 128, 84)
 
 # côtés des tubes, points par mètre le long des bois courbés, densité SubD (0 : la cage)
 FINESSE = {
@@ -175,7 +170,9 @@ def boucle_par(points_cles, nb):
 
 
 def disque(cx, cy, z0, z1, rayon, cotes):
-    return tube([rg.Point3d(cx, cy, z0), rg.Point3d(cx, cy, z1)], rayon, cotes)
+    m = tube([rg.Point3d(cx, cy, z0), rg.Point3d(cx, cy, z1)], rayon, cotes)
+    m.TextureCoordinates.Clear()             # vu de dessus : l'image se plaque à plat
+    return m
 
 
 def boite(x0, x1, y0, y1, z0, z1):
@@ -605,7 +602,7 @@ def construire(cle, values=None):
         A = largeur_canape(v.get("places") or 3)
     if cle == "chaise_bistrot":
         Z = float(v.get("hauteur_assise") or 0.46) + 0.42
-    return p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v)
+    return plaquer_tout(p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v))
 
 
 def apercu(construire, values):
@@ -614,11 +611,6 @@ def apercu(construire, values):
     if v.get("detail", "complet") == "complet":
         v["detail"] = "intermediaire"
     return construire(v)
-
-
-def _habiller(doc, attributs, rgb):
-    import gdl_mobilier_pieces
-    return gdl_mobilier_pieces.habiller(doc, attributs, rgb)
 
 
 def spec(cle):
@@ -637,7 +629,7 @@ def spec(cle):
     return {
         "id": PREFIX + cle, "name": p["nom"], "dialog_title": "Options : %s" % p["nom"].lower(),
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
-        "build": lambda values: construire(cle, values), "habiller": _habiller,
+        "build": lambda values: construire(cle, values), "habiller": habiller,
         "apercu": lambda values: apercu(lambda v: construire(cle, v), values),
         "meta": {"source": "Dessiné par Curiosity", "licence": "Curiosity"},
     }
