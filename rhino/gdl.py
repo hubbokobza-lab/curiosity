@@ -86,6 +86,8 @@ import gdl_mur_rideau
 _reload(gdl_mur_rideau)
 import gdl_menuiserie_plan
 _reload(gdl_menuiserie_plan)
+import gdl_menuiserie_lib
+_reload(gdl_menuiserie_lib)
 import gdl_mur_hote
 _reload(gdl_mur_hote)
 import gdl_menuiserie

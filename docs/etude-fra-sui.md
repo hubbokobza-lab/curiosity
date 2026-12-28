@@ -120,6 +120,7 @@ bon, il faudra garder le mur d'origine pour pouvoir le repercer. Les Portes vien
 | `rhino/gdl_menuiserie_plan.py` | réglages simples vers paramètres FRA-SUI, élévation de l'aperçu ; sans Rhino |
 | `rhino/gdl_menuiserie.py` | fenêtre de réglages, pose, modification, suivi des déplacements |
 | `rhino/gdl_mur_hote.py` | mur d'origine et trous |
+| `rhino/gdl_menuiserie_lib.py` | copie de travail de la bibliothèque sur le poste (sans elle, chaque session attendrait le serveur près d'une minute) |
 | `tools/essai_fenetre.py`, `tools/rhino_essai_fenetre.py` | essais hors Rhino (82 combinaisons) et dans Rhino |
 
 **Le mur.** À la première fenêtre, une copie du mur tel qu'il est (portes et réservations comprises) est rangée

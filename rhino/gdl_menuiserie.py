@@ -23,9 +23,9 @@ import gdl_mur
 import gdl_mur_hote
 import gdl_scene
 import gdl_sync
+import gdl_menuiserie_lib
 import gdl_menuiserie_plan as M
 from gdl.interp import Interpreter
-from gdl.library import Library
 from gdl.scene import ouvertures
 
 ID = "FENETRE"
@@ -52,18 +52,19 @@ def dossiers():
     return [d for d in out if d and os.path.isdir(d)]
 
 
+def _prevenir():
+    print("Curiosity : première lecture de la bibliothèque FRA-SUI (une seule fois, jusqu'à deux minutes si elle est sur un serveur)...")
+    Rhino.RhinoApp.Wait()
+
+
 def bibliotheque():
     """Library FRA-SUI, ou None si elle n'est pas installée."""
     global _LIB
     if _LIB is None:
         for d in dossiers():
-            base = os.path.join(gdl_lib.ROOT, "cache") if gdl_lib.mode_dev() else gdl_sync.dossier()
-            cache = os.path.join(base, "index_frasui.json")
-            for c in (cache, None):   # index périmé (dossier remplacé) : on relit le dossier
-                lib = Library([d], cache_file=c)
-                if all(lib.find(n) is not None and os.path.isdir(lib.find(n).path) for n in M.OBJETS.values()):
-                    _LIB = lib
-                    return _LIB
+            _LIB = gdl_menuiserie_lib.ouvrir(d, gdl_sync.dossier(), M.OBJETS.values(), _prevenir)
+            if _LIB is not None:
+                break
     return _LIB
 
 
