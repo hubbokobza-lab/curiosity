@@ -77,7 +77,7 @@ Restent visibles : le vitrage n'est pas transparent (couleurs de calque, pas de 
 panier est à facettes, comme les courbes GDL à leur résolution par défaut. Les faces isolées dans les vantaux
 (8 par vantail) viennent des objets eux-mêmes (`PLANE`), pas d'un défaut.
 
-## 5. Proposition d'outil (rien n'est codé)
+## 5. Proposition d'outil (Fenêtre : faite, voir 7 ; Portes : à venir)
 
 Deux boutons, **Fenêtres** et **Portes**. Pas de liste de composants : on choisit une petite vignette
 de forme, on règle, on clique le mur.
@@ -105,9 +105,44 @@ bon, il faudra garder le mur d'origine pour pouvoir le repercer. Les Portes vien
 
 ## 6. À savoir
 
-- Les objets FRA-SUI ne sont pas dans le sélecteur de Curiosity (exclus dans `rhino/gdl_lib.py`) tant que
-  l'outil n'existe pas.
+- Les objets FRA-SUI ne sont pas un par un dans le sélecteur de Curiosity (exclus dans `rhino/gdl_lib.py`) :
+  on y trouve seulement l'outil « Fenêtre dans un mur ».
 - **Licences** (`libpartdocs.xml`) : les six menuiseries sont en CC BY 4.0 (auteur ABVENT), mais presque
   toutes les macros qui les dessinent sont en **CC BY-ND** (pas de version modifiée diffusée), et sept
   panneaux n'indiquent rien. Point à trancher avant toute diffusion de l'outil avec ces fichiers. Rien n'est commité.
 - Un index de bibliothèque déjà en cache (`cache/index_rhino.json`) ne voit pas FRA-SUI : le refaire.
+
+## 7. L'outil Fenêtre (fait le 28/12/2026)
+
+| Fichier | Rôle |
+|---|---|
+| `rhino/fenetre.py` | la commande (`CuriosityFenetre` dans le plugin, à la prochaine version du paquet) |
+| `rhino/gdl_menuiserie_plan.py` | réglages simples vers paramètres FRA-SUI, élévation de l'aperçu ; sans Rhino |
+| `rhino/gdl_menuiserie.py` | fenêtre de réglages, pose, modification, suivi des déplacements |
+| `rhino/gdl_mur_hote.py` | mur d'origine et trous |
+| `tools/essai_fenetre.py`, `tools/rhino_essai_fenetre.py` | essais hors Rhino (82 combinaisons) et dans Rhino |
+
+**Le mur.** À la première fenêtre, une copie du mur tel qu'il est (portes et réservations comprises) est rangée
+dans l'objet mur lui-même : rien de plus sur les calques, elle suit les copies et l'enregistrement. Ensuite, le mur
+visible est toujours refait ainsi : mur d'origine moins les trous des fenêtres qui s'y trouvent.
+
+| Geste | Résultat |
+|---|---|
+| fenêtre modifiée, déplacée, copiée | l'ancien trou est rebouché, le nouveau percé, à la fin de la commande |
+| fenêtre supprimée | trou rebouché ; après la dernière, le mur d'origine revient |
+| mur déplacé ou tourné | ses fenêtres suivent |
+| mur copié sans ses fenêtres | la copie est pleine (hors ouvertures d'origine) |
+| mur retouché à la main, ou percé par un autre outil | la retouche est gardée ; si les trous ne peuvent plus être rebouchés, le mur est laissé tel quel et un message le dit |
+
+**Limites.** Le mur doit être un volume fermé. Le suivi automatique vaut pour la session : après réouverture d'un
+fichier, il reprend au premier lancement de Curiosity ou de l'outil. Une fenêtre déplacée puis annulée demande sans
+doute deux Ctrl+Z (le trou, puis le déplacement) : pas essayé. Déplacer une fenêtre dans un trou déjà présent dans le
+mur d'origine ne la rattache pas au mur.
+
+**Installer la bibliothèque.** Elle n'est ni dans git, ni dans la Release (`tools/release.py` l'exclut). L'outil la
+cherche dans `hsf/` (poste de développement), dans le dossier de données de Curiosity
+(`~/Library/Application Support/Curiosity`, `%APPDATA%\Curiosity` sous Windows), ou dans le dossier donné par la
+variable `CURIOSITY_FRASUI`. Pour la convertir (LP_XMLConverter est dans l'application Archicad) :
+
+    LP_XMLConverter extractcontainer "Bibliotheque FRA-SUI 27.lcf" gsm_frasui
+    LP_XMLConverter l2hsf gsm_frasui "Bibliothèque FRA-SUI 27"
