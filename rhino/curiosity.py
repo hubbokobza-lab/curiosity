@@ -2,7 +2,7 @@
 """Piloter Curiosity par script, sans fenêtre ni clic (agents, essais). Mode d'emploi : docs/piloter-curiosity.md
 
     import curiosity
-    curiosity.outils()                                          outils et objets de bibliothèque
+    curiosity.outils()                                          outils et mobilier
     curiosity.reglages("garde-corps:Barreaux")                  réglages, valeurs par défaut et possibles
     ids = curiosity.poser("garde-corps", courbe, hauteur=1.1)   identifiants posés
     curiosity.lire(ids[0])                                      {"outil", "reglages", ...}
@@ -177,7 +177,7 @@ class _Reponses(object):
 
     def options(self, spec, values, doc, type_label=None):
         """Ce que fait la fenêtre d'options : contraintes à l'ouverture, puis à chaque réglage changé."""
-        f = spec["constrain"]
+        f = spec["constrain"] or (lambda vals, changed="": vals)   # le mobilier modélisé n'a pas de contrainte
         v = dict(core._call_constrain(f, dict(values, **self.bruts), ""))
         v.update(self.reglages)
         for p in _champs(spec):
@@ -362,7 +362,7 @@ def _valeur(p, v, doc):
             noms = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Name]
             raise Erreur(ou + u"le bloc « %s » n'existe pas dans le dessin.%s" % (t[5:], _suggestion(t[5:], noms)))
         return t
-    if hasattr(p, "valeurs") and t.startswith("gdl:") and _mod("gdl_lib").library().find(t[4:]) is not None:
+    if hasattr(p, "valeurs") and t.startswith("gdl:") and not t.startswith("gdl:gen:") and _mod("gdl_lib").library().find(t[4:]) is not None:
         return t
     raise Erreur(ou + u"« %s » n'est pas possible. Valeurs : %s%s."
                  % (v, u", ".join(u"%r (%s)" % (a, b) if not isinstance(a, str) else u"« %s » (%s)" % (a, b) for a, b in ch[:40]),
@@ -710,8 +710,7 @@ def _spec_mur_rideau(v):
     MR = _mod("gdl_mur_rideau")
     comp = MR.composants()
     if not comp["Cadre"] or not comp["Panneau"]:
-        raise Erreur(u"Composants de mur-rideau absents de la bibliothèque : ouvrir Curiosity une fois avec internet pour "
-                     u"télécharger les objets.")
+        raise Erreur(_mod("gdl_lib").pieces_absentes() or u"Composants de mur-rideau absents de la bibliothèque.")
     return MR.options_spec(comp, None, _doc(), v if v in MR.PRESETS else None)
 
 
@@ -770,15 +769,15 @@ OUTILS = {
                   variantes=lambda: [(m, _mod("gdl_pieds").CATALOGUE[m]["nom"]) for m in _mod("gdl_pieds").MODELES]),
     "corniche": dict(module="gdl_corniches", entree=u"une courbe", poser=_poser_courbe,
                      variantes=lambda: [(m, _mod("gdl_corniches").CATALOGUE[m]["nom"]) for m in _mod("gdl_corniches").PROFILS]),
-    "fauteuil": dict(module="fauteuil_2", entree=u"un point", poser=_poser_point, spec=lambda v: _mod("fauteuil_2").SPEC,
-                     variantes=lambda: [("", "")], extras=[DIRECTION]),
+    "mobilier": dict(module="gdl_mobilier_pieces", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
+                     spec=lambda v: _spec_mobilier(v), variantes=lambda: _pieces_mobilier()),
     "ifc": dict(module="gdl_ifc", entree=u"le chemin d'un fichier .ifc (Rhino 8 et 9)", poser=_poser_ifc, spec=_spec_ifc,
                 variantes=lambda: [("", "")],
                 extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
 ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
-         "emprise", "cuisine", "pieds", "corniche", "fauteuil", "ifc")
+         "emprise", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
                     ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
@@ -787,10 +786,25 @@ EXTRAS_BORNES = {"allege": (0.0, 50.0, 0.9), "retrait": (0.0, 1.0, None), "haute
 EXTRAS_POINT = [DIRECTION, ("hauteur_plafond", u"longueur", u"Luminaire suspendu : hauteur sous plafond", 2.5)]
 
 
+AVEC_PIECES = ("cuisine", "garde-corps", "mur-rideau")   # assemblent des pièces d'Archicad (gdl_lib.pieces_absentes)
+
+
+def _pieces_mobilier():
+    """[(clé, nom)] du mobilier de Curiosity, par ordre alphabétique des noms."""
+    MP = _mod("gdl_mobilier_pieces")
+    return sorted([(c, p["nom"]) for d in (_mod("gdl_mobilier").PIECES, MP.PIECES) for c, p in d.items()], key=lambda x: _norm(x[1]))
+
+
+def _spec_mobilier(cle):
+    return _mod("gdl_mobilier").spec(cle) or _mod("gdl_mobilier_pieces").spec(cle)
+
+
 def _biblio():
-    """[(nom, catégorie, spec léger)] des objets de bibliothèque proposés par le sélecteur."""
+    """[(nom, catégorie, spec léger)] des objets d'Archicad ; aucun dans la version légère (gdl_lib.ARCHICAD_VISIBLE)."""
     L = _mod("gdl_lib")
     out = []
+    if not L.ARCHICAD_VISIBLE:
+        return out
     for cat, fams in L.familles().items():
         for _fam, vs in fams.items():
             for _var, choix, dossier, niveau, _prov in vs:
@@ -833,8 +847,7 @@ def _trouver(outil):
                                       "general": [], "tabs": []}, _poser_point, [DIRECTION]
             s = L.spec_for(o["choix"])
             return (o["nom"], "", s, _poser_ouverture, EXTRAS_OUVERTURE) if s.get("mur") else (o["nom"], "", s, _poser_point, EXTRAS_POINT)
-    vide = u"" if biblio else u" La bibliothèque est vide : ouvrir Curiosity une fois avec internet pour la télécharger."
-    raise Erreur(u"Outil inconnu « %s ».%s%s Voir outils()." % (t, _suggestion(t, list(ORDRE) + [o["nom"] for o in biblio]), vide))
+    raise Erreur(u"Outil inconnu « %s ».%s Voir outils()." % (t, _suggestion(t, list(ORDRE) + [o["nom"] for o in biblio])))
 
 
 # ----------------------------------------------------------------------------
@@ -874,6 +887,9 @@ def poser(outil, entree, **reglages_):
     """Pose l'outil sur son entrée, sans fenêtre. Rend les Identifiants des objets posés."""
     doc = _doc()
     nom, var, s, f, extras = _trouver(outil)
+    absentes = _mod("gdl_lib").pieces_absentes() if nom in AVEC_PIECES else None
+    if absentes:
+        raise Erreur(absentes)
     noms = [e[0] for e in extras]
     propres = set(p.name for p in _champs(s))
     ex = dict((n, v) for n, v in reglages_.items() if n in noms and n not in propres)
@@ -930,6 +946,9 @@ def _outil_de(obj):
         if s is None:
             raise Erreur(u"L'objet « %s » n'est plus dans la bibliothèque." % ident[4:])
         return ident[4:], "", s, vals
+    if ident.startswith(("MOBILIER:", "MOBILIER2:")):
+        v = ident.partition(":")[2]
+        return "mobilier", v, _spec_mobilier(v), vals
     if ident == "GDL_Escalier":
         v = vals.get("forme") or "droit"
         return "escalier", v, _spec_escalier(v), vals
@@ -1036,7 +1055,7 @@ def aide(outil=None):
             print(u"%-12s entrée : %s" % (o["nom"], o["entree"]))
             if o["variantes"]:
                 print(u"             variantes : %s" % u", ".join(v["nom"].split(":", 1)[-1] for v in o["variantes"]))
-        print(u"Objets de bibliothèque : outils(\"chaise\"), puis poser(\"<nom>\", point).")
+        print(u"Mobilier : outils(\"chaise\"), puis poser(\"mobilier:<clé>\", point).")
         return
     for r in reglages(outil):
         t = u"%s%s : %s, %s%s, défaut %s" % (r["nom"], u" (avancé)" if r["avance"] else u"", r["libelle"], r["type"],

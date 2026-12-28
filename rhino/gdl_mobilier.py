@@ -579,7 +579,7 @@ def _disposable(cle, detail="intermediaire", tailles=None, extra=None):
     reg = dict(p["reglages"])
     reg.update(extra or {})
     reg["detail"] = detail
-    return {"nom": p["nom"], "objet": p["objet"], "tailles": tailles or [p["taille"]],
+    return {"nom": p["nom"], "objet": lambda d, r: plaquer_tout(p["objet"](d, r)), "tailles": tailles or [p["taille"]],
             "reglages": reg, "libelle": "%s (%s)" % (p["nom"], p["famille"].lower()),
             "famille": p["famille"], "encombrement": encombrement}
 

@@ -1725,14 +1725,8 @@ CATEGORIE = "Murs-rideaux et boiseries"
 
 def familles():
     """Entrées du sélecteur de Curiosity : {catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}"""
-    lib = gdl_lib.library()
-    out = []
-    for nom, vignette in (("Mur-rideau", "Panneau MR 27"), ("Boiseries", "Panneau Boîte MR 27")):
-        part = lib.find(vignette) or lib.find("Cadre 27")
-        if part is None:
-            continue
-        out.append((nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD))
-    return {CATEGORIE: {"Murs-rideaux": out}} if out else {}
+    return {CATEGORIE: {"Murs-rideaux": [(nom, PREFIX + nom, gdl_lib.dossier_piece(vignette), "Essentiel", "Curiosity")
+                                         for nom, vignette in (("Mur-rideau", "Panneau MR 27"), ("Boiseries", "Panneau Boîte MR 27"))]}}
 
 
 def spec_selecteur(nom):

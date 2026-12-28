@@ -46,6 +46,12 @@ import gdl_modulation_fenetre
 _reload(gdl_modulation_fenetre)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
+import gdl_matieres
+_reload(gdl_matieres)
+import gdl_mobilier
+_reload(gdl_mobilier)
+import gdl_mobilier_pieces
+_reload(gdl_mobilier_pieces)
 import gdl_dispositions
 _reload(gdl_dispositions)
 import gdl_emprise
@@ -92,12 +98,6 @@ import gdl_mur_hote
 _reload(gdl_mur_hote)
 import gdl_menuiserie
 _reload(gdl_menuiserie)
-import gdl_matieres
-_reload(gdl_matieres)
-import gdl_mobilier
-_reload(gdl_mobilier)
-import gdl_mobilier_pieces
-_reload(gdl_mobilier_pieces)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -159,8 +159,11 @@ def _spec_du_choix(choix):
 
 
 def _extra():
-    """Objets portés à la main sans catégorie propre (« Portés à la main » dans le sélecteur)."""
+    """Objets portés à la main sans catégorie propre (« Portés à la main » dans le sélecteur) : le Fauteuil 2 d'Archicad,
+    qui n'est plus proposé. Un fauteuil déjà posé reste modifiable (REGISTRE)."""
     out = {}
+    if not gdl_lib.ARCHICAD_VISIBLE:
+        return out
     for k, mod in REGISTRE.items():
         s = spec_of(mod)
         if not s.get("categorie"):
@@ -169,9 +172,9 @@ def _extra():
 
 
 def _familles():
-    """Catalogue de la bibliothèque, générateurs rangés dans leur catégorie (Escaliers, Garde-corps, Cuisine…)
-    et dispositions de mobilier recomposées (à la place de celles d'Archicad)."""
-    fams = gdl_lib.familles()
+    """Générateurs, rangés dans leur catégorie (Escaliers, Garde-corps, Cuisine…), et mobilier de Curiosity. Rien n'est lu
+    dans la bibliothèque d'Archicad ni sur le réseau (sauf gdl_lib.ARCHICAD_VISIBLE)."""
+    fams = gdl_lib.familles() if gdl_lib.ARCHICAD_VISIBLE else {}
     for k, mod in REGISTRE.items():
         s = spec_of(mod)
         cat = s.get("categorie")
@@ -185,7 +188,7 @@ def _familles():
                 gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces):  # générateurs, puis mobilier modélisé
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
-    return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
+    return fams
 
 
 def choisir_type(spec):
@@ -333,6 +336,11 @@ def main():
         if not rs.Command("_CuriosityEscalier", False):
             print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
         return
+    if choix.startswith((gdl_garde_corps.PREFIX, gdl_cuisine.PREFIX, gdl_mur_rideau.PREFIX)):
+        absentes = gdl_lib.pieces_absentes()   # seuls outils qui assemblent encore des pièces d'Archicad
+        if absentes:
+            rs.MessageBox(absentes, 0, "Curiosity")
+            return
     spec = _spec_du_choix(choix)
     if spec is None:
         return

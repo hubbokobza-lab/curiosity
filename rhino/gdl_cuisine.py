@@ -909,11 +909,8 @@ def spec(preset=None):
 # Sélecteur et pose
 # ----------------------------------------------------------------------------
 def familles():
-    lib = gdl_lib.library()
-    part = lib.find("Meuble bas bloc 27")
-    if part is None:
-        return {}
-    fam = [(nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD) for nom in (u"Complète", u"Sans hauts")]
+    d = gdl_lib.dossier_piece("Meuble bas bloc 27")
+    fam = [(nom, PREFIX + nom, d, "Essentiel", "Curiosity") for nom in (u"Complète", u"Sans hauts")]
     return {CATEGORIE: {u"Cuisine sur un tracé": fam}}
 
 

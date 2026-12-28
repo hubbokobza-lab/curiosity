@@ -2988,7 +2988,7 @@ def _disposable(cle, detail="intermediaire"):
     p = PIECES[cle]
     reg = dict(p["reglages"])
     reg["detail"] = detail
-    return {"nom": p["nom"], "objet": p["objet"], "tailles": [p["taille"]], "reglages": reg,
+    return {"nom": p["nom"], "objet": lambda d, r: plaquer_tout(p["objet"](d, r)), "tailles": [p["taille"]], "reglages": reg,
             "libelle": "%s (%s)" % (p["nom"], p["famille"].lower()), "famille": p["famille"],
             "encombrement": encombrement}
 
@@ -3147,6 +3147,53 @@ def spec(cle):
 
 
 # ----------------------------------------------------------------------------
+# Mobilier mis à la place que lui donne une disposition (gdl_dispositions)
+# ----------------------------------------------------------------------------
+AUX_DIMENSIONS = ("table_plateau", "table_cannelee", "gueridon", "chevet", "bureau")   # dessinés à la taille demandée
+
+
+def a_la_place(nom, dims=None):
+    """(clé, module, (A, B, Z), réglages) de la pièce « nom » pour une place : les tables prennent la taille demandée,
+    un canapé son nombre de places et un lit son couchage les plus proches, le reste garde sa taille."""
+    for module in (gdl_mobilier, None):
+        for cle, p in (module.PIECES if module else PIECES).items():
+            if p["nom"] != nom:
+                continue
+            reg, d = dict(p["reglages"], detail="intermediaire"), dims or {}
+            A, B, Z = p["taille"]
+            large = d.get("A") or A
+            plus_proche = lambda choix, largeur: min(choix, key=lambda n: abs(largeur(n) - large))
+            if cle in AUX_DIMENSIONS:
+                A, B, Z = large, d.get("B") or B, d.get("ZZYZX") or Z
+                if cle == "table_plateau" and abs(A - B) > 0.001:
+                    reg["forme"] = "rectangulaire"
+            elif cle == "canape_droit":
+                reg["places"] = plus_proche((2, 3, 4), gdl_mobilier.largeur_canape)
+                A = gdl_mobilier.largeur_canape(reg["places"])
+            elif cle == "canape_cadre":
+                reg["places"] = plus_proche((2, 3, 4), largeur_cadre)
+                A = largeur_cadre(reg["places"])
+            elif cle == "canape_capitonne":
+                reg["nb_places"] = plus_proche((2, 3, 4), largeur_capitonne)
+                A = largeur_capitonne(reg["nb_places"])
+            elif cle == "lit":
+                n = plus_proche((90, 140, 160, 180), lambda c: c / 100.0 + 0.04)
+                reg["largeur"], A = str(n), n / 100.0 + 0.04
+            return cle, module, (A, B, Z), reg
+    return None
+
+
+def dessiner_a_la_place(nom, dims=None):
+    """[(maillage, rgb, kind)] de la pièce « nom » à sa place, prête pour les matériaux."""
+    t = a_la_place(nom, dims)
+    if t is None:
+        print("Mobilier : pièce « %s » inconnue." % nom)
+        return []
+    cle, module, (A, B, Z), reg = t
+    return plaquer_tout((module.PIECES if module else PIECES)[cle]["objet"]({"A": A, "B": B, "ZZYZX": Z}, reg))
+
+
+# ----------------------------------------------------------------------------
 # Sélecteur : les pièces de ce module et celles de gdl_mobilier, dans une catégorie à part
 # ----------------------------------------------------------------------------
 CATEGORIE = "Mobilier"
@@ -3155,7 +3202,7 @@ VIGNETTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vignettes_
 
 def familles():
     """{catégorie: {nom: [(variante, choix, dossier de la vignette, niveau, provenance)]}}"""
-    return {CATEGORIE: dict((p["nom"], [("", prefixe + cle, os.path.join(VIGNETTES, cle), "Essentiel", CATEGORIE)])
+    return {CATEGORIE: dict((p["nom"], [("", prefixe + cle, os.path.join(VIGNETTES, cle), "Essentiel", "Curiosity")])
                             for prefixe, pieces in ((gdl_mobilier.PREFIX, gdl_mobilier.PIECES), (PREFIX, PIECES))
                             for cle, p in pieces.items())}
 

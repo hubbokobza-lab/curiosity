@@ -634,14 +634,8 @@ def spec(preset=None):
 # ----------------------------------------------------------------------------
 def familles():
     """Entrées du sélecteur : {catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}"""
-    lib = gdl_lib.library()
-    fam = []
-    for nom in ("Panneaux", "Lisses", "Barreaux", "Fonte"):
-        part = lib.find(VIGNETTE[nom])
-        if part is None:
-            continue  # composants absents (bibliothèque sans garde-corps)
-        fam.append((nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD))
-    return {CATEGORIE: {"Garde-corps": fam}} if fam else {}
+    return {CATEGORIE: {"Garde-corps": [(nom, PREFIX + nom, gdl_lib.dossier_piece(VIGNETTE[nom]), "Essentiel", "Curiosity")
+                                        for nom in ("Panneaux", "Lisses", "Barreaux", "Fonte")]}}
 
 
 # ----------------------------------------------------------------------------

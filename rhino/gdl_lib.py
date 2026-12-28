@@ -37,8 +37,12 @@ HORS_PERIMETRE = ("escalier", "stair", "doors and windows", "châssis de toit",
                   "garde-corps", "railing", "mur-rideau", "curtain",
                   "fra-sui")   # menuiseries paramétrables : pas dans le sélecteur, en attente de leur outil
 PREFIX = "LIB:"
+# Version légère (28/12/2026) : le sélecteur ne propose plus les objets d'Archicad, seulement les générateurs et le
+# mobilier de Curiosity. CURIOSITY_ARCHICAD=1 les remontre sur un poste qui a encore la bibliothèque complète.
+ARCHICAD_VISIBLE = os.environ.get("CURIOSITY_ARCHICAD") == "1"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
 _LIB = None
+_LOCALE = None
 _VDIR = None
 _MOTEUR = None
 
@@ -74,19 +78,46 @@ def library():
             if vdir:
                 gdl.niveau.MANUEL_FILE = os.path.join(vdir, "tri_manuel.csv")
                 gdl.niveau._MANUEL = None
-                _LIB = Library(gdl_sync.racines(vdir), cache_file=os.path.join(vdir, "index.json"))
+                _LIB = _ouvrir(vdir)
             else:
-                print("Curiosity : aucun objet disponible (pas encore téléchargés et GitHub injoignable).")
                 _LIB = Library([])
     return _LIB
 
 
+def _ouvrir(vdir):
+    return Library(gdl_sync.racines(vdir), cache_file=os.path.join(vdir, "index.json"))
+
+
+def pieces_absentes():
+    """Message à montrer quand les pièces d'Archicad manquent (et ne se téléchargent pas), sinon None."""
+    global _LIB
+    if _LIB is not None and not _LIB.paths:
+        _LIB = None   # un premier téléchargement manqué ne condamne pas le reste de la session
+    if library().paths:
+        return None
+    return (u"Cet outil assemble quelques pièces d'Archicad (3 Mo) que Curiosity télécharge à la première utilisation. "
+            u"Elles ne sont pas sur ce poste et le téléchargement n'a pas abouti.\n\n"
+            u"Vérifier la connexion internet, puis relancer l'outil. Les autres outils et le mobilier n'en ont pas besoin.")
+
+
+def dossier_piece(nom):
+    """Dossier d'une pièce déjà sur le poste, pour sa vignette dans le sélecteur ; None sinon. Jamais de réseau."""
+    global _LOCALE
+    if _LOCALE is None:
+        vdir = None if mode_dev() or _LIB is not None else gdl_sync.installe()
+        _LOCALE = _ouvrir(vdir) if vdir else library() if mode_dev() or _LIB is not None else Library([])
+    p = _LOCALE.find(nom)
+    return p.path if p is not None else None
+
+
 def mettre_a_jour():
-    """Force la vérification de la dernière Release d'objets et recharge la bibliothèque."""
+    """Force la vérification de la dernière archive de pièces et recharge la bibliothèque."""
     global _LIB
     if mode_dev():
         print("Curiosity : poste de développement, objets lus dans %s." % ROOT)
         return
+    if gdl_sync.complete():
+        print("Curiosity : la bibliothèque complète déjà installée est utilisée, rien à télécharger.")
     gdl_sync.synchroniser(forcer=True)
     _LIB = None
     library()

@@ -159,7 +159,9 @@ class ChoixBloc(ef.Panel):
         e = []
         for n, lab in self.composants or []:
             e.append((None, coche(R.GDL + n, lab), (lambda s: lambda: self._choisir(s))(R.GDL + n)))
-        e.append((None, "Autre objet de la bibliothèque…", self._objet))
+        import gdl_lib
+        if gdl_lib.ARCHICAD_VISIBLE:
+            e.append((None, "Autre objet de la bibliothèque…", self._objet))
         for n in R._blocs_du_modele(sc.doc):
             e.append(("Bloc de ce fichier Rhino", coche(R.BLOC + n, n), (lambda s: lambda: self._choisir(s))(R.BLOC + n)))
         e.append((None, coche(R.SELECTION + self.role, "Géométrie à désigner dans le modèle (après OK)…"),
@@ -301,7 +303,7 @@ def parametres_numeriques(nom):
         out = []
         try:
             import gdl_lib
-            part = gdl_lib.library().find(nom)
+            part = None if nom.startswith("gen:") else gdl_lib.library().find(nom)   # « gen: » : élément de Curiosity
             if part is not None:
                 for typ, n, lab, flags in part.params.order:
                     if typ in _NUMERIQUES and "Hidden" not in flags and lab and not n.startswith("gs_ui"):

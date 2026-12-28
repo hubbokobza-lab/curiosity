@@ -72,6 +72,9 @@ class Picker(ef.Dialog[bool]):
         lay.Spacing = ed.Size(8, 8)
         haut = ef.DynamicLayout()
         haut.Spacing = ed.Size(8, 8)
+        # provenance et « Avancé » : seulement s'il y a de quoi choisir (bibliothèque d'Archicad remontrée)
+        self.provenance.Visible = len(self.sources) > 1
+        self.advanced.Visible = any(len(t) > 3 and t[3] != "Essentiel" for c in fams.values() for f in c.values() for t in f)
         haut.AddRow(self.search, self.provenance, self.advanced)
         lay.AddRow(haut)
         lay.AddRow(self.tree, right)
@@ -96,7 +99,7 @@ class Picker(ef.Dialog[bool]):
     def _fill(self):
         q = _plat(self.search.Text).strip()
         avance = bool(self.advanced.Checked)
-        src = Picker.source
+        src = Picker.source if Picker.source in self.sources else None
         root = ef.TreeItemCollection()
         groups = dict(self.fams)
         if self.extra:
@@ -142,7 +145,7 @@ class Picker(ef.Dialog[bool]):
             return
         path = self.cur[i][2]  # (variante, nom, dossier[, niveau[, provenance]])
         src = self.cur[i][4] if len(self.cur[i]) > 4 else ""
-        self.origine.Text = ("Provenance : " + src) if src else ""
+        self.origine.Text = ("Provenance : " + src) if src and len(self.sources) > 1 else ""
         f = self.vignette(path) if path else None
         self.image.Image = ed.Bitmap(f) if f else None
 

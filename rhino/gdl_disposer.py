@@ -49,7 +49,8 @@ LETTRES = ("A", "B", "C", "D", "E")
 # Interface des éléments disposables (docs/disposition-interface.md)
 # ----------------------------------------------------------------------------
 _REGISTRE = {}
-MODULES = ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # branches qui fournissent DISPOSABLES
+MOBILIER = ("gdl_mobilier", "gdl_mobilier_pieces")
+MODULES = MOBILIER + ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # modules qui fournissent DISPOSABLES
 
 
 def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libelle=None, famille=None,
@@ -174,7 +175,10 @@ def _definition(doc, source, dims, variante=0):
     src = R.GDL + ("gabarit" if t == "gabarit" else (GEN + nom if t == "gen" else nom))
     if variante:
         cle = cle + [("variante", int(variante))]
-    return R.definition(doc, src, lambda _n: _executer(source, dims, variante), cle)
+    habiller = None
+    if t == "gen" and (registre().get(nom) or {}).get("module") in MOBILIER:
+        from gdl_matieres import habiller
+    return R.definition(doc, src, lambda _n: _executer(source, dims, variante), cle, habiller)
 
 
 def _vignette(nom):
@@ -240,23 +244,23 @@ PRESETS = {
                "tailles_b": "0.4x0.5 0.5x0.7 0.5x0.4", "epaisseur_b": 0.025,
                "element_c": GEN + "Cadre : Dorée à gorge", "proportion_c": 0.5,
                "tailles_c": "0.5x0.6 0.7x0.5", "epaisseur_c": 0.04},
-    "vitrines": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.6, "element_a": R.GDL + "Vitrine 27",
-                 "tailles_a": "1.2x0.6 0.8x0.8 1.6x0.5", "epaisseur_a": 1.0},
+    "vitrines": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.6, "element_a": GEN + "Bibliothèque à montants",
+                 "tailles_a": "1.5x0.37 0.9x0.37", "epaisseur_a": 1.89},
     "luminaires": {"mode": "semis", "repartition": "trame", "densite": 0.25, "distance": 1.5, "marge": 0.6,
-                   "suspendre": 1, "element_a": R.GDL + "Suspension 27",
+                   "suspendre": 1, "element_a": GEN + "Suspension en feutre plissé",
                    "tailles_a": "0.5x0.5", "epaisseur_a": 1.25},
     "vegetation": {"mode": "semis", "repartition": "aleatoire", "densite": 1.5, "distance": 0.6, "marge": 0.2,
                    "var_taille": 0.3, "var_rotation": 180.0, "tailles_a": "0.5x0.5", "epaisseur_a": 0.8,
                    "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0,
                    "sans_contact": 0, "variantes": 4},
-    # mobilier de la bibliothèque, à sa propre taille (tailles vides)
+    # mobilier de Curiosity, à sa propre taille (tailles vides)
     "tables": {"mode": "serre", "strategie": "grille", "ecart": 1.0, "marge": 0.9, "element_a": GROUPE + "table_rect"},
     "salons": {"mode": "serre", "strategie": "tasse", "ecart": 1.2, "marge": 0.6, "element_a": GROUPE + "canape",
                "element_b": GROUPE + "table_ronde", "proportion_b": 1.0},
-    "contour": {"mode": "contour", "marge": 0.3, "ecart": 0.4, "passage": 0.9, "element_a": R.GDL + "Canapé 27",
-                "element_b": R.GDL + "Fauteuil 1 27", "proportion_b": 1.0},
+    "contour": {"mode": "contour", "marge": 0.3, "ecart": 0.4, "passage": 0.9, "element_a": GEN + "Canapé droit",
+                "element_b": GEN + "Fauteuil club", "proportion_b": 1.0},
 }
-VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines", "Vitrines dans une pièce (serré, tassé)"),
+VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines", "Bibliothèques dans une pièce (serré, tassé)"),
              ("luminaires", "Luminaires sur une trame (semis)"), ("vegetation", "Végétation (semis aléatoire)"),
              ("tables", "Tables et chaises en groupes (passage de 1 m)"),
              ("salons", "Salons : canapé et fauteuils face à face, tables rondes"),
@@ -271,17 +275,9 @@ def _groupes():
     return [(GROUPE + t, "Groupe : " + GD.TYPES[t]["famille"]) for t in GD.ORDRE]
 
 
-# mobilier de la bibliothèque proposé dans la liste à cocher (objets d'Archicad 27, tri gardé)
-def _mobilier():
-    import gdl_dispositions as GD
-    return [("Assises", GD.CHAISES + GD.CHAISES_BUREAU + GD.PMR), ("Fauteuils et canapés", GD.FAUTEUILS + GD.CANAPES),
-            ("Tables", GD.TABLES_RECT + GD.TABLES_RONDES + GD.TABLES_BASSES), ("Bureaux", GD.BUREAUX + GD.ECRANS),
-            ("Chambre", GD.LITS + GD.CHEVETS), ("Luminaires", GD.LAMPES)]
-
-
 def familles_coches():
     """[(famille, [(source, libellé)])] de la liste à cocher : éléments des générateurs par famille
-    (végétation : arbres, arbustes…), groupes de mobilier, mobilier de la bibliothèque."""
+    (mobilier : chaises, canapés… ; végétation : arbres, arbustes…), puis groupes de mobilier."""
     fams, ordre = {}, []
     for n, e in sorted(registre().items(), key=lambda x: (x[1].get("ordre", 0), x[0])):
         f = e.get("famille") or "Éléments de générateurs"
@@ -296,17 +292,6 @@ def familles_coches():
     gr = _groupes()
     if gr:
         out.append(("Groupes de mobilier", [(src, lab.replace("Groupe : ", "")) for src, lab in gr]))
-    try:
-        vus = set()
-        for f, objets in _mobilier():
-            items = []
-            for nom, lab in objets:
-                if nom not in vus:
-                    vus.add(nom)
-                    items.append((R.GDL + nom, lab))
-            out.append((f, items))
-    except Exception as ex:
-        print("Disposition : mobilier de la bibliothèque indisponible (%s)" % ex)
     return out
 
 

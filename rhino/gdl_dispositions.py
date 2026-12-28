@@ -6,7 +6,8 @@ lits ou bureaux à l'intérieur de leur propre script : on ne peut pas en change
 l'arrangement est recalculé en Python et chaque élément est un bloc posé par gdl_repartition :
 
     rôle « chaise », « table », « siège », « lit », « bureau »…  ->  source
-        "gdl:<objet>"  objet Curiosity (par défaut l'objet Archicad équivalent, mis à la taille de sa place)
+        "gdl:gen:<nom>" pièce du mobilier de Curiosity (par défaut), mise à la taille de sa place quand elle le peut
+        "gdl:<objet>"  objet d'Archicad (dispositions posées avant la version légère)
         "bloc:<nom>"   bloc Rhino du modèle (posé tel quel, ou mis à la taille de sa place)
         ""             aucun
 
@@ -21,7 +22,7 @@ varier le long de la répétition (onglet Variation) et l'élément répété pe
 sources (chaise A / chaise B).
 """
 from __future__ import division, print_function, absolute_import
-import math, json, unicodedata
+import math, json
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -32,6 +33,8 @@ from gdl_core import P
 import gdl_lib
 import gdl_scene
 import gdl_repartition as R
+import gdl_matieres
+import gdl_mobilier_pieces
 
 PREFIX_ID = "DISPOSITION-"   # identifiant des objets posés : DISPOSITION-<type>
 PREFIX = "DISPOSITION:"      # choix du sélecteur
@@ -40,63 +43,62 @@ G = R.GDL
 AUTRE = "gdl"                # onglet Variation : paramètre du composant GDL
 
 # ----------------------------------------------------------------------------
-# Éléments proposés (objets de la bibliothèque Archicad 27). Le premier est la valeur par défaut :
-# l'objet qui dessine le même élément que la disposition d'Archicad (même macro quand il y en a une).
+# Éléments proposés : le mobilier de Curiosity (gdl_mobilier, gdl_mobilier_pieces). Le premier est la valeur par
+# défaut. Les dispositions posées avec les anciens éléments d'Archicad gardent leur source « gdl:<objet> » : elles
+# se redessinent tant que la bibliothèque complète est sur le poste.
 # ----------------------------------------------------------------------------
-CHAISES = [("Chaise de salon 01 27", "Chaise de salon 01"), ("Chaise 1 27", "Chaise 1"),
-           ("Chaise pliante 27", "Chaise pliante"), ("Chaise bistrot 27", "Chaise bistrot"),
-           ("Chaise design 1 27", "Chaise design 1"), ("Chaise de bureau 6 27", "Chaise de bureau 6"),
-           ("Fauteuil 1 27", "Fauteuil 1")]
-PMR = [("Fauteuil roulant 27", "Fauteuil roulant")]
-TABLES_RECT = [("Table rectangulaire 01 27", "Table rectangulaire 01"), ("Table salle à manger 01 27", "Table salle à manger 01"),
-               ("Table 01 27", "Table 01")]
-TABLES_RONDES = [("Table ronde 27", "Table ronde"), ("Table ronde 03 27", "Table ronde 03"),
-                 ("Table de bistrot 01 27", "Table de bistrot 01")]
-CANAPES = [("Canapé 27", "Canapé"), ("Canapé 01 27", "Canapé 01"), ("Canapé 02 27", "Canapé 02"),
-           ("Canapé design 27", "Canapé design")]
-FAUTEUILS = [("Fauteuil 1 27", "Fauteuil 1"), ("Fauteuil 2 27", "Fauteuil 2"), ("Fauteuil scandinave 27", "Fauteuil scandinave")]
-TABLES_BASSES = [("Table basse 03 27", "Table basse 03"), ("Table basse 05 27", "Table basse 05"),
-                 ("Table café 01 27", "Table café 01")]
-LITS = [("Lit double 01 27", "Lit double 01"), ("Lit 01 27", "Lit 01"), ("Lit double 02 27", "Lit double 02")]
-CHEVETS = [("Table de chevet 01 27", "Table de chevet 01"), ("Table de chevet 02 27", "Table de chevet 02")]
-LAMPES = [("Lampe de bureau 04 27", "Lampe de bureau 04"), ("Lampe de bureau 01 27", "Lampe de bureau 01")]
-BUREAUX = [("Bureau rectangulaire 27", "Bureau rectangulaire"), ("Table de bureau 27", "Table de bureau"),
-           ("Bureau ordinateur 27", "Bureau ordinateur")]
-CHAISES_BUREAU = [("Chaise de bureau 6 27", "Chaise de bureau 6"), ("Chaise de bureau 1 27", "Chaise de bureau 1"),
-                  ("Chaise de bureau 3 27", "Chaise de bureau 3")]
-ECRANS = [("Ecran (LCD) 27", "Écran plat"), ("iMac 27", "iMac"), ("Ordinateur portable 27", "Ordinateur portable")]
-CLOISONS = [("Cloison bureau 27", "Cloison de bureau")]
+GEN = "gen:"
+
+
+def _m(*noms):
+    return [(GEN + n, n) for n in noms]
+
+
+CHAISES = _m("Chaise bistrot", "Chaise tapissée", "Chaise paillée", "Chaise coque", "Chaise empilable",
+             "Chaise en tube à dossier boudin", "Petit fauteuil bridge")
+PMR = []   # pas de fauteuil roulant dans le mobilier de Curiosity : la place reste vide, ou reçoit un bloc
+TABLES_RECT = _m("Table à plateau", "Bureau")
+TABLES_RONDES = _m("Guéridon à quatre branches")
+CANAPES = _m("Canapé droit", "Canapé à cadre de bois", "Canapé capitonné")
+FAUTEUILS = _m("Fauteuil club", "Fauteuil lounge", "Fauteuil bas à boudins", "Bergère", "Petit fauteuil bridge")
+TABLES_BASSES = _m("Table à plateau", "Table basse à pied côtelé")
+LITS = _m("Lit")
+CHEVETS = _m("Chevet")
+LAMPES = _m("Lampe à abat-jour plissé")
+BUREAUX = _m("Bureau")
+CHAISES_BUREAU = _m("Chaise de bureau", "Chaise coque", "Chaise tapissée")
+ECRANS, CLOISONS = [], []   # rien d'équivalent : un bloc du dessin peut les fournir
 
 MOTIFS = [("ab", "Une sur deux (A B A B…)"), ("aab", "Deux A, un B (A A B…)"), ("abb", "Un A, deux B (A B B…)"),
           ("rang", "Un rang sur deux")]
 _MOTIF = {"ab": [0, 1], "aab": [0, 0, 1], "abb": [0, 1, 1], "rang": [0, 1]}
 
 # ----------------------------------------------------------------------------
-# Types : famille du sélecteur (celle de l'objet Archicad remplacé), objet Archicad d'origine,
+# Types : nom de la disposition,
 # rôles (le premier répété peut alterner), réglages de départ.
 # ----------------------------------------------------------------------------
 TYPES = {
-    "table_rect": {"famille": "Table haute rectangulaire", "objet": "Table haute rectangulaire 27",
+    "table_rect": {"famille": "Table haute rectangulaire",
                    "roles": ("chaise", "table", "pmr"), "repete": "chaise", "defaut": {}},
-    "table_ronde": {"famille": "Table haute ronde", "objet": "Table haute ronde 27",
+    "table_ronde": {"famille": "Table haute ronde",
                     "roles": ("chaise", "table", "pmr"), "repete": "chaise", "defaut": {}},
-    "chaises": {"famille": "Disposition chaise", "objet": "Disposition chaise 27",
-                "roles": ("siege",), "repete": "siege", "defaut": {"siege": G + "Chaise 1 27"}},
-    "sieges": {"famille": "Sièges public", "objet": "Sièges public 27",
+    "chaises": {"famille": "Disposition chaise",
+                "roles": ("siege",), "repete": "siege", "defaut": {"siege": G + GEN + "Chaise tapissée"}},
+    "sieges": {"famille": "Sièges public",
                "roles": ("siege",), "repete": "siege",
-               "defaut": {"siege": G + "Chaise pliante 27", "rangs": 3, "par_rang": 5, "pas_rang": 0.9,
+               "defaut": {"siege": G + GEN + "Chaise empilable", "rangs": 3, "par_rang": 5, "pas_rang": 0.9,
                           "largeur_place": 0.6, "gradin": 0.0}},
-    "canape": {"famille": "Disposition canapé", "objet": "Disposition canapé 27",
+    "canape": {"famille": "Disposition canapé",
                "roles": ("fauteuil", "canape", "table_basse"), "repete": "fauteuil", "defaut": {}},
-    "lit": {"famille": "Disposition lit", "objet": "Disposition lit 27",
+    "lit": {"famille": "Disposition lit",
             "roles": ("chevet", "lit", "lampe"), "repete": "chevet", "defaut": {}},
-    "poste": {"famille": "Poste de travail de bureau unique", "objet": "Poste de travail de bureau unique 27",
+    "poste": {"famille": "Poste de travail de bureau unique",
               "roles": ("chaise", "bureau", "ecran", "cloison"), "repete": "chaise",
               "defaut": {"postes": 1, "double": 0, "cloison": ""}},
-    "ilot": {"famille": "Ilôt de bureaux", "objet": "Ilôt de bureaux 27",
+    "ilot": {"famille": "Ilôt de bureaux",
              "roles": ("chaise", "bureau", "ecran", "cloison"), "repete": "chaise",
              "defaut": {"postes": 2, "double": 1, "arrangement": "moulinet"}},
-    "lineaire": {"famille": "Bureaux linéaires", "objet": "Bureaux linéaires 27",
+    "lineaire": {"famille": "Bureaux linéaires",
                  "roles": ("chaise", "bureau", "ecran", "cloison"), "repete": "chaise",
                  "defaut": {"postes": 2, "double": 1}},
 }
@@ -115,7 +117,10 @@ def _alt(role):
 # Composants GDL
 # ----------------------------------------------------------------------------
 def _run(nom, parametres=None):
-    """Exécute un objet de la bibliothèque -> [(géométrie, couleur, kind)] en mètres."""
+    """Dessine un élément -> [(géométrie, couleur, kind)] en mètres : mobilier de Curiosity (« gen:<nom> »), ou objet
+    d'Archicad d'une disposition posée avant la version légère."""
+    if nom.startswith(GEN):
+        return gdl_mobilier_pieces.dessiner_a_la_place(nom[len(GEN):], parametres)
     lib = gdl_lib.library()
     part = lib.find(nom)
     if part is None:
@@ -134,12 +139,22 @@ def _vignette(nom):
     return _run(nom)
 
 
+def _taille_mobilier(nom, dims):
+    """(largeur, profondeur, hauteur) réelles d'un « gen:<nom> » pour une place."""
+    t = gdl_mobilier_pieces.a_la_place(nom[len(GEN):], dims)
+    return t[2] if t else (0.0, 0.0, 0.0)
+
+
+def _habiller(nom):
+    return gdl_matieres.habiller if nom.startswith(GEN) else None
+
+
 # ----------------------------------------------------------------------------
 # Fenêtre d'options
 # ----------------------------------------------------------------------------
 def _bloc(F, role, libelle, composants, aucun=None, defaut=None):
     return F.choix_bloc(role, libelle, composants, _vignette, aucun,
-                        G + composants[0][0] if defaut is None else defaut)
+                        (G + composants[0][0] if composants else "") if defaut is None else defaut)
 
 
 def _alternance(F, role, composants):
@@ -334,7 +349,9 @@ class _Pose(object):
     def dimensions(self, role, defaut):
         """(largeur, profondeur, hauteur) de l'élément : celles de la place, ou celles du bloc Rhino
         quand il garde sa taille (une table venue d'un bloc impose ses dimensions aux chaises)."""
-        t, _nom = R.nature(self.values.get(role))
+        t, nom = R.nature(self.values.get(role))
+        if nom.startswith(GEN):
+            return _taille_mobilier(nom, dict(zip(("A", "B", "ZZYZX"), defaut)))
         if t == "bloc" and not self.ajuster:
             d = R.definition(self.doc, self.values.get(role))
             if d is not None:
@@ -346,10 +363,14 @@ class _Pose(object):
 
     def definition(self, source, taille, param):
         if R.nature(source)[0] == "gdl":
-            p = dict(taille or {})
-            p.update(param)
+            nom = R.nature(source)[1]
+            if nom.startswith(GEN):   # une définition par taille réelle, quelle que soit la place demandée
+                p = dict(zip(("A", "B", "ZZYZX"), _taille_mobilier(nom, taille)))
+            else:
+                p = dict(taille or {})
+                p.update(param)
             cle = sorted((n, round(v, 5) if isinstance(v, float) else v) for n, v in p.items())
-            return R.definition(self.doc, source, lambda nom: _run(nom, p), cle)
+            return R.definition(self.doc, source, lambda nom: _run(nom, p), cle, _habiller(nom))
         return R.definition(self.doc, source)
 
     def poser(self, role, p, avant, taille=None, recul=False, i=0, j=0, s=0.0, t=0.0):
@@ -410,6 +431,8 @@ def _largeur_source(doc, source):
     cle = (source, k)
     if cle not in _LARGEURS:
         w = 0.0
+        if R.nature(source)[1].startswith(GEN):
+            return _taille_mobilier(R.nature(source)[1], {})[0]
         try:
             d = (R.definition(doc, source, lambda nom: _run(nom, {}), [])
                  if R.nature(source)[0] == "gdl" else R.definition(doc, source))
@@ -707,8 +730,7 @@ def spec(t):
         "build": lambda values: build(t, values), "creer": creer, "roles": roles,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, roles),
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
-        "meta": {"source": "%s d'Archicad 27, recomposé par Curiosity (éléments remplaçables)" % info["objet"],
-                 "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
+        "meta": {"source": "Disposition Curiosity, éléments remplaçables"},
     }
 
 
@@ -717,35 +739,6 @@ def type_de(nom):
     if nom and nom.startswith(PREFIX_ID) and nom[len(PREFIX_ID):] in TYPES:
         return nom[len(PREFIX_ID):]
     return None
-
-
-def _nfc(s):
-    try:
-        return unicodedata.normalize("NFC", s)
-    except TypeError:
-        return unicodedata.normalize("NFC", s.decode("utf-8"))
-
-
-def fusionner(fams):
-    """Remplace, dans les familles du sélecteur, les dispositions d'Archicad par leur générateur.
-    (La disposition cuisine reste à la branche cuisine.)"""
-    lib = gdl_lib.library()
-    cat = None
-    for c in fams:
-        if _nfc(c) == CATEGORIE:
-            cat = c
-    cat = cat or CATEGORIE
-    f = fams.setdefault(cat, {})
-    for t in ORDRE:
-        info = TYPES[t]
-        part = lib.find(info["objet"])
-        if part is None:
-            continue
-        for k in list(f):
-            if _nfc(k) == _nfc(info["famille"]):
-                del f[k]
-        f[info["famille"]] = [("", PREFIX + t, part.path, "Essentiel", gdl_lib.ARCHICAD)]
-    return fams
 
 
 def creer(spec_):
