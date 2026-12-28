@@ -37,7 +37,8 @@ CATEGORIE = "Garde-corps"
 # 2 : poteaux répartis le long d'une courbe libre (plus un poteau par sommet du découpage) ;
 #     panneaux qui suivent la pente du tracé.
 # 3 : barreaux arrêtés sous la main courante (bosses du type Fonte).
-VERSION = "3"
+# 4 : bloc quelconque par rôle (gdl_ajuste_bloc) ; lisse en bloc cisaillée selon la pente.
+VERSION = "4"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -48,6 +49,11 @@ PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau d
 AUCUN = ""
 COMPOSANTS = set(n for n, _l in POTEAUX + LISSES + PANNEAUX)
 ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
+# N'importe quel bloc à la place du composant : réglage « <rôle>_src » (Par défaut, un bloc du fichier,
+# ou « Bloc du dessin… »). Par défaut : le composant réglé sous « <rôle> » (type choisi, avancé).
+SOURCES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux"),
+           ("main_courante", "Main courante"), ("lisse", "Lisses intermédiaires")]
+ETIRER_Z, TEL_QUEL = "etirer", "tel_quel"
 AUTRE = "gdl"  # onglet Variation : paramètre du composant GDL
 G = R.GDL
 
@@ -79,29 +85,54 @@ def _vignette(role):
     return f
 
 
+def source(values, role):
+    """Élément posé pour un rôle : le bloc choisi (« <rôle>_src »), sinon le composant par défaut."""
+    s = values.get(role + "_src") or ""
+    return s if R.nature(s)[0] == "bloc" else (values.get(role) or "")
+
+
 def _source_variee(values):
-    return values.get(values.get("loi_role") or "") or ""
+    return source(values, values.get("loi_role") or "")
+
+
+def _choix_source(role, libelle, blocs):
+    opts = [("", "Par défaut")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
+    opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
+    return P(role + "_src", libelle, "choice", "", options=opts)
 
 
 def _tabs():
     import gdl_fenetre as F
+    import gdl_ajuste_bloc as AB
+    A = core.avance
+    try:
+        blocs = R._blocs_du_modele(sc.doc) if sc.doc is not None else []
+    except Exception:
+        blocs = []
     return [
         ("Tracé", [
             P("hauteur", "Hauteur du garde-corps", "length", 1.0, 0.3, 3.0),
             P("entraxe", "Écart maximal entre poteaux", "length", 1.5, 0.2, 10.0),
             P("poteaux_sommets", "Un poteau à chaque angle", "bool", 1),
         ]),
-        ("Éléments", [
-            F.choix_bloc("poteau", "Poteaux", POTEAUX, _vignette("poteau"), "Aucun poteau",
-                         G + "Poteau de garde-corps 27"),
-            F.choix_bloc("main_courante", "Main courante", LISSES, _vignette("main_courante"), "Aucune",
-                         G + "Lisse 27"),
-            F.choix_bloc("lisse", "Lisses intermédiaires", LISSES, _vignette("lisse"), None, G + "Lisse 27"),
+        ("Éléments", [_choix_source(r, lab, blocs) for r, lab in SOURCES] + [
+            P("aide_bloc", AB.CONVENTION + ". Main courante ou lisse : la plus grande dimension (Z ou X) "
+              "devient la longueur.", "title"),
             P("nb_lisses", "Nombre de lisses intermédiaires", "int", 0, 0, 12),
-            F.choix_bloc("panneau", "Panneaux", PANNEAUX, _vignette("panneau"), "Aucun panneau", AUCUN),
-            F.choix_bloc("barreau", "Barreaux", POTEAUX, _vignette("barreau"), "Aucun barreau", AUCUN),
             P("espacement", "Écart entre barreaux", "length", 0.11, 0.05, 1.0),
-        ]),
+        ] + [A(x) for x in [
+            F.choix_bloc("poteau", "Poteaux par défaut", POTEAUX, _vignette("poteau"), "Aucun poteau",
+                         G + "Poteau de garde-corps 27"),
+            F.choix_bloc("barreau", "Barreaux par défaut", POTEAUX, _vignette("barreau"), "Aucun barreau", AUCUN),
+            F.choix_bloc("panneau", "Panneaux par défaut", PANNEAUX, _vignette("panneau"), "Aucun panneau", AUCUN),
+            F.choix_bloc("main_courante", "Main courante par défaut", LISSES, _vignette("main_courante"), "Aucune",
+                         G + "Lisse 27"),
+            F.choix_bloc("lisse", "Lisses intermédiaires par défaut", LISSES, _vignette("lisse"), None,
+                         G + "Lisse 27"),
+            P("bloc_hauteur", "Poteau ou barreau en bloc", "choice", ETIRER_Z,
+              options=[(ETIRER_Z, "Étiré à la hauteur du garde-corps"), (TEL_QUEL, "Gardé à sa taille")]),
+            P("ajustement", "Bloc de panneau dans sa travée", "choice", AB.ETIRER, options=list(AB.MODES)),
+        ]]),
         ("Finitions", [
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.1, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
@@ -127,7 +158,7 @@ def cibles(values):
     import gdl_fenetre as F
     out = []
     for role, lab in ROLES_VARIABLES:
-        src = values.get(role) or ""
+        src = source(values, role)
         t, nom = R.nature(src)
         if not t:
             continue
@@ -155,7 +186,7 @@ def _sans_unite(b):
 def _base(values):
     """Valeur réglée d'un paramètre de composant GDL (son défaut), pour la modulation additive."""
     def f(role, param):
-        t, nom = R.nature(values.get(role) or "")
+        t, nom = R.nature(source(values, role))
         if t != "gdl":
             return None
         part = gdl_lib.library().find(nom)
@@ -219,6 +250,21 @@ def _epaisseur(source):
     return _EPAISSEUR[nom]
 
 
+def _epaisseur_mc(doc, src, pose):
+    """Hauteur de la main courante sous sa ligne : composant GDL mesuré, ou section d'un bloc (la plus
+    petite de ses dimensions X et Z : l'autre devient la longueur, voir gdl_ajuste_bloc.barre)."""
+    t = R.nature(src)[0]
+    if t == "gdl":
+        return _epaisseur(src)
+    if t == "bloc":
+        d = R.definition(doc, src)
+        bb = _boite_m(d, pose.k) if d is not None else None
+        if bb is not None:
+            dg = bb.Diagonal
+            return min(dg.X, dg.Z)
+    return 0.0
+
+
 def _points(values):
     pts = [rg.Point3d(*q) for q in values.get("courbe") or []]
     out = []
@@ -263,11 +309,12 @@ class _Pose(object):
         dom = self.courbe.Domain
         return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
 
-    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None):
+    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None, bloc=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
         cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation.
         taille : dimensions GDL (A, B, ZZYZX) imposées à un objet Curiosity qui n'est pas un composant
-        de garde-corps."""
+        de garde-corps. bloc : bloc Rhino quelconque, fonction (boîte du bloc en mètres) -> transformation
+        vers le repère de l'élément (gdl_ajuste_bloc) ; prioritaire sur cellule."""
         i = self.compte.get(role, 0)
         self.compte[role] = i + 1
         vals = {}
@@ -296,10 +343,67 @@ class _Pose(object):
             return
         if couleur:
             d = M.teinter(self.doc, d, couleur)
-        if cellule is not None:
+        if bloc is not None:
+            bb = _boite_m(d, self.k)
+            if bb is None:
+                return
+            xf = rg.Transform.Multiply(xf, bloc(bb))
+        elif cellule is not None:
             X, Z, mode = cellule
             xf = rg.Transform.Multiply(xf, R.ajuste(d, self.k, rg.Point3d.Origin, X, rg.Vector3d(0, 1, 0), Z, mode))
         self.out.append(R.reference(d, xf, self.k))
+
+
+def _boite_m(d, k):
+    """Boîte d'un bloc du modèle, en mètres (gdl_ajuste_bloc.boite est dans l'unité du document)."""
+    import gdl_ajuste_bloc as AB
+    bb = AB.boite(d)
+    if bb is None:
+        return None
+    bb = rg.BoundingBox(bb.Min, bb.Max)
+    bb.Transform(rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k))
+    return bb
+
+
+def _bloc_debout(hauteur, etirer=True):
+    """Poteau, barreau : bloc posé debout, centré sur son axe en X, pied à z = 0 ; étiré à la hauteur
+    (gdl_ajuste_bloc.barre) ou gardé à sa taille."""
+    import gdl_ajuste_bloc as AB
+
+    def f(bb):
+        if etirer:
+            return AB.barre(bb, hauteur)
+        return rg.Transform.Translation(-bb.Center.X, 0.0, -bb.Min.Z)
+    return f
+
+
+def _bloc_panneau(largeur, hauteur, mode):
+    import gdl_ajuste_bloc as AB
+    return lambda bb: AB.case(bb, largeur, hauteur, mode or AB.ETIRER)
+
+
+# barre de gdl_ajuste_bloc (longueur selon Z, section centrée en X) -> lisse couchée selon x
+_COUCHER = ((0, 0, 1), (0, 1, 0), (-1, 0, 0))
+
+
+def _bloc_lisse(longueur, dessous):
+    """Main courante, lisse : bloc étiré sur la longueur du tronçon, section conservée. dessous : la
+    section est sous la ligne (main courante, comme le composant) ; sinon centrée sur elle."""
+    import gdl_ajuste_bloc as AB
+
+    def f(bb):
+        x = AB.barre(bb, longueur)
+        rot = rg.Transform.Identity
+        for r in range(3):
+            for c in range(3):
+                rot[r, c] = _COUCHER[r][c]
+        x = rg.Transform.Multiply(rot, x)
+        if dessous:
+            b2 = rg.BoundingBox(bb.Min, bb.Max)
+            b2.Transform(x)
+            x = rg.Transform.Multiply(rg.Transform.Translation(0.0, 0.0, -b2.Max.Z), x)
+        return x
+    return f
 
 
 _dernier_message = [""]
@@ -337,15 +441,28 @@ def build(values):
         return ha + (hb_ - ha) * t
 
     # Poteaux : un bloc posé à chaque position (un bloc du modèle est mis à la hauteur)
-    src = values.get("poteau")
+    etirer = (values.get("bloc_hauteur") or ETIRER_Z) != TEL_QUEL
+    src = source(values, "poteau")
     if R.nature(src)[0]:
         for p, d in posts:
             hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
-                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp})
+                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer))
 
     # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
     # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
+    def lisse_bloc(src_, nom, a3, b3):
+        """Bloc du modèle sur un tronçon a3 -> b3 (sa ligne) : étiré sur la longueur en plan, cisaillé
+        selon la pente comme les panneaux. Sur une courbe, un bloc par segment du découpage."""
+        v = b3 - a3
+        Lh = math.hypot(v.X, v.Y)
+        if Lh < 1e-6:
+            return
+        pente = rg.Transform.Shear(rg.Plane.WorldXY, rg.Vector3d(1, 0, (b3.Z - a3.Z) / Lh),
+                                   rg.Vector3d(0, 1, 0), rg.Vector3d(0, 0, 1))
+        pose.poser(nom, src_, rg.Transform.Multiply(R.repere(a3, v), pente),
+                   bloc=_bloc_lisse(Lh, nom == "main courante"))
+
     def lisse(source, z, kind, nom):
         if variable and nom == "main courante":  # hauteur modulée : la main courante suit les poteaux
             q = [(p.X, p.Y, p.Z + h_poteaux[(round(p.X, 6), round(p.Y, 6))]) for p, _d in posts]
@@ -355,35 +472,34 @@ def build(values):
                 pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
                            (nom, [[round(c, 4) for c in t] for t in q]))
                 return
-            for a, b in zip(q, q[1:]):  # bloc : un par travée, à la hauteur moyenne
-                a3, b3 = rg.Point3d(*a), rg.Point3d(*b)
-                v = b3 - a3
-                pose.poser(nom, source, R.repere(rg.Point3d(a3.X, a3.Y, (a3.Z + b3.Z) / 2.0), v),
-                           cellule=(X1 * math.hypot(v.X, v.Y), None, "x"))
+            for a, b in zip(q, q[1:]):  # bloc : un par travée, d'un haut de poteau à l'autre
+                lisse_bloc(source, nom, rg.Point3d(*a), rg.Point3d(*b))
             return
         if pose.gdl(source):
             q = [(p.X, p.Y, p.Z + z) for p in pts]
             pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
+        dz = rg.Vector3d(0, 0, z)
         for a, b in zip(pts, pts[1:]):
-            v = b - a
-            pose.poser(nom, source, R.repere(a + rg.Vector3d(0, 0, z), v), cellule=(X1 * v.Length, None, "x"))
+            lisse_bloc(source, nom, a + dz, b + dz)
 
-    if R.nature(values.get("main_courante"))[0]:
-        lisse(values["main_courante"], h, hote.RAILING_TOPRAIL, "main courante")
+    src_mc = source(values, "main_courante")
+    if R.nature(src_mc)[0]:
+        lisse(src_mc, h, hote.RAILING_TOPRAIL, "main courante")
     n = int(values.get("nb_lisses") or 0)
-    if n > 0 and R.nature(values.get("lisse"))[0]:
+    src_l = source(values, "lisse")
+    if n > 0 and R.nature(src_l)[0]:
         z0 = float(values.get("z_lisses") or 0.0)
-        z1 = h - (h - z0) / (n + 1) if values.get("main_courante") else h
+        z1 = h - (h - z0) / (n + 1) if src_mc else h
         for j in range(n):
             z = z0 + (z1 - z0) * (j / max(1, n - 1)) if n > 1 else z0
-            lisse(values["lisse"], z, hote.RAILING_RAIL, "lisse")
+            lisse(src_l, z, hote.RAILING_RAIL, "lisse")
 
     # Panneaux et barreaux, travée par travée
     zb = float(values.get("panneau_bas") or 0.0)
     zh = h - float(values.get("panneau_retrait") or 0.0)
-    src = values.get("panneau")
+    src = source(values, "panneau")
     if R.nature(src)[0] and zh > zb:
         for a, b in _travees(pts, posts):
             v = b - a
@@ -404,15 +520,15 @@ def build(values):
                            hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
                 xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
-                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
-                           cellule=(X1 * L, rg.Vector3d(0, 0, zh - zb), "xz"), p=milieu)
-    src = values.get("barreau")
+                pose.poser("panneau", src, rg.Transform.Multiply(xf, pente), p=milieu,
+                           bloc=_bloc_panneau(L, zh - zb, values.get("ajustement")))
+    src = source(values, "barreau")
     if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
         zbas = float(values.get("z_lisses") or 0.0) if n > 0 else zb
         # du bas jusque sous la main courante. Le haut d'un barreau orné (poteau fer coulé : bouton,
         # chapiteau) dépassait d'une main courante profilée et faisait une bosse à chaque barreau.
-        hb = h - zbas - (_epaisseur(values["main_courante"]) if pose.gdl(values.get("main_courante")) else 0.0)
+        hb = h - zbas - _epaisseur_mc(doc, src_mc, pose)
         if hb > 0.05:
             for a, b in _travees(pts, posts):
                 v = b - a
@@ -424,7 +540,8 @@ def build(values):
                         continue
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
-                               (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp})
+                               (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp},
+                               bloc=_bloc_debout(hbp, etirer))
     msg = M.message_bornes()
     if _ignores:
         msg = (msg + "\n" if msg else "") + ("Modulation : %s des éléments ignoré(e)s dans un garde-corps ; "
@@ -434,6 +551,48 @@ def build(values):
         print(msg)
     _dernier_message[0] = msg
     return out
+
+
+def _designer_bloc(doc, role):
+    """« Bloc du dessin… » : un bloc posé dans le dessin (sa définition est reprise telle quelle), ou des
+    objets, qui deviennent un bloc (point de base : coin bas gauche, au milieu de l'épaisseur). Même
+    règle que le mur-rideau."""
+    lab = dict(SOURCES).get(role, role).lower()
+    ids = rs.GetObjects("Bloc du dessin (ou objets) à utiliser pour : %s du garde-corps" % lab, preselect=False)
+    if not ids:
+        return None
+    if len(ids) == 1 and rs.IsBlockInstance(ids[0]):
+        return R.BLOC + rs.BlockInstanceName(ids[0])
+    bb = rs.BoundingBox(ids)
+    if not bb:
+        return None
+    base = rg.Point3d(bb[0][0], (bb[0][1] + bb[6][1]) / 2.0, bb[0][2])
+    nom0 = "Garde-corps %s" % lab
+    nom, i = nom0, 2
+    while doc.InstanceDefinitions.Find(nom) is not None:
+        nom = "%s %d" % (nom0, i)
+        i += 1
+    geoms, attrs = [], []
+    for oid in ids:
+        o = doc.Objects.FindId(oid)
+        if o is not None:
+            geoms.append(o.Geometry.Duplicate())
+            attrs.append(o.Attributes.Duplicate())
+    if not geoms or doc.InstanceDefinitions.Add(nom, "Élément de garde-corps", base, geoms, attrs) < 0:
+        return None
+    return R.BLOC + nom
+
+
+def apres_options(values, doc):
+    """Après OK : « Bloc du dessin… » -> bloc (désigné ou créé), puis « Géométrie à désigner » des
+    composants par défaut. None si l'utilisateur annule."""
+    for role, _lab in SOURCES:
+        if (values.get(role + "_src") or "").startswith(R.SELECTION):
+            src = _designer_bloc(doc, role)
+            if src is None:
+                return None
+            values[role + "_src"] = src
+    return R.resoudre_selections(doc, values, ROLES)
 
 
 def spec(preset=None):
@@ -461,7 +620,7 @@ def spec(preset=None):
         "dialog_title": "Options du garde-corps", "general": list(GENERAL), "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "version": gdl_lib.version_moteur() + "+gc" + VERSION,
-        "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ROLES),
+        "apres_options": apres_options,
         "modulation": cibles,
         # « Loi » vidée quand on retire la loi (sinon l'ancienne reste sur l'objet modifié)
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values)) if lois(values) else ""},
