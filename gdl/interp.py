@@ -198,6 +198,7 @@ LIBRARY_GLOBALS = {
     ("dw_mvosettings", "idoor3ddetlevel"): 3.0,
     ("dw_mvosettings", "bwindow3dhandles"): 1.0,
     ("dw_mvosettings", "bdoor3dhandles"): 1.0,
+    ("frasui_globaloptions", "opline3dview"): 0.0,  # traits d'ouverture dessinés sur les vantaux en 3D
 }
 # GLOB_SCRIPT_TYPE vu par le script maître pendant la 3D (Archicad : 3). 0 : ancien comportement.
 SCRIPT_TYPE = 3
@@ -393,9 +394,38 @@ class Interpreter(object):
             # Archicad la tire de l'épaisseur de cadre de la porte ou fenêtre : on prend gs_frame_thk
             self.ctx["wido_frame_thickness"] = env["gs_frame_thk"]
         self._vantaux_doubles(part, env)
+        if u"fra-sui" in part.path.lower():
+            self._parametres(part, env)
         self._run_scripts(part, env)
         self._epaisseur_probable()
         return self.scene
+
+    PASSES_PARAMETRES = 3
+
+    def _parametres(self, part, env):
+        """Exécute les scripts de paramètres (maître + vl.gdl) de l'objet et de ses macros, comme Archicad
+        après une modification : largeur du trou, du vantail, des meneaux... suivent la largeur demandée.
+        Les instructions PARAMETERS des macros changent les paramètres de l'objet (env). Archicad relance
+        le script tant que des valeurs changent : ici, PASSES_PARAMETRES fois au plus."""
+        garde = (self.scene, self.steps, self.put, self.m, self.tf)
+        self._mode_params = True
+        try:
+            for _passe in range(self.PASSES_PARAMETRES):
+                self.scene, self.steps, self.put = Scene(), 0, collections.deque()
+                self.modifs = []
+                self._run_scripts(part, copy.deepcopy(env))
+                change = False
+                for nom, ops, val in self.modifs:
+                    if nom not in env:
+                        continue
+                    if self._path_get(("path", nom, [("i", [("num", i) for i in o[1]]) for o in ops]), env, warn=False) != val:
+                        change = True
+                        self._path_set(nom, ops, val, env)
+                if not change:
+                    break
+        finally:
+            self._mode_params = False
+            self.scene, self.steps, self.put, self.m, self.tf = garde
 
     OUVERTURE_DOUBLE = re.compile(r"^\s*iOpeningMethod\s*=\s*2\b", re.I | re.M)
     # type d'ouvrant à 1 vantail -> le même à 2 vantaux (GeneralDoorUnit, script de paramètres)
@@ -514,7 +544,7 @@ class Interpreter(object):
         return env
 
     def _script3d(self, part):
-        nom = "2d" if getattr(self, "_mode2d", False) else "3d"
+        nom = "vl" if getattr(self, "_mode_params", False) else "2d" if getattr(self, "_mode2d", False) else "3d"
         key = (part.path, "1d+" + nom)
         if key not in self.scripts:
             m, t = part.script("1d.gdl") or "", part.script(nom + ".gdl") or ""
@@ -570,7 +600,7 @@ class Interpreter(object):
         if name == "nsp":
             return float(len(self.put))
         if name == "glob_script_type":  # 3 : script 3D ; 5 : script des paramètres (run_ui)
-            return 5.0 if getattr(self, "_ui_mode", False) else float(SCRIPT_TYPE)
+            return 5.0 if getattr(self, "_ui_mode", False) or getattr(self, "_mode_params", False) else float(SCRIPT_TYPE)
         if name.startswith("glob_"):
             return getattr(self, "globs", {}).get(name, GLOB_DEFAUTS.get(name, 0.0))
         if name in GLOBALS:
@@ -747,6 +777,13 @@ class Interpreter(object):
             if cle in LIBRARY_GLOBALS and len(args) > 2:
                 self._assign_var(args[2], LIBRARY_GLOBALS[cle], env)
                 return 1.0
+            if len(cle) == 2 and len(args) > 2 and cle[0].startswith("frasui_"):
+                # Bibliothèque FRA-SUI : pièces visibles, stylos... La valeur est celle enregistrée
+                # dans l'objet de réglages. Sans elle, toutes les menuiseries sont masquées.
+                reglages = self.lib.find(cle[0])
+                if reglages is not None and cle[1] in reglages.params.defaults:
+                    self._assign_var(args[2], copy.deepcopy(reglages.params.defaults[cle[1]]), env)
+                    return 1.0
             return 0.0
         if name == "initaddonscope":
             vals = [self.ev(a, env) for a in args[:1]]
@@ -1142,6 +1179,8 @@ class Interpreter(object):
                 self.m = self.tf.pop()
 
     def _param_stmt(self, s, env):
+        if getattr(self, "_mode_params", False):
+            return self._param_objet(s, env)
         p = Parser(s.toks, 1)
         while p.peek() is not None:
             tok = p.peek()
@@ -1155,6 +1194,19 @@ class Interpreter(object):
                 p.accept("OP", ",")
             else:
                 p.i += 1
+
+    def _param_objet(self, s, env):
+        # PARAMETERS nom = v, tableau[i][j] = v... : change la variable et le paramètre de l'objet posé
+        for seg in self._segments(s.toks, 1):
+            if len(seg) < 3 or seg[0].type != "ID":
+                continue
+            p = Parser(seg, 1)
+            ops = [("i", [self.ev(i, env) for i in o[1]]) if o[0] == "i" else o for o in p.suffixes()]
+            if not p.accept("OP", "=") or any(o[0] != "i" for o in ops):
+                continue
+            val = self.ev(p.expr(), env)
+            self._path_set(seg[0].value, ops, val, env)
+            self.modifs.append((seg[0].value, ops, val))
 
     # -- appel de macro --------------------------------------------------------
     def _call(self, s, fr):
@@ -1329,6 +1381,8 @@ class Interpreter(object):
             if ext is not None and len(vals) >= 3:
                 ext.preparer(str(vals[1]), vals[2], vals[3:])
             return
+        if name in ("wallhole", "wallniche") and not getattr(self, "_mode2d", False):
+            return self._trou(name, s, env)
         if name in IGNORED:
             # commande sans objet hors Archicad (WALLHOLE, POLY2_…) : ses GET / USE vident quand même
             # le tampon PUT, sinon les valeurs restantes décalent les prismes suivants
@@ -1449,6 +1503,25 @@ class Interpreter(object):
 
     def c_ellips(self, v, fr, s):
         self._emit("ellips", fr, {"h": v[0], "r": v[1], "resol": self.resol})
+
+    # trou du mur
+    def _trou(self, nom, s, env):
+        """WALLHOLE n, statut, x, y, masque... [, rx, ry, rz] : traverse tout le mur ;
+        WALLNICHE n, méthode, statut, rx, ry, rz, d, x, y, masque... : part du plan z = 0 dans la
+        direction (rx, ry, rz), sur la profondeur d (0 : sans fin, à l'opposé). Voir Scene.ouvertures."""
+        try:
+            v = self.values(self._args(s), env)
+            n = int(round(v[0]))
+            debut = 2 if nom == "wallhole" else 7
+            tr = self._triples(v, debut, n)
+            contours = contours_from_status(tr, self.resol)
+            if nom == "wallhole":
+                self.scene.trous.append({"contours": contours, "matrix": self.m, "dir": None, "d": 0.0})
+            else:
+                self.scene.trous.append({"contours": contours, "matrix": self.m,
+                                         "dir": tuple(float(x) for x in v[3:6]), "d": float(v[6])})
+        except Exception:
+            self.warn("commands", nom)
 
     # prismes
     def _prism(self, v, fr, s, offset, kind, with_status, mats=None, stride=3, si=2):

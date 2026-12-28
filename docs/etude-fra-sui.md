@@ -1,0 +1,100 @@
+# Menuiseries FRA-SUI 27 : étude et premier résultat (28/12/2026)
+
+Bibliothèque lue dans `hsf/Bibliothèque FRA-SUI 27/` (hors git, à ne pas commiter). Bibliothèques de
+migration 25 et 26 ignorées. Essais : `python3 tools/essai_frasui.py` (sans Rhino) et
+`tools/rhino_essai_frasui.py` (dans Rhino).
+
+## 1. Inventaire de `Menuiseries 27`
+
+| Objet | Ce qu'il fait | Macro principale | Réglages qui comptent |
+|---|---|---|---|
+| Fenêtre personnalisable 27 | Toute fenêtre rectangulaire : 1 à 3 colonnes, imposte, allège, 21 types d'ouvrant | `frasui_baie_generique_angle_2019` | `a`, `b`, `typdorm`, `ndivv0`, `ndivh0`, `typopngs[1..9]`, `opangvantail` |
+| Vitrage 27 | Panneau vitré seul, sans dormant | la même | `a`, `b` |
+| Fenêtre anse de panier 27 | Fenêtre à tête cintrée | `frasui_baie_generique_2019` | `a`, `b`, flèche |
+| Fenêtre trapézoïdale 27 | Fenêtre à tête en pente | la même | `a`, `b`, hauteurs |
+| Porte extérieure 27 | Porte d'entrée, 1 ou 2 vantaux, imposte | `frasui_porte_ext_generique_2019` | comme la fenêtre |
+| Porte intérieure 27 | Simple, double, double inégale, coulissante (applique, galandage), accordéon, passage libre | `Master_porte_v2019` | `a`, `b`, `typporte`, `typpo` (huisserie), `gs_open_3d` |
+| Etiquette menuiseries 27 | Étiquette de plan, pas de 3D | (aucune) | hors sujet |
+
+S'y ajoutent sept panneaux de remplissage (Panneau occulus 1 à 3, FenX1, FenX2, porteX1, porteX2).
+Les fenêtres et les portes partagent les mêmes macros : dormant (`frasui_menuiserie_2019`), vantail
+(`frasui_vantail_2019`), poignée, appui et tablette (`frasui_extencadr_2019`), volets et stores,
+encadrement, percement (`frasui_wallhole_2022`). Aucune macro appelée ne manque.
+
+La Fenêtre personnalisable a 527 paramètres, la Porte extérieure 520, la Porte intérieure 300.
+
+## 2. Ce qui tourne
+
+- Les 6 menuiseries 3D et les 7 panneaux s'exécutent aux réglages par défaut, sans erreur ni macro
+  manquante, en 0,4 à 1,4 s par objet.
+- 25 cas essayés (défauts et variantes) : tous donnent des solides et un trou à la largeur et à la
+  hauteur demandées. Cela contrôle les dimensions, pas l'aspect de chaque variante.
+
+Il a fallu corriger quatre choses dans l'interpréteur :
+
+| Cause | Effet avant | Correction |
+|---|---|---|
+| Options générales lues par `LIBRARYGLOBAL` sans réponse | menuiserie invisible, seul l'appui sortait | valeurs par défaut de l'objet d'options (`frasui_globaloptions`) |
+| Scripts de paramètres jamais exécutés | la Porte intérieure restait à 0,80 × 2,00 m quelle que soit la demande | exécutés avant la 3D, **pour FRA-SUI seulement** |
+| `WALLHOLE` et `WALLNICHE` ignorés | pas de trou | contours et profondeurs relevés (`gdl.scene.ouvertures`) |
+| Sens d'une `WALLNICHE` sans fin | trou du mauvais côté | déduit des feuillures et des appuis de ces objets, **pas de la documentation GDL** |
+
+## 3. Ce qui manque encore
+
+- `dimofsx` (instruction inconnue) : sautée, sans effet visible en 3D.
+- Composition du mur (`wall_skins_params`) : le mur est traité comme plein, d'une seule couche.
+- Constantes IFC (`sash_*`, `optypeid`) : sans effet sur la forme.
+- Quelques variables lues avant d'être définies (`rc`, `poigx`, `poigy`, `protz4`, `waysx`) : valent 0.
+- Non essayés : murs courbes ou inclinés, fenêtres d'angle, volets et stores, fourrures.
+- `ndivv0` au-delà de 3 colonnes, et les types d'ouvrant autres que battant, croisée, coulissant et
+  oscillo-battant : non essayés.
+- Un vantail est ouvert à 30° par défaut à partir du deuxième : l'outil devra fixer l'angle.
+
+Non-régression : 274 objets des bibliothèques Objets 27 et Doors and Windows (portes, fenêtres et leurs
+annexes) ont exactement la même géométrie avant et après ces corrections.
+
+## 4. Pose dans un mur
+
+La pose reprend `rhino/gdl_mur.py` : clic sur la face du mur, allège, percement. Pour FRA-SUI s'ajoutent :
+- le trou décrit par l'objet lui-même (cintré, en pente, avec la feuillure et l'appui) au lieu d'une boîte ;
+- le cadre en retrait de 10 cm depuis la face cliquée, qui est donc la face extérieure (0 pour la Porte
+  intérieure).
+
+**Pas encore vu dans Rhino** : le 28/12, Rhino était réservé puis gelé par une autre session. L'essai est
+prêt (`tools/rhino_essai_frasui.py` : cinq menuiseries dans un mur de 14 m, deux captures, nettoyage
+par identifiants).
+
+## 5. Proposition d'outil (rien n'est codé)
+
+Deux boutons, **Fenêtres** et **Portes**. Pas de liste de composants : on choisit une petite vignette
+de forme, on règle, on clique le mur.
+
+| | Fenêtres | Portes |
+|---|---|---|
+| Vignettes | rectangulaire, anse de panier, trapézoïdale, vitrage fixe | intérieure, extérieure, coulissante, passage libre |
+| Largeur, hauteur | oui | oui |
+| Allège | oui (0,90 m) | non (0) |
+| Vantaux | 1, 2, 3 | 1, 2 |
+| Ouverture | gauche, droite, croisée, coulissante, fixe | gauche, droite ; pousse ou tire |
+| Avancé (replié) | retrait dans le mur, oscillo-battant, imposte et sa hauteur, section du cadre, appui, volets, angle d'ouverture | retrait, imposte, huisserie, seconde largeur de vantail, poignée, angle d'ouverture |
+
+Déroulé : clic sur le bouton, petite fenêtre avec ces réglages, clic sur la face extérieure du mur.
+Le trou suit l'objet. Modifier plus tard : sélectionner la menuiserie et relancer le bouton, les
+réglages reviennent et le trou est refait.
+
+Derrière, une table traduit ces quelques réglages vers les paramètres GDL (par exemple « 2 vantaux,
+croisée » devient `typdorm` = d01 et `typopngs[1]` = op06). Les 109 entrées actuelles du sélecteur
+resteraient en place jusqu'à ce que l'outil soit validé.
+
+**Étape suivante proposée** : le bouton Fenêtres seul, avec la Fenêtre personnalisable, et la reprise du
+trou quand on modifie. C'est ce dernier point le plus délicat : aujourd'hui le mur est percé pour de
+bon, il faudra garder le mur d'origine pour pouvoir le repercer. Les Portes viennent ensuite.
+
+## 6. À savoir
+
+- Les objets FRA-SUI ne sont pas dans le sélecteur de Curiosity (exclus dans `rhino/gdl_lib.py`) tant que
+  l'outil n'existe pas.
+- **Licences** (`libpartdocs.xml`) : les six menuiseries sont en CC BY 4.0 (auteur ABVENT), mais presque
+  toutes les macros qui les dessinent sont en **CC BY-ND** (pas de version modifiée diffusée), et sept
+  panneaux n'indiquent rien. Point à trancher avant toute diffusion de l'outil avec ces fichiers. Rien n'est commité.
+- Un index de bibliothèque déjà en cache (`cache/index_rhino.json`) ne voit pas FRA-SUI : le refaire.
