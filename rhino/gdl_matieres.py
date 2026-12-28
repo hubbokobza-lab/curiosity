@@ -45,7 +45,7 @@ VELOURS_FRONCE = (147, 103, 33)              # le même, une image par coussin, 
 LAQUE_GRISE = (204, 202, 194)
 POIGNEE = (118, 116, 110)
 COQUE = (228, 224, 214)                      # plastique teinté dans la masse
-LIN = (196, 187, 164)
+LIN = (198, 188, 174)
 LINGE = (240, 238, 233)                      # draps et oreillers
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
@@ -56,7 +56,7 @@ MATERIAUX = {
     LAITON: ("Laiton brossé", 1.0, 0.28, 1.0, 0.0),
     METAL: ("Métal mat", 1.0, 0.50, 1.0, 0.0),
     ACIER_NOIR: ("Acier laqué noir", 0.0, 0.35, 1.0, 0.0),
-    CUIR_NOIR: ("Cuir noir", 0.0, 0.52, 1.0, 0.0),
+    CUIR_NOIR: ("Cuir noir", 0.0, 0.92, 1.0, 0.0),
     CAOUTCHOUC: ("Caoutchouc", 0.0, 0.85, 1.0, 0.0),
     LAINE: ("Tissu laine", 0.0, 1.0, 1.0, 0.0),
     TISSU_GRIS: ("Tissu gris", 0.0, 1.0, 1.0, 0.0),
@@ -75,11 +75,11 @@ MATERIAUX = {
     # pièces de gdl_mobilier
     BOIS_FONCE: ("Hêtre teinté", 0.0, 0.38, 1.0, 0.0),
     CANNAGE: ("Cannage", 0.0, 0.80, 1.0, 0.0),
-    CUIR: ("Cuir patiné", 0.0, 0.62, 1.0, 0.0),
-    PIED_FONCE: ("Bois noirci", 0.0, 0.45, 1.0, 0.0),
+    CUIR: ("Cuir patiné", 0.0, 0.92, 1.0, 0.0),
+    PIED_FONCE: ("Bois noirci", 0.0, 0.88, 1.0, 0.0),
     TISSU: ("Bouclette", 0.0, 1.0, 1.0, 0.0),
-    VELOURS: ("Velours", 0.0, 0.78, 1.0, 0.0),
-    VELOURS_FRONCE: ("Velours froncé", 0.0, 0.78, 1.0, 0.0),
+    VELOURS: ("Velours", 0.0, 1.0, 1.0, 0.0),
+    VELOURS_FRONCE: ("Velours froncé", 0.0, 1.0, 1.0, 0.0),
     LAQUE_GRISE: ("Laque gris clair", 0.0, 0.55, 1.0, 0.0),
     POIGNEE: ("Rainure de poignée", 0.0, 0.70, 1.0, 0.0),
     COQUE: ("Coque teintée", 0.0, 0.42, 1.0, 0.0),

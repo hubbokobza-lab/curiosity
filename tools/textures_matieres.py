@@ -56,18 +56,18 @@ def feutre(nom, graine, clair, fonce, n=512):
 
 def velours(nom, graine, clair, fonce, n=512):
     """Poil ras : larges moirures couchées, grain très fin."""
-    ecrire(nom, 0.48 + 0.15 * bruit(n, graine, 46, 14) + 0.06 * bruit(n, graine + 1, 12, 5) + 0.04 * bruit(n, graine + 2, 0.6, 1.4),
+    ecrire(nom, 0.48 + 0.065 * bruit(n, graine, 55, 32) + 0.025 * bruit(n, graine + 1, 13, 9) + 0.04 * bruit(n, graine + 2, 0.6, 1.4),
            clair, fonce)
 
 
 def velours_fronces(nom, graine, clair, fonce, n=1024):
     """Un coussin entier, de couture à couture : moirures, et fronces courtes perpendiculaires aux coutures."""
     y, x = (np.mgrid[0:n, 0:n] + 0.5) / n
-    v = 0.48 + 0.15 * bruit(n, graine, 92, 28) + 0.06 * bruit(n, graine + 1, 24, 10) + 0.04 * bruit(n, graine + 2, 1.2, 2.8)
+    v = 0.48 + 0.065 * bruit(n, graine, 110, 64) + 0.025 * bruit(n, graine + 1, 26, 18) + 0.035 * bruit(n, graine + 2, 1.2, 2.8)
     for i, (d, le_long) in enumerate(((x, False), (1 - x, False), (y, True), (1 - y, True))):
         plis = bruit(n, graine + 10 + i, 5, 60) if le_long else bruit(n, graine + 10 + i, 60, 5)
         portee = 0.055 * np.clip(1 + 0.45 * (bruit(n, graine + 20 + i, 26, 400) if le_long else bruit(n, graine + 20 + i, 400, 26)), 0.3, 2)
-        v = v + (0.13 if le_long else 0.20) * plis * np.exp(-(d / portee) ** 1.3) + 0.10 * np.exp(-d / 0.012)
+        v = v + (0.11 if le_long else 0.13) * plis * np.exp(-(d / portee) ** 1.3) + 0.10 * np.exp(-d / 0.012)
     ecrire(nom, v, clair, fonce)
 
 
@@ -126,7 +126,7 @@ def brosse(nom, graine, clair, fonce, n=512):
 if __name__ == "__main__":
     toile("tissu_gris.jpg", 101, (206, 206, 202), (134, 134, 131), 0.17)
     toile("tissu_laine.jpg", 111, (222, 218, 210), (160, 155, 147), 0.15)
-    toile("tissu_lin.jpg", 211, (216, 207, 184), (158, 147, 122), 0.14)
+    toile("tissu_lin.jpg", 211, (218, 208, 194), (162, 150, 134), 0.14)
     bouclette("tissu_bouclette.jpg", 121, (240, 235, 224), (176, 168, 152))
     feutre("feutre.jpg", 131, (244, 244, 239), (212, 212, 205))
     velours("velours.jpg", 201, (182, 134, 48), (108, 72, 18))
