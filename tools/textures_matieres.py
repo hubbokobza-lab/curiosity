@@ -54,6 +54,12 @@ def feutre(nom, graine, clair, fonce, n=512):
            clair, fonce)
 
 
+def velours(nom, graine, clair, fonce, n=512):
+    """Poil ras : larges moirures couchées, grain très fin."""
+    ecrire(nom, 0.48 + 0.15 * bruit(n, graine, 46, 14) + 0.06 * bruit(n, graine + 1, 12, 5) + 0.04 * bruit(n, graine + 2, 0.6, 1.4),
+           clair, fonce)
+
+
 def cellules(n, graine, k):
     """Distances aux deux germes les plus proches, k x k germes répartis sans raccord."""
     al = np.random.RandomState(graine)
@@ -111,6 +117,7 @@ if __name__ == "__main__":
     toile("tissu_laine.jpg", 111, (222, 218, 210), (160, 155, 147), 0.15)
     bouclette("tissu_bouclette.jpg", 121, (240, 235, 224), (176, 168, 152))
     feutre("feutre.jpg", 131, (244, 244, 239), (212, 212, 205))
+    velours("velours.jpg", 201, (182, 134, 48), (108, 72, 18))
     cuir("cuir_patine.jpg", 141, (172, 110, 66), (92, 52, 30), 0.13)
     cuir("cuir_noir.jpg", 151, (48, 48, 50), (16, 16, 17), 0.05)
     cannage("cannage.jpg", 161, (222, 190, 134), (70, 50, 30))

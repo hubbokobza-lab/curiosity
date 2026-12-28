@@ -40,6 +40,9 @@ CUIR = (128, 66, 36)                         # cuir patiné
 PIED_FONCE = (46, 32, 24)
 TISSU = (168, 160, 146)                      # bouclette écrue
 CHENE = (170, 128, 84)
+VELOURS = (146, 102, 32)                     # velours ocre
+LAQUE_GRISE = (204, 202, 194)
+POIGNEE = (118, 116, 110)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -71,6 +74,9 @@ MATERIAUX = {
     CUIR: ("Cuir patiné", 0.0, 0.62, 1.0, 0.0),
     PIED_FONCE: ("Bois noirci", 0.0, 0.45, 1.0, 0.0),
     TISSU: ("Bouclette", 0.0, 1.0, 1.0, 0.0),
+    VELOURS: ("Velours", 0.0, 0.78, 1.0, 0.0),
+    LAQUE_GRISE: ("Laque gris clair", 0.0, 0.55, 1.0, 0.0),
+    POIGNEE: ("Rainure de poignée", 0.0, 0.70, 1.0, 0.0),
     CHENE: ("Chêne", 0.0, 0.55, 1.0, 0.0),
 }
 
@@ -90,6 +96,7 @@ TEXTURES = {
     LAINE: ("tissu_laine.jpg", 0.50, "droit"),
     TISSU: ("tissu_bouclette.jpg", 0.40, "droit"),
     FEUTRE: ("feutre.jpg", 0.30, "droit"),
+    VELOURS: ("velours.jpg", 0.45, "droit"),
     CUIR: ("cuir_patine.jpg", 0.45, "droit"),
     CUIR_NOIR: ("cuir_noir.jpg", 0.40, "droit"),
     CANNAGE: ("cannage.jpg", 0.11, "droit"),
