@@ -21,6 +21,7 @@ for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote,
 from gdl.library import Library
 from gdl.interp import Interpreter
 from gdl.params import ui_layout
+from gdl.scene import ouvertures
 from gdl.niveau import niveau, ECARTE, SUPPRIME
 import gdl_core as core
 import gdl_scene
@@ -33,7 +34,8 @@ from gdl.library import is_porte_fenetre
 # « doors and windows » : doublon anglais (Archicad 28) des portes et fenêtres de la bibliothèque 27.
 # Châssis de toit et lucarnes : hébergés par un toit, pas par un mur.
 HORS_PERIMETRE = ("escalier", "stair", "doors and windows", "châssis de toit",
-                  "garde-corps", "railing", "mur-rideau", "curtain")
+                  "garde-corps", "railing", "mur-rideau", "curtain",
+                  "fra-sui")   # menuiseries paramétrables : pas dans le sélecteur, en attente de leur outil
 PREFIX = "LIB:"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
 _LIB = None
@@ -211,11 +213,15 @@ def spec_for(part_name):
                   % (nom, len(scene.shapes), failed, dict(r["commands"]), len(r["errors"])))
         return geos
 
+    def trous(values, epaisseur, retrait):
+        """Trou(s) du mur décrits par l'objet : [(contour [(x, y)], z0, z1)] en mètres, repère GDL."""
+        return ouvertures(Interpreter(lib).run_part(part, overrides=values), epaisseur, retrait)
+
     return {
         "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
         "general": G, "tabs": T, "constrain": constrain, "build": build,
         "meta": meta_of(part), "version": version_moteur(),
-        "mur": mur, "path": part.path,
+        "mur": mur, "path": part.path, "trous": trous if mur else None,
     }
 
 

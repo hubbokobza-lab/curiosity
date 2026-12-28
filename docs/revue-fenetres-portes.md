@@ -91,7 +91,7 @@ Passer les globales à 3 sans `LIBRARYGLOBALS` casse les portes et fenêtres.
 - Rhino 7 : le code passe le contrôle Python 2.7 (`tools/verif_py27.py`) et `py_compile`, mais n'a pas été lancé dans Rhino 7.
 - Le classement s'appuie sur deux vues par objet, valeurs par défaut, mur de 25 cm.
 
-## Refonte façon FRA-SUI (à reprendre plus tard, rien d'engagé)
+## Refonte façon FRA-SUI (étude du 28/12 : [etude-fra-sui.md](etude-fra-sui.md))
 
 La bibliothèque FRA-SUI d'Archicad réunit les portes et fenêtres en quelques objets paramétrables
 (type d'ouvrant, nombre de vantaux, impostes, allèges, tablettes, volets). Pour Curiosity, cela
