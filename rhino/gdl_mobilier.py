@@ -31,7 +31,7 @@ import Rhino.Geometry as rg
 
 ID = "MOBILIER"
 PREFIX = ID + ":"
-VERSION = "mob3"
+VERSION = "mob4"
 DETAILS = [("silhouette", "Silhouette"), ("intermediaire", "Intermédiaire"), ("complet", "Complet")]
 
 BOIS_FONCE = (74, 46, 30)      # hêtre courbé teinté
@@ -143,7 +143,21 @@ def tube(points, rayons, cotes, ferme=False):
                     m.Faces.AddFace(c, b, a)
                 else:
                     m.Faces.AddFace(c, a, b)
-    return _fini(m, souder=False)
+    m = _fini(m, souder=False)
+    # coordonnées de texture en mètres : fil le long du tube, en miroir autour (et le long d'une boucle)
+    lg = [0.0]
+    for i in range(1, n):
+        lg.append(lg[-1] + points[i].DistanceTo(points[i - 1]))
+    tout = lg[-1] + points[0].DistanceTo(points[-1])
+    m.TextureCoordinates.Clear()
+    for i in range(n):
+        v = min(lg[i], tout - lg[i]) if ferme else lg[i]
+        for j in range(cotes):
+            m.TextureCoordinates.Add(2 * math.pi * rayons[i] * min(j, cotes - j) / cotes, v)
+    if not ferme:
+        m.TextureCoordinates.Add(0.0, 0.0)
+        m.TextureCoordinates.Add(0.0, lg[-1])
+    return m
 
 
 def anneau(cx, cy, z, R, rayon, cotes, pas):

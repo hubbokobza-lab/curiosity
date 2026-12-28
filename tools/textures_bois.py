@@ -56,5 +56,8 @@ def ramages(nom, graine, clair, fonce):
 
 if __name__ == "__main__":
     fil("noyer_fil.jpg", 11, 34, (193, 155, 109), (112, 74, 44), 0.34)
-    fil("chene_fil.jpg", 23, 40, (222, 188, 150), (158, 116, 78), 0.30)
+    fil("chene_fil.jpg", 23, 64, (231, 186, 153), (174, 122, 90), 0.15)
+    fil("cerisier_fil.jpg", 51, 46, (220, 172, 121), (164, 112, 70), 0.18)
+    fil("hetre_fil.jpg", 67, 60, (84, 53, 35), (50, 30, 19), 0.20)
+    fil("noyer_fonce_fil.jpg", 83, 44, (114, 74, 48), (64, 39, 25), 0.26)
     ramages("noyer_ramages.jpg", 37, (190, 148, 102), (98, 60, 36))

@@ -31,7 +31,7 @@ from gdl_mobilier import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp3"
+VERSION = "mobp4"
 
 CHROME = (196, 200, 204)
 CUIR_NOIR = (34, 34, 36)
@@ -54,7 +54,6 @@ LAITON = (184, 143, 80)
 TRAVERTIN = (222, 208, 186)
 NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
 NOYER_RAMAGES = (164, 122, 80)
-CHENE_FIL = (202, 165, 127)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -73,14 +72,13 @@ MATERIAUX = {
     CORDON: ("Cordon", 0.0, 0.90, 1.0, 0.0),
     BOULE: ("Céramique vernissée", 0.0, 0.22, 1.0, 0.0),
     OPALE: ("Verre opale", 0.0, 0.30, 1.0, 0.25),
-    CHENE_CLAIR: ("Chêne clair", 0.0, 0.55, 1.0, 0.0),
+    CHENE_CLAIR: ("Chêne clair", 0.0, 0.65, 1.0, 0.0),
     CERISIER: ("Bois miel", 0.0, 0.50, 1.0, 0.0),
     NOYER_FONCE: ("Noyer foncé", 0.0, 0.48, 1.0, 0.0),
     STRATIFIE: ("Stratifié mat", 0.0, 0.60, 1.0, 0.0),
     TRAVERTIN: ("Travertin", 0.0, 0.65, 1.0, 0.0),
     NOYER_FIL: ("Noyer de fil", 0.0, 0.55, 1.0, 0.0),
     NOYER_RAMAGES: ("Noyer ramageux", 0.0, 0.55, 1.0, 0.0),
-    CHENE_FIL: ("Chêne de fil", 0.0, 0.70, 1.0, 0.0),
     # pièces de gdl_mobilier
     BOIS_FONCE: ("Hêtre teinté", 0.0, 0.38, 1.0, 0.0),
     CANNAGE: ("Cannage", 0.0, 0.80, 1.0, 0.0),
@@ -90,7 +88,8 @@ MATERIAUX = {
     CHENE: ("Chêne", 0.0, 0.55, 1.0, 0.0),
 }
 
-TEXTURES = {NOYER_FIL: "noyer_fil.jpg", NOYER_RAMAGES: "noyer_ramages.jpg", CHENE_FIL: "chene_fil.jpg"}
+TEXTURES = {NOYER_FIL: "noyer_fil.jpg", NOYER_RAMAGES: "noyer_ramages.jpg", CHENE_CLAIR: "chene_fil.jpg",
+            CERISIER: "cerisier_fil.jpg", NOYER_FONCE: "noyer_fonce_fil.jpg", BOIS_FONCE: "hetre_fil.jpg"}
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
 # côtés des tubes, points par mètre, pas des révolutions, points par boudin
@@ -135,16 +134,39 @@ def grille_fermee(anneaux, bas=None, haut=None):
 
 
 def fil(m, sens, large=1.0, u0=0.0, v0=0.0):
-    """Coordonnées de texture en mètres, fil du bois le long de X (sens "x") ou de Z ("z")."""
+    """Coordonnées de texture en mètres ; sens du fil : "z", ou un angle en plan (0 : X, 90 : Y)."""
     m.TextureCoordinates.Clear()
+    w = 0.0 if sens == "z" else math.radians(sens)
+    c, s = math.cos(w), math.sin(w)
     for i in range(m.Vertices.Count):
         p, q = m.Vertices[i], m.Normals[i]
-        cote = abs(q.X) > max(abs(q.Y), abs(q.Z))
-        if sens == "x":
-            u, v = (p.Y, p.Z) if cote else (p.Y + p.Z, p.X)
+        a, b = p.X * c + p.Y * s, p.Y * c - p.X * s
+        na, nb = abs(q.X * c + q.Y * s), abs(q.Y * c - q.X * s)
+        bout = na > max(nb, abs(q.Z))
+        if sens == "z":
+            u, v = (b if bout else a), p.Z
         else:
-            u, v = (p.Y if cote else p.X), p.Z
+            u, v = (b, p.Z) if bout else (b + p.Z, a)
         m.TextureCoordinates.Add((u - u0) / large, v - v0)
+    return m
+
+
+def fil_rond(m, cx, cy, profil, pas, R, debut=0, fin=None, segments=0):
+    """Fil qui suit un cercle, sur les anneaux debut à fin d'une révolution (profil : [(r, z)] des
+    anneaux). segments : l'anneau est fait de pièces droites chantournées, le fil s'y cintre."""
+    lg = [0.0]
+    for (r0, z0), (r1, z1) in zip(profil, profil[1:]):
+        lg.append(lg[-1] + math.hypot(r1 - r0, z1 - z0))
+    for i in range(debut, len(profil) if fin is None else fin):
+        for j in range(pas):
+            t = 2 * math.pi * j / pas
+            t = t if t <= math.pi else 2 * math.pi - t
+            u = lg[i]
+            if segments:                     # joints décalés de 18 degrés, fil en miroir de part et d'autre
+                d = math.pi / segments
+                t = abs((2 * math.pi * j / pas - math.radians(18)) % (2 * d) - d)
+                u -= 0.09 * R * t * t
+            m.TextureCoordinates.SetTextureCoordinate(i * pas + j, rg.Point2f(u, R * t))
     return m
 
 
@@ -438,65 +460,70 @@ def lampe_plissee(dims, reglages):
 # Table basse à pied côtelé
 # ----------------------------------------------------------------------------
 def table_cannelee(dims, reglages):
-    """Plateau rond creusé en plat, chant très arrondi ; pied en bulbe à douze côtes saillantes."""
+    """Plateau rond creusé en plat, chant très arrondi ; pied en bulbe à douze côtes vives."""
     det, f = _finesse(reglages)
     A, H = dims["A"], dims["ZZYZX"]
     k = A / 0.80
     cx = cy = A / 2.0
     R = A / 2.0
-    e = 0.066                                # épaisseur au bord
+    e = 0.074                                # épaisseur au bord
     out = []
 
-    # plateau : dessous plat, chant en demi-ovale, lèvre, creux
+    # plateau : anneau au chant rond, puis fond plat en creux, à bord net
     n = {"silhouette": 3, "intermediaire": 7, "complet": 14}[det]
-    pr = [(0, H - e), (R - 0.060, H - e)]
-    for i in range(1, n + 1):                # chant bas : long arrondi
+    pr = [(0, H - e), (R - 0.0443, H - e), (R - 0.044, H - e)]
+    for i in range(1, n + 1):                # chant bas
         t = math.pi / 2 * i / n
-        pr.append((R - 0.060 + 0.060 * math.sin(t), H - 0.030 - (e - 0.030) * math.cos(t)))
-    for i in range(1, n + 1):                # chant haut : arrondi serré
+        pr.append((R - 0.044 + 0.044 * math.sin(t), H - 0.034 - (e - 0.034) * math.cos(t)))
+    for i in range(1, n + 1):                # chant haut
         t = math.pi / 2 * i / n
-        pr.append((R - 0.026 + 0.026 * math.cos(t), H - 0.030 + 0.030 * math.sin(t)))
-    pr.append((R - 0.030, H))
-    pr.append((R - 0.0303, H))               # joint entre l'anneau du chant et le plateau
-    for i in range(1, n + 1):                # doucine longue vers le creux
+        pr.append((R - 0.030 + 0.030 * math.cos(t), H - 0.034 + 0.034 * math.sin(t)))
+    for i in range(1, n + 1):                # pente vers le creux
         t = i / float(n)
-        pr.append((R - 0.030 - 0.062 * t, H - 0.012 * t * t * (3 - 2 * t)))
-    pr.append((0, H - 0.012))
-    m = fil(tour(cx, cy, pr, int(f["tour"] * (1 if det == "silhouette" else 1.5))), "x")
-    for i in range(m.Vertices.Count):        # anneau du chant : fil en travers, développé en miroir
-        p = m.Vertices[i]
-        ra = math.hypot(p.X - cx, p.Y - cy)
-        if ra > R - 0.0301:
-            m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(R * abs(math.atan2(p.Y - cy, p.X - cx)), p.Z + (R - ra)))
-    out.append((m, CHENE_FIL, "solid"))
+        pr.append((R - 0.030 - 0.026 * t, H - 0.018 * t ** 1.5))
+    fin = len(pr) - 1
+    pr += [(R - 0.0563, H - 0.018), (0, H - 0.018)]
+    pas = {"silhouette": 24, "intermediaire": 60, "complet": 120}[det]
+    m = fil(tour(cx, cy, pr, pas), 0)
+    fil_rond(m, cx, cy, pr[1:-1], pas, R, 1, fin, segments=6)
+    m.Unweld(math.radians(25), True)
+    out.append((m, CHENE_CLAIR, "solid"))
 
-    # pied : douze pans légèrement plats, une côte à arêtes vives à chaque angle
+    # pied en bulbe : douze pans plats qui se relèvent en congé vers une côte à arête vive
     ht = H - e + 0.002
     cotes = 12
     sect = 2 * math.pi / cotes
     if det == "silhouette":
         loc = [0.0]
     elif det == "intermediaire":
-        loc = [-2.7, -1.2, 1.2, 2.7, 15.0]
+        loc = [-6.0, -2.5, -0.5, 0.5, 2.5, 6.0, 15.0]
     else:
-        loc = [-9.0, -5.0, -2.7, -1.2, 0.0, 1.2, 2.7, 5.0, 9.0, 15.0]
+        loc = [-10.0, -6.0, -4.0, -2.5, -1.4, -0.5, 0.5, 1.4, 2.5, 4.0, 6.0, 10.0, 15.0]
+    # rayon à l'arête des côtes, relevé sur la photo : hauteur relative, rayon
+    releve = [(0.0, 0.1165), (0.09, 0.122), (0.28, 0.1265), (0.465, 0.1245), (0.65, 0.115), (0.82, 0.098), (0.94, 0.079), (1.0, 0.067)]
 
     def rayon(z):
-        t = z / ht
-        if t < 0.24:
-            return (0.1235 - 0.0065 * ((0.24 - t) / 0.24) ** 2) * k
-        return (0.1235 - 0.0400 * ((t - 0.24) / 0.76) ** 2.1) * k
+        t = min(1.0, max(0.0, z / ht))
+        i = max(q for q in range(len(releve) - 1) if releve[q][0] <= t)
+        pt = [releve[max(0, min(len(releve) - 1, q))] for q in (i - 1, i, i + 1, i + 2)]
+        d = pt[2][0] - pt[1][0]
+        m1 = (pt[2][1] - pt[0][1]) / (pt[2][0] - pt[0][0]) * d
+        m2 = (pt[3][1] - pt[1][1]) / (pt[3][0] - pt[1][0]) * d
+        w = (t - pt[1][0]) / d
+        return k * ((2 * w ** 3 - 3 * w * w + 1) * pt[1][1] + (w ** 3 - 2 * w * w + w) * m1
+                    + (3 * w * w - 2 * w ** 3) * pt[2][1] + (w ** 3 - w * w) * m2)
 
-    def saillie(z):                          # la côte s'efface en bas (abattue) et file vers le haut
+    def saillie(z):
         t = z / ht
-        return 0.0120 * k * min(1.0, 0.60 + t / 0.08) * (1 - 0.35 * t)
+        return 0.0200 * k * min(1.0, 0.75 + t / 0.06) * (1 - 0.35 * t)
     nz = {"silhouette": 5, "intermediaire": 14, "complet": 36}[det]
     zs = [0.0, 0.004, 0.010] + [0.022 + (ht - 0.022) * i / float(nz) for i in range(nz + 1)]
     if det == "silhouette":
         zs = [ht * i / float(nz) for i in range(nz + 1)]
     an = []
     for z in zs:
-        ro, sa = rayon(z), saillie(z)
+        sa = saillie(z)
+        ro = rayon(z) - (sa if det != "silhouette" else 0.0)
         if z < 0.010 and det != "silhouette":
             ro -= 0.0025 * (1 - z / 0.010)
         ligne = []
@@ -505,8 +532,9 @@ def table_cannelee(dims, reglages):
                 w = math.radians(d)
                 u = sect / 2 - abs(w)
                 rr = ro * math.cos(sect / 2) / math.cos(u)
-                rr -= 0.0022 * k * (1 - (u / (sect / 2)) ** 2)      # pans à peine creusés
-                rr += sa * max(0.0, min(1.0, (2.7 - abs(d)) / 1.5))
+                rr -= 0.0050 * k * (1 - (u / (sect / 2)) ** 2)      # pans creusés
+                if det != "silhouette":
+                    rr += sa * max(0.0, (6.0 - abs(d)) / 5.5) ** 2
                 t = i * sect + w
                 ligne.append(rg.Point3d(cx + rr * math.cos(t), cy + rr * math.sin(t), z))
         an.append(ligne)
@@ -516,7 +544,7 @@ def table_cannelee(dims, reglages):
     for i in range(m.Vertices.Count):
         p = m.Vertices[i]
         m.TextureCoordinates.Add(0.12 * k * abs(math.atan2(p.Y - cy, p.X - cx)), p.Z)
-    out.append((m, CHENE_FIL, "solid"))
+    out.append((m, CHENE_CLAIR, "solid"))
     return out
 
 
@@ -524,6 +552,24 @@ def table_cannelee(dims, reglages):
 # Matériaux de rendu
 # ----------------------------------------------------------------------------
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
+
+
+def image_locale(nom):
+    """Copie de l'image sur le poste, à côté des objets téléchargés : les fichiers Rhino la retrouvent
+    sans accès au dossier du module. À défaut, l'image du module."""
+    source = os.path.join(IMAGES, nom)
+    try:
+        import shutil
+        import gdl_sync
+        d = os.path.join(gdl_sync.dossier(), "textures")
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        copie = os.path.join(d, nom)
+        if not os.path.exists(copie) or (os.path.exists(source) and os.path.getsize(copie) != os.path.getsize(source)):
+            shutil.copyfile(source, copie)
+        return copie
+    except Exception:
+        return source
 
 
 def materiau(doc, rgb):
@@ -554,7 +600,7 @@ def materiau(doc, rgb):
     if image:
         try:
             t = Rhino.DocObjects.Texture()
-            t.FileName = os.path.join(IMAGES, image)
+            t.FileName = image_locale(image)
             m.SetTexture(t, Rhino.DocObjects.TextureType.PBR_BaseColor)
         except Exception as ex:              # sans image, il reste la couleur unie
             print("texture de bois indisponible : %s" % ex)
@@ -644,11 +690,12 @@ def bande(devant, derriere, z0, z1):
     return m
 
 
-def couronne(cx, cy, profil, pas):
+def couronne(cx, cy, profil, pas, arete=35):
     """Révolution d'un profil fermé [(r, z)] qui ne touche pas l'axe."""
     m = grille_fermee([[rg.Point3d(cx + r * math.cos(2 * math.pi * j / pas), cy + r * math.sin(2 * math.pi * j / pas), z)
                         for j in range(pas)] for r, z in profil])
-    m.Unweld(math.radians(35), True)
+    if arete:
+        m.Unweld(math.radians(arete), True)
     return m
 
 
@@ -704,16 +751,16 @@ def canape_cadre(dims, reglages):
                 if z > 0.31 and y > (y0 + y1) / 2.0 and y0 < 0.1:
                     y = y0 + (y - y0) * 0.75
                 return rg.Point3d(A - q if s else q, y, z)
-            out.append((bloc(xc - 0.020, xc + 0.020, y0, y1, 0.0, 0.660, ar, n, pose=montant, nz=17), CHENE_CLAIR, "solid"))
+            out.append((fil(bloc(xc - 0.020, xc + 0.020, y0, y1, 0.0, 0.660, ar, n, pose=montant, nz=17), "z", 1.0, 0.2 * s + y0), CHENE_CLAIR, "solid"))
         # cheville apparente en tête du montant
         if det != "silhouette":
             x = A - xc if s else xc
             out.append((tube([rg.Point3d(x, 0.0185, 0.628), rg.Point3d(x, 0.035, 0.628)], 0.0125, f["cotes"]), CERISIER, "solid"))
     # traverses
     for y0, y1 in ((0.024, 0.052), (B - 0.040, B - 0.012)):
-        out.append((bloc(xc, A - xc, y0, y1, 0.234, 0.308, ar, n), CHENE_CLAIR, "solid"))
+        out.append((fil(bloc(xc, A - xc, y0, y1, 0.234, 0.308, ar, n), 0), CHENE_CLAIR, "solid"))
     for x in (xc - 0.013, A - xc - 0.013):
-        out.append((bloc(x, x + 0.026, 0.04, B - 0.03, 0.234, 0.308, ar, n), CHENE_CLAIR, "solid"))
+        out.append((fil(bloc(x, x + 0.026, 0.04, B - 0.03, 0.234, 0.308, ar, n), 90), CHENE_CLAIR, "solid"))
 
     # garniture : joues, dossier fixe, plateau
     rj = 0.018 if n else 0.0
@@ -766,7 +813,7 @@ def tabouret_haut(dims, reglages):
     pr = [(0, H - ea), (ra - 0.004, H - ea), (ra, H - ea + 0.004)]
     pr += [(ra - 0.007 + 0.007 * math.cos(math.pi / 2 * i / q), H - 0.007 + 0.007 * math.sin(math.pi / 2 * i / q)) for i in range(q + 1)]
     pr.append((0, H))
-    out.append((tour(cx, cy, pr, f["tour"], 50), CERISIER, "solid"))
+    out.append((fil(tour(cx, cy, pr, f["tour"], 50), 0), CERISIER, "solid"))
 
     # pieds : l'axe passe de 21,3 cm au sol à 18,6 cm en tête
     zt = H - 0.022
@@ -782,7 +829,7 @@ def tabouret_haut(dims, reglages):
         def pied(x, y, z, c=c, s=s):
             r = axe(z) + x
             return rg.Point3d(cx + r * c - y * s, cy + r * s + y * c, z)
-        out.append((bloc(-0.0155, 0.0155, -0.0185, 0.0185, 0.0, zt, 0.0025 if n else 0.0, n, rc=0.010, pose=pied), CERISIER, "solid"))
+        out.append((fil(bloc(-0.0155, 0.0155, -0.0185, 0.0185, 0.0, zt, 0.0025 if n else 0.0, n, rc=0.010, pose=pied), "z", 1.0, 0.13 * i), CERISIER, "solid"))
         # bras du croisillon, dessous en arc
         if i < 2:
             demi = axe(H - 0.06)
@@ -793,7 +840,7 @@ def tabouret_haut(dims, reglages):
                 return rg.Point3d(cx + x * c - y * s, cy + x * s + y * c, z)
             nx = 1 if det == "silhouette" else 14
             # le bras est monté en tranches le long de x pour suivre l'arc
-            out.append((_poutre(-demi, demi, 0.013, H - ea - 0.052, H - ea + 0.0005, nx, bras), CERISIER, "solid"))
+            out.append((fil(_poutre(-demi, demi, 0.013, H - ea - 0.052, H - ea + 0.0005, nx, bras), 45 + 90 * i), CERISIER, "solid"))
     zr = 0.268 * H / 0.76
     out.append((anneau(cx, cy, zr, axe(zr) - 0.009, 0.0048, max(6, f["cotes"] // 2), f["tour"]), ACIER_NOIR, "solid"))
     return out
@@ -929,7 +976,9 @@ def table_plateau(dims, reglages):
     he, le = 0.034, 0.016
     pr = [(R - le, H - he + 0.002), (R - le + 0.002, H - he), (R - 0.004, H - he), (R - 0.001, H - he + 0.003), (R, H - 0.010)]
     pr += [(R - le / 2.0 + le / 2.0 * math.cos(math.pi * i / (2 * n)), H - 0.007 + 0.007 * math.sin(math.pi * i / (2 * n))) for i in range(2 * n + 1)]
-    out.append((couronne(cx, cy, pr, pas), CHENE_CLAIR, "solid"))
+    m = fil_rond(fil(couronne(cx, cy, pr, pas, None), 0), cx, cy, pr, pas, R)
+    m.Unweld(math.radians(35), True)
+    out.append((m, CHENE_CLAIR, "solid"))
     zp = H - 0.014                           # dessus du fond
     out.append((tour(cx, cy, [(0, zp - 0.010), (R - le + 0.001, zp - 0.010), (R - le + 0.001, zp), (0, zp)], pas, 30), STRATIFIE, "solid"))
     # prise de noyer dans le rebord
@@ -939,7 +988,7 @@ def table_plateau(dims, reglages):
         a0 = math.radians(22)
         ext = [(cx + (R + 0.0012) * math.cos(a0 + demi * (2.0 * i / nb - 1)), cy + (R + 0.0012) * math.sin(a0 + demi * (2.0 * i / nb - 1))) for i in range(nb + 1)]
         inte = [(cx + (R - le - 0.0012) * math.cos(a0 + demi * (2.0 * i / nb - 1)), cy + (R - le - 0.0012) * math.sin(a0 + demi * (2.0 * i / nb - 1))) for i in range(nb + 1)]
-        out.append((bande(ext, inte, H - 0.024, H + 0.0012), NOYER_FONCE, "solid"))
+        out.append((fil(bande(ext, inte, H - 0.024, H + 0.0012), 112), NOYER_FONCE, "solid"))
 
     # fers : montée, boucle au sol, diagonale relevée ; le second passe au-dessus du premier
     r = 0.0055
@@ -971,11 +1020,11 @@ def enfilade_lamelles(dims, reglages):
     ep, mo = 0.026, 0.072                    # épaisseur du caisson, largeur des montants
     ar = 0.0025 if n else 0.0
     out = []
-    out.append((fil(bloc(0, A, 0, B, H - ep, H, ar, n), "x"), NOYER_FIL, "solid"))
-    out.append((fil(bloc(0, A, 0, B, zb, zb + ep, ar, n), "x", 1.0, 0.31, 0.4), NOYER_FIL, "solid"))
+    out.append((fil(bloc(0, A, 0, B, H - ep, H, ar, n), 0), NOYER_FIL, "solid"))
+    out.append((fil(bloc(0, A, 0, B, zb, zb + ep, ar, n), 0, 1.0, 0.31, 0.4), NOYER_FIL, "solid"))
     for x in (0.0, A - mo):
-        out.append((fil(bloc(x, x + mo, 0.0015, B, zb + ep - 0.001, H - ep + 0.001, ar, n), "x", 1.0, 0.17), NOYER_FIL, "solid"))
-    out.append((fil(bloc(mo - 0.001, A - mo + 0.001, B - 0.012, B - 0.002, zb + ep - 0.001, H - ep + 0.001, 0.0, 0), "x"), NOYER_FIL, "solid"))
+        out.append((fil(bloc(x, x + mo, 0.0015, B, zb + ep - 0.001, H - ep + 0.001, ar, n), 0, 1.0, 0.17), NOYER_FIL, "solid"))
+    out.append((fil(bloc(mo - 0.001, A - mo + 0.001, B - 0.012, B - 0.002, zb + ep - 0.001, H - ep + 0.001, 0.0, 0), 0), NOYER_FIL, "solid"))
 
     # portes : lamelles d'environ 16 mm, à peine bombées (au complet) ; l'image porte leurs joints,
     # car des rainures creusées, plus fines qu'un point à l'écran, donnaient un moiré
