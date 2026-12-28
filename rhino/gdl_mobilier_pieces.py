@@ -29,11 +29,11 @@ from gdl_mobilier import tube, anneau, _fini, DETAILS
 from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, BOULE,
                           METAL, OPALE, CHENE_CLAIR, CERISIER, NOYER_FONCE, TISSU_GRIS, INOX,
                           ACIER_NOIR, STRATIFIE, FEUTRE, LAITON, TRAVERTIN, NOYER_FIL, NOYER_RAMAGES,
-                          VELOURS, LAQUE_GRISE, POIGNEE, habiller, plaquer_tout)
+                          VELOURS, VELOURS_FRONCE, LAQUE_GRISE, POIGNEE, PIED_FONCE, COQUE, LIN, LINGE, habiller, plaquer_tout)
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp7"
+VERSION = "mobp8"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -345,12 +345,12 @@ def lampe_plissee(dims, reglages):
     # boule, aplatie dessous
     rs, zb = 0.0755 * k, 0.0725 * kz
     n = {"silhouette": 8, "intermediaire": 18, "complet": 36}[det]
-    t0 = math.asin(min(0.999, zb / rs))
+    t0 = math.asin(0.0725 / 0.0755)
     pr = [(0, 0.0)]
     for i in range(n + 1):
         t = -t0 + (math.pi / 2 + t0) * i / float(n)
-        pr.append((max(0.0, rs * math.cos(t)), zb + rs * math.sin(t)))
-    pr[-1] = (0, zb + rs)
+        pr.append((max(0.0, rs * math.cos(t)), zb + rs * kz / k * math.sin(t)))
+    pr[-1] = (0, zb + rs * kz / k)
     out.append((tour(cx, cy, pr, f["tour"], 60), BOULE, "solid"))
 
     # abat-jour : plis en dents de scie, deux peaux et leurs bords
@@ -384,7 +384,7 @@ def lampe_plissee(dims, reglages):
         t = (zc - z0) / (z1 - z0)
         out.append((anneau(cx, cy, zc, R0 + (R1 - R0) * t + 0.0008, 0.0011, 6, 2 * plis), CORDON, "solid"))
         # douille, ampoule et les trois bras qui portent l'abat-jour
-        zt = zb + rs
+        zt = zb + rs * kz / k
         out.append((tube([rg.Point3d(cx, cy, zt - 0.004), rg.Point3d(cx, cy, zt + 0.035)], 0.014, f["cotes"]), METAL, "solid"))
         ra = 0.0225
         za = zt + 0.035 + ra * 0.92
@@ -598,6 +598,18 @@ def coussin(L, P, H, n, pose, coin=0.02):
     return _fini(m, souder=False)
 
 
+def cadrer(m, n):
+    """Coordonnées de texture d'un coussin(…, n, …) : l'image entière d'une couture à l'autre."""
+    c = [0.5 + 0.497 * math.sin(math.pi / 2 * (2.0 * q / n - 1)) for q in range(n + 1)]
+    m.TextureCoordinates.Clear()
+    for s in (1, -1):                        # même ordre que les points du coussin
+        for j in range(n + 1):
+            for i in range(n + 1):
+                if s > 0 or not (i in (0, n) or j in (0, n)):
+                    m.TextureCoordinates.Add(c[i], c[j])
+    return m
+
+
 NIVEAU = {"silhouette": 0, "intermediaire": 2, "complet": 4}      # pas par arrondi d'arête
 
 
@@ -717,7 +729,25 @@ def tabouret_haut(dims, reglages):
             out.append((fil(_poutre(-demi, demi, 0.013, H - ea - 0.052, H - ea + 0.0005, nx, bras), 45 + 90 * i), CERISIER, "solid"))
     zr = 0.268 * H / 0.76
     out.append((anneau(cx, cy, zr, axe(zr) - 0.009, 0.0048, max(6, f["cotes"] // 2), f["tour"]), ACIER_NOIR, "solid"))
+    if (reglages or {}).get("dossier") == "oui":
+        # deux tiges vissées derrière les pieds arrière, un bandeau de bois cintré
+        xt, yt, r = 0.120, cy + 0.158, 0.0065
+        for s in (-1, 1):
+            l = ligne_cintree([((cx + s * 0.146, cy + 0.152, H - 0.130), 0, 0), ((cx + s * 0.142, yt, H - 0.010), 0.05, 0.6),
+                               ((cx + s * xt, yt + 0.042, H + DOSSIER_BAR - 0.012), 0, 0)], f["lin"])
+            out.append((tube([rg.Point3d(*p) for p in l], r, f["cotes"]), ACIER_NOIR, "solid"))
+        nd = {"silhouette": 6, "intermediaire": 14, "complet": 28}[det]
+        pente = (yt + 0.042 - yt) / (DOSSIER_BAR - 0.002)
+
+        def bandeau(x, y):
+            z = H + DOSSIER_BAR - 0.048 + 0.048 * y
+            X = 0.178 * x
+            return rg.Point3d(cx + X, yt + pente * (z - H + 0.010) - r - 0.0065 - 1.5 * (X * X - xt * xt), z)
+        out.append((fil(plaque(bandeau, nd, 0.013, 7.0), 0, 1.0, 0.4), CERISIER, "solid"))
     return out
+
+
+DOSSIER_BAR = 0.230                          # le dossier dépasse l'assise
 
 
 def _poutre(x0, x1, demi, z0, z1, nx, pose):
@@ -795,11 +825,27 @@ def suspension_feutre(dims, reglages):
 # ----------------------------------------------------------------------------
 # Lampadaire à globe
 # ----------------------------------------------------------------------------
+def _globe(cx, cy, zg, R, hg, det, f):
+    """Globe aplati : superellipse de révolution."""
+    ng = {"silhouette": 8, "intermediaire": 20, "complet": 40}[det]
+    e = 2.0 / 2.55
+    pr = [(0, zg - hg / 2.0)]
+    for i in range(1, ng):
+        t = -math.pi / 2 + math.pi * i / ng
+        s = math.sin(t)
+        pr.append((R * math.cos(t) ** e, zg + hg / 2.0 * (1 if s > 0 else -1) * abs(s) ** e))
+    pr.append((0, zg + hg / 2.0))
+    return tour(cx, cy, pr, f["tour"])
+
+
 def lampadaire_globe(dims, reglages):
     """Socle cylindrique de pierre, tige mince de laiton, globe de verre opale aplati."""
     det, f = _finesse(reglages)
     A, H = dims["A"], dims["ZZYZX"]
     cx = cy = A / 2.0
+    arc = (reglages or {}).get("forme") == "arc"
+    if arc:                                  # le socle à gauche, le globe au bout de l'arc
+        cx, cy, Rg = 0.150, dims["B"] / 2.0, dims["B"] / 2.0
     out = []
     n = {"silhouette": 1, "intermediaire": 3, "complet": 5}[det]
 
@@ -809,22 +855,33 @@ def lampadaire_globe(dims, reglages):
         m = tour(cx, cy, pr + [(0, z1)], f["tour"], 50)
         return m
     zs = 0.315
+    if arc:                                  # socle plus large et plus bas, pour le contrepoids
+        zs = 0.200
+        out.append((cylindre(0.150, 0.0, zs, 0.006), TRAVERTIN, "solid"))
+        out.append((cylindre(0.017, zs - 0.001, zs + 0.006, 0.002), LAITON, "solid"))
+        xg = dims["A"] - Rg
+        hg = 0.286 * Rg / 0.195
+        zh = H - 0.260 * H / 1.90            # dessus du globe
+        zd = 0.50 * H                        # départ de l'arc
+        nb = max(8, int(1.1 * f["lin"] * 0.5))
+        r = 0.0085
+        k = 0.5523
+        l = _droite((cx, cy, zs), (cx, cy, zd), max(2, nb // 3))
+        xs = cx + 0.60 * (xg - cx)           # sommet de l'arc
+        l += _cubique((cx, cy, zd), (cx, cy, zd + k * (H - r - zd)), (xs - k * (xs - cx), cy, H - r), (xs, cy, H - r), nb)
+        l += _cubique((xs, cy, H - r), (xs + k * (xg - xs), cy, H - r), (xg, cy, zh + (H - zh) * 0.55), (xg, cy, zh), nb // 2) + [(xg, cy, zh)]
+        out.append((tube([rg.Point3d(*p) for p in l], r, f["cotes"]), LAITON, "solid"))
+        cx = xg
+        out.append((cylindre(0.045, zh - 0.008, zh + 0.010, 0.002), LAITON, "solid"))
+        out.append((_globe(cx, cy, zh - hg / 2.0, Rg, hg, det, f), OPALE, "solid"))
+        return out
     out.append((cylindre(0.100, 0.0, zs, 0.006), TRAVERTIN, "solid"))
     hg = 0.286                               # hauteur du globe
     zg = H - hg / 2.0
     out.append((cylindre(0.017, zs - 0.001, zs + 0.006, 0.002), LAITON, "solid"))
     out.append((tube([rg.Point3d(cx, cy, zs), rg.Point3d(cx, cy, H - hg)], 0.0078, f["cotes"]), LAITON, "solid"))
     out.append((cylindre(0.054, H - hg - 0.007, H - hg + 0.008, 0.002), LAITON, "solid"))
-    # globe : superellipse
-    ng = {"silhouette": 8, "intermediaire": 20, "complet": 40}[det]
-    R, e = A / 2.0, 2.0 / 2.55
-    pr = [(0, zg - hg / 2.0)]
-    for i in range(1, ng):
-        t = -math.pi / 2 + math.pi * i / ng
-        s = math.sin(t)
-        pr.append((R * math.cos(t) ** e, zg + hg / 2.0 * (1 if s > 0 else -1) * abs(s) ** e))
-    pr.append((0, zg + hg / 2.0))
-    out.append((tour(cx, cy, pr, f["tour"]), OPALE, "solid"))
+    out.append((_globe(cx, cy, zg, A / 2.0, hg, det, f), OPALE, "solid"))
     if det != "silhouette":                  # bouton du variateur
         z = zs - 0.075
         y = cy - 0.100
@@ -836,11 +893,64 @@ def lampadaire_globe(dims, reglages):
 # ----------------------------------------------------------------------------
 # Table à plateau sur piètement croisé
 # ----------------------------------------------------------------------------
+def _table_plateau_droite(dims, det, f):
+    """La table à plateau, carrée ou rectangulaire à coins ronds : mêmes rebord, fond et fers."""
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    cx, cy = A / 2.0, B / 2.0
+    rc = 0.11
+    nc = {"silhouette": 3, "intermediaire": 8, "complet": 16}[det]
+    q = 0.004                                # retrait : les fers dépassent un peu du chant
+    ligne = _rect(q, A - q, q, B - q, rc, nc)
+    n = max(2, NIVEAU[det])
+    he, le = 0.034, 0.016
+    pr = [(le, H - he + 0.002), (le - 0.002, H - he), (0.004, H - he), (0.001, H - he + 0.003), (0.0, H - 0.010)]
+    pr += [(le / 2.0 - le / 2.0 * math.cos(math.pi * i / (2 * n)), H - 0.007 + 0.007 * math.sin(math.pi * i / (2 * n))) for i in range(2 * n + 1)]
+    m = grille_fermee([[rg.Point3d(x - u * d, y - v * d, z) for x, y, u, v in ligne] for d, z in pr])
+    m.TextureCoordinates.Clear()             # le fil suit le rebord, en miroir
+    lg = [0.0]
+    for a, b in zip(ligne, ligne[1:]):
+        lg.append(lg[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    tout = lg[-1] + math.hypot(ligne[0][0] - ligne[-1][0], ligne[0][1] - ligne[-1][1])
+    dv = 0.0
+    for i, (d, z) in enumerate(pr):
+        dv += math.hypot(d - pr[i - 1][0], z - pr[i - 1][1]) if i else 0.0
+        for l in lg:
+            m.TextureCoordinates.Add(dv, min(l, tout - l))
+    m.Unweld(math.radians(35), True)
+    out = [(m, CHENE_CLAIR, "solid")]
+    zp = H - 0.014
+    fond = [(x - u * (le - 0.001), y - v * (le - 0.001)) for x, y, u, v in ligne]
+    m = grille_fermee([[rg.Point3d(x, y, z) for x, y in fond] for z in (zp - 0.010, zp)], rg.Point3d(cx, cy, zp - 0.010), rg.Point3d(cx, cy, zp))
+    m.Unweld(math.radians(30), True)
+    out.append((m, STRATIFIE, "solid"))
+    if det != "silhouette":                  # prise de noyer au milieu du petit côté droit
+        x = A - q
+        out.append((fil(bloc(x - le - 0.0012, x + 0.0012, cy - 0.040, cy + 0.040, H - 0.024, H + 0.0012, 0.001, n), 90), NOYER_FONCE, "solid"))
+    # fers, d'un coin arrondi au coin opposé
+    r = 0.0055
+    k = rc * (1 - math.sqrt(0.5))
+    dx, dy = cx - q - k, cy - q - k          # milieu de l'arrondi du coin
+    L = math.hypot(dx, dy) + 0.003
+    zt = H - 0.012
+    for i, dz in ((0, 0.0), (1, 2 * r - 0.0005)):
+        c, s = dx / math.hypot(dx, dy), dy / math.hypot(dx, dy) * (1 if i == 0 else -1)
+        zd = 0.016 + r
+        demi = [((L, zt), 0, 0), ((L, r - 0.004), 0.030, 0.62), ((L - 0.055, r - 0.004), 0.019, 0.62), ((L - 0.090, zd), 0.019, 0.6)]
+        prof = ligne_cintree(demi + [((-a, z), d, h) for (a, z), d, h in reversed(demi)], f["lin"] * 1.6)
+        pts = [rg.Point3d(cx + t * c, cy + t * s, z + dz * max(0.0, 1.06 - math.hypot(t, 0.02) / (L - 0.09))) for t, z in prof]
+        bas = min(p.Z for p in pts) - r
+        pts = [rg.Point3d(p.X, p.Y, p.Z - bas * max(0.0, 1 - p.Z / 0.08)) for p in pts]
+        out.append((tube(pts, r, max(6, f["cotes"] * 3 // 4)), INOX, "solid"))
+    return out
+
+
 def table_plateau(dims, reglages):
     """Plateau rond à rebord de bois, posé sur deux fers cintrés qui se croisent au centre et
     touchent le sol par quatre boucles."""
     det, f = _finesse(reglages)
     A, H = dims["A"], dims["ZZYZX"]
+    if (reglages or {}).get("forme") in ("carree", "rectangulaire"):
+        return _table_plateau_droite(dims, det, f)
     cx = cy = A / 2.0
     R = A / 2.0 - 0.004
     out = []
@@ -903,11 +1013,13 @@ def enfilade_lamelles(dims, reglages):
     # portes : lamelles d'environ 16 mm, à peine bombées (au complet) ; l'image porte leurs joints,
     # car des rainures creusées, plus fines qu'un point à l'écran, donnaient un moiré
     yf, ye = 0.010, 0.018
-    images = max(1, int(round((A / 2.0 - mo) / FEUILLES)))
+    np_ = max(2, int((reglages or {}).get("portes") or 2))
+    lp = (A - 2 * mo) / np_
+    images = max(1, int(round(lp / FEUILLES)))
     nl = 29 * images
-    for k in (0, 1):
-        x0 = mo if k == 0 else A / 2.0 + 0.001
-        x1 = A / 2.0 - 0.001 if k == 0 else A - mo
+    for k in range(np_):
+        x0 = mo + k * lp + (0.001 if k else 0.0)
+        x1 = mo + (k + 1) * lp - (0.001 if k < np_ - 1 else 0.0)
         p = (x1 - x0) / nl
         if det == "complet":
             dev = [(x0 + i * p / 4.0, yf + (0.0005 if i % 4 == 0 else 0.000125 if i % 2 else 0.0))
@@ -918,7 +1030,7 @@ def enfilade_lamelles(dims, reglages):
         out.append((fil(m, "z", (x1 - x0) / images, x0, 0.02), NOYER_RAMAGES, "solid"))
         # prise : platine claire et fente sombre
         if det != "silhouette":
-            xm = A / 2.0 + (-1 if k == 0 else 1) * 0.031
+            xm = mo + (k + 1) * lp - 0.031 if k % 2 == 0 and k < np_ - 1 else mo + k * lp + 0.031      # prises par deux
             zm = zb + (H - zb) * 0.52
             out.append((bloc(xm - 0.022, xm + 0.022, yf - 0.003, yf + 0.004, zm - 0.029, zm + 0.029, 0.0012, n), INOX, "solid"))
             out.append((bloc(xm - 0.0045, xm + 0.0045, yf - 0.0036, yf + 0.002, zm - 0.018, zm + 0.018, 0.0012, n), ACIER_NOIR, "solid"))
@@ -988,9 +1100,9 @@ def _unitaire(v):
     return v
 
 
-def balayage(chemin, demi, z0, z1, r, n):
+def balayage(chemin, demi, z0, z1, r, n, pose=None):
     """Garniture d'épaisseur 2 x demi, de z0 à z1, qui suit une ligne en plan ; arêtes et bouts arrondis
-    de rayon r (n pas par arrondi)."""
+    de rayon r (n pas par arrondi) ; pose(x, y, z) -> point : déformation."""
     zc, h = (z0 + z1) / 2.0, (z1 - z0) / 2.0
     sec = [(x, y) for x, y, _u, _v in _rect(-demi, demi, -h, h, max(r, 0.0005), n)]
     ns = len(chemin)
@@ -1012,7 +1124,8 @@ def balayage(chemin, demi, z0, z1, r, n):
     for x, y, tx, ty, d in st:
         ku, kz = (demi - d) / demi, (h - d) / h
         an.append([rg.Point3d(x - ty * u * ku, y + tx * u * ku, zc + v * kz) for u, v in sec])
-    m = grille_fermee(an, rg.Point3d(st[0][0], st[0][1], zc), rg.Point3d(st[-1][0], st[-1][1], zc))
+    pose = pose or (lambda x, y, z: rg.Point3d(x, y, z))
+    m = grille_fermee([[pose(p.X, p.Y, p.Z) for p in l] for l in an], pose(st[0][0], st[0][1], zc), pose(st[-1][0], st[-1][1], zc))
     if not n:
         m.Unweld(math.radians(30), True)
     return m
@@ -1063,7 +1176,7 @@ def chaise_empilable(dims, reglages):
     def assise(x, y):
         # creusée au milieu, relevée derrière, nez qui plonge
         z = zt + r + ep / 2.0 + 0.010 * x * x
-        z += 0.012 * max(0.0, y) ** 2 - 0.022 * max(0.0, -y - 0.45) ** 1.6 * (1 - 0.35 * x * x)
+        z += 0.012 * max(0.0, y) ** 2 - 0.040 * max(0.0, -y - 0.30) ** 1.7 * (1 - 0.30 * x * x)
         large = 0.222 * (1.0 + 0.03 * y)
         return rg.Point3d(cx + large * x, 0.215 + 0.197 * y, z)
     out.append((fil(plaque(assise, n, ep, (4.0, 2.4)), 0), NOYER_FONCE, "solid"))
@@ -1117,7 +1230,7 @@ def chaise_tapissee(dims, reglages):
         y = (ya + yb) / 2.0 + v
         w = w if w > 0 else w * 0.42
         return rg.Point3d(cx + u, y, nez(u, y) + w)
-    out.append((coussin(2 * la, yb - ya, 0.124, nc, assise, 0.010), VELOURS, "solid"))
+    out.append((cadrer(coussin(2 * la, yb - ya, 0.124, nc, assise, 0.010), nc), VELOURS_FRONCE, "solid"))
 
     y0, z0 = yb - 0.030, zs + 0.012
 
@@ -1130,8 +1243,8 @@ def chaise_tapissee(dims, reglages):
             creux = 0.016 * (u / 0.5) ** 2             # les bords viennent un peu vers l'avant
             return rg.Point3d(cx + 2 * u * k, y0 + s * math.sin(t) - (w + creux) * math.cos(t), z0 + s * math.cos(t) + w * math.sin(t))
         return coussin(1.0, s1 - s0, 0.085, nc, pose, 0.0)
-    out.append((dos(la, ld, 0.0, pli, 1.0), VELOURS, "solid"))
-    out.append((dos(ld, ld, pli, hd, 0.92), VELOURS, "solid"))
+    out.append((cadrer(dos(la, ld, 0.0, pli, 1.0), nc), VELOURS_FRONCE, "solid"))
+    out.append((cadrer(dos(ld, ld, pli, hd, 0.92), nc), VELOURS_FRONCE, "solid"))
 
     # passepoil : tour de l'assise, tour du dossier
     if det != "silhouette":
@@ -1193,18 +1306,18 @@ def fauteuil_bridge(dims, reglages):
     det, f = _finesse(reglages)
     c, lin, n = f["cotes"], f["lin"], NIVEAU[det]
     A, B, Z = dims["A"], dims["B"], dims["ZZYZX"]
-    r = 0.0105
+    r = 0.0090
     zr = 0.335                               # axe de la ceinture
     y0, y1 = r, B - r
     out = []
     for s in (0, 1):
-        for x in (r, 3 * r + 0.0015):
+        for x in (r, 3 * r + 0.0003):
             X = A - x if s else x
             l = ligne_cintree([((X, y0, 0.0), 0, 0), ((X, y0, Z - r), 0.050, 0.56), ((X, y1, Z - r), 0.050, 0.56), ((X, y1, 0.0), 0, 0)], lin)
             out.append((tube(_pts(l), r, c), ACIER_NOIR, "solid"))
         x = A - 3 * r if s else 3 * r        # traverse latérale de la ceinture
         out.append((tube(_pts([(x, y0, zr), (x, y1, zr)]), r * 0.9, c), ACIER_NOIR, "solid"))
-    xi = 3 * r + 0.0015
+    xi = 3 * r + 0.0003
     for y in (y0, y1):                       # ceinture avant et arrière, cintrée dans les pieds
         l = ligne_cintree([((xi, y, zr - 0.075), 0, 0), ((xi, y, zr), 0.040, 0.56), ((A - xi, y, zr), 0.040, 0.56), ((A - xi, y, zr - 0.075), 0, 0)], lin)
         out.append((tube(_pts(l), r * 0.97, c), ACIER_NOIR, "solid"))
@@ -1233,7 +1346,8 @@ def fauteuil_bridge(dims, reglages):
         q = max(0.0, min(1.0, (z - za) / hc))
         d = max(0.0, 1.0 - (y - y0) / 0.20)
         bombe = 0.010 * (1 - (2 * (x - xa) / (A - 2 * xa) - 1) ** 2) * q
-        return rg.Point3d(x, y + 0.048 * q * d, z + bombe)
+        x += (1 if x > A / 2.0 else -1) * (1 - q) ** 1.5 * min(1.0, 1.6 * d) * (xa - 4 * r - 0.004) * min(1.0, abs(x - A / 2.0) / (A / 2.0 - xa))
+        return rg.Point3d(x, y - 0.012 + 0.060 * q * d, z + bombe)
     ca = bloc(xa, A - xa, y0 + 0.002, yf - demi + 0.004, za, za + hc, 0.016 if n else 0.0, n, pose=nez, nz=4)
     out.append((ca, CUIR_NOIR, "solid"))
     # coussin de dossier, posé contre le fond
@@ -1361,6 +1475,360 @@ def bibliotheque_montants(dims, reglages):
 
 
 # ----------------------------------------------------------------------------
+# Outils : volumes mous, courbes lisses
+# ----------------------------------------------------------------------------
+def galet(a, b, c, plan, coupe, n, pose):
+    """Coussin plein centré à l'origine, demi-axes a, b, c ; plan et coupe : exposants des superellipses
+    (2 : ellipse, plus grand : plus carré) ; pose(x, y, z) -> point."""
+    pas, k = 4 * n, max(4, n)
+
+    def se(w, e):
+        s, t = math.cos(w), math.sin(w)
+        return (1 if s >= 0 else -1) * abs(s) ** (2.0 / e), (1 if t >= 0 else -1) * abs(t) ** (2.0 / e)
+    an = []
+    for i in range(1, 2 * k):
+        r, z = se(-math.pi / 2 + math.pi * i / (2.0 * k), coupe)
+        an.append([pose(a * r * p, b * r * q, c * z) for p, q in [se(2 * math.pi * j / pas, plan) for j in range(pas)]])
+    return grille_fermee(an, pose(0, 0, -c), pose(0, 0, c))
+
+
+def _lisse(pts, t):
+    """Point d'une courbe de Catmull-Rom passant par pts, t de 0 à 1 (prolongée en ligne droite)."""
+    n = len(pts) - 1
+    i = min(n - 1, max(0, int(t * n)))
+    u = t * n - i
+    p1, p2 = pts[i], pts[i + 1]
+    p0 = pts[i - 1] if i else tuple(2 * a - b for a, b in zip(p1, p2))
+    p3 = pts[i + 2] if i + 2 <= n else tuple(2 * b - a for a, b in zip(p1, p2))
+    if u < 0 or u > 1:
+        q = _lisse(pts, 0.0 if u < 0 else 1.0)
+        d = _lisse(pts, 0.01 if u < 0 else 0.99)
+        k = (-t if u < 0 else t - 1) / 0.01
+        return tuple(a + (a - b) * k for a, b in zip(q, d))
+    return tuple(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3)
+                 for a, b, c, d in zip(p0, p1, p2, p3))
+
+
+# ----------------------------------------------------------------------------
+# Chaise coque
+# ----------------------------------------------------------------------------
+def chaise_coque(dims, reglages):
+    """Coque moulée d'une pièce, bords relevés, sur un piètement fin : quatre pieds ou luge."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    c, lin = f["cotes"], f["lin"]
+    cx = dims["A"] / 2.0
+    # profil au milieu : nez, assise, creux des reins, dossier (y, z)
+    prof = [(0.030, 0.428), (0.095, 0.446), (0.205, 0.438), (0.320, 0.428), (0.415, 0.452), (0.462, 0.540),
+            (0.484, 0.655), (0.506, 0.760), (0.524, 0.822)]
+    n = {"silhouette": 8, "intermediaire": 18, "complet": 36}[det]
+    ep = 0.006
+
+    def coque(x, y):
+        t = (y + 1) / 2.0
+        py, pz = _lisse(prof, t)
+        a, b = _lisse(prof, t - 0.10), _lisse(prof, t + 0.10)      # normale adoucie : pas de cran à la hanche
+        l = _dist(a, b)
+        ny, nz = -(b[1] - a[1]) / l, (b[0] - a[0]) / l        # vers la personne assise
+        releve = 0.026 + 0.046 * math.exp(-((t - 0.56) / 0.24) ** 2)
+        d = releve * abs(x) ** 2.4
+        demi = 0.234 - 0.030 * max(0.0, t - 0.55) / 0.45
+        return rg.Point3d(cx + demi * x * (1 - 0.05 * abs(x) ** 3), py + ny * d, pz + nz * d)
+    out = [(plaque(coque, n, ep, (3.0, 3.4)), COQUE, "solid")]
+    r = 0.0075
+
+    def sous(y):                             # axe d'une traverse tangente au dessous de la coque
+        t = min(range(200), key=lambda i: abs(_lisse(prof, i / 400.0)[0] - y)) / 400.0
+        return _lisse(prof, t)[1] - ep / 2.0 - r + 0.0008
+    ya, yr = 0.130, 0.325
+    za, zr = sous(ya), sous(yr)
+
+    def acier(l):
+        out.append((tube(_pts(l), r, c), ACIER_NOIR, "solid"))
+    if rg_.get("pietement") == "luge":
+        for s in (-1, 1):
+            acier(ligne_cintree([((cx, ya, za), 0, 0), ((cx + s * 0.180, ya, za), 0.040, 0.6), ((cx + s * 0.212, 0.050, r), 0.045, 0.6),
+                                 ((cx + s * 0.212, 0.490, r), 0.045, 0.6), ((cx + s * 0.180, yr, zr), 0.040, 0.6), ((cx, yr, zr), 0, 0)], lin))
+        if det != "silhouette":              # patins
+            for s in (-1, 1):
+                for y in (0.115, 0.425):
+                    out.append((bloc(cx + s * 0.212 - 0.0095, cx + s * 0.212 + 0.0095, y - 0.016, y + 0.016, 0.0, 0.010, 0.002, NIVEAU[det]), CAOUTCHOUC, "solid"))
+    else:
+        for y, z, yp in ((ya, za, 0.035), (yr, zr, 0.500)):
+            acier(ligne_cintree([((cx - 0.225, yp, 0.004), 0, 0), ((cx - 0.160, y, z), 0.040, 0.6),
+                                 ((cx + 0.160, y, z), 0.040, 0.6), ((cx + 0.225, yp, 0.004), 0, 0)], lin))
+            if det != "silhouette":
+                for s in (-1, 1):
+                    out.append((tube(_pts([(cx + s * 0.225, yp, 0.0), (cx + s * 0.2234, yp + (y - yp) * 0.025, 0.012)]), 0.009, c), CAOUTCHOUC, "solid"))
+    if det != "silhouette":                  # platines de fixation sous la coque
+        for y, z in ((ya, za), (yr, zr)):
+            for s in (-1, 1):
+                out.append((tour(cx + s * 0.075, y, [(0, z - 0.002), (0.013, z - 0.002), (0.013, z + r), (0, z + r)], f["tour"] // 2, 30), ACIER_NOIR, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Fauteuil lounge
+# ----------------------------------------------------------------------------
+PROFONDEUR_REPOSE = 0.60                     # place prise devant le fauteuil par le repose-pieds
+
+
+def fauteuil_lounge(dims, reglages):
+    """Assise basse et épaisse, dossier enveloppant incliné, portés par deux flancs de bois sombre ;
+    repose-pieds assorti en option."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    n = NIVEAU[det]
+    A = dims["A"]
+    cx = A / 2.0
+    avec = rg_.get("repose_pieds") == "oui"
+    y0 = PROFONDEUR_REPOSE if avec else 0.0
+    ng = {"silhouette": 3, "intermediaire": 8, "complet": 16}[det]
+    out = []
+
+    def flancs(xm, ya, yb, larges):
+        """Deux flancs : un bandeau arrondi en haut, deux pieds pleins dessous."""
+        for s in (-1, 1):
+            xe = xm * s
+            def pose(x, y, z, s=s, xe=xe):
+                return rg.Point3d(cx + xe - s * x, y0r + y, z)
+            out.append((fil(bloc(0.0, 0.088, ya, yb, 0.262, 0.392, 0.036 if n else 0.0, n, 0.040 if n else None, pose=pose), 90, 1.0, 0.2 * s), PIED_FONCE, "solid"))
+            for y1, y2 in larges:
+                out.append((fil(bloc(0.040, 0.104, y1, y2, 0.0, 0.300, 0.020 if n else 0.0, n, 0.030 if n else None, pose=pose), "z", 1.0, 0.3 * s + y1), PIED_FONCE, "solid"))
+    y0r = y0
+    flancs(cx, 0.150, 0.680, ((0.130, 0.345), (0.490, 0.680)))
+
+    # assise : galet épais, dessus incliné vers l'arrière
+    a, b = cx - 0.078, 0.350
+
+    def assise(x, y, z):
+        z = z * (1.0 if z < 0 else 1.0 + 0.10 * (1 - (x / a) ** 2))
+        return rg.Point3d(cx + x, y0 + 0.370 + y, 0.330 + z - 0.055 * (y / b) * (0.5 + 0.5 * z / 0.088))
+    out.append((galet(a, b, 0.092, 3.0, 3.2, ng, assise), LAINE, "solid"))
+
+    # dossier : gros boudin en fer à cheval, plus haut au milieu, incliné
+    demi = 0.074
+    ra, rb = cx - 0.020 - demi, 0.300
+    nb = {"silhouette": 8, "intermediaire": 20, "complet": 40}[det]
+    ch = []
+    for i in range(nb + 1):
+        w = math.radians(-24 + 228.0 * i / nb)
+        e = 2.0 / 2.5
+        u, v = math.cos(w), math.sin(w)
+        ch.append((cx - ra * (1 if u > 0 else -1) * abs(u) ** e, 0.375 + rb * (1 if v > 0 else -1) * abs(v) ** e))
+
+    def dossier(x, y, z):
+        q = max(0.0, min(1.0, (y - 0.24) / 0.43))
+        q = q * q * (3 - 2 * q)
+        w = max(0.0, min(1.0, (y - 0.180) / 0.190))             # bouts en gros galet
+        z = 0.525 + (z - 0.525) * (0.50 + 0.50 * math.sqrt(1 - (1 - w) ** 2))
+        h = (z - 0.365) * (0.80 + 0.20 * q)
+        return rg.Point3d(x, y0 + y + 0.24 * h * q, 0.365 + h)
+    out.append((balayage(ch, demi, 0.330, 0.755, 0.068 if n else 0.0, n + 2 if n else 0, dossier), LAINE, "solid"))
+
+    if avec:                                 # repose-pieds, centré devant
+        y0r = 0.0
+        flancs(0.330, 0.070, 0.410, ((0.090, 0.390),))
+        out.append((galet(0.258, 0.230, 0.080, 3.0, 3.2, ng, lambda x, y, z: rg.Point3d(cx + x, 0.240 + y, 0.330 + z * (1.0 if z < 0 else 1.0 + 0.12 * (1 - (x / 0.258) ** 2)))), LAINE, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Canapé d'angle
+# ----------------------------------------------------------------------------
+PROF_ANGLE = 0.95                            # profondeur des modules
+
+
+def canape_angle(dims, reglages):
+    """Modules bas posés au sol : un angle, des modules droits sur les deux ailes, un accoudoir au bout
+    de la grande aile ; coutures marquées sur les arêtes."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    n = NIVEAU[det]
+    A, B = dims["A"], dims["B"]
+    droite = rg_.get("cote") == "droite"
+    P, ed, hs, hd = PROF_ANGLE, 0.235, 0.395, 0.710
+    nc = {"silhouette": 3, "intermediaire": 10, "complet": 20}[det]
+    ar = 0.012 if n else 0.0
+    jeu = 0.0015
+    rp = 0.0035
+    out = []
+
+    def poser(x, y, z):                      # l'angle est à gauche ; à droite, on passe en miroir
+        return rg.Point3d(A - x if droite else x, y, z)
+
+    def couture(pts, ferme=True):
+        if det == "complet":
+            out.append((tube([poser(*p) for p in pts], rp, 6, ferme=ferme), LIN, "solid"))
+
+    def assise(x0, x1, y0, y1):
+        x0, x1, y0, y1 = x0 + jeu, x1 - jeu, y0 + jeu, y1 - jeu
+        out.append((bloc(x0, x1, y0, y1, 0.012, hs - 0.004, ar, n, pose=poser), LIN, "solid"))
+        L, l = x1 - x0, y1 - y0
+        xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+
+        def creux(u, v):                     # la couture s'affaisse un peu au milieu des bords
+            return -0.014 * (1 - abs(2 * u / L) ** 2.5) - 0.014 * (1 - abs(2 * v / l) ** 2.5)
+        out.append((coussin(L, l, 0.100, nc, lambda u, v, w: poser(xm + u, ym + v, hs + 0.012 + creux(u, v) + (w if w > 0 else w * 0.7)), 0.004), LIN, "solid"))
+        m = 12
+        bord = []
+        for (a, b), (c, d) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+            for i in range(m):
+                u, v = (a + (c - a) * i / float(m)) * L / 2.0, (b + (d - b) * i / float(m)) * l / 2.0
+                bord.append((xm + u, ym + v, hs + 0.012 + creux(u, v)))
+        couture(bord)
+
+    def mur(p0, p1, sens):
+        """Dossier ou accoudoir : bloc de p0 à p1, face gonflée tournée vers sens (axe, signe)."""
+        x0, x1, y0, y1 = p0[0] + jeu, p1[0] - jeu, p0[1] + jeu, p1[1] - jeu
+        out.append((bloc(x0, x1, y0, y1, 0.012, hd, ar * 1.4, n, pose=poser), LIN, "solid"))
+        axe, s = sens
+        z0 = hs + 0.030
+        h = hd - 0.004 - z0
+        l = (y1 - y0) if axe == "x" else (x1 - x0)
+        m = (y0 + y1) / 2.0 if axe == "x" else (x0 + x1) / 2.0
+        q = ((x1 if s > 0 else x0) if axe == "x" else (y1 if s > 0 else y0)) - s * 0.010
+
+        def face(u, v, w):
+            w = w if w > 0 else w * 0.3
+            z = z0 + h / 2.0 + v - (0.010 * (1 - abs(2 * u / l) ** 2.5) if v > 0 else 0.0)
+            return poser(q + s * w, m + u, z) if axe == "x" else poser(m + u, q + s * w, z)
+        out.append((coussin(l - 0.004, h, 0.100, nc, face, 0.004), LIN, "solid"))
+        couture([(x0 + 0.004, y0 + 0.004, hd - 0.004), (x1 - 0.004, y0 + 0.004, hd - 0.004), (x1 - 0.004, y1 - 0.004, hd - 0.004), (x0 + 0.004, y1 - 0.004, hd - 0.004)])
+
+    # module d'angle
+    assise(ed, P, B - P, B - ed)
+    mur((0.0, B - P), (ed, B - ed), ("x", 1))
+    mur((0.0, B - ed), (P, B), ("y", -1))
+    # grande aile, le long du dossier du fond
+    bras = ed
+    reste = A - P - bras
+    k = max(1, int(round(reste / 0.90)))
+    for i in range(k):
+        a, b = P + reste * i / float(k), P + reste * (i + 1) / float(k)
+        assise(a, b, B - P, B - ed)
+        mur((a, B - ed), (b, B), ("y", -1))
+    mur((A - bras, B - P), (A, B), ("x", -1))
+    # retour
+    reste = B - P
+    k = max(1, int(round(reste / 0.90)))
+    for i in range(k):
+        a, b = reste * i / float(k), reste * (i + 1) / float(k)
+        assise(ed, P, a, b)
+        mur((0.0, a), (ed, b), ("x", 1))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Lit
+# ----------------------------------------------------------------------------
+def lit(dims, reglages):
+    """Cadre mince sur pieds fuselés, matelas, couette, oreillers ; tête garnie, tête de bois ou sans."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    n = NIVEAU[det]
+    A, B = dims["A"], dims["B"]
+    cx = A / 2.0
+    double = A > 1.25
+    tete = rg_.get("tete") or "garnie"
+    ar = 0.004 if n else 0.0
+    out = []
+    yt = B - (0.150 if tete == "garnie" else 0.040 if tete == "bois" else 0.010)      # tête du matelas
+    z0, z1 = 0.185, 0.235                    # cadre
+    e = 0.028
+    for y in (0.0, yt - e):
+        out.append((bloc(0.0, A, y, y + e, z0, z1, ar, n), LAQUE_GRISE, "solid"))
+    for x in (0.0, A - e):
+        out.append((bloc(x, x + e, e - 0.002, yt - e + 0.002, z0 + 0.0005, z1 - 0.0005, ar, n), LAQUE_GRISE, "solid"))
+    out.append((bloc(e - 0.002, A - e + 0.002, e - 0.002, yt - e + 0.002, z1 - 0.022, z1 - 0.004, 0.0, 0), LAQUE_GRISE, "solid"))
+    xs = [0.030, A - 0.030] + ([cx] if double else [])
+    for x in xs:
+        for y in (0.030, yt - 0.030):
+            d = 0.012 if y < 1 else -0.012
+            out.append((tube(_pts([(x, y - d, 0.0), (x, y, z0 + 0.012)]), [0.0085, 0.0150], f["cotes"]), LAQUE_GRISE, "solid"))
+
+    # matelas
+    zm0, zm1 = z1 - 0.004, 0.455
+    m0, m1 = 0.012, A - 0.012
+    out.append((bloc(m0, m1, 0.012, yt - 0.004, zm0, zm1, 0.045 if n else 0.0, n, 0.060 if n else None), LINGE, "solid"))
+    if det == "complet":                     # galons du matelas
+        for z in (zm0 + 0.045, zm1 - 0.045):
+            c = [(x, y) for x, y, _u, _v in _rect(m0 - 0.001, m1 + 0.001, 0.011, yt - 0.003, 0.060, 6)]
+            out.append((tube([rg.Point3d(x, y, z) for x, y in c], 0.004, 6, ferme=True), LINGE, "solid"))
+
+    # couette : nappe épaisse qui retombe sur trois côtés
+    nd = {"silhouette": 8, "intermediaire": 22, "complet": 56}[det]
+    ep = 0.034
+    yh = yt - 0.560                          # haut de la couette, sous les oreillers
+    hx = (m1 - m0) / 2.0 + 0.012
+    pan = 0.170                              # retombée
+    rc = 0.055
+    zc = zm1 + ep / 2.0 + 0.002
+
+    def chute(d):
+        """Distance développée au-delà du bord plat -> (avance horizontale, descente), avec un arrondi."""
+        if d <= 0:
+            return d, 0.0
+        w = d / rc
+        if w < math.pi / 2:
+            return rc * math.sin(w), rc * (1 - math.cos(w))
+        return rc + 0.03 * (d - rc * math.pi / 2), rc + (d - rc * math.pi / 2)
+
+    def nappe(haut, bas, large, dessus, pied):
+        """Nappe de haut à bas (y), qui retombe sur les côtés, et au pied si pied > 0."""
+        hy = (haut - bas) / 2.0
+
+        def pose(x, y):
+            X = abs(x) * (large + pan) - (large - rc)
+            a, da = chute(X)
+            Y = (hy + pied / 2.0) * (1 - y) - (2 * hy - rc if pied else 9.0)
+            b, db = chute(Y)
+            if da > 0 and db > 0:            # coin : la chute tourne en rond au lieu de se croiser
+                d = math.hypot(X, Y)
+                a, da = chute(d)
+                a, b = a * X / d, a * Y / d
+                db = da
+            px = (1 if x > 0 else -1) * (large - rc + a) if x else 0.0
+            py = haut - (2 * hy - rc + b) if pied else haut - hy * (1 - y)
+            d = max(da, db)
+            z = dessus - d + (0.006 * math.sin(3.1 * x + 1.7 * y) * math.sin(5.3 * y + 0.8) * max(0.0, 1 - d / rc) if pied else 0.0)
+            q = min(1.0, max(0.0, (d - rc) / 0.10)) if pied else 0.0
+            px += (1 if x > 0 else -1) * (0.007 * q * math.sin(17.0 * y) if da > db else 0.0)
+            py -= 0.007 * q * math.sin(15.0 * x) if db > da else 0.0
+            return rg.Point3d(cx + px, py, z)
+        return pose
+    out.append((plaque(nappe(yh, 0.0, hx, zc, pan), nd, ep, 24.0), LAINE, "solid"))
+    # drap rabattu sur le haut de la couette
+    pan -= 0.012
+    out.append((plaque(nappe(yh + 0.045, yh - 0.235, hx + 0.016, zc + ep / 2.0 + 0.007, 0.0), nd, 0.010, 40.0), LINGE, "solid"))
+
+    # oreillers
+    nc = {"silhouette": 4, "intermediaire": 12, "complet": 24}[det]
+    lo = min(0.68, (A - 0.10) / (2.0 if double else 1.0) - 0.03)
+    t = math.radians(24)
+    for x in ((cx - lo / 2.0 - 0.02, cx + lo / 2.0 + 0.02) if double else (cx,)):
+        def oreiller(u, v, w, x=x):
+            w = w * (1.0 if w > 0 else 0.75)
+            return rg.Point3d(x + u, yt - 0.265 + v * math.cos(t) - w * math.sin(t), zm1 + 0.150 + v * math.sin(t) + w * math.cos(t))
+        out.append((coussin(lo, 0.460, 0.165, nc, oreiller, 0.022), LINGE, "solid"))
+
+    # tête
+    if tete == "garnie":
+        out.append((bloc(0.0, A, B - 0.030, B, z0, 0.955, ar, n), TISSU_GRIS, "solid"))
+        k = 2 if double else 1
+        for i in range(k):
+            xa = cx if k == 1 else A * (i + 0.5) / 2.0
+
+            def coussin_tete(u, v, w, xa=xa):
+                w = w if w > 0 else w * 0.35
+                return rg.Point3d(xa + u, B - 0.052 - w, 0.628 + v)
+            out.append((coussin(A / float(k) - 0.004, 0.680, 0.185, nc, coussin_tete, 0.012), TISSU_GRIS, "solid"))
+    elif tete == "bois":
+        out.append((fil(bloc(0.0, A, B - 0.032, B, z0, 0.900, ar, n), 0), CHENE_CLAIR, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
 # Catalogue des pièces
 # ----------------------------------------------------------------------------
 PIECES = {
@@ -1394,6 +1862,14 @@ PIECES = {
                  "taille": (0.75, 0.75, 0.74), "reglages": {}},
     "bibliotheque_montants": {"nom": "Bibliothèque à montants", "objet": bibliotheque_montants, "famille": "Rangements",
                               "taille": (1.50, 0.37, 1.89), "reglages": {"tablettes": 6, "caisson": "oui"}},
+    "chaise_coque": {"nom": "Chaise coque", "objet": chaise_coque, "famille": "Chaises",
+                     "taille": (0.47, 0.54, 0.82), "reglages": {"pietement": "pieds"}},
+    "fauteuil_lounge": {"nom": "Fauteuil lounge", "objet": fauteuil_lounge, "famille": "Fauteuils",
+                        "taille": (0.84, 0.84, 0.76), "reglages": {"repose_pieds": "non"}},
+    "canape_angle": {"nom": "Canapé d'angle", "objet": canape_angle, "famille": "Canapés",
+                     "taille": (2.95, 1.90, 0.71), "reglages": {"cote": "gauche"}},
+    "lit": {"nom": "Lit", "objet": lit, "famille": "Lits",
+            "taille": (1.64, 2.16, 0.98), "reglages": {"largeur": "160", "tete": "garnie"}},
 }
 AVEC_BRAS = {"chaise_empilable": 0.545, "chaise_tapissee": 0.585}      # largeur avec accoudoirs
 
@@ -1403,6 +1879,8 @@ def encombrement(dims, reglages):
     places = (reglages or {}).get("places")
     if _accoudoirs(reglages):
         return (dims["A"] + 0.07, dims["B"], dims["ZZYZX"])
+    if (reglages or {}).get("repose_pieds") == "oui":
+        return (dims["A"], dims["B"] + PROFONDEUR_REPOSE, dims["ZZYZX"])
     return (largeur_cadre(places) if places else dims["A"], dims["B"], dims["ZZYZX"])
 
 
@@ -1418,7 +1896,7 @@ def _disposable(cle, detail="intermediaire"):
 DISPOSABLES = [_disposable(c) for c in (
     "chaise_tube", "fauteuil_boudins", "lampe_plissee", "table_cannelee", "canape_cadre", "tabouret_haut",
     "suspension_feutre", "lampadaire_globe", "table_plateau", "enfilade_lamelles",
-    "chaise_empilable", "chaise_tapissee", "fauteuil_bridge", "gueridon", "bibliotheque_montants")]
+    "chaise_coque", "fauteuil_lounge", "canape_angle", "lit", "chaise_empilable", "chaise_tapissee", "fauteuil_bridge", "gueridon", "bibliotheque_montants")]
 
 
 def construire(cle, values=None):
@@ -1431,9 +1909,9 @@ def construire(cle, values=None):
     if cle == "fauteuil_boudins":
         A = 0.155 + 0.1517 * (int(v["boudins"]) - 1)
     elif cle == "lampe_plissee":
-        B, Z = A, Z0 * A / A0
+        B, Z = A, float(v.get("ZZYZX") or Z0 * A / A0)
     elif cle in ("table_cannelee", "table_plateau", "gueridon"):
-        B = A
+        B = A if v.get("forme") != "rectangulaire" else float(v.get("B") or 0.60)
     elif cle == "suspension_feutre":
         B, Z = A, 0.58 * A / 0.95 + float(v.get("cable") or 0.60)
     elif cle == "canape_cadre":
@@ -1442,6 +1920,12 @@ def construire(cle, values=None):
         Z = Z0 + float(v["hauteur_assise"]) - 0.488
     elif cle in AVEC_BRAS and _accoudoirs(v):
         A = AVEC_BRAS[cle]
+    elif cle == "canape_angle":
+        B = float(v.get("B") or B0)
+    elif cle == "lit":
+        A = int(v.get("largeur") or 160) / 100.0 + 0.04
+    elif cle == "lampadaire_globe" and v.get("forme") == "arc":
+        A, B = 0.72 * Z, 0.32
     return plaquer_tout(p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v))
 
 
@@ -1456,19 +1940,34 @@ def spec(cle):
     elif cle == "fauteuil_boudins":
         gen = [P("boudins", "Boudins", "choice", "4", options=[(str(i), "%d boudins" % i) for i in (3, 4, 5, 8, 12)])]
     elif cle == "lampe_plissee":
-        gen = [P("A", "Diamètre", "length", 0.30, 0.20, 0.60)]
+        gen = [P("A", "Diamètre", "length", 0.30, 0.20, 0.60), P("ZZYZX", "Hauteur", "length", 0.303, 0.24, 0.60)]
     elif cle == "canape_cadre":
         gen = [P("places", "Places", "choice", "3", options=[(str(i), "%d places" % i) for i in (2, 3, 4)])]
     elif cle == "tabouret_haut":
-        gen = [P("ZZYZX", "Hauteur", "length", 0.76, 0.45, 0.85)]
+        gen = [P("ZZYZX", "Hauteur d'assise", "length", 0.76, 0.45, 0.85),
+               P("dossier", "Dossier", "choice", "non", options=[("non", "Sans"), ("oui", "Avec")])]
     elif cle == "suspension_feutre":
         gen = [P("A", "Diamètre", "length", 0.95, 0.45, 1.40), P("cable", "Longueur de câble", "length", 0.60, 0.10, 4.00)]
     elif cle == "lampadaire_globe":
-        gen = [P("ZZYZX", "Hauteur", "length", 1.50, 1.00, 1.90)]
+        gen = [P("forme", "Forme", "choice", "droit", options=[("droit", "Pied droit"), ("arc", "Arc")]),
+               P("ZZYZX", "Hauteur", "length", 1.50, 1.00, 2.30)]
     elif cle == "table_plateau":
-        gen = [P("A", "Diamètre", "length", 0.65, 0.45, 1.00), P("ZZYZX", "Hauteur", "length", 0.38, 0.30, 0.60)]
+        gen = [P("forme", "Forme", "choice", "ronde", options=[("ronde", "Ronde"), ("carree", "Carrée"), ("rectangulaire", "Rectangulaire")]),
+               P("A", "Longueur ou diamètre", "length", 0.65, 0.45, 1.40), P("B", "Largeur (rectangulaire)", "length", 0.60, 0.40, 1.00),
+               P("ZZYZX", "Hauteur", "length", 0.38, 0.30, 0.60)]
     elif cle == "enfilade_lamelles":
-        gen = [P("A", "Longueur", "length", 2.00, 1.20, 2.80)]
+        gen = [P("A", "Longueur", "length", 2.00, 1.20, 2.80),
+               P("portes", "Portes", "choice", "2", options=[(str(i), "%d portes" % i) for i in (2, 3, 4)])]
+    elif cle == "chaise_coque":
+        gen = [P("pietement", "Piètement", "choice", "pieds", options=[("pieds", "Quatre pieds"), ("luge", "Luge")])]
+    elif cle == "fauteuil_lounge":
+        gen = [P("repose_pieds", "Repose-pieds", "choice", "non", options=[("non", "Sans"), ("oui", "Avec")])]
+    elif cle == "canape_angle":
+        gen = [P("cote", "Angle", "choice", "gauche", options=[("gauche", "À gauche"), ("droite", "À droite")]),
+               P("A", "Longueur du dossier", "length", 2.95, 2.00, 5.00), P("B", "Longueur du retour", "length", 1.90, 1.55, 4.00)]
+    elif cle == "lit":
+        gen = [P("largeur", "Couchage", "choice", "160", options=[(q, q + " cm") for q in ("90", "140", "160", "180")]),
+               P("tete", "Tête de lit", "choice", "garnie", options=[("garnie", "Garnie"), ("bois", "Bois"), ("sans", "Sans")])]
     elif cle in AVEC_BRAS:
         gen = [P("accoudoirs", "Accoudoirs", "choice", "non", options=[("non", "Sans"), ("oui", "Avec")])]
     elif cle == "fauteuil_bridge":
