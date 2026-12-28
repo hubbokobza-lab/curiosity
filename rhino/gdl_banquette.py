@@ -34,7 +34,7 @@ FAMILLE = "Banquette sur une courbe"
 LIEN = "Curiosity Courbe"      # texte utilisateur : identifiant de la courbe qui pilote l'objet
 ROLE = "banquette"             # rôle des réglages dans la modulation
 # Version de la géométrie : à monter à chaque correction.
-VERSION = "1"
+VERSION = "2"
 
 FIXES = ("hauteur_socle", "retrait_socle", "hauteur_assise", "epaisseur_coussin")
 M.LIBELLES.update({"hauteur_dossier": "hauteur du dossier", "profondeur_assise": "profondeur d'assise",
@@ -53,16 +53,27 @@ BOUTS = [("droite", "Coupe droite"), ("joue", "Joue pleine"), ("accoudoir", "Acc
 APPUIS = [("socle", "Socle plein"), ("plinthe", "Socle en retrait (ou débordant)"), ("pieds", "Pieds")]
 
 
+# Ce que la modulation propose de faire varier, avec les bornes et l'unité proposées au branchement
+# (les limites physiques restent celles de banquette_plan.BORNES). Pas de 0 : l'objet est continu.
+CIBLES = [
+    ("hauteur_dossier", "Hauteur du dossier", 0.85, 1.30, "m"),
+    ("profondeur_assise", "Profondeur d'assise", 0.42, 0.62, "m"),
+    ("epaisseur_dossier", "Épaisseur du dossier", 0.08, 0.18, "m"),
+    ("inclinaison", "Inclinaison du dossier", 4.0, 14.0, "°"),
+    ("largeur_motif", "Rythme (largeur d'une cannelure, d'un losange ou d'un coussin)", 0.08, 0.30, "m"),
+    ("relief", "Relief", 0.01, 0.04, "m"),
+]
+
+
 def _modulation(*liens):
-    """Réglage de modulation d'un modèle : (type de module, réglages du module, paramètre, profondeur)."""
+    """Réglage de modulation d'un modèle : (type de module, réglages du module, paramètre, mini, maxi)."""
     mod = {"actif": 1, "modules": [], "liens": []}
-    for typ, regl, param, prof in liens:
+    for typ, regl, param, mini, maxi in liens:
         m = M.nouveau_module(typ, mod["modules"])
         m.update(regl)
         mod["modules"].append(m)
-        l = M.nouveau_lien(m["nom"], ROLE, param)
-        l["profondeur"] = prof
-        mod["liens"].append(l)
+        unite = [c[4] for c in CIBLES if c[0] == param][0]
+        mod["liens"].append(M.nouveau_lien(m["nom"], ROLE, param, M.cible(param, "", mini, maxi, 0.0, unite=unite)[2]))
     return mod
 
 
@@ -86,6 +97,7 @@ PRESETS = {
         "inclinaison": 12.0, "epaisseur_coussin": 0.14, "appui": "plinthe", "hauteur_socle": 0.16, "retrait_socle": -0.06,
         "motif_dossier": "coussins", "motif_assise": "coussins", "largeur_motif": 0.75, "relief": 0.02,
         "boutons": 0, "passepoil": 0, "caisse_tissu": 0, "angle": "onglet", "debut": "droite", "fin": "droite",
+        "coussins_poses": 1, "coussins_entraxe": 0.75, "coussins_taille": 0.42, "couleur_coussins": [140, 150, 128],
         "couleur_tissu": [214, 205, 188], "couleur_structure": [176, 140, 98], "couleur_passepoil": [176, 140, 98]},
     "Fer à cheval années 70": {
         "hauteur_assise": 0.38, "profondeur_assise": 0.62, "hauteur_dossier": 0.74, "epaisseur_dossier": 0.20,
@@ -94,6 +106,14 @@ PRESETS = {
         "boutons": 0, "passepoil": 0, "caisse_tissu": 1, "angle": "arrondi", "rayon": 0.5,
         "debut": "retour", "fin": "retour",
         "couleur_tissu": [140, 74, 38], "couleur_structure": [60, 40, 28], "couleur_passepoil": [100, 52, 28]},
+    "Fosse de conversation années 70": {   # basse et profonde, sur une courbe fermée ou en U, coussins posés
+        "hauteur_assise": 0.34, "profondeur_assise": 0.78, "hauteur_dossier": 0.66, "epaisseur_dossier": 0.22,
+        "inclinaison": 16.0, "epaisseur_coussin": 0.20, "appui": "socle", "hauteur_socle": 0.05, "retrait_socle": 0.0,
+        "motif_dossier": "coussins", "motif_assise": "coussins", "largeur_motif": 0.85, "relief": 0.03,
+        "boutons": 0, "passepoil": 0, "caisse_tissu": 1, "angle": "onglet", "debut": "droite", "fin": "droite",
+        "coussins_poses": 1, "coussins_entraxe": 0.62, "coussins_taille": 0.48,
+        "couleur_tissu": [176, 84, 34], "couleur_structure": [70, 46, 30], "couleur_passepoil": [120, 60, 28],
+        "couleur_coussins": [214, 160, 60]},
     "Dossier haut de restaurant": {
         "hauteur_assise": 0.46, "profondeur_assise": 0.47, "hauteur_dossier": 1.40, "epaisseur_dossier": 0.08,
         "inclinaison": 4.0, "epaisseur_coussin": 0.11, "appui": "plinthe", "hauteur_socle": 0.10, "retrait_socle": 0.05,
@@ -110,11 +130,11 @@ PRESETS = {
 }
 MODULATIONS = {  # modèles livrés avec des modulateurs branchés (modifiables dans l'onglet Modulation)
     "Vague (modulée)": lambda: _modulation(
-        ("lfo", {"forme": "sinus", "periodes": 2.0, "bipolaire": 1}, "hauteur_dossier", 0.22),
-        ("rampe", {"rampe": "u", "bipolaire": 0}, "largeur_motif", 0.14)),
+        ("lfo", {"forme": "sinus", "periodes": 2.0, "bipolaire": 1}, "hauteur_dossier", 0.85, 1.28),
+        ("rampe", {"rampe": "u", "bipolaire": 0}, "largeur_motif", 0.08, 0.22)),
 }
 MODELES = ["Brasserie capitonnée", "Art déco cannelée", "Japandi sur socle bois", "Fer à cheval années 70",
-           "Dossier haut de restaurant", "Vague (modulée)"]
+           "Fosse de conversation années 70", "Dossier haut de restaurant", "Vague (modulée)"]
 
 
 def _b(nom):
@@ -145,9 +165,13 @@ def _tabs():
             P("relief", "Relief des cannelures, du capitonnage ou des coutures", "length", 0.025, *_b("relief")),
             P("boutons", "Boutons du capitonnage", "bool", 1),
             P("passepoil", "Passepoil (nez de l'assise, tête du dossier)", "bool", 1),
+            P("coussins_poses", "Coussins posés contre le dossier, répartis le long de la courbe", "bool", 0),
+            P("coussins_entraxe", "Écart entre deux coussins posés", "length", 0.70, 0.25, 3.0),
+            P("coussins_taille", "Côté d'un coussin posé", "length", 0.45, 0.20, 0.90),
             P("couleur_tissu", "Couleur du garnissage", "color", [122, 28, 34]),
             P("couleur_structure", "Couleur du socle et des joues", "color", [70, 45, 30]),
             P("couleur_passepoil", "Couleur du passepoil et des boutons", "color", [160, 50, 55]),
+            P("couleur_coussins", "Couleur des coussins posés", "color", [214, 160, 60]),
             core.avance(P("caisse_tissu", "Caisse sous l'assise habillée de tissu", "bool", 1)),
         ]),
         ("Angles et bouts", [
@@ -166,7 +190,8 @@ def _tabs():
 
 def cibles(values):
     """Ce que la modulation fait varier : les réglages de la section, le long de la courbe."""
-    return [(ROLE, "Banquette (le long de la courbe)", [(n, lab) for n, lab, _lo, _hi, _pas in B.MODULABLES])]
+    return [(ROLE, "Banquette (le long de la courbe)",
+             [M.cible(n, lab, lo, hi, 0.0, unite=un) for n, lab, lo, hi, un in CIBLES])]
 
 
 # ----------------------------------------------------------------------------
@@ -179,10 +204,12 @@ def modulee(values):
 
 def evaluateur(values):
     """f(t, i, p) -> réglages de la section à l'abscisse t (0 au début de la courbe, 1 à la fin).
-    i : numéro du motif (cannelure, losange, coussin) ; p : position (x, y) en mètres depuis le début.
+    i : numéro du motif (non transmis à la modulation : l'objet est continu) ; p : position (x, y) en
+    mètres depuis le début.
 
-    C'est le seul endroit où la banquette appelle la modulation : quand l'interface de la branche
-    modulation (docs/modulation-interface.md) arrivera, il suffira de remplacer l'appel à M.loi."""
+    Seul endroit où la banquette appelle la modulation (docs/modulation-interface.md, « Objet
+    continu ») : c'est M.valeur(values, "banquette", réglage, t, base=…) pour les six réglages d'un
+    coup, avec une seule loi construite ; le tracé est passé au module « Courbure »."""
     fixe = {}
     for n in FIXES:
         fixe[n] = float(values.get(n) or 0.0)
@@ -195,21 +222,19 @@ def evaluateur(values):
         d = dict(fixe)
         d.update(base)
         return lambda t, i, p: d
-    loi = M.loi(values)
+    courbe = [[x, y, 0.0] for x, y in ((values.get("trace") or {}).get("pts") or [])]
+    loi = M.loi(values, courbe=courbe)
     cache = {}
 
     def f(t, i, p):
-        cle = (round(t, 5), i, None if p is None else (round(p[0], 3), round(p[1], 3)))
+        cle = (round(t, 5), None if p is None else (round(p[0], 3), round(p[1], 3)))
         d = cache.get(cle)
         if d is None:
             q = (p[0], p[1], 0.0) if p is not None else None
-            out = loi(ROLE, i, 0, t, 0.0, dict(base), q)
+            out = loi(ROLE, None, None, float(t), 0.0, dict(base), q)
             d = dict(fixe)
-            for n, (lo, hi, pas) in B.BORNES.items():
-                x = M.garde_fou(n, float(out.get(n, base[n])), (lo, hi))
-                if pas > 0:
-                    x = round(x / pas) * pas
-                d[n] = x
+            for n, (lo, hi, _pas) in B.BORNES.items():
+                d[n] = M.garde_fou(n, float(out.get(n, base[n])), (lo, hi))
             cache[cle] = d
         return d
     return f
@@ -281,7 +306,8 @@ def _pieds(pieds):
 def _couleurs(values):
     c = {B.TISSU: values.get("couleur_tissu") or [122, 28, 34],
          B.STRUCTURE: values.get("couleur_structure") or [70, 45, 30],
-         B.PASSEPOIL: values.get("couleur_passepoil") or [160, 50, 55]}
+         B.PASSEPOIL: values.get("couleur_passepoil") or [160, 50, 55],
+         B.COUSSINS: values.get("couleur_coussins") or [214, 160, 60]}
     return c
 
 
@@ -326,6 +352,8 @@ def resume(values, res=None):
     t = "Longueur %s m, profondeur %s m" % (_nombre(i["longueur"]), _nombre(i["profondeur"]))
     if i.get("motifs"):
         t += ", %d motifs" % i["motifs"]
+    if i.get("coussins"):
+        t += ", %d coussins posés" % i["coussins"]
     for n in res["notes"]:
         t += " ; " + n
     if res.get("bornes"):
@@ -422,6 +450,11 @@ def lire_courbe(doc, crv):
         pts.pop()
     if len(pts) < 2 or (ferme and len(pts) < 3):
         return None, None, "la courbe est réduite à un point"
+    if ferme:   # courbe fermée : assise à l'intérieur par défaut, quel que soit le sens du tracé
+        aire = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+                   for i in range(len(pts)))
+        if aire < 0:
+            pts = [pts[0]] + pts[:0:-1]
     o = (pts[0][0], pts[0][1], bb.Min.Z / k)
     rel = [[round(x - o[0], 5), round(y - o[1], 5)] for x, y in pts]
     t = B.Trace(rel, (), ferme, 1)

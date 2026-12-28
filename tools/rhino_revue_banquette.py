@@ -56,7 +56,7 @@ try:
         lay = rdo.Layer()
         lay.Name = "banquette-revue"
         calque = doc.Layers.Add(lay)
-    OX, OY = 1000.0, 1000.0   # mètres : loin du travail en cours
+    OX, OY = -1000.0, 1000.0   # mètres : loin du tri d'Hubert (consigne : x < -50 m)
     place = [0]
 
     def P3(x, y, z=0.0):
@@ -81,9 +81,14 @@ try:
         x, y = origine()
         return courbe(rg.PolylineCurve([P3(x, y), P3(x + a, y), P3(x + a, y + b)]))
 
-    def u():
+    def u(a=3.4, b=2.2):
         x, y = origine()
-        return courbe(rg.PolylineCurve([P3(x, y + 2.2), P3(x, y), P3(x + 3.4, y), P3(x + 3.4, y + 2.2)]))
+        return courbe(rg.PolylineCurve([P3(x, y + b), P3(x, y), P3(x + a, y), P3(x + a, y + b)]))
+
+    def carre(a=4.4):
+        """Carré fermé tracé dans le sens des aiguilles d'une montre : l'assise doit rester dedans."""
+        x, y = origine()
+        return courbe(rg.PolylineCurve([P3(x, y), P3(x, y + a), P3(x + a, y + a), P3(x + a, y), P3(x, y)]))
 
     def libre():
         x, y = origine()
@@ -171,6 +176,8 @@ try:
     poser("modele_annees70_libre", libre(), "Fer à cheval années 70", {"inverser": 1}, vues=(DOS, HAUT))
     poser("modele_hautdossier_U", u(), "Dossier haut de restaurant", vues=(AV, HAUT))
     poser("modele_artdeco_cercle_dehors", cercle(), "Art déco cannelée", {"inverser": 1}, vues=(AV, HAUT))
+    poser("modele_fosse_carre", carre(), "Fosse de conversation années 70", vues=(AV, HAUT))
+    poser("modele_fosse_U", u(4.6, 3.4), "Fosse de conversation années 70", vues=(AV, HAUT))
     poser("modele_japandi_pieds", droite(), "Japandi sur socle bois", {"appui": "pieds", "hauteur_socle": 0.18})
 
     # 2. Angles : les quatre options, angle rentrant puis sortant

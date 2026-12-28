@@ -62,7 +62,7 @@ for nom, tr in (("droite", droite), ("L", el), ("libre", libre), ("carré", carr
                     for mod in (0, 1):
                         v = {"trace": tr, "inverser": inv, "angle": angle, "rayon": 0.3, "debut": bout, "fin": bout,
                              "motif_dossier": md, "motif_assise": ma, "passepoil": 1, "boutons": 1, "appui": "socle",
-                             "_module": mod}
+                             "_module": mod, "coussins_poses": 1, "coussins_entraxe": 0.6, "coussins_taille": 0.45}
                         r = B.plan(v, valeurs(mod), True)
                         n += 1
                         if r["refus"]:
@@ -83,5 +83,31 @@ r = B.plan({"trace": {"pts": [(0, 0), (2, 0), (2, 0.5), (4, 0.5)], "coins": [1, 
 print("baïonnette de 50 cm :", r["refus"] or "ACCEPTÉ")
 r = B.plan({"trace": cercle, "inverser": 0, "motif_dossier": "cannelures"}, valeurs(0))
 print("cercle :", r["refus"] or r["infos"])
+# coussins posés : fosse carrée de 4 m (assise dedans), 4 côtés garnis, aucun coussin dans un angle
+fosse = {"pts": [(0, 0), (4, 0), (4, 4), (0, 4)], "coins": [0, 1, 2, 3], "ferme": 1}
+bas = dict(BASE, hauteur_assise=0.34, profondeur_assise=0.78, hauteur_dossier=0.66, epaisseur_dossier=0.22,
+           inclinaison=16.0, epaisseur_coussin=0.20, hauteur_socle=0.05, largeur_motif=0.85, relief=0.03)
+r = B.plan({"trace": fosse, "motif_dossier": "coussins", "motif_assise": "coussins", "appui": "socle",
+            "coussins_poses": 1, "coussins_entraxe": 0.62, "coussins_taille": 0.48}, lambda t, i, p: bas)
+print("fosse carrée de 4 m :", r["refus"] or r["infos"])
+if r["refus"] or not r["infos"]["coussins"] or any(ferme(V, F) for pn, _c, V, F in r["pieces"]):
+    mauvais += 1
+    print("DÉFAUT fosse")
+
+# modulation par l'interface (objet continu : M.loi sans indice, comme M.valeur), bornes respectées
+import gdl_modulation as M
+mod = {"actif": 1, "modules": [], "liens": []}
+m = M.nouveau_module("lfo", mod["modules"])
+m.update({"forme": "sinus", "periodes": 2.0, "bipolaire": 1})
+mod["modules"].append(m)
+mod["liens"].append(M.nouveau_lien(m["nom"], "banquette", "hauteur_dossier", M.cible("hauteur_dossier", "", 0.85, 1.28, unite="m")[2]))
+vals = {"modulation": mod}
+loi = M.loi(vals, courbe=[[x, y, 0.0] for x, y in libre["pts"]])
+hs = [loi("banquette", None, None, k / 40.0, 0.0, dict(BASE), None)["hauteur_dossier"] for k in range(41)]
+hv = [M.valeur(vals, "banquette", "hauteur_dossier", k / 40.0, base=1.0) for k in range(41)]
+print("modulation : hauteur du dossier de %.2f à %.2f m" % (min(hs), max(hs)))
+if hs != hv or min(hs) < 0.85 - 1e-9 or max(hs) > 1.28 + 1e-9 or max(hs) - min(hs) < 0.3:
+    mauvais += 1
+    print("DÉFAUT modulation")
 print("%d cas, %d défauts, %.1f s" % (n, mauvais, time.time() - t0))
 sys.exit(1 if mauvais else 0)
