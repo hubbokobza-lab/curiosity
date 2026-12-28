@@ -216,6 +216,44 @@ def arrondir(tr, rayon, D_de_s):
     return Trace(out, coins, tr.ferme, tr.cote), notes
 
 
+def biseauter(tr, largeur, D_de_s):
+    """Angles remplacés par un pan coupé. largeur : celle du pan sur la ligne la plus courte (nez d'assise
+    pour un angle rentrant, fond pour un angle sortant). Rend (nouveau tracé, notes)."""
+    n = len(tr.pts)
+    notes, out, coins = [], [], []
+    vrais = set(i for i in tr.coins if None not in tr.segments_de(i))
+    for i in range(n):
+        if i not in vrais:
+            if i in tr.coins:
+                coins.append(len(out))
+            out.append(tr.pts[i])
+            continue
+        a, b = tr.segments_de(i)
+        th = abs(tr.tour[i])
+        mange = 2.0 * D_de_s(tr.s[i]) * math.tan(th / 4.0) if tr.tour[i] > 0 else 0.0
+        cs = max(0.05, math.cos(th / 2.0))
+        tl = (max(0.02, largeur) + mange) / (2.0 * cs)
+        dispo = []
+        for seg, autre in ((a, (i - 1) % n), (b, (i + 1) % n)):
+            dispo.append(tr.seg_l[seg] * (0.5 if autre in vrais else 1.0) - 0.01)
+        if tl > min(dispo):
+            tl = max(0.0, min(dispo))
+            reste = 2.0 * tl * cs - mange
+            if reste < 0.02:
+                notes.append("angle à %.2f m du début : pas la place d'un pan coupé, coupe d'onglet à la place"
+                             % tr.s[i])
+                coins.append(len(out))
+                out.append(tr.pts[i])
+                continue
+            notes.append("angle à %.2f m du début : pan coupé réduit à %.2f m pour tenir entre ses voisins"
+                         % (tr.s[i], reste))
+        coins.append(len(out))
+        out.append(_sub(tr.pts[i], _mul(tr.seg_d[a], tl)))
+        coins.append(len(out))
+        out.append(_add(tr.pts[i], _mul(tr.seg_d[b], tl)))
+    return Trace(out, coins, tr.ferme, tr.cote), notes
+
+
 # ----------------------------------------------------------------------------
 # Section
 # ----------------------------------------------------------------------------
@@ -487,12 +525,12 @@ class Troncon(object):
 # ----------------------------------------------------------------------------
 MOTIFS_DOSSIER = ("lisse", "cannelures", "capitonne", "coussins")
 MOTIFS_ASSISE = ("lisse", "cannelures", "coussins")
-ANGLES = ("onglet", "arrondi", "module", "dossier")
-BOUTS = ("droite", "joue", "accoudoir", "retour", "sifflet")
-TISSU, STRUCTURE, PASSEPOIL = "tissu", "structure", "passepoil"
+ANGLES = ("onglet", "arrondi", "biseau", "bloc", "module", "dossier")
+BOUTS = ("droite", "quart", "bloc", "joue", "accoudoir", "retour", "sifflet")
+TISSU, STRUCTURE, PASSEPOIL, COUSSINS = "tissu", "structure", "passepoil", "coussins"
 COULEUR_PIECE = {"socle": STRUCTURE, "caisse": STRUCTURE, "coussin": TISSU, "dossier": TISSU,
                  "passepoil_assise": PASSEPOIL, "passepoil_dossier": PASSEPOIL, "joue": STRUCTURE,
-                 "accoudoir": TISSU, "pieds": STRUCTURE, "boutons": PASSEPOIL}
+                 "accoudoir": TISSU, "pieds": STRUCTURE, "boutons": PASSEPOIL, "coussins_poses": COUSSINS}
 SIEGE = ("socle", "caisse", "coussin", "passepoil_assise")
 DOS = ("dossier", "passepoil_dossier")
 
@@ -519,7 +557,8 @@ def _contour_bout(c, genre, v):
 
 def plan(v, valeurs, fin=True):
     """v : réglages fixes et tracé ; valeurs(t, i, p) -> réglages de la section à l'abscisse t."""
-    res = {"refus": "", "notes": [], "pieces": [], "pieds": [], "infos": {}}
+    res = {"refus": "", "notes": [], "pieces": [], "pieds": [], "infos": {}, "blocs": []}
+    blocs = res["blocs"]   # blocs du dessin à poser : ("angle" | "debut" | "fin", point, direction)
     notes = res["notes"]
     t0 = v.get("trace") or {}
     if len(t0.get("pts") or []) < 2:
@@ -534,6 +573,9 @@ def plan(v, valeurs, fin=True):
     tr = brut
     if angle == "arrondi" and brut.coins:
         tr, n_ = arrondir(brut, v.get("rayon", 0.3), D_brut)
+        notes += n_
+    elif angle == "biseau" and brut.coins:
+        tr, n_ = biseauter(brut, v.get("biseau_largeur", 0.25), D_brut)
         notes += n_
     L = tr.L
     D_de = lambda s: profondeur(valeurs(_borne(s / L, 0.0, 1.0), 0, None))
@@ -558,11 +600,11 @@ def plan(v, valeurs, fin=True):
     par0, par1 = valeurs(0.0, 0, None), valeurs(1.0, 0, None)
     if debut in ep_bout:
         a0 = ep_bout[debut]
-    elif debut == "retour":
+    elif debut in ("retour", "quart"):
         a0 = profondeur(par0)
     if fin_ in ep_bout:
         a1 = L - ep_bout[fin_]
-    elif fin_ == "retour":
+    elif fin_ in ("retour", "quart"):
         a1 = L - profondeur(par1)
     if a1 - a0 < 0.3:
         res["refus"] = ("courbe trop courte (%.2f m) pour ces bouts : il reste %.2f m de banquette ; choisir une "
@@ -593,6 +635,9 @@ def plan(v, valeurs, fin=True):
         if angle == "module":
             coupes_tout.append((sc - e, sc + e))
             modules.append((i, e))
+        elif angle == "bloc":       # place du bloc d'angle : ce qu'il occupe avant et après l'angle
+            coupes_tout.append((sc - max(e, v.get("angle_bloc_avant", 0.0)), sc + max(e, v.get("angle_bloc_apres", 0.0))))
+            blocs.append(("angle", tr.pts[i], tr.seg_d[a]))
         elif angle == "dossier":
             r = max(v.get("retrait_dossier", 0.5), e + 0.02, 0.02)
             coupes_dos.append((sc - r, sc + r))
@@ -707,12 +752,37 @@ def plan(v, valeurs, fin=True):
                 if nom in sec:
                     P.balayer(nom + "_angle", COULEUR_PIECE[nom], st, [sec[nom]] * 3)   # pièce à part
 
+    # -- bouts en quart de tour (la section tourne de 90° autour de la verticale, côté mur, et revient
+    #    mourir contre le mur) ; bouts faits d'un bloc du dessin
+    if not tr.ferme:
+        for bout, s, sens in ((debut, a0, 1.0), (fin_, a1, -1.0)):
+            if bout == "quart":
+                p, _m, d = tr.en(s)
+                nrm = tr.normale(d)
+                sec, _c = profil(valeurs(s / L, 0, p), 0.0, sifflet(s), o, 1.0)
+                nb = 10 if fin else 5
+                st = []
+                for k in range(nb + 1):
+                    a = math.pi / 2.0 * k / nb
+                    st.append((p, _add(_mul(nrm, math.cos(a)), _mul(d, -sens * math.sin(a)))))
+                for nom in tous:
+                    if nom in sec:
+                        P.balayer(nom + "_bout", COULEUR_PIECE[nom], st, [sec[nom]] * (nb + 1))
+            elif bout == "bloc":
+                p, _m, d = tr.en(0.0 if sens > 0 else L)
+                blocs.append(("debut" if sens > 0 else "fin", p, d))
+
     # -- boutons du capitonnage
     if md == "capitonne" and v.get("boutons") and fin:
         _boutons(P, dos_poses, valeurs, o, sifflet)
 
+    # -- coussins posés sur l'assise, contre le dossier, répartis le long de la courbe
+    nb_coussins = 0
+    if v.get("coussins_poses"):
+        nb_coussins = _coussins_poses(P, dos_poses, valeurs, v, sifflet, fin)
+
     res["pieces"] = P.liste()
-    res["infos"] = {"longueur": L, "motifs": nb_motifs_total[0],
+    res["infos"] = {"longueur": L, "motifs": nb_motifs_total[0], "coussins": nb_coussins,
                     "sommets": sum(len(p[2]) for p in res["pieces"]),
                     "profondeur": max(D_de(L * k / 20.0) for k in range(21))}
     return res
@@ -771,3 +841,75 @@ def _boutons(P, dos_poses, valeurs, o, sifflet):
                               z + w * cs))
                 for a in range(6):
                     F.append((b, b + 1 + a, b + 1 + (a + 1) % 6))
+
+
+def _coussins_poses(P, dos_poses, valeurs, v, sifflet, fin):
+    """Coussins libres (éléments répétés, à la différence du reste) : posés sur l'assise, appuyés au
+    dossier, à écart régulier sur chaque tronçon de dossier ; aucun à cheval sur un angle, sur un arc
+    de retour ou là où le dossier est trop bas. Rend leur nombre."""
+    _c, V, F = P.piece("coussins_poses", COULEUR_PIECE["coussins_poses"])
+    e = max(0.25, v.get("coussins_entraxe", 0.7))
+    w = _borne(v.get("coussins_taille", 0.45), 0.2, 0.9)
+    ep = w * 0.3
+    n = 8 if fin else 4
+    nbc = 0
+    for T, _ab, _nbm in dos_poses:
+        if T.ferme:
+            nb = max(1, int(T.L / e))
+            positions = [T.L * (k + 0.5) / nb for k in range(nb)]
+        else:
+            sa, sb = T.arc_debut + w / 2.0 + 0.06, T.L - T.arc_fin - w / 2.0 - 0.06
+            if sb < sa:
+                continue
+            nb = int((sb - sa) / e)
+            positions = [(sa + sb) / 2.0] if nb == 0 else [sa + (sb - sa) * k / nb for k in range(nb + 1)]
+        coins = [T.tr.s[i] for i in range(len(T.tr.pts)) if abs(T.tr.tour[i]) >= SEUIL_COIN]
+        for s in positions:
+            pres = False
+            for sc in coins:
+                ds = abs(sc - s)
+                if T.ferme:
+                    ds = min(ds, T.L - ds)
+                if ds < w * 0.75:
+                    pres = True
+            if pres:
+                continue
+            p, m, d = T.tr.en(s)
+            lm = max(1e-9, _len(m))
+            m = (m[0] / lm, m[1] / lm)
+            c = cotes(valeurs(T.t(s), 0, p), sifflet(T.globale(s)) if not T.ferme else 1.0)
+            if c["hde"] - c["ha"] < w * 0.55:
+                continue
+            cs, sn = 1.0 / math.sqrt(1.0 + c["tg"] ** 2), c["tg"] / math.sqrt(1.0 + c["tg"] ** 2)
+            U = (d[0], d[1], 0.0)                                         # le long de la courbe
+            W = (-sn * m[0], -sn * m[1], cs)                              # en montant sur la face du dossier
+            N = (cs * m[0], cs * m[1], sn)                                # vers la salle
+            ang = math.radians(7.0) * math.sin(12.9898 * (nbc + 1))       # léger désordre, toujours le même
+            ca, sa_ = math.cos(ang), math.sin(ang)
+            U2 = tuple(ca * U[k] + sa_ * W[k] for k in range(3))
+            W2 = tuple(-sa_ * U[k] + ca * W[k] for k in range(3))
+            monte = w / 2.0 + 0.01 + w / 2.0 * abs(sa_)
+            avance = ep / 2.0 + c["relief"] + 0.004
+            ctr = (p[0] + c["xb"] * m[0] + monte * W[0] + avance * N[0],
+                   p[1] + c["xb"] * m[1] + monte * W[1] + avance * N[1],
+                   c["ha"] + monte * W[2] + avance * N[2])
+            b = len(V)
+            dessus, dessous = {}, {}
+            for i in range(n + 1):
+                for j in range(n + 1):
+                    a_, b_ = -1.0 + 2.0 * i / n, -1.0 + 2.0 * j / n
+                    h = ep / 2.0 * math.sqrt(max(0.0, (1.0 - a_ ** 4) * (1.0 - b_ ** 4)))
+                    q = tuple(ctr[k] + a_ * w / 2.0 * U2[k] + b_ * w / 2.0 * W2[k] for k in range(3))
+                    dessus[(i, j)] = len(V)
+                    V.append(tuple(q[k] + h * N[k] for k in range(3)))
+                    if 0 < i < n and 0 < j < n:
+                        dessous[(i, j)] = len(V)
+                        V.append(tuple(q[k] - h * N[k] for k in range(3)))
+                    else:
+                        dessous[(i, j)] = dessus[(i, j)]
+            for i in range(n):
+                for j in range(n):
+                    F.append((dessus[(i, j)], dessus[(i + 1, j)], dessus[(i + 1, j + 1)], dessus[(i, j + 1)]))
+                    F.append((dessous[(i, j)], dessous[(i, j + 1)], dessous[(i + 1, j + 1)], dessous[(i + 1, j)]))
+            nbc += 1
+    return nbc

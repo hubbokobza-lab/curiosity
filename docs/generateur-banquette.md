@@ -1,119 +1,170 @@
-# Générateur de banquette — branche `banquette`, 06/12/2026
+# Banquette : pinceau de motif le long d'une courbe — branche `banquette`, 28/12/2026
 
-Demande d'Hubert : « un générateur de banquette à partir d'une courbe déjà dessinée : la différence
-avec l'outil garde-corps, c'est que les modulateurs doivent avoir un effet sur un objet linéaire, et
-pas dans un objet répété. Il faut travailler plusieurs options pour les angles et début et fin ».
+Demande d'Hubert (28/12) : « avoir l'équivalent du pinceau dynamique dans Illustrator […] qu'on
+puisse utiliser n'importe quel bloc dessiné au préalable dedans », puis : « il faut donner
+l'autorisation de ne rien entrer et il faut avoir quelques options utilisables par défaut : angle
+arrondi, angle biseauté ; bout net, révolution quart de tour ».
 
-## Le principe
+## Ce que fait l'outil
 
-- **Entrée** : une courbe déjà tracée (droite, polyligne, arc, courbe libre, ouverte ou fermée). On la
-  sélectionne, on lance Curiosity, on choisit « Banquettes > Banquette sur une courbe » et un modèle.
-  La courbe est le **fond de la banquette, côté mur** ; l'assise est à gauche du sens de la courbe, une
-  case « Assise de l'autre côté de la courbe » l'inverse.
-- **Objet continu** : la banquette n'est pas une suite d'éléments. À chaque abscisse, le générateur
-  calcule la section (socle, caisse, coussin d'assise, dossier, passepoils) puis relie les sections
-  entre elles. Le résultat est une poignée de maillages fermés dans un seul bloc.
-- **Modulateurs le long de la courbe** : les réglages de la section sont évalués à chaque abscisse t
-  (0 au début, 1 à la fin). Six réglages sont modulables, chacun avec ses bornes :
+On sélectionne une courbe déjà tracée (le **fond de la banquette, côté mur**), on lance Curiosity,
+on choisit « Banquettes > Banquette sur une courbe » et un modèle. Valider sans rien désigner donne
+une banquette complète.
 
-  | Réglage | Minimum | Maximum | Pas |
-  |---|---|---|---|
-  | Hauteur du dossier | 0,55 m | 1,80 m | continu |
-  | Profondeur d'assise | 0,30 m | 0,90 m | continu |
-  | Épaisseur du dossier | 0,04 m | 0,40 m | continu |
-  | Inclinaison du dossier | 0° | 25° | continu |
-  | Rythme (largeur d'une cannelure, d'un losange ou d'un coussin) | 0,05 m | 1,50 m | continu |
-  | Relief du motif | 0 | 0,08 m | continu |
+La banquette est un pinceau à quatre motifs. Chacun est **prédéfini** ou un **bloc du dessin** ;
+aucun bloc n'est obligatoire.
 
-  Aucun de ces réglages n'est discret : le pas est donc 0 (continu) partout, mais la table
-  `banquette_plan.MODULABLES` porte une colonne « pas » qui est appliquée si on la remplit.
-  L'utilisateur resserre les bornes d'un branchement dans l'onglet Modulation (Réglages avancés :
-  Min., Max., Arrondi) ; les bornes ci-dessus sont le garde-fou du générateur, et une valeur ramenée
-  dans les bornes est signalée dans le champ « Résultat ».
-  Le rythme est intégré le long de la courbe : quand la largeur des cannelures est modulée, elles
-  s'élargissent ou se resserrent en continu, et il y en a toujours un nombre entier par tronçon.
-- **Un seul point de branchement** : `gdl_banquette.evaluateur(values)` rend la fonction
-  « réglages de la section à l'abscisse t ». Aujourd'hui elle appelle `gdl_modulation.loi` (rôle
-  `banquette`). `docs/modulation-interface.md` n'existait pas encore sur `origin/modulation` au moment
-  d'écrire : quand il arrivera, c'est cette fonction, et elle seule, qu'il faudra rebrancher.
-
-## Les modèles et leurs références
-
-| Modèle | Référence | Ce qui en est repris |
+| Motif | Choix prédéfinis | Bloc du dessin |
 |---|---|---|
-| Brasserie capitonnée | banquettes en moleskine des brasseries parisiennes (type Le Grand Colbert, Bofinger) ; capitonnage Chesterfield | dossier haut (1,10 m) capitonné en losanges avec boutons, assise lisse, passepoil, joues en bois aux bouts |
-| Art déco cannelée | dossiers cannelés du mobilier Art déco, repris par India Mahdavi à la Gallery du Sketch (Londres, 2014) et par David Collins Studio à Bob Bob Ricard (Londres, 2008) | cannelures verticales de 11 cm, velours, passepoil laiton, angles arrondis, retours arrondis aux bouts |
-| Japandi sur socle bois | banquettes basses sur plateforme en chêne, esprit Karimoku Case Study (Norm Architects, Keiji Ashizawa) | assise basse (40 cm) et profonde, socle bois débordant, caisse en bois apparente, coussins de 75 cm séparés par des coutures |
-| Fer à cheval années 70 | canapé DS-600 « Non Stop » de de Sede (1972), Camaleonda de Mario Bellini (1970), salons en fosse | bourrelets de 24 cm sur l'assise et le dossier, cuir cognac, assise basse et profonde, angles et bouts arrondis |
-| Dossier haut de restaurant | box à haut dossier des diners américains et des brasseries | dossier de 1,40 m, coussins de 60 cm, module d'angle plein, joues |
-| Vague (modulée) | variante pilotée par modulateurs | hauteur du dossier qui ondule (LFO, deux périodes), cannelures qui s'élargissent du début à la fin (rampe), sifflets aux bouts |
+| Courant | le modèle choisi (7 modèles : brasserie capitonnée, Art déco cannelée, japandi, fer à cheval et fosse de conversation années 70, dossier haut, vague) | répété le long de la courbe |
+| Angle | **Arrondi** (rayon en avancé), **Biseauté** (pan coupé, largeur en avancé), **Vif** (coupe d'onglet) | posé à chaque angle, les travées s'arrêtent de part et d'autre |
+| Début, fin (séparés) | **Net**, **Quart de tour** (la section tourne de 90° autour de la verticale, côté mur, et revient mourir contre le mur) | posé au bout, retourné au début |
 
-Les cotes sont des cotes d'usage (assise 38 à 46 cm, profondeur 47 à 62 cm), pas des relevés de ces
-lieux ou de ces meubles : les références donnent l'allure, pas les dimensions exactes.
+- **Réglages visibles** : motif courant, angle, début, fin, longueur du motif prédéfini, longueur
+  du motif pour un bloc (0 : sa longueur), ajustement du bloc. Onglet « Blocs du dessin » : la
+  convention en une phrase et quatre boutons « Choisir un bloc… ». Tout le reste (cotes, garnissage,
+  couleurs, coussins posés, rayon, largeur du pan coupé) est en réglages avancés.
+- **Convention d'un bloc** : origine au fond, côté mur ; X le long de la courbe, Y vers la salle, Z
+  vers le haut. Bloc d'angle : origine à l'angle du mur, la banquette arrive le long de X et repart
+  vers Y. Bloc de bout : dessiné pour la fin (il dépasse vers X), retourné au début.
+- **Ajustement du bloc courant** : étirer pour tomber juste, espacer, couper le dernier.
+- **Sur une courbe cintrée** : le bloc est déformé le long de la courbe (comme Flow) ou seulement
+  orienté (instances du bloc, une par motif), au choix en avancé.
+- **Désigner un bloc** dans l'onglet passe le choix correspondant sur « Bloc du dessin… ». Un choix
+  « Bloc du dessin… » sans bloc désigné se replie sur le prédéfini (motif du modèle, angle vif, bout
+  net) et le dit dans « Résultat ».
+- **Défauts** : angle **Arrondi** (il marche avec un motif prédéfini comme avec un bloc, et il ne
+  laisse ni vide ni recouvrement) ; bouts **Net**. Les modèles à caractère orthogonal (brasserie,
+  japandi, fosse) gardent l'angle vif, le dossier haut garde son module d'angle.
+- **Repli quand un bloc ne peut pas faire ce que fait un profil** (dit dans « Résultat ») :
+  - quart de tour, joue, accoudoir, sifflet avec un bloc en motif courant : bout net ;
+  - angle vif ou biseauté avec un bloc en motif courant : pas de coupe d'onglet du bloc, les modules
+    s'arrêtent de part et d'autre de l'angle ; préférer Arrondi ou un bloc d'angle.
+- Les anciennes options (module d'angle plein, dossier interrompu, joue, accoudoir, retour arrondi,
+  sifflet) restent dans les listes, marquées « motif prédéfini » : les banquettes déjà posées se
+  régénèrent telles quelles.
+- **Coussins posés** (réglage avancé) : coussins libres appuyés au dossier, à écart régulier le
+  long de la courbe ; aucun sur un angle.
+- **Courbe fermée** : assise à l'intérieur par défaut, quel que soit le sens du tracé.
+- **Refus expliqués** : courbe non plane, en pente, de moins de 40 cm, qui se recoupe, rayon plus
+  serré que la profondeur, segment trop court entre deux angles, demi-tour sur un point.
+- **Régénération** : l'objet garde l'identifiant de sa courbe (texte utilisateur `Curiosity Courbe`)
+  et ses réglages. Curiosity lancé sur une banquette relit la courbe ; `rhino/banquette_maj.py`
+  refait celles dont la courbe a changé.
 
-## Angles, débuts et fins
+## Comment c'est fait
 
-**Aux angles de la courbe** (un angle = un changement de direction de 10° ou plus) :
+- Motif prédéfini : `rhino/banquette_plan.py` (Python pur), section balayée en maillages fermés.
+  Ajouts du 28/12 : `biseauter`, bout `quart`, angle et bouts `bloc` (place laissée et
+  emplacements rendus dans `res["blocs"]`), coussins posés, modèle « Fosse de conversation ».
+- Bloc en motif courant : `gdl_banquette._plan_bloc` découpe la courbe en parcours entre angles vifs
+  et appelle le pinceau commun, `gdl_moulure._repeter` (répétition, ajustement, `FlowSpaceMorph`).
+  Les blocs d'angle et de bout sont posés par `gdl_moulure._repere`.
+- **`gdl_moulure.py` n'est pas modifié.** Trois limites de ce module, contournées dans
+  `gdl_banquette` plutôt que corrigées chez lui :
+  1. `moulure()` oriente le motif d'angle sur la bissectrice et lui donne une seule largeur ; un
+     angle de banquette a une aile avant et une aile après : j'appelle `_repere` avec la direction
+     d'arrivée ;
+  2. `moulure()` ne pose qu'un motif de bout, le même aux deux bouts : début et fin sont posés à part ;
+  3. pas de mode « seulement orienté » sur une courbe : fait dans `_plan_bloc` (une trentaine de lignes).
+- Arrondi, pan coupé et quart de tour sont dans la banquette, pas dans le pinceau commun : la
+  moulure et le garde-corps n'en profitent pas encore. Pour cela il faudrait remonter
+  `banquette_plan.arrondir` et `biseauter` (tracé, Python pur) dans `gdl_moulure` ; pas fait ici,
+  c'est un fichier partagé et l'étape devait rester courte.
+- `gdl_ajuste_bloc.py` (mur-rideau, b7acd04) n'est pas repris : il ajuste un bloc à une case ou à
+  une barre, pas le long d'une courbe ; l'ajustement utilisé est celui de la moulure.
+- Modulateurs : rien de nouveau. Le modèle « Vague » garde ses deux modulateurs (moteur toujours
+  présent, onglet retiré).
 
-1. *Coupe d'onglet* : les deux côtés se rejoignent sur la bissectrice.
-2. *Arrondi (rayon réglable)* : le rayon est celui de la ligne la plus serrée (nez d'assise pour un
-   angle rentrant, fond pour un angle sortant). S'il ne tient pas entre deux angles, il est réduit, et
-   s'il ne tient pas du tout, l'angle passe en coupe d'onglet ; c'est écrit dans « Résultat ».
-3. *Module d'angle plein* : une pièce d'angle à part, sans motif, entre deux joints droits ; chaque
-   tronçon droit porte un nombre entier de motifs. (Interprétation « module d'angle » des banquettes
-   modulaires : à confirmer par Hubert, voir plus bas.)
-4. *Assise continue, dossier interrompu* : l'assise tourne en onglet, le dossier s'arrête à une
-   distance réglable de part et d'autre de l'angle.
+## (a) Vérifié
 
-**Au début et à la fin** (réglés séparément ; ignorés sur une courbe fermée) :
+**Par script, hors Rhino** (`python3 tools/test_banquette.py`) : 1 680 combinaisons (5 tracés × 2
+côtés × 6 angles × 7 bouts × motifs), toutes les pièces sont des volumes fermés ; refus attendus
+obtenus ; fosse carrée de 4 m : 20 coussins posés.
 
-1. *Coupe droite*.
-2. *Joue pleine* : panneau qui suit la silhouette de la banquette et la déborde de 2 cm.
-3. *Accoudoir* : bloc garni, hauteur réglable au-dessus de l'assise.
-4. *Retour arrondi* : le dossier tourne d'un quart de cercle et vient fermer le bout.
-5. *Dossier qui descend en sifflet* : le dossier descend en biais jusqu'à l'assise, sur une longueur
-   réglable.
+**Dans Rhino 9.2, par script** (`tools/rhino_revue_banquette.py`, 28/12 de 12 h 19 à 12 h 25, verrou
+tenu, à x = −1000 m, calque « banquette-revue », 0 objet avant et après) — Python 3.13 puis
+IronPython 2.7, **58 poses dans chaque moteur, aucun défaut, aucun maillage ouvert ni invalide** :
 
-## Refus expliqués
+| Cas | Pièces | Temps de pose |
+|---|---|---|
+| 6 modèles sur une droite de 4 m, un L et une courbe libre de 7,8 m | 4 à 12 | 0,02 à 0,33 s |
+| Fosse de conversation, carré fermé de 4,4 m (tracé à l'envers : assise dedans) | 5, 20 coussins | 0,07 s |
+| Angles arrondi, biseauté, vif, module, dossier interrompu ; rentrant et sortant | 7 à 13 | 0,2 s |
+| Bouts net, quart de tour, joue, accoudoir, retour, sifflet | 6 à 12 | 0,1 s |
+| Bloc courant + bloc d'angle + blocs de bout sur un L | 10 (7 modules) | 0,03 s |
+| Bloc courant, angle arrondi (déformé dans le congé) | 24 | 0,45 s |
+| Bloc courant sur une courbe libre : déformé / seulement orienté | 30 / 10 | 0,65 s / 0,02 s |
+| Bloc courant sur un cercle de 1,6 m de rayon | 39 (13 modules) | 0,95 s |
+| Étirer, espacer, couper sur une droite de 3,30 m (bloc de 0,80 m) | 4, 4, 5 modules | 0,01 à 0,03 s |
+| Motif prédéfini + bloc d'angle + blocs de bout | 9 | 0,17 s |
+| « Bloc du dessin… » partout sans bloc désigné : repli annoncé | 6 | 0,2 s |
+| Régénération après déplacement de la courbe : même objet, 1 refaite | | 0,23 s |
+| 6 refus | | messages conformes |
 
-Le générateur refuse, en disant pourquoi et quoi faire : une courbe qui n'est pas plane, une courbe
-plane mais en pente, une courbe de moins de 40 cm, une courbe qui se recoupe, un rayon de courbure
-plus serré que la profondeur totale du côté de l'assise (avec l'abscisse et le rayon), un segment
-trop court entre deux angles, un demi-tour sur un point, une courbe trop courte pour les bouts
-choisis. Les refus qui dépendent des réglages (profondeur, côté) s'affichent dans le champ
-« Résultat » de la fenêtre, et l'aperçu ne montre plus que la courbe en rouge.
+Total des 58 poses : 9,3 s en Python 3, 5,3 s en IronPython ; la plus longue 0,97 s.
 
-## Régénération quand la courbe change
+Captures dans `travail/revue/banquette/` (dossier commun, hors dépôt), à regarder d'abord :
+- `pinceau_bloc_angle_bouts_L.png` : banquette faite d'un bloc quelconque, avec angle et bouts ;
+- `quatre_cas.png` et `quatre_cas_dessus.png` : angle arrondi, angle biseauté, bout net, quart de tour ;
+- `pinceau_bloc_arrondi_L.png`, `pinceau_bloc_libre_deforme.png`, `pinceau_bloc_cercle.png` ;
+- `modele_fosse_carre.png`, `bout_quart.png`, et une capture par modèle, par angle et par bout.
 
-L'objet posé garde : l'identifiant de sa courbe (texte utilisateur `Curiosity Courbe`), ses réglages
-et le tracé relevé (`GDL_PARAMS`), un résumé (`Banquette`). Il a sa propre définition de bloc.
+Journaux : `journal_py3.txt`, `journal_ipy.txt`. Je n'ai regardé moi-même que cinq captures
+(les deux premières lignes ci-dessus, `pinceau_bloc_arrondi_L`, `bout_quart`, `modele_fosse_carre`,
+ces deux dernières en filaire avant correction du script).
 
-- Curiosity lancé sur une banquette sélectionnée : la courbe est relue, la fenêtre s'ouvre, la
-  géométrie est refaite **dans le même objet**.
-- `rhino/banquette_maj.py` (par `_-RunPythonScript`) : refait toutes les banquettes dont la courbe a
-  changé. `gdl_banquette.recalculer(doc, ids_de_courbes)` est l'entrée prévue pour le mécanisme
-  commun étudié par la branche `escaliers` (Historique ou lien tenu par Curiosity).
-- Le lien n'utilise pas la clé `Curiosity Ligne de foulée` des escaliers : `escalier.recalculer` ne
-  vérifie pas le type de l'objet et aurait reconstruit une banquette en escalier.
+## (b) Ce qui reste
 
-## Pieds
+- Coupe d'onglet d'un bloc quelconque à un angle vif (il faudrait couper la géométrie du bloc sur
+  la bissectrice).
+- Bloc d'angle : posé tel quel, pensé pour un angle droit rentrant ; pas d'adaptation à un autre angle.
+- Bloc déformé : chaque répétition est une géométrie déformée (pas une instance) dès que le
+  parcours est courbe ; lourd sur de longues courbes. Blocs imbriqués dans le bloc : ignorés par le
+  pinceau commun.
+- Arrondi, pan coupé, quart de tour à remonter dans le pinceau commun (voir plus haut).
+- Pieds de la branche `pieds-corniches` : toujours le fuseau provisoire (`gdl_banquette._pieds`).
+- Lien « l'objet suit sa courbe » : pas de mise à jour automatique, comme la moulure.
+- Images de références par style : pas regardées pour caler les modèles.
 
-Appui au sol : socle plein, socle en retrait (ou débordant), pieds. Les pieds sont pour l'instant un
-fuseau à huit pans. `banquette_plan.plan` rend leurs emplacements (`pieds` : x, y, hauteur) et
-`gdl_banquette._pieds` est le seul endroit à remplacer quand `docs/pieds-corniches-interface.md` sera
-disponible (il ne l'était pas sur `origin/pieds-corniches` au moment d'écrire).
+## (c) Non vérifié
+
+- **Rien n'a été manipulé à la main.** La fenêtre d'options n'a pas été ouverte : seuls sa liste
+  d'onglets et ses réglages visibles ont été lus par script. Le bouton « Choisir un bloc… », le
+  passage automatique sur « Bloc du dessin… », « Géométrie sélectionnée… » et l'aperçu ne sont pas
+  essayés.
+- Rhino 7 lui-même : l'essai IronPython tourne dans Rhino 9.
+- Un bloc fait d'autre chose que des polysurfaces simples (maillages, surfaces ouvertes, blocs imbriqués).
+- La régénération d'une banquette posée avant le 28/12 : essayée seulement par les réglages par
+  défaut (clés absentes), pas sur un vrai objet ancien.
+
+## (d) À essayer par Hubert
+
+1. Tracer une polyligne en L (4 m puis 3 m), la sélectionner, lancer `Curiosity`, « Banquettes >
+   Banquette sur une courbe > Art déco cannelée », valider sans rien toucher : banquette à angle
+   arrondi et bouts nets.
+2. Resélectionner la banquette, relancer `Curiosity` : « Aux angles » sur « Biseauté », « Fin de
+   la courbe » sur « Quart de tour », valider.
+3. Dessiner un module : une boîte de 0,80 × 0,55 × 0,42 m et un dossier, le coin arrière gauche à
+   l'origine, le dossier du côté y = 0. En faire un bloc (commande `Block`, point de base à
+   l'origine).
+4. Sur une autre courbe : `Curiosity`, un modèle de banquette, onglet « Blocs du dessin », « Motif
+   courant > Choisir un bloc… », prendre le bloc. Essayer les trois ajustements, puis « Longueur du
+   motif pour un bloc » à 1 m avec « Espacer ».
+5. Même chose sur une courbe libre : comparer « Déformé le long de la courbe » et « Seulement
+   orienté » (réglages avancés).
+6. Dessiner un bloc d'angle (origine à l'angle du mur, une aile vers −X, une aile vers +Y) et un
+   bloc de bout, les désigner dans « Motif d'angle », « Motif de début », « Motif de fin ».
+7. Déplacer un point de la courbe, resélectionner la banquette, relancer `Curiosity` : elle suit.
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `rhino/banquette_plan.py` | calcul en Python pur : tracé, refus, section, balayage, angles, bouts |
-| `rhino/gdl_banquette.py` | lecture de la courbe, fenêtre, modèles, maillages, pose, modification, régénération |
+| `rhino/banquette_plan.py` | calcul du motif prédéfini : tracé, refus, section, balayage, angles, bouts |
+| `rhino/gdl_banquette.py` | courbe, fenêtre, modèles, pinceau de blocs, pose, régénération |
 | `rhino/banquette_maj.py` | commande de régénération |
-| `rhino/gdl.py` | entrée au sélecteur ; une courbe sélectionnée n'empêche plus d'ouvrir le sélecteur |
-| `tools/test_banquette.py` | essai hors Rhino : 1 200 combinaisons, chaque pièce doit être un volume fermé |
-| `tools/rhino_revue_banquette.py` | revue dans Rhino : pose, captures, refus, régénération, nettoyage |
+| `tools/test_banquette.py` | essai hors Rhino |
+| `tools/rhino_revue_banquette.py`, `_ipy.py` | revue dans Rhino (Python 3, IronPython) |
 
-Changement dans un fichier commun : `rhino/gdl.py`. Avant, lancer Curiosity avec une courbe
-sélectionnée affichait « La sélection ne contient aucun objet de Curiosity » ; maintenant le
-sélecteur s'ouvre et la courbe sert au générateur choisi (banquette, garde-corps, cuisine).
+Fichiers communs : aucun modifié le 28/12 (`rhino/gdl.py` porte l'entrée « Banquettes » depuis le 06/12).
