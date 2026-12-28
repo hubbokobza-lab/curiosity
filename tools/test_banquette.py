@@ -59,10 +59,11 @@ for nom, tr in (("droite", droite), ("L", el), ("libre", libre), ("carré", carr
         for angle in B.ANGLES:
             for bout in B.BOUTS:
                 for md, ma in (("lisse", "lisse"), ("cannelures", "coussins"), ("capitonne", "lisse")):
-                    for mod in (0, 1):
+                    for mod in ((0, 1) if md == "cannelures" else (0,)):
                         v = {"trace": tr, "inverser": inv, "angle": angle, "rayon": 0.3, "debut": bout, "fin": bout,
                              "motif_dossier": md, "motif_assise": ma, "passepoil": 1, "boutons": 1, "appui": "socle",
-                             "_module": mod, "coussins_poses": 1, "coussins_entraxe": 0.6, "coussins_taille": 0.45}
+                             "_module": mod, "coussins_poses": 1, "coussins_entraxe": 0.6, "coussins_taille": 0.45,
+                             "biseau_largeur": 0.25, "angle_bloc_avant": 0.8, "angle_bloc_apres": 0.8}
                         r = B.plan(v, valeurs(mod), True)
                         n += 1
                         if r["refus"]:

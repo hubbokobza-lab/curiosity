@@ -216,6 +216,44 @@ def arrondir(tr, rayon, D_de_s):
     return Trace(out, coins, tr.ferme, tr.cote), notes
 
 
+def biseauter(tr, largeur, D_de_s):
+    """Angles remplacés par un pan coupé. largeur : celle du pan sur la ligne la plus courte (nez d'assise
+    pour un angle rentrant, fond pour un angle sortant). Rend (nouveau tracé, notes)."""
+    n = len(tr.pts)
+    notes, out, coins = [], [], []
+    vrais = set(i for i in tr.coins if None not in tr.segments_de(i))
+    for i in range(n):
+        if i not in vrais:
+            if i in tr.coins:
+                coins.append(len(out))
+            out.append(tr.pts[i])
+            continue
+        a, b = tr.segments_de(i)
+        th = abs(tr.tour[i])
+        mange = 2.0 * D_de_s(tr.s[i]) * math.tan(th / 4.0) if tr.tour[i] > 0 else 0.0
+        cs = max(0.05, math.cos(th / 2.0))
+        tl = (max(0.02, largeur) + mange) / (2.0 * cs)
+        dispo = []
+        for seg, autre in ((a, (i - 1) % n), (b, (i + 1) % n)):
+            dispo.append(tr.seg_l[seg] * (0.5 if autre in vrais else 1.0) - 0.01)
+        if tl > min(dispo):
+            tl = max(0.0, min(dispo))
+            reste = 2.0 * tl * cs - mange
+            if reste < 0.02:
+                notes.append("angle à %.2f m du début : pas la place d'un pan coupé, coupe d'onglet à la place"
+                             % tr.s[i])
+                coins.append(len(out))
+                out.append(tr.pts[i])
+                continue
+            notes.append("angle à %.2f m du début : pan coupé réduit à %.2f m pour tenir entre ses voisins"
+                         % (tr.s[i], reste))
+        coins.append(len(out))
+        out.append(_sub(tr.pts[i], _mul(tr.seg_d[a], tl)))
+        coins.append(len(out))
+        out.append(_add(tr.pts[i], _mul(tr.seg_d[b], tl)))
+    return Trace(out, coins, tr.ferme, tr.cote), notes
+
+
 # ----------------------------------------------------------------------------
 # Section
 # ----------------------------------------------------------------------------
@@ -487,8 +525,8 @@ class Troncon(object):
 # ----------------------------------------------------------------------------
 MOTIFS_DOSSIER = ("lisse", "cannelures", "capitonne", "coussins")
 MOTIFS_ASSISE = ("lisse", "cannelures", "coussins")
-ANGLES = ("onglet", "arrondi", "module", "dossier")
-BOUTS = ("droite", "joue", "accoudoir", "retour", "sifflet")
+ANGLES = ("onglet", "arrondi", "biseau", "bloc", "module", "dossier")
+BOUTS = ("droite", "quart", "bloc", "joue", "accoudoir", "retour", "sifflet")
 TISSU, STRUCTURE, PASSEPOIL, COUSSINS = "tissu", "structure", "passepoil", "coussins"
 COULEUR_PIECE = {"socle": STRUCTURE, "caisse": STRUCTURE, "coussin": TISSU, "dossier": TISSU,
                  "passepoil_assise": PASSEPOIL, "passepoil_dossier": PASSEPOIL, "joue": STRUCTURE,
@@ -519,7 +557,8 @@ def _contour_bout(c, genre, v):
 
 def plan(v, valeurs, fin=True):
     """v : réglages fixes et tracé ; valeurs(t, i, p) -> réglages de la section à l'abscisse t."""
-    res = {"refus": "", "notes": [], "pieces": [], "pieds": [], "infos": {}}
+    res = {"refus": "", "notes": [], "pieces": [], "pieds": [], "infos": {}, "blocs": []}
+    blocs = res["blocs"]   # blocs du dessin à poser : ("angle" | "debut" | "fin", point, direction)
     notes = res["notes"]
     t0 = v.get("trace") or {}
     if len(t0.get("pts") or []) < 2:
@@ -534,6 +573,9 @@ def plan(v, valeurs, fin=True):
     tr = brut
     if angle == "arrondi" and brut.coins:
         tr, n_ = arrondir(brut, v.get("rayon", 0.3), D_brut)
+        notes += n_
+    elif angle == "biseau" and brut.coins:
+        tr, n_ = biseauter(brut, v.get("biseau_largeur", 0.25), D_brut)
         notes += n_
     L = tr.L
     D_de = lambda s: profondeur(valeurs(_borne(s / L, 0.0, 1.0), 0, None))
@@ -558,11 +600,11 @@ def plan(v, valeurs, fin=True):
     par0, par1 = valeurs(0.0, 0, None), valeurs(1.0, 0, None)
     if debut in ep_bout:
         a0 = ep_bout[debut]
-    elif debut == "retour":
+    elif debut in ("retour", "quart"):
         a0 = profondeur(par0)
     if fin_ in ep_bout:
         a1 = L - ep_bout[fin_]
-    elif fin_ == "retour":
+    elif fin_ in ("retour", "quart"):
         a1 = L - profondeur(par1)
     if a1 - a0 < 0.3:
         res["refus"] = ("courbe trop courte (%.2f m) pour ces bouts : il reste %.2f m de banquette ; choisir une "
@@ -593,6 +635,9 @@ def plan(v, valeurs, fin=True):
         if angle == "module":
             coupes_tout.append((sc - e, sc + e))
             modules.append((i, e))
+        elif angle == "bloc":       # place du bloc d'angle : ce qu'il occupe avant et après l'angle
+            coupes_tout.append((sc - max(e, v.get("angle_bloc_avant", 0.0)), sc + max(e, v.get("angle_bloc_apres", 0.0))))
+            blocs.append(("angle", tr.pts[i], tr.seg_d[a]))
         elif angle == "dossier":
             r = max(v.get("retrait_dossier", 0.5), e + 0.02, 0.02)
             coupes_dos.append((sc - r, sc + r))
@@ -706,6 +751,26 @@ def plan(v, valeurs, fin=True):
             for nom in tous:
                 if nom in sec:
                     P.balayer(nom + "_angle", COULEUR_PIECE[nom], st, [sec[nom]] * 3)   # pièce à part
+
+    # -- bouts en quart de tour (la section tourne de 90° autour de la verticale, côté mur, et revient
+    #    mourir contre le mur) ; bouts faits d'un bloc du dessin
+    if not tr.ferme:
+        for bout, s, sens in ((debut, a0, 1.0), (fin_, a1, -1.0)):
+            if bout == "quart":
+                p, _m, d = tr.en(s)
+                nrm = tr.normale(d)
+                sec, _c = profil(valeurs(s / L, 0, p), 0.0, sifflet(s), o, 1.0)
+                nb = 10 if fin else 5
+                st = []
+                for k in range(nb + 1):
+                    a = math.pi / 2.0 * k / nb
+                    st.append((p, _add(_mul(nrm, math.cos(a)), _mul(d, -sens * math.sin(a)))))
+                for nom in tous:
+                    if nom in sec:
+                        P.balayer(nom + "_bout", COULEUR_PIECE[nom], st, [sec[nom]] * (nb + 1))
+            elif bout == "bloc":
+                p, _m, d = tr.en(0.0 if sens > 0 else L)
+                blocs.append(("debut" if sens > 0 else "fin", p, d))
 
     # -- boutons du capitonnage
     if md == "capitonne" and v.get("boutons") and fin:

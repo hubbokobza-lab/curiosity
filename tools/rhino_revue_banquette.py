@@ -112,6 +112,8 @@ try:
         for o in obj.InstanceDefinition.GetObjects():
             g = o.Geometry
             n += 1
+            if isinstance(g, rg.Brep) and not g.IsValid:
+                mauvais.append("Brep invalide")
             if isinstance(g, rg.Mesh):
                 s += g.Vertices.Count
                 f += g.Faces.Count
@@ -232,9 +234,62 @@ try:
             GB.LIEN, obj.Attributes.GetUserString(GB.LIEN), obj.Attributes.GetUserString(core.USER_ID),
             len(obj.Attributes.GetUserString(core.USER_PARAMS) or "")))
 
+    # 7. Pinceau de motif : blocs du dessin (motif courant, angle, bouts), ajustements, angles et bouts prédéfinis
+    def bloc(nom, boites, cylindre=None):
+        """Définition de bloc d'essai faite de boîtes [(x0, y0, z0, x1, y1, z1)] en mètres, origine au fond côté mur."""
+        geos, attrs = [], []
+        for x0, y0, z0, x1, y1, z1 in boites:
+            geos.append(rg.Box(rg.Plane.WorldXY, rg.Interval(x0 * k, x1 * k), rg.Interval(y0 * k, y1 * k),
+                               rg.Interval(z0 * k, z1 * k)).ToBrep())
+        if cylindre:
+            x0, x1, y, z, r = cylindre
+            c = rg.Cylinder(rg.Circle(rg.Plane(P3(x0, y, z), rg.Vector3d.XAxis), r * k), (x1 - x0) * k)
+            geos.append(c.ToBrep(True, True))
+        for _g in geos:
+            a = rdo.ObjectAttributes()
+            a.LayerIndex = calque
+            attrs.append(a)
+        doc.InstanceDefinitions.Add(nom, "essai banquette", rg.Point3d.Origin, geos, attrs)
+        return "bloc:" + nom
+
+    b_mod = bloc("banquette-revue module", [(0.02, 0.0, 0.0, 0.78, 0.55, 0.42), (0.02, 0.0, 0.42, 0.78, 0.12, 0.90)],
+                 (0.02, 0.78, 0.06, 0.96, 0.07))
+    b_ang = bloc("banquette-revue angle", [(-0.55, 0.0, 0.0, 0.0, 0.55, 0.42), (-0.55, 0.0, 0.42, 0.0, 0.12, 0.90),
+                                           (-0.12, 0.12, 0.42, 0.0, 0.55, 0.90)])
+    b_bout = bloc("banquette-revue bout", [(0.0, 0.0, 0.0, 0.08, 0.62, 1.0)])
+    BL = {"motif": "bloc", "bloc_courant": b_mod}
+    poser("pinceau_bloc_angle_bouts_L", el(3.6, 2.8), "Brasserie capitonnée",
+          dict(BL, angle="bloc", bloc_angle=b_ang, debut="bloc", bloc_debut=b_bout, fin="bloc", bloc_fin=b_bout),
+          vues=(AV, HAUT))
+    poser("pinceau_bloc_arrondi_L", el(3.6, 2.8), "Brasserie capitonnée", dict(BL, angle="arrondi", rayon=0.4), vues=(AV, HAUT))
+    poser("pinceau_bloc_biseau_L", el(3.6, 2.8), "Brasserie capitonnée", dict(BL, angle="biseau"), vues=(HAUT,))
+    poser("pinceau_bloc_vif_L", el(3.6, 2.8), "Brasserie capitonnée", dict(BL, angle="onglet", debut="quart"), vues=(HAUT,))
+    poser("pinceau_bloc_libre_deforme", libre(), "Brasserie capitonnée", BL, vues=(AV, HAUT))
+    poser("pinceau_bloc_libre_oriente", libre(), "Brasserie capitonnée", dict(BL, pose_bloc="orienter"), vues=(HAUT,))
+    poser("pinceau_bloc_cercle", cercle(1.6), "Brasserie capitonnée", BL, vues=(HAUT,))
+    for aj in ("etirer", "espacer", "couper"):
+        poser("pinceau_bloc_%s" % aj, droite(3.3), "Brasserie capitonnée", dict(BL, ajustement=aj), vues=(DOS,))
+    poser("pinceau_bloc_pas_1m", droite(4.0), "Brasserie capitonnée", dict(BL, pas_bloc=1.0, ajustement="espacer"), vues=(DOS,))
+    poser("pinceau_predefini_bloc_angle_bouts", el(3.6, 2.8), "Art déco cannelée",
+          dict(angle="bloc", bloc_angle=b_ang, debut="bloc", bloc_debut=b_bout, fin="bloc", bloc_fin=b_bout), vues=(AV, HAUT))
+    poser("pinceau_sans_bloc_designe", el(), "Art déco cannelée", {"motif": "bloc", "angle": "bloc", "debut": "bloc"})
+    # les quatre cas prédéfinis demandés : angle arrondi, angle biseauté, bout net, bout en quart de tour
+    x, y = origine()
+    place[0] += 1
+    c1 = courbe(rg.PolylineCurve([P3(x, y), P3(x + 3.2, y), P3(x + 3.2, y + 2.6)]))
+    c2 = courbe(rg.PolylineCurve([P3(x + 5.0, y), P3(x + 8.2, y), P3(x + 8.2, y + 2.6)]))
+    o1 = poser("quatre_cas_arrondi_net_quart", c1, "Art déco cannelée", {"angle": "arrondi", "debut": "droite", "fin": "quart"}, vues=())
+    o2 = poser("quatre_cas_biseau_quart_net", c2, "Brasserie capitonnée", {"angle": "biseau", "debut": "quart", "fin": "droite"}, vues=())
+    if o1 is not None and o2 is not None:
+        bb = doc.Objects.FindId(o1).Geometry.GetBoundingBox(True)
+        bb.Union(doc.Objects.FindId(o2).Geometry.GetBoundingBox(True))
+        capture("quatre_cas", bb, (-0.35, 1.0, 0.75))
+        capture("quatre_cas_dessus", bb, HAUT)
+
     # 6. Fenêtre : onglets et cibles de modulation (sans l'ouvrir)
     sp = GB.spec("Vague (modulée)")
-    dire("onglets : %s ; cibles : %s" % ([t for t, _p in sp["tabs"]], [c[0] for c in GB.cibles({})[0][2]]))
+    dire("onglets : %s ; réglages visibles : %s" % (
+        [t for t, _p in sp["tabs"]], [p.label for _t, ps in sp["tabs"] for p in ps if not getattr(p, "avance", False)]))
     dire("sélecteur : %s" % sorted(GB.familles()[GB.CATEGORIE][GB.FAMILLE], key=lambda e: e[0])[0:1])
 
     if not LEGER:   # vue d'ensemble
