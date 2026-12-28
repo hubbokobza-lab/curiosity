@@ -706,6 +706,13 @@ class EditeurModulation(ef.Panel):
         return "courbe", out
 
 
+# Modulateurs retirés de l'interface (décision d'Hubert, 28/12 : « trop chiant à régler ») : plus
+# d'onglet Modulation dans aucune fenêtre d'options. Le moteur (gdl_modulation) reste : les objets
+# déjà posés avec une modulation se régénèrent à l'identique (la fenêtre garde values["modulation"]
+# tel quel), le modèle de banquette « Vague (modulée) » aussi. Pour rétablir l'onglet : passer ce
+# drapeau à True, ou lancer Rhino avec la variable d'environnement CURIOSITY_MODULATION=1.
+MODULATION_VISIBLE = bool(os.environ.get("CURIOSITY_MODULATION"))
+
 # Vue patch (gdl_patch_fenetre) : en pause depuis la revue du 05/12 ; le bouton n'apparaît qu'avec
 # la variable d'environnement CURIOSITY_PATCH=1. Un réglage déjà en patch s'ouvre toujours en patch.
 VUE_PATCH = bool(os.environ.get("CURIOSITY_PATCH"))
@@ -737,7 +744,7 @@ def onglet(spec):
     """(titre, [P]) de l'onglet Modulation pour la fenêtre de spec, ou None : seuls les générateurs
     qui déclarent des cibles (spec["modulation"]) ont l'onglet ; un objet seul n'a rien à faire varier."""
     cibles = spec.get("modulation")
-    if cibles is None:
+    if cibles is None or not MODULATION_VISIBLE:
         return None
     p = core.P("modulation", "", "widget", M.vide(),
                options=lambda dlg, p, v: EditeurModulation().configurer(v, cibles))

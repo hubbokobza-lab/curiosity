@@ -4,6 +4,11 @@ Pour les branches qui ajoutent un générateur (banquette, cadres, pieds-cornich
 Code : `rhino/gdl_modulation.py` (moteur, pur Python, IronPython 2.7 et Python 3) et
 `rhino/gdl_modulation_fenetre.py` (onglet). Tests : `python3 tools/test_modulation.py`.
 
+> **28/12 : modulateurs retirés de l'interface.** Plus d'onglet Modulation (drapeau
+> `MODULATION_VISIBLE` de `gdl_modulation_fenetre.py`, faux par défaut). Le moteur et ce qui suit
+> restent valables : les objets déjà posés avec une modulation se régénèrent à l'identique. Pour
+> rétablir l'onglet : `MODULATION_VISIBLE = True`, ou Rhino lancé avec `CURIOSITY_MODULATION=1`.
+
 ## 1. Déclarer ce qui peut varier
 
 Dans le `spec` du générateur :
