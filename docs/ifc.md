@@ -69,6 +69,6 @@ Mesures du 28/12/2026, lecture seule, Mac Apple Silicon, Python de Rhino 9 (la p
 |---|---|---|---|
 | Exemple fabriqué | 4 sur 4 | – | moins d'1 s |
 | 1000 murs percés, fabriqués | 1000 sur 1000 | 32 000 | 0,8 s |
-| Petit logement, 88 Ko | 34 sur 36 (les 2 autres sont de simples axes) | 700 | 1,9 s |
-| Immeuble existant, 3 Mo | 2063 sur 2063 | 45 000 | 2,9 s |
-| Immeuble existant, 83 Mo | 9417 sur 9417 | 1 424 000 | 50 s |
+| Maquette de 88 Ko | 34 sur 36 (les 2 autres sont de simples axes) | 700 | 1,9 s |
+| Maquette de 3 Mo | 2063 sur 2063 | 45 000 | 2,9 s |
+| Maquette de 83 Mo | 9417 sur 9417 | 1 424 000 | 50 s |
