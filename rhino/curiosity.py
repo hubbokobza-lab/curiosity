@@ -1,0 +1,950 @@
+# -*- coding: utf-8 -*-
+"""Piloter Curiosity par script, sans fenêtre ni clic (agents, essais). Mode d'emploi : docs/piloter-curiosity.md
+
+    import curiosity
+    curiosity.outils()                                          outils et objets de bibliothèque
+    curiosity.reglages("garde-corps:Barreaux")                  réglages, valeurs par défaut et possibles
+    ids = curiosity.poser("garde-corps", courbe, hauteur=1.1)   identifiants posés
+    curiosity.lire(ids[0])                                      {"outil", "reglages", ...}
+    ids = curiosity.modifier(ids[0], hauteur=0.9)               refait à la même place
+
+Longueurs des réglages en mètres ; géométrie et points dans l'unité du document. Une erreur est une Erreur
+dont le texte, en français, dit quoi corriger.
+
+Le module ne contient pas la logique des outils : il appelle le code des commandes (creer, modifier,
+gdl_core.edit_object) en répondant à la place de l'utilisateur (_Reponses). Une question ou une boîte de
+message sans réponse prévue devient une Erreur : aucune fenêtre ne peut s'ouvrir.
+"""
+from __future__ import division, print_function, absolute_import
+import difflib, importlib, json, math, os, sys, unicodedata
+_ici = os.path.dirname(os.path.abspath(__file__))
+_racine = os.path.dirname(_ici)
+# Même règle que gdl.py : ce dossier d'abord, et on oublie les modules Curiosity chargés d'un autre dossier.
+for _p in (_ici, _racine):
+    while _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)   # la racine en dernier, donc en tête : le paquet gdl/ passe avant rhino/gdl.py
+_noms = set(f[:-3] for f in os.listdir(_ici) if f.endswith(".py")) | set(["gdl"])
+for _n, _m in list(sys.modules.items()):
+    _f = getattr(_m, "__file__", None)
+    if _f and _n != __name__ and _n.split(".")[0] in _noms and not os.path.abspath(_f).startswith(_racine + os.sep):
+        del sys.modules[_n]
+import System
+import Rhino
+import Rhino.Geometry as rg
+import Rhino.DocObjects as rdo
+import rhinoscriptsyntax as rs
+import scriptcontext as sc
+import gdl_core as core
+
+CALCULES = ("verif", "convention")   # champs d'affichage, sans effet
+VIDE = "00000000-0000-0000-0000-000000000000"
+
+
+class Erreur(Exception):
+    """Demande impossible ; le texte dit quoi corriger."""
+
+
+class Identifiants(list):
+    """Liste d'identifiants (System.Guid). entree : objets d'entrée ajoutés au dessin quand on a donné une
+    géométrie ; messages : ce que l'outil a écrit (remarques, réglages corrigés)."""
+    entree = ()
+    messages = ()
+
+
+def _mod(nom):
+    """Module chargé à la demande : un outil cassé n'empêche pas les autres de marcher."""
+    return importlib.import_module(nom)
+
+
+def _norm(t):
+    t = unicodedata.normalize("NFD", u"%s" % t)
+    return u"".join(c for c in t if unicodedata.category(c) != "Mn").lower().strip()
+
+
+def _proches(nom, possibles, n=5):
+    """Les noms les plus ressemblants : ceux qui contiennent le texte, puis les voisins à l'orthographe."""
+    q, par = _norm(nom), {}
+    for p in possibles:
+        par.setdefault(_norm(p), p)
+    out = [par[c] for c in sorted(par) if q and q in c][:n]
+    for c in difflib.get_close_matches(q, list(par), n, 0.5):
+        if par[c] not in out:
+            out.append(par[c])
+    return out[:n]
+
+
+def _suggestion(nom, possibles):
+    p = _proches(nom, possibles)
+    return u" Proches : %s." % u", ".join(u"« %s »" % x for x in p) if p else u""
+
+
+def _doc():
+    if sc.doc is None or not isinstance(sc.doc, Rhino.RhinoDoc):
+        sc.doc = Rhino.RhinoDoc.ActiveDoc
+    if sc.doc is None:
+        raise Erreur(u"Aucun document Rhino ouvert.")
+    return sc.doc
+
+
+# ----------------------------------------------------------------------------
+# Répondre à la place de l'utilisateur
+# ----------------------------------------------------------------------------
+class _Journal(object):
+    """Garde ce que les outils impriment, tout en le laissant passer."""
+    encoding = "utf-8"
+
+    def __init__(self, sortie):
+        self.sortie, self.textes = sortie, []
+
+    def write(self, t):
+        self.textes.append(u"%s" % t)
+        if self.sortie is not None:
+            self.sortie.write(t)
+
+    def flush(self):
+        try:
+            self.sortie.flush()
+        except Exception:
+            pass
+
+    def lignes(self):
+        return [l.strip() for l in u"".join(self.textes).splitlines() if l.strip()]
+
+
+class _Reponses(object):
+    """Le temps d'un appel, remplace les questions de l'interface par des réponses.
+    objets, points : réponses aux désignations, dans l'ordre (None : Entrée) ; reglages : appliqués à la
+    fenêtre d'options ; autres : [(module, nom, fonction)] pour les questions propres à un outil."""
+
+    def __init__(self, reglages=None, bruts=None, objets=(), points=(), reel=None, selection=(), liste=None, autres=()):
+        self.reglages, self.bruts = reglages or {}, bruts or {}
+        self.objets, self.points, self.reel = list(objets), list(points), reel
+        self.selection, self.liste, self.autres = list(selection), liste, list(autres)
+        self.remarques = []
+
+    def __enter__(self):
+        def suivant(file_, genre):
+            def f(invite="", *a, **k):
+                if not file_:
+                    raise Erreur(u"L'outil demande encore %s (« %s ») : cas non prévu sans fenêtre." % (genre, invite))
+                return file_.pop(0)
+            return f
+
+        def plusieurs(invite="", *a, **k):
+            out, self.objets[:] = list(self.objets), []
+            if not out:
+                raise Erreur(u"L'outil demande encore des objets (« %s ») : cas non prévu sans fenêtre." % invite)
+            return out
+
+        def reel(invite="", *a, **k):
+            if self.reel is None:
+                raise Erreur(u"L'outil demande un nombre (« %s ») : cas non prévu sans fenêtre." % invite)
+            return self.reel
+
+        def liste(items, *a, **k):
+            if self.liste is None:
+                raise Erreur(u"L'outil demande un choix dans une liste : cas non prévu sans fenêtre.")
+            return self.liste(items)
+
+        def message(texte="", *a, **k):
+            raise Erreur(u"%s" % texte)
+
+        def question(invite="", *a, **k):
+            raise Erreur(u"L'outil pose une question (« %s ») : cas non prévu sans fenêtre." % invite)
+
+        rien = lambda *a, **k: 0
+        poses = [(core, "ask_options", self.options),
+                 (rs, "GetObject", suivant(self.objets, u"un objet")), (rs, "GetObjects", plusieurs),
+                 (rs, "GetPoint", suivant(self.points, u"un point")), (rs, "GetReal", reel),
+                 (rs, "GetString", question), (rs, "GetInteger", question), (rs, "GetPointOnCurve", question),
+                 (rs, "StringBox", question), (rs, "OpenFileName", question), (rs, "ListBox", liste),
+                 (rs, "MessageBox", message), (rs, "SelectedObjects", lambda *a, **k: list(self.selection)),
+                 # la sélection de l'utilisateur n'est ni lue ni changée
+                 (rs, "SelectObject", rien), (rs, "UnselectAllObjects", rien)] + self.autres
+        self.avant = [(m, n, getattr(m, n)) for m, n, _f in poses]
+        for m, n, f in poses:
+            setattr(m, n, f)
+        self.sortie, sys.stdout = sys.stdout, _Journal(sys.stdout)
+        self.journal = sys.stdout
+        return self
+
+    def __exit__(self, *a):
+        sys.stdout = self.sortie
+        for m, n, f in self.avant:
+            setattr(m, n, f)
+        return False
+
+    def options(self, spec, values, doc, type_label=None):
+        """Ce que fait la fenêtre d'options : contraintes à l'ouverture, puis à chaque réglage changé."""
+        f = spec["constrain"]
+        v = dict(core._call_constrain(f, dict(values, **self.bruts), ""))
+        v.update(self.reglages)
+        for p in _champs(spec):
+            if p.name in self.reglages:
+                v = dict(core._call_constrain(f, v, p.name))
+        for n, x in self.reglages.items():
+            if n in v and not _egal(v[n], x):
+                self.remarques.append(u"Réglage « %s » : %s demandé, %s retenu (contrainte de l'outil)." % (n, x, v[n]))
+        if v.get("_bloque"):
+            raise Erreur(u"Escalier impossible : %s." % v["_bloque"])
+        return v
+
+    def messages(self):
+        return self.journal.lignes() + self.remarques
+
+
+def _egal(a, b):
+    try:
+        return abs(float(a) - float(b)) < 1e-6
+    except (TypeError, ValueError):
+        return a == b
+
+
+# ----------------------------------------------------------------------------
+# Réglages : lecture des paramètres d'une fiche (spec)
+# ----------------------------------------------------------------------------
+_TYPES = {"length": u"longueur (m)", "int": u"entier", "real": u"nombre", "bool": u"oui/non", "color": u"couleur [r, v, b]",
+          "string": u"texte", "choice": u"choix"}
+
+
+def _champs(spec):
+    return [p for p in list(spec["general"]) + [q for _t, ps in spec["tabs"] for q in ps]
+            if p.kind != "title" and p.name not in CALCULES]
+
+
+def _choix(p):
+    """[(valeur, libellé)] d'un réglage à choix, ou None. « Bloc du dessin… » (à désigner) n'en est pas un."""
+    opts = p.options if p.kind == "choice" else getattr(p, "valeurs", None)
+    if p.kind == "widget" and p.name in ("forme", "ouverture") and opts is None:   # fenêtre dans un mur
+        M = _mod("gdl_menuiserie_plan")
+        opts = M.FORMES if p.name == "forme" else [o for n in (1, 2, 3) for o in M.ouvertures("rect", n)]
+        opts = [o for i, o in enumerate(opts) if o[0] not in [x[0] for x in opts[:i]]]
+    if opts is None:
+        return None
+    return [(v, l) for v, l in opts if not (u"%s" % v).startswith("selection:")]
+
+
+def _accepte_bloc(p):
+    return hasattr(p, "valeurs") or (p.kind == "choice" and p.name.endswith("_src"))
+
+
+def _fiche(p):
+    d = {"nom": p.name, "libelle": p.label, "type": _TYPES.get(p.kind, u"composant" if hasattr(p, "valeurs") else u"spécial"),
+         "defaut": p.default, "avance": bool(getattr(p, "avance", False))}
+    ch = _choix(p)
+    if ch is not None:
+        d["choix"] = ch
+        if p.kind == "widget" and not hasattr(p, "valeurs"):
+            d["type"] = u"choix"
+    if p.lo is not None:
+        d["min"] = p.lo
+    if p.hi is not None:
+        d["max"] = p.hi
+    if _accepte_bloc(p):
+        d["bloc"] = u"« bloc:<nom> » : un bloc du dessin"
+    return d
+
+
+def _valeur(p, v, doc):
+    """Valeur donnée par l'appelant -> valeur du réglage, ou Erreur."""
+    ou = u"Réglage « %s » (%s) : " % (p.name, p.label)
+    if p.kind in ("length", "int", "real"):
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            raise Erreur(ou + u"un nombre est attendu%s, reçu « %s »." % (u", en mètres" if p.kind == "length" else u"", v))
+        if (p.lo is not None and x < p.lo - 1e-9) or (p.hi is not None and x > p.hi + 1e-9):
+            aide = u" Les longueurs sont en mètres." if p.kind == "length" else u""
+            raise Erreur(ou + u"%s est hors limites (de %s à %s).%s" % (v, p.lo, p.hi, aide))
+        return int(round(x)) if p.kind == "int" else x
+    if p.kind == "bool":
+        if _norm(v) in ("non", "faux", "false", "0", "0.0"):
+            return 0
+        if _norm(v) in ("oui", "vrai", "true", "1", "1.0"):
+            return 1
+        raise Erreur(ou + u"répondre par oui ou non (True ou False), reçu « %s »." % v)
+    if p.kind == "color":
+        try:
+            r, g, b = [max(0, min(255, int(c))) for c in v]
+        except (TypeError, ValueError):
+            raise Erreur(ou + u"une couleur s'écrit [rouge, vert, bleu], de 0 à 255.")
+        return [r, g, b]
+    ch = _choix(p)
+    if ch is None:
+        return (u"%s" % v) if p.kind == "string" else v
+    for val, lab in ch:
+        if core._same(val, v) or _egal(val, v) or _norm(lab) == _norm(v):
+            return val
+    t = u"%s" % v
+    if _accepte_bloc(p) and t.startswith("bloc:"):
+        if doc.InstanceDefinitions.Find(t[5:]) is None:
+            noms = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Name]
+            raise Erreur(ou + u"le bloc « %s » n'existe pas dans le dessin.%s" % (t[5:], _suggestion(t[5:], noms)))
+        return t
+    if hasattr(p, "valeurs") and t.startswith("gdl:") and _mod("gdl_lib").library().find(t[4:]) is not None:
+        return t
+    raise Erreur(ou + u"« %s » n'est pas possible. Valeurs : %s%s."
+                 % (v, u", ".join(u"%r (%s)" % (a, b) if not isinstance(a, str) else u"« %s » (%s)" % (a, b) for a, b in ch[:40]),
+                    u", ou « bloc:<nom> »" if _accepte_bloc(p) else u""))
+
+
+def _verifier(spec, reglages, doc, outil):
+    """Réglages demandés -> valeurs sûres. Tout est contrôlé avant de toucher au dessin."""
+    par = dict((p.name, p) for p in _champs(spec))
+    bas = dict((_norm(n), n) for n in par)
+    out = {}
+    for n, v in reglages.items():
+        nom = bas.get(_norm(n))
+        if nom is None:
+            raise Erreur(u"Réglage inconnu « %s » pour « %s ».%s Voir reglages(\"%s\")."
+                         % (n, outil, _suggestion(n, list(par)) or u" Réglages : %s." % u", ".join(sorted(par)[:30]), outil))
+        out[nom] = _valeur(par[nom], v, doc)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Entrées : identifiants, géométries, points
+# ----------------------------------------------------------------------------
+def _guid(x):
+    if isinstance(x, System.Guid):
+        return x
+    if isinstance(x, rdo.RhinoObject):
+        return x.Id
+    if isinstance(x, rdo.ObjRef):
+        return x.ObjectId
+    try:
+        return System.Guid(u"%s" % x)
+    except Exception:
+        return None
+
+
+def _objet(x, quoi=u"objet"):
+    g = _guid(x)
+    o = _doc().Objects.FindId(g) if g is not None else None
+    if o is None or o.IsDeleted:
+        raise Erreur(u"Aucun %s « %s » dans le dessin (identifiant faux, ou objet refait depuis : modifier() rend le "
+                     u"nouvel identifiant)." % (quoi, x))
+    return o
+
+
+def _nature(g):
+    if isinstance(g, rg.Point):
+        return "point"
+    if isinstance(g, rg.Curve):
+        return "courbe"
+    if isinstance(g, rg.Extrusion) or isinstance(g, rg.Brep) or isinstance(g, rg.Surface):
+        return "surface"
+    if isinstance(g, rg.Mesh):
+        return "maillage"
+    return u"%s" % type(g).__name__
+
+
+def _nombres(x):
+    if isinstance(x, (rg.Point3d, rg.Point3f)):
+        return rg.Point3d(x.X, x.Y, x.Z)
+    if isinstance(x, rg.Point):
+        return x.Location
+    if isinstance(x, (tuple, list)) and len(x) in (2, 3):
+        try:
+            c = [float(v) for v in x]
+        except (TypeError, ValueError):
+            return None
+        return rg.Point3d(c[0], c[1], c[2] if len(c) == 3 else 0.0)
+    return None
+
+
+def _point(x, outil):
+    p = _nombres(x)
+    if p is None and _guid(x) is not None:
+        g = _objet(x).Geometry
+        p = g.Location if isinstance(g, rg.Point) else None
+    if p is None:
+        raise Erreur(u"« %s » se pose en un point : donner (x, y, z) dans l'unité du document, ou un objet point." % outil)
+    return p
+
+
+class _Entree(object):
+    """Objets d'entrée d'une pose. Une géométrie donnée est ajoutée au dessin (l'outil y reste lié) et
+    retirée si la pose échoue."""
+
+    def __init__(self, doc):
+        self.doc, self.ajoutes = doc, []
+
+    def objet(self, x, admis, outil, attendu):
+        geo = None
+        if isinstance(x, rg.GeometryBase):
+            geo = x
+        elif isinstance(x, (rg.Polyline, rg.Line, rg.Arc, rg.Circle, rg.Rectangle3d, rg.Ellipse)):
+            geo = x.ToNurbsCurve()
+        elif isinstance(x, rg.Box):
+            geo = x.ToBrep()
+        elif "point" in admis and _nombres(x) is not None:
+            geo = rg.Point(_nombres(x))
+        if geo is None:
+            if x is None or _guid(x) is None:
+                raise Erreur(u"« %s » attend %s : donner l'identifiant d'un objet du dessin ou une géométrie Rhino." % (outil, attendu))
+            o = _objet(x, u"objet d'entrée")
+            self._controler(o.Geometry, admis, outil, attendu)
+            return o.Id
+        self._controler(geo, admis, outil, attendu)
+        g = self.doc.Objects.AddPoint(geo.Location) if isinstance(geo, rg.Point) else self.doc.Objects.Add(geo)
+        if str(g) == VIDE:
+            raise Erreur(u"Rhino refuse la géométrie d'entrée de « %s » (invalide ?)." % outil)
+        self.ajoutes.append(g)
+        return g
+
+    def _controler(self, g, admis, outil, attendu):
+        if _nature(g) not in admis:
+            raise Erreur(u"« %s » attend %s ; reçu : %s." % (outil, attendu, _nature(g)))
+
+    def retirer(self):
+        for g in self.ajoutes:
+            self.doc.Objects.Delete(g, True)
+        self.ajoutes = []
+
+
+# ----------------------------------------------------------------------------
+# Les outils
+# ----------------------------------------------------------------------------
+class _Demande(object):
+    """Une pose en cours : ce que reçoivent les fonctions _poser_*."""
+    def __init__(self, outil, variante, spec, entree, reglages, extras, doc):
+        self.outil, self.variante, self.spec, self.brut = outil, variante, spec, entree
+        self.reglages, self.extras, self.doc = reglages, extras, doc
+        self.entree = _Entree(doc)
+        self.reponses = None
+
+    def objet(self, admis, attendu, x=None):
+        return self.entree.objet(self.brut if x is None else x, admis, self.outil, attendu)
+
+    def avec(self, **k):
+        self.reponses = _Reponses(self.reglages, **k)
+        return self.reponses
+
+    def direction(self, p):
+        """Second point demandé par les outils posés en un point : la direction, ou Entrée."""
+        a = self.extras.get("direction")
+        if a is None:
+            return None
+        a = math.radians(float(a))
+        d = core.unit_factor(self.doc)
+        return rg.Point3d(p.X + d * math.cos(a), p.Y + d * math.sin(a), p.Z)
+
+
+def _poser_courbe(d):
+    """Garde-corps, pieds, corniche, disposition dans une emprise : une courbe (ou une surface), puis les options."""
+    admis = ("courbe", "surface") if d.outil == "emprise" else ("courbe",)
+    cid = d.objet(admis, OUTILS[d.outil]["entree"])
+    with d.avec(objets=[cid]):
+        return d.spec["creer"](d.spec)
+
+
+def _poser_moulure(d):
+    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
+    M = _mod("gdl_moulure")
+    forme = d.reglages.get("forme") or d.variante
+    bruts, objets, points = {}, [], []
+    if forme == M.ELEMENT:
+        bruts["element"] = _bloc(d, "element", u"la forme « Élément 3D répété »")
+    elif forme == M.DESSINE:
+        if d.extras.get("profil") is None:
+            raise Erreur(u"La forme « Profil dessiné » demande profil=<courbe fermée, à plat : x saillie, y hauteur>.")
+        objets.append(d.objet(("courbe",), u"une courbe fermée comme profil", d.extras["profil"]))
+        points.append(_point(d.extras["accroche"], "accroche") if d.extras.get("accroche") is not None else None)
+    with d.avec(objets=objets, points=points, bruts=bruts):
+        return M.creer(d.spec, cid, dict(bruts, forme=forme))
+
+
+def _bloc(d, cle, pour):
+    b = u"%s" % (d.extras.get(cle) or "")
+    if not b.startswith("bloc:") or d.doc.InstanceDefinitions.Find(b[5:]) is None:
+        raise Erreur(u"%s demande %s=\"bloc:<nom>\", avec le nom d'un bloc du dessin%s." % (pour[0].upper() + pour[1:], cle, u" (reçu : « %s »)" % b if b else u""))
+    return b
+
+
+def _poser_banquette(d):
+    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
+    with d.avec():
+        return _mod("gdl_banquette").poser(d.doc, cid, d.spec)
+
+
+def _poser_point(d):
+    """Objets posés en un point : bibliothèque, escalier par sa forme, dispositions de mobilier."""
+    p = _point(d.brut, d.outil)
+    with d.avec(points=[p, d.direction(p)], reel=d.extras.get("hauteur_plafond", 2.5)):
+        if "maillage" in d.spec:
+            return _mod("gdl_maillage").poser(d.spec["maillage"], d.spec["root_dev"])
+        if "creer" in d.spec:
+            return d.spec["creer"](d.spec)
+        if d.spec["id"].startswith("LIB:") and _mod("gdl_plafond").candidat(d.spec):
+            return _mod("gdl_plafond").create(d.spec)
+        return core.create_object(d.spec)
+
+
+def _poser_escalier(d):
+    if d.variante != "courbe":
+        return _poser_point(d)
+    cid = d.objet(("courbe",), u"une courbe ouverte (ligne de foulée, du bas vers le haut)")
+    with d.avec():
+        return _mod("escalier").poser_sur_courbe(d.doc, cid)
+
+
+def _face(d):
+    x, i = d.brut, None
+    if isinstance(x, (tuple, list)) and len(x) == 2:
+        x, i = x[0], int(x[1])
+    oid = d.objet(("surface",), OUTILS[d.outil]["entree"], x)
+    o = d.doc.Objects.FindId(oid)
+    b = _mod("gdl_mur_rideau")._brep_of(o.Geometry)
+    n = b.Faces.Count
+    if i is None and n == 1:
+        i = 0
+    if i is None or not 0 <= i < n:
+        raise Erreur(u"Cet objet a %d faces : donner (identifiant, numéro de face), de 0 à %d." % (n, n - 1))
+    return o, b.Faces[i]
+
+
+def _poser_mur_rideau(d):
+    MR = _mod("gdl_mur_rideau")
+    face = _face(d)
+    with d.avec(autres=[(MR, "choisir_face", lambda doc: face)]):
+        return MR.commande(preset=d.variante if d.variante in MR.PRESETS else None)
+
+
+def _mur_et_point(d):
+    x = d.brut
+    if not isinstance(x, (tuple, list)) or len(x) != 2:
+        raise Erreur(u"« %s » attend (mur, point) : un mur en volume fermé et un point sur sa face extérieure, au milieu "
+                     u"de l'ouverture." % d.outil)
+    ME = _mod("gdl_menuiserie")
+    mur = d.objet(("surface",), u"un mur en volume fermé", x[0])
+    if ME._mur_volume(mur) is None:
+        raise Erreur(u"Ce mur n'est pas un volume fermé : il ne peut pas être percé.")
+    p = _point(x[1], d.outil)
+    g = d.doc.Objects.FindId(mur).Geometry
+    b = g if isinstance(g, rg.Brep) else g.ToBrep()
+    pres = b.ClosestPoint(p).DistanceTo(p) < 0.1 * core.unit_factor(d.doc)
+    pos = ME.position_au_point(mur, p) if pres else None
+    if pos is None:
+        raise Erreur(u"Le point donné n'est pas sur une face verticale du mur (à 10 cm près) : le prendre au milieu de l'ouverture, "
+                     u"sur la face extérieure.")
+    return pos
+
+
+def _poser_fenetre(d):
+    ME = _mod("gdl_menuiserie")
+    pos = _mur_et_point(d)
+    with d.avec():
+        v = d.reponses.options(d.spec, dict(ME.M.DEFAUTS, allege=ME.ALLEGE), d.doc)
+        ME.veiller()
+        oid = ME.poser_et_percer(d.doc, v, pos)
+        if ME.gdl_mur_hote.lire(d.doc.Objects.FindId(pos[3])) is None:
+            print(u"Curiosity : la fenêtre est posée mais le mur n'a pas pu être percé (elle dépasse du mur ?).")
+        return oid
+
+
+def _poser_ouverture(d):
+    """Porte ou fenêtre de la bibliothèque."""
+    pos = _mur_et_point(d)
+    allege = d.extras.get("allege")
+    if allege is None:
+        allege = 0.9 if _mod("gdl_mur").est_fenetre(d.spec["path"]) else 0.0
+    with d.avec():
+        v = d.reponses.options(d.spec, core.defaults_of(d.spec["tabs"], d.spec["general"]), d.doc)
+        return _mod("gdl_mur").poser(d.spec, v, pos, float(allege), bool(d.extras.get("inverse")), d.extras.get("retrait"))
+
+
+def _poser_vegetation(d):
+    x = d.brut
+    seul = _nombres(x) is not None or not isinstance(x, (tuple, list))
+    ids = [d.objet(("point", "courbe", "surface", "maillage"), OUTILS[d.outil]["entree"], e) for e in ([x] if seul else x)]
+    with d.avec(objets=ids):
+        return d.spec["creer"](d.spec)
+
+
+def _poser_cadre(d):
+    CA = _mod("gdl_cadre")
+    p = _nombres(d.brut)
+    if p is None and _guid(d.brut) is not None and isinstance(_objet(d.brut).Geometry, rg.Point):
+        p = _point(d.brut, d.outil)
+    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"]) if p is None else None
+    with d.avec(points=[p, d.direction(p)] if p is not None else [],
+                autres=[(CA, "designer_rectangle", lambda *a, **k: (cid, True))]):
+        return CA.creer(d.spec)
+
+
+def _poser_cuisine(d):
+    CU = _mod("gdl_cuisine")
+    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
+    for p in _champs(d.spec):   # cette commande pose sans ouvrir la fenêtre : réglages passés par les défauts
+        if p.name in d.reglages:
+            p.default = d.reglages[p.name]
+    with d.avec(autres=[(CU, "_courbe_choisie", lambda doc: cid)]):
+        oid = CU.creer(d.spec)
+        if oid is None:
+            return None
+        return _cuisine_de(d.doc.Objects.FindId(oid))
+
+
+def _cuisine_de(obj):
+    """Toutes les pièces de la cuisine, plan de travail en tête."""
+    CU = _mod("gdl_cuisine")
+    ps = CU.pieces_de(_doc(), obj.Attributes.GetUserString(CU.T_CUISINE))
+    ps.sort(key=lambda o: (o.Attributes.GetUserString(CU.T_CLE) or "") != "plan")
+    return [o.Id for o in ps]
+
+
+def _poser_ifc(d):
+    if sys.version_info[0] < 3:
+        raise Erreur(u"L'import IFC demande Python 3 (Rhino 8 ou 9) : la bibliothèque qui lit l'IFC n'existe pas pour "
+                     u"Rhino 7 ni pour IronPython.")
+    f = u"%s" % d.brut
+    if not os.path.isfile(f):
+        raise Erreur(u"Fichier IFC introuvable : %s" % f)
+    I = _mod("gdl_ifc")
+    try:
+        I.lecture.charger()
+    except ImportError as ex:
+        raise Erreur(u"IfcOpenShell n'est pas installé (%s). Lancer une fois la commande CuriosityIFC, qui propose de le "
+                     u"télécharger (60 Mo) ; ce module ne télécharge rien sans accord." % ex)
+    ign = d.extras.get("ignorer", I.lecture.IGNORER)
+    with d.avec():
+        b = I.importer(f, I.lecture.lire_classes(ign) if not isinstance(ign, (tuple, list)) else tuple(ign),
+                       bool(d.extras.get("par_etage")), False)
+        I.rapport(b)
+        return b["objets"]
+
+
+def _spec_mur_rideau(v):
+    MR = _mod("gdl_mur_rideau")
+    comp = MR.composants()
+    if not comp["Cadre"] or not comp["Panneau"]:
+        raise Erreur(u"Composants de mur-rideau absents de la bibliothèque : ouvrir Curiosity une fois avec internet pour "
+                     u"télécharger les objets.")
+    return MR.options_spec(comp, None, _doc(), v if v in MR.PRESETS else None)
+
+
+def _spec_escalier(v):
+    return _mod("escalier").spec_variante(v)
+
+
+def _spec_fenetre(v):
+    ME = _mod("gdl_menuiserie")
+    if ME.bibliotheque() is None:
+        raise Erreur(ME.message_absente())
+    return ME.spec()
+
+
+def _spec_ifc(v):
+    return {"id": "IFC", "general": [], "tabs": []}
+
+
+DIRECTION = ("direction", u"nombre", u"Direction de l'objet, en degrés (0 : vers x)", None)
+# nom -> module ; entree attendue ; variantes() -> [(clé, libellé)], la première par défaut ; spec(clé) ; poser ;
+# extras : réglages de pose propres à l'entrée commune (nom, type, libellé, défaut)
+OUTILS = {
+    "garde-corps": dict(module="gdl_garde_corps", entree=u"une courbe", poser=_poser_courbe,
+                        variantes=lambda: [(n, n) for n in ("Panneaux", "Lisses", "Barreaux", "Fonte")]),
+    "mur-rideau": dict(module="gdl_mur_rideau", entree=u"une surface (ou (polysurface, numéro de face))",
+                       poser=_poser_mur_rideau, spec=_spec_mur_rideau,
+                       variantes=lambda: [(n, n) for n in ("Mur-rideau", "Boiseries")]),
+    "moulure": dict(module="gdl_moulure", entree=u"une courbe", poser=_poser_moulure,
+                    variantes=lambda: _mod("gdl_moulure").formes(),
+                    extras=[("element", u"texte", u"Forme « element » : bloc répété, « bloc:<nom> »", None),
+                            ("profil", u"courbe", u"Forme « dessine » : courbe fermée du profil", None),
+                            ("accroche", u"point", u"Forme « dessine » : point du profil posé sur la courbe", None)]),
+    "banquette": dict(module="gdl_banquette", entree=u"une courbe horizontale (le fond, côté mur)", poser=_poser_banquette,
+                      variantes=lambda: [(n, n) for n in _mod("gdl_banquette").MODELES]),
+    "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut",
+                     poser=_poser_escalier, spec=_spec_escalier, variantes=lambda: _mod("escalier_plan").FORMES,
+                     extras=[DIRECTION]),
+    "fenetre": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
+                    poser=_poser_fenetre, spec=_spec_fenetre, variantes=lambda: [("", "")]),
+    "vegetation": dict(module="gdl_vegetation", entree=u"un point, une courbe, une surface, ou une liste",
+                       poser=_poser_vegetation,
+                       variantes=lambda: [("chene", _mod("gdl_vegetation").V.ESPECES["chene"]["nom"])] +
+                       [e for e in _mod("gdl_vegetation").especes() if e[0] != "chene"]),
+    "cadre": dict(module="gdl_cadre", entree=u"un rectangle (courbe) ou un point au mur", poser=_poser_cadre,
+                  variantes=lambda: [(n, n) for n in _mod("gdl_cadre").ORDRE_PRESETS],
+                  extras=[("direction", u"nombre", u"Posé en un point : direction du regard du cadre vers la pièce, en "
+                           u"degrés (défaut : -90, vers le sud)", None)]),
+    "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
+                        variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
+    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée ou une surface plane", poser=_poser_courbe,
+                    variantes=lambda: _mod("gdl_disposer").VARIANTES),
+    "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur)", poser=_poser_cuisine,
+                    spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),
+                    variantes=lambda: [(u"Complète", u"Complète"), (u"Sans hauts", u"Sans hauts")]),
+    "pieds": dict(module="gdl_pieds", entree=u"une courbe fermée horizontale (dessous du meuble)", poser=_poser_courbe,
+                  variantes=lambda: [(m, _mod("gdl_pieds").CATALOGUE[m]["nom"]) for m in _mod("gdl_pieds").MODELES]),
+    "corniche": dict(module="gdl_corniches", entree=u"une courbe", poser=_poser_courbe,
+                     variantes=lambda: [(m, _mod("gdl_corniches").CATALOGUE[m]["nom"]) for m in _mod("gdl_corniches").PROFILS]),
+    "fauteuil": dict(module="fauteuil_2", entree=u"un point", poser=_poser_point, spec=lambda v: _mod("fauteuil_2").SPEC,
+                     variantes=lambda: [("", "")], extras=[DIRECTION]),
+    "ifc": dict(module="gdl_ifc", entree=u"le chemin d'un fichier .ifc (Rhino 8 et 9)", poser=_poser_ifc, spec=_spec_ifc,
+                variantes=lambda: [("", "")],
+                extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
+                        ("par_etage", u"oui/non", u"Un calque par étage", False)]),
+}
+ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
+         "emprise", "cuisine", "pieds", "corniche", "fauteuil", "ifc")
+MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
+EXTRAS_OUVERTURE = [("allege", u"longueur (m)", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
+                    ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
+                    ("retrait", u"longueur (m)", u"Retrait du cadre depuis la face", None)]
+EXTRAS_POINT = [DIRECTION, ("hauteur_plafond", u"longueur (m)", u"Luminaire suspendu : hauteur sous plafond", 2.5)]
+
+
+def _biblio():
+    """[(nom, catégorie, spec léger)] des objets de bibliothèque proposés par le sélecteur."""
+    L = _mod("gdl_lib")
+    out = []
+    for cat, fams in L.familles().items():
+        for _fam, vs in fams.items():
+            for _var, choix, dossier, niveau, _prov in vs:
+                fige = choix.startswith(L.MAILLAGE)
+                nom = os.path.basename(dossier) if fige else choix
+                out.append({"nom": unicodedata.normalize("NFC", u"%s" % nom), "categorie": cat, "niveau": niveau, "choix": choix,
+                            "entree": MUR if not fige and L.is_porte_fenetre(dossier) else u"un point", "fige": fige})
+    out.sort(key=lambda o: (o["categorie"], o["nom"]))
+    return out
+
+
+def _variante(nom, texte):
+    vs = OUTILS[nom]["variantes"]()
+    if not texte:
+        return vs[0][0]
+    for c, lab in vs:
+        if _norm(texte) in (_norm(c), _norm(lab)):
+            return c
+    raise Erreur(u"Variante inconnue « %s » pour « %s ».%s Variantes : %s."
+                 % (texte, nom, _suggestion(texte, [c for c, _l in vs]), u", ".join(u"%s" % c for c, _l in vs)))
+
+
+def _trouver(outil):
+    """« outil », « outil:variante » ou nom d'un objet de bibliothèque -> (nom, variante, spec, poser, extras)."""
+    t = u"%s" % outil
+    nom, _s, var = t.partition(":")
+    for n in ORDRE:
+        if _norm(nom) == _norm(n):
+            o = OUTILS[n]
+            v = _variante(n, var)
+            s = o["spec"](v) if "spec" in o else _mod(o["module"]).spec(v)
+            return n, v, s, o["poser"], o.get("extras") or []
+    L = _mod("gdl_lib")
+    biblio = _biblio()
+    q = _norm(t)
+    for o in biblio:
+        if q in (_norm(o["nom"]), _norm(L._clean(o["nom"]))):
+            if o["fige"]:
+                return o["nom"], "", {"id": o["choix"], "maillage": o["choix"][len(L.MAILLAGE):], "root_dev": L.root_dev(),
+                                      "general": [], "tabs": []}, _poser_point, [DIRECTION]
+            s = L.spec_for(o["choix"])
+            return (o["nom"], "", s, _poser_ouverture, EXTRAS_OUVERTURE) if s.get("mur") else (o["nom"], "", s, _poser_point, EXTRAS_POINT)
+    vide = u"" if biblio else u" La bibliothèque est vide : ouvrir Curiosity une fois avec internet pour la télécharger."
+    raise Erreur(u"Outil inconnu « %s ».%s%s Voir outils()." % (t, _suggestion(t, list(ORDRE) + [o["nom"] for o in biblio]), vide))
+
+
+# ----------------------------------------------------------------------------
+# Les cinq fonctions
+# ----------------------------------------------------------------------------
+def outils(recherche="", bibliotheque=True):
+    """[{"nom", "entree", "categorie", "variantes"}] : les outils, puis les objets de la bibliothèque.
+    recherche : ne garde que les noms, catégories et variantes qui contiennent ce texte."""
+    out = []
+    for n in ORDRE:
+        try:
+            vs = [{"nom": "%s:%s" % (n, c), "libelle": lab} for c, lab in OUTILS[n]["variantes"]() if c]
+        except Exception as ex:   # module absent ou cassé : l'outil est signalé, les autres restent
+            vs = [{"nom": n, "libelle": u"indisponible : %s" % ex}]
+        out.append({"nom": n, "categorie": u"Outils", "entree": OUTILS[n]["entree"], "variantes": vs})
+    if bibliotheque:
+        out += [{"nom": o["nom"], "categorie": o["categorie"], "entree": o["entree"], "variantes": []} for o in _biblio()]
+    q = _norm(recherche)
+    if q:
+        out = [o for o in out if q in _norm(o["nom"]) or q in _norm(o["categorie"])
+               or any(q in _norm(v["nom"]) or q in _norm(v["libelle"]) for v in o["variantes"])]
+    return out
+
+
+def reglages(outil):
+    """[{"nom", "libelle", "type", "defaut", "min", "max", "choix", "avance"}] d'un outil ou d'un objet."""
+    _doc()
+    _n, _v, s, _p, extras = _trouver(outil)
+    return [_fiche(p) for p in _champs(s)] + [
+        {"nom": n, "libelle": lab, "type": t, "defaut": d, "avance": False, "a_la_pose": True} for n, t, lab, d in extras]
+
+
+def poser(outil, entree, **reglages_):
+    """Pose l'outil sur son entrée, sans fenêtre. Rend les Identifiants des objets posés."""
+    doc = _doc()
+    nom, var, s, f, extras = _trouver(outil)
+    noms = [e[0] for e in extras]
+    propres = set(p.name for p in _champs(s))
+    ex = dict((n, v) for n, v in reglages_.items() if n in noms and n not in propres)
+    vals = _verifier(s, dict((n, v) for n, v in reglages_.items() if n not in ex), doc, outil)
+    d = _Demande(nom, var, s, entree, vals, ex, doc)
+    try:
+        r = f(d)
+        ids = _liste(r)
+        if not ids:
+            dit = d.reponses.messages() if d.reponses is not None else []
+            raise Erreur(u"« %s » n'a rien posé. %s" % (outil, u" ".join(dit[-4:]) or u"L'outil n'a donné aucune raison."))
+    except Exception:
+        d.entree.retirer()
+        raise
+    return _rendre(ids, d.reponses, d.entree.ajoutes)
+
+
+def _liste(r):
+    if r is None:
+        return []
+    r = list(r) if isinstance(r, (list, tuple)) else [r]
+    return [i for i in r if i is not None and str(i) != VIDE]
+
+
+def _rendre(ids, reponses, entree=()):
+    out = Identifiants(ids)
+    out.entree, out.messages = list(entree), reponses.messages() if reponses is not None else []
+    for m in reponses.remarques if reponses is not None else ():
+        print(u"Curiosity : " + m)
+    return out
+
+
+def _outil_de(obj):
+    """(nom de l'outil, variante, spec, réglages rangés) d'un objet posé."""
+    a = obj.Attributes
+    MR = _mod("gdl_mur_rideau")
+    if a.GetUserString(MR.MR_ID):
+        opt = json.loads(a.GetUserString(MR.MR_PARAMS) or "{}")
+        v = opt.get("preset") or "Mur-rideau"
+        return "mur-rideau", v, _spec_mur_rideau(v), opt
+    ident = a.GetUserString(core.USER_ID)
+    if not ident:
+        raise Erreur(u"L'objet %s n'est pas un objet Curiosity." % obj.Id)
+    vals = json.loads(a.GetUserString(core.USER_PARAMS) or "{}")
+    if ident == _mod("gdl_cuisine").PIECE_ID:
+        return "cuisine", "", _mod("gdl_cuisine").spec(), vals
+    if ident.startswith("MAILLAGE:"):
+        return a.GetUserString("Curiosity Nom") or ident, "", {"id": ident, "maillage": "", "general": [], "tabs": []}, {}
+    if ident.startswith("LIB:"):
+        s = _mod("gdl_lib").spec_for(ident[4:])
+        if s is None:
+            raise Erreur(u"L'objet « %s » n'est plus dans la bibliothèque." % ident[4:])
+        return ident[4:], "", s, vals
+    if ident == "GDL_Escalier":
+        v = vals.get("forme") or "droit"
+        return "escalier", v, _spec_escalier(v), vals
+    if ident == "GDL_Fauteuil2":
+        return "fauteuil", "", _mod("fauteuil_2").SPEC, vals
+    if ident == _mod("gdl_menuiserie").ID:
+        return "fenetre", "", _mod("gdl_menuiserie").spec(), _mod("gdl_menuiserie").reglages_poses(_doc(), obj)
+    if ident.startswith("DISPOSITION-"):
+        v = ident[len("DISPOSITION-"):]
+        return "disposition", v, _mod("gdl_dispositions").spec(v), vals
+    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "pieds", "corniche"):
+        if ident == _mod(OUTILS[n]["module"]).ID:
+            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
+            return n, v or "", _mod(OUTILS[n]["module"]).spec(v), vals
+    raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
+
+
+SUPPORTS = ("Curiosity Courbe", "Curiosity courbe", "Curiosity Support", "Curiosity Emprise", u"Curiosity Ligne de foulée",
+            "Curiosity Mur-rideau Surface")
+
+
+def lire(objet):
+    """{"outil", "variante", "id", "reglages", "support"} d'un objet posé. Les réglages se redonnent tels quels à
+    poser() ou modifier(). support : objets d'entrée auxquels il est lié (identifiants, en texte)."""
+    doc = _doc()
+    obj = _objet(objet)
+    nom, var, s, vals = _outil_de(obj)
+    noms = [p.name for p in _champs(s)]
+    base = core.defaults_of(s["tabs"], s["general"])
+    base.update(vals)
+    sup = []
+    for c in SUPPORTS:
+        t = obj.Attributes.GetUserString(c)
+        if t:
+            sup += [x.split("|")[0] for x in t.split(",") if x]
+    return {"outil": nom, "variante": var, "id": str(obj.Id), "support": sup,
+            "reglages": dict((n, base.get(n)) for n in noms)}
+
+
+def modifier(objet, **reglages_):
+    """Refait l'objet à la même place avec ces réglages ; les autres sont gardés. Rend les Identifiants à jour :
+    selon l'outil, l'objet garde son identifiant ou en change. Sans réglage : relit la courbe ou la surface
+    d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau)."""
+    doc = _doc()
+    obj = _objet(objet)
+    nom, _var, s, avant = _outil_de(obj)
+    if "maillage" in s:
+        raise Erreur(u"« %s » est un modèle figé : il n'a pas de réglages." % nom)
+    a_la_pose = [e[0] for e in (OUTILS[nom].get("extras") or [] if nom in OUTILS else EXTRAS_POINT + EXTRAS_OUVERTURE)]
+    propres = set(p.name for p in _champs(s))
+    for n in reglages_:
+        if n in a_la_pose and n not in propres:
+            raise Erreur(u"« %s » se donne à la pose : déplacer ou tourner l'objet dans Rhino, ou le reposer." % n)
+    rep = _Reponses(_verifier(s, reglages_, doc, nom))
+    oid = obj.Id
+    if nom == "mur-rideau":
+        MR = _mod("gdl_mur_rideau")
+        src = MR.face_source(doc, obj.Attributes.GetUserString(MR.MR_SOURCE) or "")
+        if src[1] is None:
+            raise Erreur(u"La surface d'origine de ce mur-rideau n'existe plus : le reposer sur une surface.")
+        rep.selection, rep.liste = [oid], lambda items: items[0]
+        # toutes les pièces du mur sont refaites : commande() lit ses réglages sur la pièce « sélectionnée »
+        with rep:
+            r = MR.commande()
+    elif nom == "cuisine":
+        CU = _mod("gdl_cuisine")
+        pieces = _cuisine_de(obj)
+        rep.liste = lambda items: items[-1]   # « Réglages de toute la cuisine… »
+        with rep:
+            CU.changer(pieces[0])
+            r = _cuisine_de_id(obj.Attributes.GetUserString(CU.T_CUISINE))
+    elif nom == "fenetre":
+        ME = _mod("gdl_menuiserie")
+        rep.autres = [(ME, "demander", lambda v: rep.options(s, v, doc))]
+        with rep:
+            ME.modifier(oid)
+        r = oid
+    elif nom in ("vegetation", "banquette", "cadre"):
+        with rep:
+            r = _mod(OUTILS[nom]["module"]).modifier(oid)
+    else:
+        with rep:
+            if nom == "escalier" and obj.Attributes.GetUserString(core.LIEN):
+                _mod("escalier").recalculer(doc, [obj.Attributes.GetUserString(core.LIEN)])
+            r = core.edit_object(s, oid)
+        if s.get("mur"):
+            rep.remarques.append(u"Le trou du mur n'est pas recalculé pour une porte ou fenêtre de la bibliothèque : si sa "
+                                 u"taille a changé, reposer l'objet, ou utiliser l'outil « fenetre ».")
+    ids = _liste(r)
+    if not ids:
+        raise Erreur(u"« %s » n'a pas été modifié. %s" % (nom, u" ".join(rep.messages()[-4:])))
+    return _rendre(ids, rep)
+
+
+def _cuisine_de_id(cuisine_id):
+    ps = _mod("gdl_cuisine").pieces_de(_doc(), cuisine_id)
+    return _cuisine_de(ps[0]) if ps else []
+
+
+def aide(outil=None):
+    """Écrit la liste des outils, ou les réglages d'un outil, en clair."""
+    if outil is None:
+        for o in outils(bibliotheque=False):
+            print(u"%-12s entrée : %s" % (o["nom"], o["entree"]))
+            if o["variantes"]:
+                print(u"             variantes : %s" % u", ".join(v["nom"].split(":", 1)[-1] for v in o["variantes"]))
+        print(u"Objets de bibliothèque : outils(\"chaise\"), puis poser(\"<nom>\", point).")
+        return
+    for r in reglages(outil):
+        t = u"%s%s : %s, %s, défaut %s" % (r["nom"], u" (avancé)" if r["avance"] else u"", r["libelle"], r["type"], r["defaut"])
+        if "min" in r or "max" in r:
+            t += u", de %s à %s" % (r.get("min"), r.get("max"))
+        if r.get("choix"):
+            t += u" ; valeurs : %s" % u", ".join(u"%s (%s)" % c for c in r["choix"][:15])
+        print(t)

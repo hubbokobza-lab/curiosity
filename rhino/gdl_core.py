@@ -718,8 +718,9 @@ def create_object(spec):
                                rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin))
     attr = rdo.ObjectAttributes()
     _tag(attr, spec, values)
-    doc.Objects.AddInstanceObject(idx, xf, attr)
+    oid = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Views.Redraw()
+    return oid
 
 
 def remplacer_par(oid, spec):
@@ -750,7 +751,8 @@ def remplacer_par(oid, spec):
 
 def edit_object(spec, oid=None, choisir_type=None):
     """Modifie un objet posé. choisir_type(spec) -> (nouveau spec, garder_valeurs) ou None :
-    s'il est fourni, la fenêtre d'options propose « Changer de type… »."""
+    s'il est fourni, la fenêtre d'options propose « Changer de type… ». Rend l'identifiant de l'objet
+    (nouveau s'il a été refait), None si l'utilisateur annule."""
     doc = sc.doc
     if oid is None:
         oid = rs.GetObject("Objet à modifier", rs.filter.instance, preselect=True)
@@ -791,12 +793,13 @@ def edit_object(spec, oid=None, choisir_type=None):
             return
     if spec["id"] == id_initial and obj.Attributes.GetUserString(LIEN) \
             and modifier_sur_place(doc, obj, spec, values):   # escalier sur courbe : garde l'historique
-        return
+        return obj.Id
     new_id = remplacer_instance(obj, spec, values, spec["id"] != id_initial)
     if new_id is None:
-        return
+        return obj.Id   # réglages inchangés
     rs.SelectObject(new_id)
     doc.Views.Redraw()
+    return new_id
 
 
 def remplacer_instance(obj, spec, values, autre_type=False):

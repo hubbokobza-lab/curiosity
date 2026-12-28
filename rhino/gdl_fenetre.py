@@ -212,7 +212,9 @@ class ChoixBloc(ef.Panel):
 def choix_bloc(nom, libelle, composants, vignette=None, aucun=None, defaut=""):
     """Paramètre « bloc d'un rôle ». composants : [(nom GDL, libellé)] proposés en premier ;
     vignette(nom GDL) -> [(géométrie en mètres, couleur, kind)] pour l'aperçu."""
-    return _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom), defaut)
+    p = _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom), defaut)
+    p.valeurs = ([("", aucun)] if aucun else []) + [(R.GDL + n, lab) for n, lab in composants]   # lu par curiosity.py
+    return p
 
 
 # ----------------------------------------------------------------------------

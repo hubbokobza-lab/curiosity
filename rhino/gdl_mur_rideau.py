@@ -1839,3 +1839,4 @@ def commande(loi=None, preset=None, objets=None):
     finally:
         rs.EnableRedraw(True)
     print("Mur-rideau : " + ", ".join("%d %s" % (v, c.lower()) for c, v in sorted(compte.items())))
+    return ids

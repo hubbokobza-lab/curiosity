@@ -149,5 +149,6 @@ La fusion dans `main`, la publication du paquet Rhino et des objets ([PUBLIER.md
 
 - [README.md](README.md) : ce que voit l'utilisateur.
 - `diag.html` : l'état de chaque objet et le journal daté des décisions.
+- [docs/piloter-curiosity.md](docs/piloter-curiosity.md) : poser, lire et modifier tout objet par script, sans fenêtre (`rhino/curiosity.py`), et l'essai de tous les outils (`tools/rhino_fumee.py`).
 - `docs/` sur la branche `recette` : une note par générateur (`generateur-*.md`), les revues (`revue-*.md`) et les interfaces communes (`disposition-interface.md`, `pieds-corniches-interface.md`, `moulure.md`).
 - [CHANGELOG.md](CHANGELOG.md) : ce qui a changé d'une version à l'autre.

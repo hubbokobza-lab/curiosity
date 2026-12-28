@@ -102,6 +102,8 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 
 Lancer Python avec `-B` pour ne pas créer de `__pycache__`.
 
+Pour poser et modifier les objets par script, sans fenêtre : [docs/piloter-curiosity.md](docs/piloter-curiosity.md).
+
 Pour contribuer, ou pour qu'un agent (IA) s'y retrouve : [AGENTS.md](AGENTS.md) décrit les branches, l'architecture, les règles de code et les vérifications.
 
 ## Droits

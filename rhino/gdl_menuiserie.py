@@ -484,6 +484,16 @@ def _mur_volume(oid):
     return b if b is not None and b.IsSolid else None
 
 
+def position_au_point(mur, pt):
+    """Point sur (ou près de) la face extérieure du mur -> (origine au pied, normale, épaisseur, id), ou None."""
+    brep = _mur_volume(mur)
+    r = gdl_mur.mur_solide(brep, rg.Point3d(pt)) if brep is not None else None
+    if r is None:
+        return None
+    o, n, e = r
+    return rg.Point3d(o.X, o.Y, brep.GetBoundingBox(True).Min.Z), n, e, mur
+
+
 def _position(mur):
     """Point cliqué sur la face extérieure du mur -> (origine au pied, normale, épaisseur, id), ou None."""
     brep = _mur_volume(mur)
@@ -493,12 +503,11 @@ def _position(mur):
     gp.AcceptNothing(True)
     if gp.Get() != Rhino.Input.GetResult.Point:
         return None
-    r = gdl_mur.mur_solide(brep, rg.Point3d(gp.Point()))
+    r = position_au_point(mur, gp.Point())
     if r is None:
         Rhino.RhinoApp.WriteLine(u"Curiosity : cliquer sur une face verticale du mur.")
         return _position(mur)
-    o, n, e = r
-    return rg.Point3d(o.X, o.Y, brep.GetBoundingBox(True).Min.Z), n, e, mur
+    return r
 
 
 def _biblio_ou_message():
@@ -551,6 +560,12 @@ def poser_et_percer(doc, vals, position):
     return oid
 
 
+def reglages_poses(doc, obj):
+    """Réglages d'une fenêtre posée, allège comprise (mesurée depuis le pied de son mur)."""
+    bas = gdl_mur_hote.bas_du_mur(doc, obj, hauteur(obj))
+    return dict(reglages(obj), allege=round((obj.InstanceXform.M23 - (bas or 0.0)) / core.unit_factor(doc), 4))
+
+
 def modifier(oid):
     """Rouvre les réglages d'une fenêtre posée et la refait ; le mur est repercé."""
     if not _biblio_ou_message():
@@ -559,10 +574,7 @@ def modifier(oid):
     obj = doc.Objects.FindId(rs.coerceguid(oid))
     actualiser(doc)                  # retrait, épaisseur et mur à jour avant de montrer les réglages
     obj = doc.Objects.FindId(obj.Id)
-    k = core.unit_factor(doc)
-    bas = gdl_mur_hote.bas_du_mur(doc, obj, hauteur(obj))
-    avant = reglages(obj)
-    avant["allege"] = round((obj.InstanceXform.M23 - (bas or 0.0)) / k, 4)
+    avant = reglages_poses(doc, obj)
     vals = demander(dict(avant))
     veiller()
     if vals is None:
