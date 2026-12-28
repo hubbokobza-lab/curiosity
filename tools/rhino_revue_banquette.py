@@ -92,7 +92,7 @@ try:
 
     def libre():
         x, y = origine()
-        pts = [P3(x, y), P3(x + 1.5, y + 0.9), P3(x + 3.0, y - 0.2), P3(x + 4.6, y + 0.8), P3(x + 6.0, y + 0.3)]
+        pts = [P3(x, y), P3(x + 2.0, y + 0.45), P3(x + 4.0, y - 0.1), P3(x + 6.0, y + 0.4), P3(x + 7.5, y + 0.1)]
         return courbe(rg.Curve.CreateInterpolatedCurve(pts, 3))
 
     def fer_a_cheval(R=1.7):
@@ -139,6 +139,9 @@ try:
         vp.SetCameraLocations(c, c + v * d * 2.0)
         vp.ZoomBoundingBox(bb)
         vue.Redraw()
+        vue.CaptureToBitmap(System.Drawing.Size(1300, 800))   # premier passage : les ombrages se calculent
+        Rhino.RhinoApp.Wait()
+        vue.Redraw()
         bmp = vue.CaptureToBitmap(System.Drawing.Size(1300, 800))
         bmp.Save(os.path.join(SORTIE, nom + ".png"))
 
@@ -147,7 +150,7 @@ try:
         oid = GB.poser(doc, cid, GB.spec(modele), reglages, demander=False)
         dt = time.time() - t0
         if oid is None:
-            dire("%-34s | REFUSÉE" % nom)
+            dire("%-34s | REFUSÉE : %s" % (nom, DIT[-1] if DIT else ""))
             return None
         n, s, f, mauvais, bb = etat(oid)
         dire("%-34s | %d pièces, %6d sommets, %6d faces | %.2f s | %s%s" % (
@@ -164,6 +167,8 @@ try:
         if mode is not None:
             vp.DisplayMode = mode
 
+    DIT = []
+    GB._dire = lambda texte, fenetre=True: DIT.append(texte)
     AV, DOS = (-0.55, 1.0, 0.6), (0.6, -1.0, 0.7)
     HAUT = (0.0, 0.05, 1.0)
     # 1. Les modèles sur une droite, un L et une courbe libre
