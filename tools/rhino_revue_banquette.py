@@ -56,6 +56,7 @@ try:
         lay = rdo.Layer()
         lay.Name = "banquette-revue"
         calque = doc.Layers.Add(lay)
+    CREES, DEFS = [], set()   # identifiants de ce que ce script crée : le nettoyage ne touche à rien d'autre
     OX, OY = -1000.0, 1000.0   # mètres : loin du tri d'Hubert (consigne : x < -50 m)
     place = [0]
 
@@ -65,7 +66,9 @@ try:
     def courbe(geo):
         a = rdo.ObjectAttributes()
         a.LayerIndex = calque
-        return doc.Objects.AddCurve(geo, a)
+        cid = doc.Objects.AddCurve(geo, a)
+        CREES.append(cid)
+        return cid
 
     def origine():
         """Emplacement suivant sur une grille de 9 m."""
@@ -152,6 +155,8 @@ try:
         if oid is None:
             dire("%-34s | REFUSÉE : %s" % (nom, DIT[-1] if DIT else ""))
             return None
+        CREES.append(oid)
+        DEFS.add(doc.Objects.FindId(oid).InstanceDefinition.Id)
         n, s, f, mauvais, bb = etat(oid)
         dire("%-34s | %d pièces, %6d sommets, %6d faces | %.2f s | %s%s" % (
             nom, n, s, f, dt, doc.Objects.FindId(oid).Attributes.GetUserString("Banquette"),
@@ -228,6 +233,8 @@ try:
         t0 = time.time()
         n1 = GB.recalculer(doc, [cid])
         o2 = doc.Objects.FindId(oid)
+        if o2 is not None:
+            DEFS.add(o2.InstanceDefinition.Id)
         bb1 = o2.Geometry.GetBoundingBox(True) if o2 is not None else bb0
         dire("régénération : %d refaite(s) sans changement (attendu 0), %d après changement (attendu 1), même objet : %s, "
              "boîte x %.2f..%.2f -> %.2f..%.2f m, %.2f s"
@@ -254,7 +261,8 @@ try:
             a = rdo.ObjectAttributes()
             a.LayerIndex = calque
             attrs.append(a)
-        doc.InstanceDefinitions.Add(nom, "essai banquette", rg.Point3d.Origin, geos, attrs)
+        i = doc.InstanceDefinitions.Add(nom, "essai banquette", rg.Point3d.Origin, geos, attrs)
+        DEFS.add(doc.InstanceDefinitions[i].Id)
         return "bloc:" + nom
 
     b_mod = bloc("banquette-revue module", [(0.02, 0.0, 0.0, 0.78, 0.55, 0.42), (0.02, 0.0, 0.42, 0.78, 0.12, 0.90)],
@@ -301,7 +309,8 @@ try:
         boite = rg.BoundingBox.Empty
         for o in doc.Objects:
             if o.Id not in avant_objets:
-                boite.Union(o.Geometry.GetBoundingBox(True))
+                if o.Id in CREES:
+                    boite.Union(o.Geometry.GetBoundingBox(True))
         capture("ensemble", boite, (-0.3, -0.6, 1.0))
 except Exception:
     dire("ERREUR\n" + traceback.format_exc())
@@ -313,14 +322,14 @@ finally:
                 vp.ChangeToParallelProjection(True)
             vp.Camera35mmLensLength = camera[2]
             vp.DisplayMode = camera[4]
-        for o in list(doc.Objects):
-            if o.Id not in avant_objets:
-                doc.Objects.Delete(o, True)
+        for oid in CREES:                      # seulement ce que ce script a créé, par identifiant
+            if oid not in avant_objets and doc.Objects.FindId(oid) is not None:
+                doc.Objects.Delete(oid, True)
         for _passe in range(5):
             for d in list(doc.InstanceDefinitions):
-                if d is not None and not d.IsDeleted and d.Id not in avant_defs and not d.InUse(0):
+                if d is not None and not d.IsDeleted and d.Id in DEFS and d.Id not in avant_defs and not d.InUse(0):
                     doc.InstanceDefinitions.Delete(d.Index, True, True)
-        doc.Layers.Delete(calque, True)
+        doc.Layers.Delete(calque, False)       # le calque n'est retiré que s'il est vide
         restes = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Id not in avant_defs]
         dire("Nettoyage : %d objets avant, %d maintenant ; définitions restantes : %s" % (
             len(avant_objets), len(list(doc.Objects)), restes))
