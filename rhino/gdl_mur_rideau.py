@@ -111,7 +111,7 @@ def _vignette(role):
 
 
 def _source_variee(vals):
-    return vals.get(vals.get("loi_role") or "") or ""
+    return sources(dict(vals)).get(vals.get("loi_role") or "") or ""
 
 
 PRESETS = {
@@ -126,6 +126,60 @@ def _composant(noms, cherche):
         if cherche in _nfc(n).lower():
             return n
     return noms[0] if noms else ""
+
+
+SOURCES = ("panneau", "montant", "traverse")
+
+
+def sources(opt):
+    """Réglages « Panneau / Montant / Traverse » -> source de chaque rôle (opt[role]) : le bloc choisi,
+    sinon le composant par défaut (réglages avancés). Murs posés avant : opt[role] gardé tel quel."""
+    for role in SOURCES:
+        if role + "_src" in opt:
+            src = opt.get(role + "_src") or ""
+            opt[role] = src if src else opt.get(role + "_gdl", opt.get(role, ""))
+    return opt
+
+
+def _migrer(base, ancien):
+    """Options d'un mur posé avant les réglages Panneau / Montant / Traverse."""
+    for role in SOURCES:
+        if role + "_src" in ancien or role not in ancien:
+            continue
+        v = ancien.get(role) or ""
+        if R.nature(v)[0] == "bloc":
+            base[role + "_src"] = v
+        else:
+            base[role + "_src"], base[role + "_gdl"] = "", v
+    return base
+
+
+def _designer_bloc(doc, role):
+    """« Bloc du dessin… » : un bloc posé dans le dessin (sa définition est reprise telle quelle), ou des
+    objets, qui deviennent un bloc (point de base : coin bas gauche, au milieu de l'épaisseur)."""
+    ids = rs.GetObjects("Bloc du dessin (ou objets) à utiliser comme %s du mur-rideau" % role, preselect=False)
+    if not ids:
+        return None
+    if len(ids) == 1 and rs.IsBlockInstance(ids[0]):
+        return R.BLOC + rs.BlockInstanceName(ids[0])
+    bb = rs.BoundingBox(ids)
+    if not bb:
+        return None
+    base = rg.Point3d(bb[0][0], (bb[0][1] + bb[6][1]) / 2.0, bb[0][2])
+    nom0 = "Mur-rideau %s" % role
+    nom, i = nom0, 2
+    while doc.InstanceDefinitions.Find(nom) is not None:
+        nom = "%s %d" % (nom0, i)
+        i += 1
+    geoms, attrs = [], []
+    for oid in ids:
+        o = doc.Objects.FindId(oid)
+        if o is not None:
+            geoms.append(o.Geometry.Duplicate())
+            attrs.append(o.Attributes.Duplicate())
+    if not geoms or doc.InstanceDefinitions.Add(nom, "Élément de mur-rideau", base, geoms, attrs) < 0:
+        return None
+    return R.BLOC + nom
 
 
 def options_spec(comp, apercu=None, doc=None, preset=None):
@@ -161,11 +215,25 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
                      (MODE_EPOUSE, "Épouser la courbure (FlowAlongSrf)")])),
         A(P("inverser", "Inverser la face extérieure", "bool", 0)),
     ]
-    elements = [A(x) for x in [
-        F.choix_bloc("montant", "Montants", lst(comp["Cadre"]), _vignette("montant"), None, defaut(comp["Cadre"])),
-        F.choix_bloc("traverse", "Traverses", lst(comp["Cadre"]), _vignette("traverse"), None, defaut(comp["Cadre"])),
+    import gdl_ajuste_bloc as AB
+    blocs = R._blocs_du_modele(doc) if doc is not None else []
+
+    def source(role, libelle):
+        opts = [("", "Par défaut")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
+        opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
+        return P(role + "_src", libelle, "choice", "", options=opts)
+    elements = [
+        source("panneau", "Panneau"),
+        source("montant", "Montant"),
+        source("traverse", "Traverse"),
+        P("aide_bloc", AB.CONVENTION + ". Montant ou traverse : la plus grande dimension (Z ou X) "
+          "devient la longueur.", "title"),
+    ] + [A(x) for x in [
+        P("ajustement", "Bloc de panneau dans sa case", "choice", AB.ETIRER, options=list(AB.MODES)),
+        F.choix_bloc("montant_gdl", "Montant par défaut", lst(comp["Cadre"]), _vignette("montant"), None, defaut(comp["Cadre"])),
+        F.choix_bloc("traverse_gdl", "Traverse par défaut", lst(comp["Cadre"]), _vignette("traverse"), None, defaut(comp["Cadre"])),
         F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), None, defaut(comp["Cadre"])),
-        F.choix_bloc("panneau", "Panneaux", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau", panneau0),
+        F.choix_bloc("panneau_gdl", "Panneau par défaut", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau", panneau0),
         P("forme", "Forme des panneaux", "choice", FORME_TRIANGLES,
           options=[(FORME_TRIANGLES, "Plans, triangulés s'ils sont gauches"),
                    (FORME_PLANS, "Plans (aplatis)"),
@@ -992,6 +1060,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
     (mode Épousé, ou panneaux cintrés). loi(role, i, j, s, t, vals, p) -> vals : voir loi_identite.
     opt["surcharges"] = {"role|i|j": source} remplace la source de pièces données.
     Rend aussi les panneaux pour l'analyse de planéité : [(sommets 3D, écart)]."""
+    opt = sources(dict(opt))
     G = grille(srf, opt, k)
     ni, nj, Lh, Lv = G["ni"], G["nj"], G["Lh"], G["Lv"]
     du, dv = srf.Domain(0), srf.Domain(1)
@@ -1308,24 +1377,30 @@ def _bbox_def(idef):
     return bb
 
 
-def _xf_bloc(doc, idef, cat, vals, k):
-    """Mise à l'échelle d'un bloc Rhino quelconque sur la pièce : panneau -> A x B dans le plan xy
-    (épaisseur conservée) ; cadre -> longueur ZZYZX selon z, section conservée et centrée."""
-    bb = _bbox_def(idef)
-    if not bb.IsValid:
+def _repere(lignes):
+    xf = rg.Transform.Identity
+    for r in range(3):
+        for c in range(3):
+            xf[r, c] = lignes[r][c]
+    return xf
+
+
+# repère normalisé de gdl_ajuste_bloc (X largeur, Y épaisseur, Z hauteur) -> repères des composants
+_VERS_PANNEAU = ((1, 0, 0), (0, 0, 1), (0, -1, 0))    # panneau : x = X, y = Z, z (extérieur) = -Y
+_VERS_CADRE = ((-1, 0, 0), (0, -1, 0), (0, 0, 1))     # cadre : axe z = Z, y (extérieur) = -Y
+
+
+def _xf_bloc(doc, idef, cat, vals, k, mode=None):
+    """Bloc Rhino quelconque ajusté à la pièce (gdl_ajuste_bloc) : panneau -> case A x B (étiré, ou
+    proportions gardées et centré) ; montant, traverse -> longueur ZZYZX, section conservée."""
+    import gdl_ajuste_bloc as AB
+    bb = AB.boite(idef)
+    if bb is None:
         return None
-    d = bb.Diagonal
     if cat in ("Montants", "Traverses"):
-        L = vals["ZZYZX"] * k
-        sz = L / d.Z if d.Z > 1e-9 else 1.0
-        c = bb.Center
-        t = rg.Transform.Translation(-c.X, -c.Y, -bb.Min.Z)
-        return rg.Transform.Multiply(rg.Transform.Scale(rg.Plane.WorldXY, 1.0, 1.0, sz), t)
-    A, B = vals["A"] * k, vals["B"] * k
-    sx = A / d.X if d.X > 1e-9 else 1.0
-    sy = B / d.Y if d.Y > 1e-9 else 1.0
-    t = rg.Transform.Translation(-bb.Min.X, -bb.Min.Y, -bb.Center.Z)
-    return rg.Transform.Multiply(rg.Transform.Scale(rg.Plane.WorldXY, sx, sy, 1.0), t)
+        return rg.Transform.Multiply(_repere(_VERS_CADRE), AB.barre(bb, vals["ZZYZX"] * k))
+    x = AB.case(bb, vals["A"] * k, vals["B"] * k, mode or AB.ETIRER)
+    return rg.Transform.Multiply(_repere(_VERS_PANNEAU), x)
 
 
 class _Progression(object):
@@ -1398,7 +1473,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 nom = BLOC + nom[5:]
             if nom.startswith(BLOC):
                 idef = doc.InstanceDefinitions.Find(nom[len(BLOC):])
-                xb = _xf_bloc(doc, idef, cat, vals, k) if idef is not None else None
+                xb = _xf_bloc(doc, idef, cat, vals, k, opt.get("ajustement")) if idef is not None else None
                 if xb is None:
                     print("Mur-rideau : bloc introuvable ou vide « %s »" % nom[len(BLOC):])
                     continue
@@ -1719,6 +1794,7 @@ def commande(loi=None, preset=None, objets=None):
     sp0 = options_spec(comp, None, doc, preset)
     base = core.defaults_of(sp0["tabs"], sp0["general"])
     base.update(opt or {})
+    _migrer(base, opt or {})
     if preset:
         base["preset"] = preset
     if remplacer:
@@ -1738,6 +1814,13 @@ def commande(loi=None, preset=None, objets=None):
             vals = core.ask_options(spec, base, doc)
             if vals is None or vals == core.SWAP:
                 return
+            sources(vals)
+            for role in SOURCES:
+                if (vals.get(role) or "").startswith(R.SELECTION):
+                    src = _designer_bloc(doc, role)
+                    if src is None:
+                        return
+                    vals[role] = vals[role + "_src"] = src
             if R.resoudre_selections(doc, vals, ROLES) is None:
                 return
             srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
