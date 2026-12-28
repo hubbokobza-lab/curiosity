@@ -683,6 +683,18 @@ def plan(v, valeurs, fin=True):
             k *= _borne(SIFFLET_MIN + (1 - SIFFLET_MIN) * (L - sg) / Ls, SIFFLET_MIN, 1.0)
         return k
 
+    def fondu_quart(sg, par):
+        """Le relief du motif s'efface à l'approche d'un bout en quart de tour : la section qui tourne
+        est lisse, et le motif coupé net y laisserait un bord en dents de scie."""
+        lf = max(0.10, par.get("largeur_motif", 0.0))
+        k = 1.0
+        if debut == "quart":
+            k = min(k, (sg - a0) / lf)
+        if fin_ == "quart":
+            k = min(k, (a1 - sg) / lf)
+        k = _borne(k, 0.0, 1.0)
+        return k * k * (3.0 - 2.0 * k)
+
     def troncon(sa, sb):
         if tr.ferme and sa == a0 and sb == a1:
             return Troncon(tr.pts, tr.cote, 0.0, L, True, boucle=True)
@@ -719,6 +731,8 @@ def plan(v, valeurs, fin=True):
         for s, phi, pente in ab:
             p, m, _d = T.tr.en(s)
             par = valeurs(T.t(s), int(math.floor(phi + 1e-9)), p)
+            if not T.ferme and "quart" in (debut, fin_):
+                par = dict(par, relief=par.get("relief", 0.0) * fondu_quart(T.globale(s), par))
             sec, der = profil(par, phi, sifflet(T.globale(s)) if not T.ferme else 1.0, opts, pente)
             stations.append((p, m))
             sections.append(sec)
@@ -759,7 +773,7 @@ def plan(v, valeurs, fin=True):
             if bout == "quart":
                 p, _m, d = tr.en(s)
                 nrm = tr.normale(d)
-                sec, _c = profil(valeurs(s / L, 0, p), 0.0, sifflet(s), o, 1.0)
+                sec, _c = profil(dict(valeurs(s / L, 0, p), relief=0.0), 0.0, sifflet(s), o, 1.0)
                 nb = 10 if fin else 5
                 st = []
                 for k in range(nb + 1):
