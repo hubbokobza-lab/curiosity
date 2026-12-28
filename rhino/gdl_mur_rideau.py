@@ -114,44 +114,70 @@ def _source_variee(vals):
     return vals.get(vals.get("loi_role") or "") or ""
 
 
-def options_spec(comp, apercu=None, doc=None):
-    """Fenêtre d'options, comme les autres générateurs (gdl_fenetre) : Trame / Éléments /
-    Variation / Finitions, valeurs en unités du modèle, réglages avancés repliés."""
+PRESETS = {
+    # Boiseries : même générateur, réglé pour un lambris à cadres et panneaux pleins
+    "Boiseries": {"largeurs_m": [0.6], "hauteurs_m": [2.5], "largeur": 0.05, "profondeur": 0.03,
+                  "epaisseur": 0.019, "analyse": 0, "panneau_cherche": "boîte"},
+}
+
+
+def _composant(noms, cherche):
+    for n in noms:
+        if cherche in _nfc(n).lower():
+            return n
+    return noms[0] if noms else ""
+
+
+def options_spec(comp, apercu=None, doc=None, preset=None):
+    """Fenêtre d'options, comme les autres générateurs (gdl_fenetre). Peu de réglages visibles
+    (sens, tailles, décalage, marge) ; composants, finitions et variation dans les réglages avancés.
+    Les suites de tailles sont en unités du modèle."""
     import gdl_fenetre as F
-    P, G = core.P, R.GDL
+    P, G, A = core.P, R.GDL, core.avance
+    doc = doc or sc.doc
+    k = core.unit_factor(doc)
+    ul = core.unit_label(doc)
+    base = PRESETS.get(preset or "", {})
     lst = lambda noms: [(n, _court(n)) for n in noms]
     defaut = lambda noms: G + noms[0] if noms else ""
+    panneau0 = G + _composant(comp["Panneau"], base["panneau_cherche"]) if base.get("panneau_cherche") and comp["Panneau"] else defaut(comp["Panneau"])
     trame = [
-        P("trameH", "Largeur des travées", "length", 1.5, 0.2, 20.0),
-        P("trameV", "Hauteur des rangs", "length", 3.0, 0.2, 20.0),
-        P("trame", "Découpage", "choice", TRAME_ARC,
-          options=[(TRAME_ARC, "Longueur d'arc : panneaux de taille régulière"),
-                   (TRAME_ISO, "Isocourbes, pas régulier sur les médianes"),
-                   (TRAME_PARAM, "Isocourbes, pas régulier en paramètre")]),
-        P("mode", "Pose sur la surface", "choice", MODE_FACETTE,
-          options=[(MODE_FACETTE, "Facettes (blocs Curiosity modifiables)"),
-                   (MODE_EPOUSE, "Épouser la courbure (FlowAlongSrf)")]),
-        core.avance(P("inverser", "Inverser la face extérieure", "bool", 0)),
-        core.avance(P("permuter", "Montants horizontaux (permuter la trame)", "bool", 0)),
+        P("permuter", "Sens", "choice", 0, options=[(0, "Montants verticaux"), (1, "Montants horizontaux")]),
+        P("largeurs", "Largeurs des travées (%s), suite qui se répète : ex. 120, 60, 60" % ul, "string",
+          _texte_suite([x * k for x in base.get("largeurs_m", [1.5])])),
+        P("hauteurs", "Hauteurs des rangs (%s), suite qui se répète" % ul, "string",
+          _texte_suite([x * k for x in base.get("hauteurs_m", [3.0])])),
+        P("decalage", "Décalage sur n rangs (1 : aucun, 2 : quinconce, 3 : un tiers…)", "int", 1, 1, 9),
+        P("decalageSens", "Ce qui se décale", "choice", DECALE_LIGNES,
+          options=[(DECALE_LIGNES, "Les montants, d'un rang à l'autre"),
+                   (DECALE_COLONNES, "Les traverses, d'une travée à l'autre")]),
+        P("marge", "Marge au bord", "length", 0.0, 0.0, 100.0),
+        A(P("trame", "Découpage", "choice", TRAME_ARC,
+            options=[(TRAME_ARC, "Longueur d'arc : panneaux de taille régulière"),
+                     (TRAME_ISO, "Isocourbes, pas régulier sur les médianes"),
+                     (TRAME_PARAM, "Isocourbes, pas régulier en paramètre")])),
+        A(P("mode", "Pose sur la surface", "choice", MODE_FACETTE,
+            options=[(MODE_FACETTE, "Facettes (blocs Curiosity modifiables)"),
+                     (MODE_EPOUSE, "Épouser la courbure (FlowAlongSrf)")])),
+        A(P("inverser", "Inverser la face extérieure", "bool", 0)),
     ]
-    elements = [
+    elements = [A(x) for x in [
         F.choix_bloc("montant", "Montants", lst(comp["Cadre"]), _vignette("montant"), None, defaut(comp["Cadre"])),
         F.choix_bloc("traverse", "Traverses", lst(comp["Cadre"]), _vignette("traverse"), None, defaut(comp["Cadre"])),
         F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), None, defaut(comp["Cadre"])),
-        F.choix_bloc("panneau", "Panneaux", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau",
-                     defaut(comp["Panneau"])),
+        F.choix_bloc("panneau", "Panneaux", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau", panneau0),
         P("forme", "Forme des panneaux", "choice", FORME_TRIANGLES,
           options=[(FORME_TRIANGLES, "Plans, triangulés s'ils sont gauches"),
                    (FORME_PLANS, "Plans (aplatis)"),
                    (FORME_CINTRES, "Cintrés (épousent la surface)")]),
         P("ecart", "Écart de planéité admis", "length", 0.005, 0.0001, 1.0),
-        P("analyse", "Colorer les panneaux selon leur écart de planéité", "bool", 1),
+        P("analyse", "Colorer les panneaux selon leur écart de planéité", "bool", base.get("analyse", 1)),
         F.choix_bloc("porte", "Porte (rang du bas)", lst(comp["Porte"]), _vignette("porte"), "Aucune porte", ""),
         P("porteTravee", "Travée de la porte (0 = centre)", "int", 0, 0, 200),
         F.choix_bloc("fenetre", "Fenêtres (un rang)", lst(comp["Fenêtre"]), _vignette("fenetre"), "Aucune fenêtre", ""),
         P("fenetreRang", "Rang des fenêtres (1 = en bas)", "int", 2, 1, 200),
-    ]
-    variation = [
+    ]]
+    variation = [A(x) for x in [
         P("loi_role", "Élément qui varie", "choice", "",
           options=[("", "Aucune variation"), ("panneau", "Panneaux"), ("montant", "Montants"),
                    ("traverse", "Traverses"), ("bord", "Cadres de bord")]),
@@ -161,20 +187,21 @@ def options_spec(comp, apercu=None, doc=None):
         P("loi_a", "Valeur au début", "real", 0.0),
         P("loi_b", "Valeur à la fin", "real", 1.0),
         F.graphe_loi("loi_apercu", "Évolution sur le mur", lois),
-        core.avance(P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
-        core.avance(P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
-        core.avance(P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
-        core.avance(P("loi_x", "Point attracteur : distance depuis le bord gauche", "length", 0.0, -1000.0, 1000.0)),
-        core.avance(P("loi_y", "Point attracteur : hauteur", "length", 0.0, -1000.0, 1000.0)),
-        core.avance(P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
-        core.avance(P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999)),
-    ]
-    finitions = [
-        P("largeur", "Largeur vue des cadres", "length", 0.06, 0.02, 0.5),
-        P("profondeur", "Profondeur des cadres", "length", 0.15, 0.03, 1.0),
-        P("epaisseur", "Épaisseur du vitrage", "length", 0.028, 0.004, 0.3),
-    ]
-    return {"id": "MR:Mur-rideau", "name": "Mur-rideau", "dialog_title": "Options du mur-rideau",
+        (P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
+        (P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
+        (P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
+        (P("loi_x", "Point attracteur : distance depuis le bord gauche", "length", 0.0, -1000.0, 1000.0)),
+        (P("loi_y", "Point attracteur : hauteur", "length", 0.0, -1000.0, 1000.0)),
+        (P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
+        P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999),
+    ]]
+    finitions = [A(x) for x in [
+        P("largeur", "Largeur vue des cadres", "length", base.get("largeur", 0.06), 0.005, 0.5),
+        P("profondeur", "Profondeur des cadres", "length", base.get("profondeur", 0.15), 0.005, 1.0),
+        P("epaisseur", "Épaisseur des panneaux", "length", base.get("epaisseur", 0.028), 0.004, 0.3),
+    ]]
+    nom = preset or "Mur-rideau"
+    return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
             "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
                                     ("Finitions", finitions)],
             "constrain": lambda v, c="": v, "build": apercu}
@@ -268,22 +295,6 @@ def _long(srf, direction, c):
     return crv.GetLength() if crv is not None else 0.0
 
 
-def _iso_fracs(srf, direction, c, n):
-    """Paramètres (dans la direction donnée) qui partagent l'isocourbe de constante c en n arcs égaux."""
-    dom = srf.Domain(direction)
-    uni = [dom.ParameterAt(i / float(n)) for i in range(n + 1)]
-    crv = srf.IsoCurve(direction, c)
-    if crv is None or crv.GetLength() < 1e-9:
-        return uni
-    ts = crv.DivideByCount(n, True)
-    if not ts or len(ts) != n + 1:
-        return uni
-    cd = crv.Domain
-    out = [dom.ParameterAt(cd.NormalizedParameterAt(t)) for t in ts]
-    out[0], out[-1] = dom.Min, dom.Max
-    return out
-
-
 def _interp(xs, rows, x, idx):
     """Interpolation linéaire de rows[s][idx] en x (xs croissants)."""
     n = len(xs)
@@ -302,8 +313,120 @@ def _interp(xs, rows, x, idx):
     return rows[lo][idx] * (1.0 - f) + rows[hi][idx] * f
 
 
+DECALE_LIGNES, DECALE_COLONNES = 0, 1
+
+
+def suite(texte, k=1.0):
+    """« 120, 60, 60 » -> [120.0, 60.0, 60.0] (unités du modèle). Séparateurs : virgule suivie
+    d'une espace, espace ou point-virgule ; avec un point-virgule, la virgule est décimale."""
+    if texte is None:
+        return []
+    if isinstance(texte, (int, float)):
+        return [float(texte)] if texte > 0 else []
+    t = texte.strip()
+    if ";" in t:
+        morceaux = [m.replace(",", ".") for m in t.split(";")]
+    elif "," in t and " " not in t and t.count(",") == 1 and "." not in t:
+        morceaux = [t.replace(",", ".")]            # « 1,5 » : décimale
+    else:
+        morceaux = t.replace(",", " ").split()
+    out = []
+    for m in morceaux:
+        try:
+            v = float(m.strip())
+        except ValueError:
+            continue
+        if v > 0:
+            out.append(v)
+    return out
+
+
+def _texte_suite(vals):
+    return ", ".join(("%g" % v) for v in vals)
+
+
+def _suite_opt(opt, cle, ancienne, k):
+    """Suite de tailles d'une option (unités du modèle) ; murs posés avant les suites : trameH/trameV."""
+    s = suite(opt.get(cle), k)
+    if not s and opt.get(ancienne):
+        s = [opt[ancienne] * k]
+    return s
+
+
+def _modules(L, tailles, marge):
+    """Positions (fractions 0..1 de L) des divisions d'une longueur L, marges comprises : la suite
+    se répète, puis le tout est mis à l'échelle pour tomber juste. Rend (positions, 1er module)."""
+    lo, hi = marge / L if L > 0 else 0.0, 1.0 - (marge / L if L > 0 else 0.0)
+    if hi - lo <= 1e-9 or not tailles:
+        return [lo, max(hi, lo + 1e-9)], hi - lo
+    utile = L * (hi - lo)
+    sommes, s, n = [0.0], 0.0, 0
+    while s < utile and n < 5000:
+        s += tailles[n % len(tailles)]
+        sommes.append(s)
+        n += 1
+    # nombre de modules dont le total est le plus proche de la longueur utile
+    N = min(range(1, len(sommes)), key=lambda q: abs(sommes[q] - utile))
+    f = (hi - lo) / sommes[N]
+    pos = [lo + sommes[q] * f for q in range(N + 1)]
+    pos[-1] = hi
+    return pos, pos[1] - pos[0]
+
+
+def _decale(pos, decal, ecart):
+    """Divisions intérieures d'une rangée décalée de « decal » (fraction), sans morceau plus étroit
+    que « ecart » contre une autre division ou un bord."""
+    lo, hi = pos[0], pos[-1]
+    cand = sorted(p + decal for p in pos[:-1])
+    out = []
+    for p in cand:
+        if p <= lo + ecart or p >= hi - ecart:
+            continue
+        if out and p - out[-1] < ecart:
+            continue
+        out.append(p)
+    return out
+
+
+def _fusion(*listes):
+    tout = sorted(set(round(p, 12) for l in listes for p in l))
+    out = []
+    for p in tout:
+        if not out or p - out[-1] > 1e-9:
+            out.append(p)
+    return out
+
+
+def _params_frac(srf, direction, c, fracs):
+    """Paramètres (dans la direction donnée) aux fractions de longueur d'arc de l'isocourbe c."""
+    dom = srf.Domain(direction)
+    uni = [dom.ParameterAt(f) for f in fracs]
+    crv = srf.IsoCurve(direction, c)
+    if crv is None or crv.GetLength() < 1e-9:
+        return uni
+    try:
+        import System
+        ts = crv.NormalizedLengthParameters(System.Array[float](list(fracs)), 1e-8)
+    except Exception:
+        ts = None
+    if ts is None or len(ts) != len(fracs):
+        return uni
+    cd = crv.Domain
+    out = [dom.ParameterAt(cd.NormalizedParameterAt(t)) for t in ts]
+    for q, f in enumerate(fracs):
+        if f <= 0.0:
+            out[q] = dom.Min
+        elif f >= 1.0:
+            out[q] = dom.Max
+    return out
+
+
 def grille(srf, opt, k=None):
-    """Nœuds de la trame : {"UV": [[(u, v)]], "W": [[(x, y)]], "ni", "nj", "Lh", "Lv"} (i le long du mur)."""
+    """Trame du mur sur la surface, dans le plan développé W (x le long du mur, y en hauteur) :
+    {"Lh", "Lv", "ni", "nj", "montants": [(a, b, i, j, court0, court1, continu)],
+     "traverses": [...], "cellules": [(i, j, [4 coins])], "lignes": [(a, b)], "W": fonction}.
+    Les montants suivent les « largeurs », les traverses les « hauteurs » ; le décalage sur n
+    rangées décale les montants d'une rangée à l'autre (ou les traverses d'une colonne à l'autre)."""
     k = k or core.unit_factor(sc.doc)
     du, dv = srf.Domain(0), srf.Domain(1)
     um, vm = _mid(srf)
@@ -311,44 +434,92 @@ def grille(srf, opt, k=None):
     if Lh < 1e-9 or Lv < 1e-9:   # isocourbe médiane dégénérée (pointe) : longueur moyenne des bords
         Lh = Lh or max(_long(srf, 0, dv.Min), _long(srf, 0, dv.Max))
         Lv = Lv or max(_long(srf, 1, du.Min), _long(srf, 1, du.Max))
-    ph, pv = opt["trameH"] * k, opt["trameV"] * k
-    ni = max(1, int(round(Lh / ph))) if ph > 0 else 1
-    nj = max(1, int(round(Lv / pv))) if pv > 0 else 1
+    marge = max(0.0, (opt.get("marge") or 0.0) * k)
+    marge = min(marge, 0.45 * min(Lh, Lv))
+    PU, mu = _modules(Lh, _suite_opt(opt, "largeurs", "trameH", k), marge)
+    PV, mv = _modules(Lv, _suite_opt(opt, "hauteurs", "trameV", k), marge)
+    n = max(1, int(opt.get("decalage") or 1))
+    par_col = n > 1 and opt.get("decalageSens", DECALE_LIGNES) == DECALE_COLONNES
+    ecart_u = 2.0 * opt.get("largeur", 0.06) * k / Lh
+    ecart_v = 2.0 * opt.get("largeur", 0.06) * k / Lv
+    if not par_col:
+        rangs = [_decale(PU, (j % n) / float(n) * mu, ecart_u) for j in range(len(PV) - 1)]
+        FU, FV = _fusion(PU, *rangs), list(PV)
+    else:
+        rangs = [_decale(PV, (i % n) / float(n) * mv, ecart_v) for i in range(len(PU) - 1)]
+        FU, FV = list(PU), _fusion(PV, *rangs)
+    FU = _fusion(FU, [0.0, 1.0])
+    FV = _fusion(FV, [0.0, 1.0])
+    iu = dict((round(f, 9), q) for q, f in enumerate(FU))
+    iv = dict((round(f, 9), q) for q, f in enumerate(FV))
     mode = opt.get("trame", TRAME_ARC)
     if mode == TRAME_PARAM:
-        us = [du.ParameterAt(i / float(ni)) for i in range(ni + 1)]
-        vs = [dv.ParameterAt(j / float(nj)) for j in range(nj + 1)]
-        UV = [[(u, v) for v in vs] for u in us]
+        Us = [du.ParameterAt(f) for f in FU]
+        Vs = [dv.ParameterAt(f) for f in FV]
+        uv_de = lambda a, b: (Us[a], Vs[b])
     elif mode == TRAME_ISO:
-        us = _iso_fracs(srf, 0, vm, ni)
-        vs = _iso_fracs(srf, 1, um, nj)
-        UV = [[(u, v) for v in vs] for u in us]
+        Us = _params_frac(srf, 0, vm, FU)
+        Vs = _params_frac(srf, 1, um, FV)
+        uv_de = lambda a, b: (Us[a], Vs[b])
     else:
-        # lignes d'égale longueur d'arc : u_i(v) partage chaque isocourbe en u en ni arcs égaux,
-        # v_j(u) chaque isocourbe en v en nj arcs égaux ; un nœud est le croisement des deux.
-        nsv = max(9, min(41, 2 * nj + 1))
-        nsu = max(9, min(41, 2 * ni + 1))
+        # lignes d'égale longueur d'arc : u_a(v) place la fraction FU[a] sur chaque isocourbe en u,
+        # v_b(u) la fraction FV[b] sur chaque isocourbe en v ; un nœud est le croisement des deux.
+        nsv = max(9, min(41, 2 * len(PV) + 1))
+        nsu = max(9, min(41, 2 * len(PU) + 1))
         vsamp = [dv.ParameterAt(s / float(nsv - 1)) for s in range(nsv)]
         usamp = [du.ParameterAt(s / float(nsu - 1)) for s in range(nsu)]
-        U = [_iso_fracs(srf, 0, v, ni) for v in vsamp]
-        V = [_iso_fracs(srf, 1, u, nj) for u in usamp]
-        UV = []
-        for i in range(ni + 1):
-            col = []
-            for j in range(nj + 1):
-                u = _interp(vsamp, U, vm, i)
-                v = _interp(usamp, V, u, j)
-                for _it in range(6):
-                    u2 = _interp(vsamp, U, v, i)
-                    v2 = _interp(usamp, V, u2, j)
-                    fini = abs(u2 - u) < 1e-9 * du.Length and abs(v2 - v) < 1e-9 * dv.Length
-                    u, v = u2, v2
-                    if fini:
-                        break
-                col.append((u, v))
-            UV.append(col)
-    W = [[(Lh * du.NormalizedParameterAt(u), Lv * dv.NormalizedParameterAt(v)) for (u, v) in col] for col in UV]
-    return {"UV": UV, "W": W, "ni": ni, "nj": nj, "Lh": Lh, "Lv": Lv}
+        U = [_params_frac(srf, 0, v, FU) for v in vsamp]
+        V = [_params_frac(srf, 1, u, FV) for u in usamp]
+
+        def uv_de(a, b):
+            u = _interp(vsamp, U, vm, a)
+            v = _interp(usamp, V, u, b)
+            for _it in range(6):
+                u2 = _interp(vsamp, U, v, a)
+                v2 = _interp(usamp, V, u2, b)
+                fini = abs(u2 - u) < 1e-9 * du.Length and abs(v2 - v) < 1e-9 * dv.Length
+                u, v = u2, v2
+                if fini:
+                    break
+            return u, v
+    cache = {}
+
+    def Wp(fu, fv):
+        cle = (iu[round(fu, 9)], iv[round(fv, 9)])
+        if cle not in cache:
+            u, v = uv_de(*cle)
+            cache[cle] = (Lh * du.NormalizedParameterAt(u), Lv * dv.NormalizedParameterAt(v))
+        return cache[cle]
+
+    montants, traverses, cellules = [], [], []
+    if not par_col:
+        for j in range(len(PV) - 1):
+            v0, v1 = PV[j], PV[j + 1]
+            for q, c in enumerate(rangs[j]):
+                montants.append((Wp(c, v0), Wp(c, v1), q + 1, j, n > 1, n > 1, False))
+            cols = [PU[0]] + rangs[j] + [PU[-1]]
+            for q in range(len(cols) - 1):
+                cellules.append((q, j, [Wp(cols[q], v0), Wp(cols[q + 1], v0), Wp(cols[q + 1], v1), Wp(cols[q], v1)]))
+        for j in range(1, len(PV) - 1):
+            pts = _fusion([PU[0], PU[-1]], rangs[j - 1], rangs[j])
+            for q in range(len(pts) - 1):
+                traverses.append((Wp(pts[q], PV[j]), Wp(pts[q + 1], PV[j]), q, j, n == 1, n == 1, n > 1))
+    else:
+        for i in range(len(PU) - 1):
+            u0, u1 = PU[i], PU[i + 1]
+            for q, r in enumerate(rangs[i]):
+                traverses.append((Wp(u0, r), Wp(u1, r), i, q + 1, True, True, False))
+            lig = [PV[0]] + rangs[i] + [PV[-1]]
+            for q in range(len(lig) - 1):
+                cellules.append((i, q, [Wp(u0, lig[q]), Wp(u1, lig[q]), Wp(u1, lig[q + 1]), Wp(u0, lig[q + 1])]))
+        for i in range(1, len(PU) - 1):
+            pts = _fusion([PV[0], PV[-1]], rangs[i - 1], rangs[i])
+            for q in range(len(pts) - 1):
+                montants.append((Wp(PU[i], pts[q]), Wp(PU[i], pts[q + 1]), i, q, False, False, True))
+    bord = [Wp(PU[0], PV[0]), Wp(PU[-1], PV[0]), Wp(PU[-1], PV[-1]), Wp(PU[0], PV[-1])]
+    return {"Lh": Lh, "Lv": Lv, "ni": len(PU) - 1, "nj": len(PV) - 1, "marge": marge,
+            "montants": montants, "traverses": traverses, "cellules": cellules, "cadre": bord,
+            "pas": min(mu * Lh, mv * Lv), "pasH": mu * Lh}
 
 
 # ----------------------------------------------------------------------------
@@ -656,7 +827,8 @@ def _region(face, srf, G, pas):
     """Région de la face dans W. Face non détourée : le rectangle de la surface."""
     Lh, Lv = G["Lh"], G["Lv"]
     eps = 1e-7 * (Lh + Lv)
-    rect = [(0.0, 0.0), (Lh, 0.0), (Lh, Lv), (0.0, Lv)]
+    m = G.get("marge") or 0.0
+    rect = [(m, m), (Lh - m, m), (Lh - m, Lv - m), (m, Lv - m)]
     if face is None or face.IsSurface:
         return _Region([rect], eps)
     du, dv = srf.Domain(0), srf.Domain(1)
@@ -683,7 +855,40 @@ def _region(face, srf, G, pas):
         (ext if exterieur else trous).append(pts)
     if not ext:
         return _Region([rect], eps)
-    return _Region(ext[:1] + trous, eps)
+    loops = ext[:1] + trous
+    if m > 0:   # marge : contour ramené dans le rectangle intérieur
+        loops = [q for q in (_dans_rect(lp, m, m, Lh - m, Lv - m) for lp in loops) if len(q) >= 3 and abs(_aire(q)) > eps]
+        if not loops:
+            return _Region([rect], eps)
+    return _Region(loops, eps)
+
+
+def _dans_rect(poly, x0, y0, x1, y1):
+    """Polygone découpé par un rectangle (Sutherland-Hodgman), sens conservé."""
+    def coupe(pts, dedans, inter):
+        out = []
+        for q in range(len(pts)):
+            a, b = pts[q - 1], pts[q]
+            if dedans(b):
+                if not dedans(a):
+                    out.append(inter(a, b))
+                out.append(b)
+            elif dedans(a):
+                out.append(inter(a, b))
+        return out
+
+    def ix(x):
+        return lambda a, b: (x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))
+
+    def iy(y):
+        return lambda a, b: (a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), y)
+    pts = list(poly)
+    for dedans, inter in ((lambda p: p[0] >= x0, ix(x0)), (lambda p: p[0] <= x1, ix(x1)),
+                          (lambda p: p[1] >= y0, iy(y0)), (lambda p: p[1] <= y1, iy(y1))):
+        if not pts:
+            break
+        pts = coupe(pts, dedans, inter)
+    return pts
 
 
 def _r(x, nd=4):
@@ -788,12 +993,12 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
     opt["surcharges"] = {"role|i|j": source} remplace la source de pièces données.
     Rend aussi les panneaux pour l'analyse de planéité : [(sommets 3D, écart)]."""
     G = grille(srf, opt, k)
-    W, ni, nj, Lh, Lv = G["W"], G["ni"], G["nj"], G["Lh"], G["Lv"]
+    ni, nj, Lh, Lv = G["ni"], G["nj"], G["Lh"], G["Lv"]
     du, dv = srf.Domain(0), srf.Domain(1)
     hw = opt["largeur"] / 2.0 * k
     forme = FORME_CINTRES if plat else opt.get("forme", FORME_TRIANGLES)
     admis = max((opt.get("ecart") or 0.0) * k, sc.doc.ModelAbsoluteTolerance if sc.doc else 1e-6)
-    region = _region(face, srf, G, min(opt["trameH"], opt["trameV"]) * k)
+    region = _region(face, srf, G, G["pas"])
     Z = rg.Vector3d(0, 0, 1)
     out, analyses = [], []
     loi = loi or loi_identite
@@ -879,24 +1084,33 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
 
     lerp = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
-    # montants et traverses intérieurs, coupés par le contour de la face
-    for i in range(1, ni):
-        for j in range(nj):
-            a, b = W[i][j], W[i][j + 1]
+    # montants et traverses intérieurs, coupés par le contour de la face. Une suite continue
+    # (traverses d'une trame décalée par rangées, montants d'une trame décalée par colonnes) est
+    # posée en tronçons bout à bout, coupés d'onglet ; l'autre famille s'arrête contre elle.
+    def familles(segs, nom, cat, role):
+        suites = {}
+        for a, b, i, j, c0, c1, continu in segs:
             for t0, t1 in region.decoupe(a, b):
                 pa, pb = lerp(a, b, t0), lerp(a, b, t1)
-                cadre(opt["montant"], pa, pb, "Montants", "montant", i, j,
-                      region.au_bord(pa), region.au_bord(pb))
-    for j in range(1, nj):
-        for i in range(ni):
-            a, b = W[i][j], W[i + 1][j]
-            for t0, t1 in region.decoupe(a, b):
-                cadre(opt["traverse"], lerp(a, b, t0), lerp(a, b, t1), "Traverses", "traverse", i, j, True, True)
+                b0, b1 = region.au_bord(pa), region.au_bord(pb)
+                if continu:
+                    suites.setdefault(j if role == "traverse" else i, []).append((pa, pb, i, j, b0, b1))
+                else:
+                    cadre(nom, pa, pb, cat, role, i, j, c0 or b0, c1 or b1)
+        for chaine in suites.values():
+            chaine.sort(key=lambda e: (e[0][0], e[0][1]) if role == "traverse" else (e[0][1], e[0][0]))
+            for q, (pa, pb, i, j, b0, b1) in enumerate(chaine):
+                lie0 = q > 0 and _proche(chaine[q - 1][1], pa, region.eps * 100)
+                lie1 = q + 1 < len(chaine) and _proche(chaine[q + 1][0], pb, region.eps * 100)
+                cadre(nom, pa, pb, cat, role, i, j, b0, b1,
+                      chaine[q - 1][0] if lie0 else None, chaine[q + 1][1] if lie1 else None)
+
+    familles(G["montants"], opt["montant"], "Montants", "montant")
+    familles(G["traverses"], opt["traverse"], "Traverses", "traverse")
 
     # cadres de bord : le long du contour, coupés aux croisements de la trame et aux angles,
     # en segments droits qui ne s'écartent pas du contour de plus d'une demi-largeur
-    lignes = [(W[i][j], W[i][j + 1]) for i in range(1, ni) for j in range(nj)] + \
-             [(W[i][j], W[i + 1][j]) for j in range(1, nj) for i in range(ni)]
+    lignes = [(e[0], e[1]) for e in G["montants"] + G["traverses"]]
     lignes = [(a, b, min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])) for a, b in lignes]
     for L, boucle in enumerate(region.loops):
         n = len(boucle)
@@ -925,7 +1139,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                     pts.append(lerp(a, b, t))
                     noeuds.append(True)
         if not any(noeuds):
-            pas = max(1, len(pts) // max(3, int(round(region_perimetre(boucle) / (opt["trameH"] * k)))))
+            pas = max(1, len(pts) // max(3, int(round(region_perimetre(boucle) / G["pasH"]))))
             for q in range(0, len(pts), pas):
                 noeuds[q] = True
         idx = [q for q in range(len(pts)) if noeuds[q]]
@@ -987,9 +1201,8 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             return
         ajoute(_panneau(nom, Q, nc, opt, k, cat, det), role, i, j, s, t, False, None, extra)
 
-    for i in range(ni):
-        for j in range(nj):
-            cell = [W[i][j], W[i + 1][j], W[i + 1][j + 1], W[i][j + 1]]
+    for i, j, cell in G["cellules"]:
+        if True:  # noqa (indentation de l'ancienne double boucle)
             etat = region.etat(cell)
             if etat == "vide":
                 continue
@@ -1012,6 +1225,10 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                     poly = _debut_bas(poly)
                 panneau(poly, nom, cat, det, role, i, j, role == "panneau", etat != "plein")
     return out, (ni + 1, nj + 1), analyses
+
+
+def _proche(a, b, eps):
+    return abs(a[0] - b[0]) <= eps and abs(a[1] - b[1]) <= eps
 
 
 def region_perimetre(pts):
@@ -1383,13 +1600,15 @@ def _apercu(srf, k):
             G = grille(srf, opt, k)
         except Exception:
             return []
-        P = [[srf.PointAt(u, v) / k for (u, v) in col] for col in G["UV"]]
-        ni, nj = G["ni"], G["nj"]
+        du, dv = srf.Domain(0), srf.Domain(1)
+        Lh, Lv = G["Lh"], G["Lv"]
+
+        def p3(q):
+            return srf.PointAt(du.ParameterAt(q[0] / Lh), dv.ParameterAt(q[1] / Lv)) / k
         out = []
-        for i in range(ni + 1):
-            out.append((rg.Polyline([rg.Point3d(p) for p in P[i]]).ToNurbsCurve(), (60, 60, 60), "apercu"))
-        for j in range(nj + 1):
-            out.append((rg.Polyline([rg.Point3d(P[i][j]) for i in range(ni + 1)]).ToNurbsCurve(), (60, 60, 60), "apercu"))
+        c = G["cadre"]
+        for a, b in [(c[q], c[(q + 1) % 4]) for q in range(4)] + [(e[0], e[1]) for e in G["montants"] + G["traverses"]]:
+            out.append((rg.Line(p3(a), p3(b)).ToNurbsCurve(), (60, 60, 60), "apercu"))
         return out
     return build
 
@@ -1424,7 +1643,43 @@ def choisir_source(doc, comp, roles):
     return None
 
 
-def commande(loi=None):
+ID_SELECTEUR = "MUR-RIDEAU"
+PREFIX = ID_SELECTEUR + ":"
+CATEGORIE = "Murs-rideaux et boiseries"
+
+
+def familles():
+    """Entrées du sélecteur de Curiosity : {catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}"""
+    lib = gdl_lib.library()
+    out = []
+    for nom, vignette in (("Mur-rideau", "Panneau MR 27"), ("Boiseries", "Panneau Boîte MR 27")):
+        part = lib.find(vignette) or lib.find("Cadre 27")
+        if part is None:
+            continue
+        out.append((nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD))
+    return {CATEGORIE: {"Murs-rideaux": out}} if out else {}
+
+
+def spec_selecteur(nom):
+    """Spec rendu au sélecteur : l'objet se pose sur une surface (« creer »), pas en un point."""
+    preset = nom if nom in PRESETS else None
+    return {"id": ID_SELECTEUR, "name": nom,
+            "creer": lambda sp, objets=None: commande(preset=preset, objets=objets)}
+
+
+def _face_preselection(doc, objets):
+    """Surface ou polysurface à une seule face sélectionnée avant la commande : (objet, face)."""
+    for oid in objets or []:
+        o = doc.Objects.FindId(System_Guid(str(oid)))
+        if o is None:
+            continue
+        b = _brep_of(o.Geometry)
+        if b is not None and b.Faces.Count == 1:
+            return o, b.Faces[0]
+    return None, None
+
+
+def commande(loi=None, preset=None, objets=None):
     doc = sc.doc
     comp = composants()
     if not comp["Cadre"] or not comp["Panneau"]:
@@ -1452,15 +1707,20 @@ def commande(loi=None):
         if not rep:
             return
         remplacer = rep.startswith("Remplacer")
+    if face is None and not mur_id and objets:
+        obj, face = _face_preselection(doc, objets)
     if face is None:
         if mur_id:
             print("Mur-rideau : surface d'origine introuvable, choisir une nouvelle surface.")
         obj, face = choisir_face(doc)
         if face is None:
             return
-    sp0 = options_spec(comp, None, doc)
+    preset = preset or (opt or {}).get("preset")
+    sp0 = options_spec(comp, None, doc, preset)
     base = core.defaults_of(sp0["tabs"], sp0["general"])
     base.update(opt or {})
+    if preset:
+        base["preset"] = preset
     if remplacer:
         src = choisir_source(doc, comp, roles)
         if not src:
@@ -1473,7 +1733,7 @@ def commande(loi=None):
         srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
     else:
         srf0 = orienter(face, base.get("inverser"), base.get("permuter"))
-        spec = options_spec(comp, _apercu(srf0, k), doc)
+        spec = options_spec(comp, _apercu(srf0, k), doc, preset)
         while True:
             vals = core.ask_options(spec, base, doc)
             if vals is None or vals == core.SWAP:
@@ -1482,8 +1742,8 @@ def commande(loi=None):
                 return
             srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
             G = grille(srf, vals, k)
-            n = (G["ni"] + 1) * (G["nj"] + 1)
-            if n <= 4000 or rs.MessageBox("La trame donne %d nœuds : continuer ?" % n, 4 | 32) == 6:
+            n = len(G["cellules"])
+            if n <= 3000 or rs.MessageBox("La trame donne %d panneaux : continuer ?" % n, 4 | 32) == 6:
                 break
             base = vals
         vals.setdefault("surcharges", base.get("surcharges") or {})

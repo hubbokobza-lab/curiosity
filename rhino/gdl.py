@@ -82,6 +82,8 @@ import gdl_vegetation_pose
 _reload(gdl_vegetation_pose)
 import gdl_vegetation
 _reload(gdl_vegetation)
+import gdl_mur_rideau
+_reload(gdl_mur_rideau)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -128,6 +130,8 @@ def _spec_du_choix(choix):
         return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith(gdl_cadre.PREFIX):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
+    if choix.startswith(gdl_mur_rideau.PREFIX):
+        return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -160,7 +164,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
+                gdl_vegetation, gdl_mur_rideau):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -188,6 +192,10 @@ def choisir_type(spec):
         rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
                       "sélectionnez-les, puis lancez Curiosity.")
         return None
+    if new.get("id") == gdl_mur_rideau.ID_SELECTEUR:
+        rs.MessageBox("« %s » ne remplace pas un objet posé : sélectionnez la surface puis lancez Curiosity."
+                      % new.get("name", ""))
+        return None
     if "maillage" in new:
         return new, False
     return new, gdl_lib.famille_of(new.get("name", "")) == fam
@@ -212,6 +220,10 @@ def main():
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
     sel = rs.SelectedObjects() or []
     gdl = []
+    if any(rs.GetUserText(o, gdl_mur_rideau.MR_ID) for o in sel):
+        gdl_mur_rideau.commande()   # pièce d'un mur-rideau : le modifier
+        return
+    surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
@@ -298,6 +310,8 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
+    elif "creer" in spec and choix.startswith(gdl_mur_rideau.PREFIX):
+        spec["creer"](spec, surfaces or None)  # mur-rideau, boiseries : sur la surface sélectionnée
     elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
         spec["creer"](spec)
     elif spec.get("mur"):
