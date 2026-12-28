@@ -84,6 +84,14 @@ import gdl_vegetation
 _reload(gdl_vegetation)
 import gdl_mur_rideau
 _reload(gdl_mur_rideau)
+import gdl_menuiserie_plan
+_reload(gdl_menuiserie_plan)
+import gdl_menuiserie_lib
+_reload(gdl_menuiserie_lib)
+import gdl_mur_hote
+_reload(gdl_mur_hote)
+import gdl_menuiserie
+_reload(gdl_menuiserie)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -132,6 +140,8 @@ def _spec_du_choix(choix):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
     if choix.startswith(gdl_mur_rideau.PREFIX):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
+    if choix.startswith(gdl_menuiserie.PREFIX):
+        return gdl_menuiserie.spec()
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -164,7 +174,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
+                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -196,6 +206,9 @@ def choisir_type(spec):
         rs.MessageBox("« %s » ne remplace pas un objet posé : sélectionnez la surface puis lancez Curiosity."
                       % new.get("name", ""))
         return None
+    if new.get("id") == gdl_menuiserie.ID:
+        rs.MessageBox("Une fenêtre se pose dans un mur : lancez Curiosity sans objet Curiosity sélectionné.")
+        return None
     if "maillage" in new:
         return new, False
     return new, gdl_lib.famille_of(new.get("name", "")) == fam
@@ -218,6 +231,7 @@ def changer_maillage(oid):
 
 def main():
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
+    gdl_menuiserie.reprendre(sc.doc)   # murs percés par des fenêtres : trous remis en face, puis suivis
     sel = rs.SelectedObjects() or []
     gdl = []
     if any(rs.GetUserText(o, gdl_mur_rideau.MR_ID) for o in sel):
@@ -276,6 +290,9 @@ def main():
         if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
             gdl_cadre.modifier(oid)
             return
+        if nom == gdl_menuiserie.ID:  # fenêtre dans un mur : le trou suit
+            gdl_menuiserie.modifier(oid)
+            return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
             if spec is None:
@@ -312,6 +329,8 @@ def main():
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
     elif "creer" in spec and choix.startswith(gdl_mur_rideau.PREFIX):
         spec["creer"](spec, surfaces or None)  # mur-rideau, boiseries : sur la surface sélectionnée
+    elif choix.startswith(gdl_menuiserie.PREFIX):
+        gdl_menuiserie.commande(surfaces)      # fenêtre : dans le mur sélectionné, ou à choisir
     elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
         spec["creer"](spec)
     elif spec.get("mur"):
