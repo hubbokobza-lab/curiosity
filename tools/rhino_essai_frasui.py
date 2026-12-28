@@ -114,7 +114,12 @@ def main():
     lay = calque(doc)
     active, vue = doc.Views.ActiveView, None
     try:
-        cas = [
+        # témoins : temoins.txt dans SORTIE (un nom par ligne) remplace les menuiseries FRA-SUI
+        temoins, liste = [], os.path.join(SORTIE, "temoins.txt")
+        if os.path.isfile(liste):
+            with io.open(liste, encoding="utf-8") as f:
+                temoins = [n.strip() for n in f if n.strip()]
+        cas = [(n, None, 0.0) for n in temoins] or [
             (E.FEN, E.fenetre(2, 1.4, codes=("op03", "op02")), 0.9),
             (E.EXT, {}, 0.0),
             (E.INT, {"a": 0.9, "b": 2.1}, 0.0),
@@ -135,7 +140,7 @@ def main():
             if spec is None:
                 dire("INTROUVABLE", nom)
                 continue
-            v = dict(reg)
+            v = gdl_core.defaults_of(spec["tabs"], spec["general"]) if reg is None else dict(reg)
             brep = gdl_mur._brep_of(mur)
             v0 = brep.GetVolume()
             r = gdl_mur.mur_solide(brep, rg.Point3d((X0 + 1.4 + 2.8 * i) * k, 0, 2.8 * k))
@@ -156,17 +161,16 @@ def main():
         vue = doc.Views.Add("essai FRA-SUI", Rhino.Display.DefinedViewportProjection.Perspective,
                             System.Drawing.Rectangle(0, 0, 1000, 500), True)
         vp = vue.ActiveViewport
-        for m in Rhino.Display.DisplayModeDescription.GetDisplayModes():
-            if m.EnglishName == "Shaded":
-                vp.DisplayMode = m
+        mode = Rhino.Display.DisplayModeDescription.GetDisplayMode(Rhino.Display.DisplayModeDescription.ShadedId)
+        vp.DisplayMode = mode
         vp.ConstructionGridVisible = vp.ConstructionAxesVisible = vp.WorldAxesVisible = False
         c = bb.Center
         for suffixe, dy in (("exterieur", -1), ("interieur", 1)):
-            vp.SetCameraLocations(c, rg.Point3d(c.X - 4.5 * k * dy, c.Y + dy * 13 * k, 2.6 * k))
+            vp.SetCameraLocations(c, rg.Point3d(c.X - 3.5 * k * dy, c.Y + dy * 12 * k, 2.8 * k))
             vp.ZoomBoundingBox(bb)
             vue.Redraw()
-            bmp = vue.CaptureToBitmap(System.Drawing.Size(2000, 800))
-            bmp.Save(os.path.join(SORTIE, "frasui_%s.png" % suffixe))
+            bmp = vue.CaptureToBitmap(System.Drawing.Size(2400, 1200), mode)
+            bmp.Save(os.path.join(SORTIE, ("temoins_%s.png" if temoins else "frasui_%s.png") % suffixe))
             dire("capture", suffixe)
     finally:
         if vue is not None:

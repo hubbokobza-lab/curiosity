@@ -60,9 +60,18 @@ La pose reprend `rhino/gdl_mur.py` : clic sur la face du mur, allège, percement
 - le cadre en retrait de 10 cm depuis la face cliquée, qui est donc la face extérieure (0 pour la Porte
   intérieure).
 
-**Pas encore vu dans Rhino** : le 28/12, Rhino était réservé puis gelé par une autre session. L'essai est
-prêt (`tools/rhino_essai_frasui.py` : cinq menuiseries dans un mur de 14 m, deux captures, nettoyage
-par identifiants).
+Vu dans Rhino 9.2 le 28/12, dans un mur de 30 cm : fenêtre à 2 vantaux (1,40 × 1,25 m), porte extérieure,
+porte intérieure (0,90 × 2,10 m), anse de panier et trapézoïdale. Les cinq se posent en 1,4 à 4,2 s et percent le
+mur, qui reste un solide valide ; aucune pièce invalide. Captures : `travail/revue/fenetres-portes/frasui_exterieur.png`
+et `frasui_interieur.png` (hors git).
+
+Le premier passage avait échoué sur trois des cinq : le trou d'une porte s'arrêtait exactement au pied du mur, et
+Rhino rendait un mur ouvert que les percements suivants refusaient. Le trou descend maintenant 2 cm plus bas, et
+un mur solide n'est remplacé que par un solide.
+
+Restent visibles : le vitrage n'est pas transparent (couleurs de calque, pas de matière), et la tête de l'anse de
+panier est à facettes, comme les courbes GDL à leur résolution par défaut. Les faces isolées dans les vantaux
+(8 par vantail) viennent des objets eux-mêmes (`PLANE`), pas d'un défaut.
 
 ## 5. Proposition d'outil (rien n'est codé)
 

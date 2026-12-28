@@ -123,19 +123,25 @@ def repere(origine, n):
     return rg.Transform.ChangeBasis(rg.Plane(origine, u, n), rg.Plane.WorldXY)
 
 
-def volume_ouverture(values, epaisseur, k):
-    """Boîte d'ouverture dans le repère du bloc (unités du document), un peu plus épaisse que le mur."""
+def volume_ouverture(values, epaisseur, k, pied=None):
+    """Boîte d'ouverture dans le repère du bloc (unités du document), un peu plus épaisse que le mur ;
+    prolongée sous le pied du mur si elle s'y arrête (voir volumes_trous)."""
     lg = float(values.get("ac_wallhole_width") or values.get("A") or values.get("a") or 1.0) * k
     ht = float(values.get("ac_wallhole_height") or values.get("B") or values.get("b") or 1.0) * k
     m = 0.01 * k
-    box = rg.Box(rg.Plane.WorldXY, rg.Interval(-lg / 2, lg / 2), rg.Interval(-epaisseur - m, m), rg.Interval(0, ht))
+    box = rg.Box(rg.Plane.WorldXY, rg.Interval(-lg / 2, lg / 2), rg.Interval(-epaisseur - m, m), rg.Interval(-0.02 * k if pied is not None and abs(pied) < 0.005 else 0, ht))
     return box.ToBrep()
 
 
-def volumes_trous(trous, k):
-    """Trous décrits par l'objet (gdl.scene.ouvertures) -> solides dans le repère du bloc."""
+def volumes_trous(trous, k, pied=None):
+    """Trous décrits par l'objet (gdl.scene.ouvertures) -> solides dans le repère du bloc.
+    pied (m) : hauteur du pied du mur dans ce repère ; un trou qui s'y arrête est prolongé dessous, sinon
+    sa base se confond avec la face inférieure du mur et la soustraction rend un mur ouvert."""
     out = []
     for pts, z0, z1 in trous:
+        bas = min(y for (_x, y) in pts)
+        if pied is not None and abs(bas - pied) < 0.005:
+            pts = [(x, y - 0.02 if y - bas < 1e-6 else y) for (x, y) in pts]
         base = [rg.Point3d(x * k, -z0 * k, y * k) for (x, y) in pts]
         srf = rg.Surface.CreateExtrusion(rg.PolylineCurve(base + [base[0]]), rg.Vector3d(0, -(z1 - z0) * k, 0))
         b = srf.ToBrep().CapPlanarHoles(sc.doc.ModelAbsoluteTolerance) if srf else None
@@ -157,6 +163,27 @@ def _calque_ouvertures(doc):
     return idx
 
 
+def _soustraire(mur, trous, tol, solide):
+    """Mur moins les volumes, un par un, sinon leur réunion ; None si le résultat n'est pas un seul volume sain."""
+    def bon(res):
+        return bool(res) and len(res) == 1 and res[0].IsValid and (res[0].IsSolid or not solide)
+
+    brep = mur
+    for trou in trous:
+        res = rg.Brep.CreateBooleanDifference(brep, trou, tol)
+        if not bon(res):
+            break
+        brep = res[0]
+    else:
+        return brep
+    union = rg.Brep.CreateBooleanUnion(trous, tol) if len(trous) > 1 else None
+    if union:
+        res = rg.Brep.CreateBooleanDifference([mur], list(union), tol)
+        if bon(res):
+            return res[0]
+    return None
+
+
 def percer(doc, mur_id, trous):
     """Perce le mur (solide) d'un ou plusieurs volumes ; renvoie True si le mur a été remplacé."""
     if isinstance(trous, rg.Brep):
@@ -165,11 +192,10 @@ def percer(doc, mur_id, trous):
     if brep is None:
         return False
     tol = doc.ModelAbsoluteTolerance
-    for trou in trous:
-        res = rg.Brep.CreateBooleanDifference(brep, trou, tol)
-        if not res or len(res) != 1 or not res[0].IsValid:
-            return False
-        brep = res[0]
+    solide = brep.IsSolid
+    brep = _soustraire(brep, trous, tol, solide)
+    if brep is None:
+        return False
     if len(trous) > 1:
         brep.MergeCoplanarFaces(tol)
     return doc.Objects.Replace(mur_id, brep)
@@ -272,8 +298,12 @@ def poser(spec, values=None, mur=None, allege=None, inverse=False, retrait=None)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec, values)
     oid = doc.Objects.AddInstanceObject(idx, xf, attr)
-    trous = volumes_trous(spec["trous"](values, e / k, retrait), k) if frasui else []
-    trous = trous or [volume_ouverture(values, e, k)]
+    trous = []
+    mur_brep = _brep_of(mur_id) if mur_id is not None else None
+    pied = None if mur_brep is None else (mur_brep.GetBoundingBox(True).Min.Z - o.Z - allege) / k
+    if frasui:
+        trous = volumes_trous(spec["trous"](values, e / k, retrait), k, pied)
+    trous = trous or [volume_ouverture(values, e, k, pied)]
     for trou in trous:
         trou.Transform(xf)
         if trou.SolidOrientation == rg.BrepSolidOrientation.Inward:
