@@ -22,6 +22,7 @@ Y profondeur avec l'avant en y = 0, Z hauteur, maillages fermés, trois niveaux 
 Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
 """
 from __future__ import division, print_function, absolute_import
+import io
 import math
 import Rhino.Geometry as rg
 import os
@@ -31,7 +32,7 @@ from gdl_mobilier import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp4"
+VERSION = "mobp5"
 
 CHROME = (196, 200, 204)
 CUIR_NOIR = (34, 34, 36)
@@ -554,19 +555,31 @@ def table_cannelee(dims, reglages):
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
 
 
+_COPIES = {}
+
+
 def image_locale(nom):
     """Copie de l'image sur le poste, à côté des objets téléchargés : les fichiers Rhino la retrouvent
-    sans accès au dossier du module. À défaut, l'image du module."""
+    sans accès au dossier du module. À défaut, l'image du module.
+
+    Le nom porte l'empreinte du contenu : une image redessinée ne remplace pas celle des anciens fichiers."""
+    if nom in _COPIES and os.path.exists(_COPIES[nom]):
+        return _COPIES[nom]
     source = os.path.join(IMAGES, nom)
     try:
-        import shutil
+        import hashlib
         import gdl_sync
+        with io.open(source, "rb") as f:
+            contenu = f.read()
         d = os.path.join(gdl_sync.dossier(), "textures")
         if not os.path.isdir(d):
             os.makedirs(d)
-        copie = os.path.join(d, nom)
-        if not os.path.exists(copie) or (os.path.exists(source) and os.path.getsize(copie) != os.path.getsize(source)):
-            shutil.copyfile(source, copie)
+        base, ext = os.path.splitext(nom)
+        copie = os.path.join(d, "%s_%s%s" % (base, hashlib.md5(contenu).hexdigest()[:8], ext))
+        if not os.path.exists(copie) or os.path.getsize(copie) != len(contenu):
+            with io.open(copie, "wb") as f:
+                f.write(contenu)
+        _COPIES[nom] = copie
         return copie
     except Exception:
         return source
@@ -602,6 +615,9 @@ def materiau(doc, rgb):
             t = Rhino.DocObjects.Texture()
             t.FileName = image_locale(image)
             m.SetTexture(t, Rhino.DocObjects.TextureType.PBR_BaseColor)
+            # Pour un fichier transmis : l'image entre dans la table du document. Rhino la ressort alors
+            # dans un dossier propre à chaque ouverture ; sans cela, le bois est noir dès la deuxième.
+            doc.Bitmaps.AddBitmap(t.FileName, True)
         except Exception as ex:              # sans image, il reste la couleur unie
             print("texture de bois indisponible : %s" % ex)
     return doc.Materials.Add(m)
