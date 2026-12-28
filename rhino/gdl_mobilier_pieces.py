@@ -497,7 +497,8 @@ def materiau(doc, rgb):
     import Rhino
     nom, metal, rugosite, opacite, lumiere = fiche
     nom = u"Curiosity - " + (nom if isinstance(nom, type(u"")) else nom.decode("utf-8"))
-    for m in doc.Materials:                  # Materials.Find ne retrouve pas ces noms : un doublon par pièce
+    # Rhino recopie ensuite le matériau pour chaque morceau du bloc ; le panneau Matériaux n'en montre qu'un par nom
+    for m in doc.Materials:
         if not m.IsDeleted and m.Name == nom:
             return m.Index
     m = Rhino.DocObjects.Material()
