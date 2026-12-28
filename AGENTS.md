@@ -4,7 +4,7 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
-Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** et un **import IFC**. Depuis la 0.5 (branche `light`), la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
+Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** et un **import IFC**. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
 
@@ -14,7 +14,7 @@ Le dépôt a trois étages. **Regarder la bonne branche avant de conclure qu'une
 |---|---|---|
 | `main` | Ce qui est publié ou en cours de publication : interpréteur, bibliothèque, sélecteur, plugin, et depuis le 28/12/2026 tous les générateurs de `recette` (plugin 0.4.0). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
 | `recette` | `main` plus les branches de travail réunies, pour tout essayer d'un coup avant de fusionner dans `main`. | Reconstruite par fusion des branches ; ne pas y développer directement. |
-| `light` | Version légère (0.5.0) : `main` et `catalogue`, sans la bibliothèque Archicad dans le sélecteur. | Attend l'accord de l'éditeur pour rejoindre `main`. |
+| `light` | Version légère (0.5.0) : `main` et `catalogue`, sans la bibliothèque Archicad dans le sélecteur. | Destinée à `main` (accord de l'éditeur du 28/12/2026). |
 | une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `ifc`, `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche, puis est fusionné dans `recette`. |
 
 État au 28/12/2026 : `recette` et `ifc` sont fusionnées dans `main` ; le plugin 0.4.0 est sur le serveur de test du Gestionnaire de paquets, pas encore public ; presque rien n'a été essayé à la main (voir `diag.html`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; le lien « l'objet suit sa courbe » n'existe que sur `escaliers` ; `tables` et `armoire` ne sont pas commencées ; le mobilier de `catalogue` n'est pas dans `recette`.

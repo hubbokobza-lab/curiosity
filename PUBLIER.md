@@ -19,9 +19,19 @@ Dépôt public : https://github.com/hubbokobza-lab/curiosity
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
 3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et `LICENCE.md`.
 
-## 2. Release des pièces (version légère, 0.5) : à faire
+## 2. Release des pièces d'Archicad (0.5 et suivants)
 
-Tant qu'aucune Release `pieces-…` n'existe, la cuisine, le garde-corps et le mur-rideau préviennent qu'il leur manque des pièces sur un poste neuf. **La publier avant le paquet 0.5.0.**
+La cuisine, le garde-corps et le mur-rideau assemblent 46 objets d'Archicad et leurs 87 macros. `tools/pieces.py` en fait l'inventaire et l'archive (`dist/pieces.zip`, 2,5 Mo) ; il ne publie rien. À relancer dès qu'un générateur emploie un objet de plus.
+
+**Ne jamais publier cette archive sous le préfixe `objets-` ni sous le nom `objets.zip`.** Les plugins 0.3 et 0.4 prennent la dernière Release `objets-…` qui contient `objets.zip` : ils remplaceraient leur bibliothèque complète par ces quelques pièces. Le plugin 0.5 cherche `pieces-…` et `pieces.zip`. **Ne pas supprimer la dernière Release `objets-…`** tant que ces versions sont utilisées.
+
+Sans Release `pieces-…`, les trois outils préviennent, sur un poste neuf, qu'il leur manque des pièces : la publier avant le paquet.
+
+### Ordre pour la 0.5.0
+
+Depuis le dossier principal (celui qui contient `hsf/`), sur `main` à jour. Si l'archive change le même jour, ajouter `-2` au nom de la Release.
+
+1. Contrôler, puis construire l'archive :
 
 ```bash
 python3 -B tools/pieces.py --verifier
@@ -31,13 +41,27 @@ python3 -B tools/pieces.py --verifier
 python3 -B tools/pieces.py --archive
 ```
 
-La première commande donne l'inventaire par outil et compare la bibliothèque réduite à la complète ; la seconde construit `dist/pieces.zip` (46 objets, 87 macros). Aucune ne publie. Pour publier, avec la date du jour :
+2. La publier :
 
 ```bash
-gh release create pieces-AAAA.MM.JJ dist/pieces.zip --latest=false --title "Pièces d'Archicad" --notes "Objets Archicad (c) GRAPHISOFT, CC BY 4.0"
+gh release create pieces-2026.12.28 dist/pieces.zip --repo hubbokobza-lab/curiosity --target main --latest=false --title "Pièces d'Archicad 2026.12.28" --notes "Pièces employées par la cuisine, le garde-corps et le mur-rideau de Curiosity 0.5. Objets Archicad (c) GRAPHISOFT, CC BY 4.0, convertis en HSF."
 ```
 
-Le plugin 0.5 ne lit que les Releases `pieces-`, le 0.4 que les `objets-` : les deux peuvent coexister. Un poste qui a déjà la bibliothèque complète s'en sert et ne télécharge rien. Relancer l'outil dès qu'un générateur emploie une nouvelle pièce.
+3. Vérifier que `objets-2026.12.04-2` est toujours là avec `objets.zip`, et que la nouvelle contient `pieces.zip` :
+
+```bash
+gh api "repos/hubbokobza-lab/curiosity/releases?per_page=20" --jq '.[] | .tag_name + " : " + ([.assets[].name] | join(", "))'
+```
+
+4. Paquet sur le serveur de test, essai dans Rhino, puis publication pour tous (section 3) :
+
+```bash
+tools/paquet.sh --test
+```
+
+```bash
+tools/paquet.sh --public
+```
 
 ## 2 bis. Release des objets (0.4 et précédents, fait le 04/12/2026)
 

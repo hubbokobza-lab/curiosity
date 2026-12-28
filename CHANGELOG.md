@@ -4,11 +4,11 @@ Les changements de Curiosity visibles par un utilisateur de Rhino : commandes, f
 
 Deux sortes de versions :
 - **le plugin** (`0.3.0`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
-- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/curiosity/releases) et téléchargés seuls par le plugin.
+- **les données**, publiées dans les [versions du dépôt](https://github.com/hubbokobza-lab/curiosity/releases) et téléchargées seules par le plugin : `pieces-AAAA.MM.JJ` depuis la 0.5, `objets-AAAA.MM.JJ` (bibliothèque complète) pour la 0.4 et les précédentes.
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## Plugin 0.5.0 (2026-12-28, branche `light`, non publié)
+## Plugin 0.5.0 (2026-12-28)
 
 Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad, mais ses outils de dessin et son propre mobilier.
 
@@ -19,7 +19,7 @@ Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad
 ### Modifié
 - **Plus de téléchargement au premier lancement** (52 Mo, 175 Mo une fois dépliés). La cuisine, le garde-corps et le mur-rideau assemblent encore 46 pièces d'Archicad : une archive de 2,5 Mo, téléchargée à la première utilisation de l'un d'eux. Si elle manque, l'outil le dit ; le reste fonctionne sans.
 - **Dispositions** (tables, salons, chambre, bureaux) : elles placent le mobilier de Curiosity au lieu de celui d'Archicad. Le poste PMR, les écrans et les cloisons de bureau n'ont pas d'équivalent et disparaissent.
-- Un poste où la bibliothèque complète est déjà installée continue de s'en servir, sans rien télécharger.
+- Un poste où la bibliothèque complète est déjà installée continue de s'en servir, sans rien télécharger. Les versions 0.3 et 0.4 continuent de trouver leur archive : la nouvelle porte un autre nom.
 
 ### Retiré du sélecteur
 - Tous les objets de la bibliothèque Archicad, **portes et fenêtres comprises** (« Fenêtre dans un mur » reste), les modèles Poly Haven, les lampes Rivage et le fauteuil porté à la main. Le code reste : `CURIOSITY_ARCHICAD=1` les remontre sur un poste qui a la bibliothèque. Un objet déjà posé garde sa géométrie ; pour rouvrir ses réglages, il faut cette bibliothèque.
@@ -27,7 +27,7 @@ Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad
 ### Corrigé
 - Sur Mac, les outils lancés par IronPython (Rhino 7) rangeaient leurs données dans `~/.curiosity` au lieu de `~/Library/Application Support/Curiosity`.
 
-Vérifié par script dans Rhino 9 sur Mac (Python 3 et IronPython). Non essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+Vérifié par script dans Rhino 9 sur Mac (Python 3 et IronPython), avec les fichiers rangés comme dans le paquet. Non essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
 
 ## Plugin 0.4.1 (2026-12-28, serveur de test)
 
