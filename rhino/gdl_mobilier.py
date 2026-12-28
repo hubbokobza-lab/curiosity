@@ -31,7 +31,7 @@ import Rhino.Geometry as rg
 
 ID = "MOBILIER"
 PREFIX = ID + ":"
-VERSION = "mob2"
+VERSION = "mob3"
 DETAILS = [("silhouette", "Silhouette"), ("intermediaire", "Intermédiaire"), ("complet", "Complet")]
 
 BOIS_FONCE = (74, 46, 30)      # hêtre courbé teinté
@@ -398,8 +398,9 @@ def fauteuil_club(dims, reglages):
 
     # pieds tournés, légèrement fuselés ; ceux de l'arrière rentrés sous l'arrondi du dos
     cp = 6 if det == "silhouette" else f["cotes"]
-    for x, y in ((0.09, 0.09), (A - 0.09, 0.09), (0.19, B - 0.12), (A - 0.19, B - 0.12)):
-        pts = [rg.Point3d(x, y, z0 * i / 4.0) for i in range(5)]
+    for x, y in ((0.10, 0.13), (A - 0.10, 0.13), (0.19, B - 0.12), (A - 0.19, B - 0.12)):
+        # ils montent de 9 cm dans la caisse, dont le dessous est arrondi
+        pts = [rg.Point3d(x, y, z0 * i / 3.0) for i in range(4)] + [rg.Point3d(x, y, z0 + 0.09)]
         out.append((tube(pts, [0.017, 0.019, 0.022, 0.024, 0.024], cp), PIED_FONCE, "solid"))
 
     # chemin en U : montée le long de l'accoudoir gauche, dos en arc large, descente à droite
