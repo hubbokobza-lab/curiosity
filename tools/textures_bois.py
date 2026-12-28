@@ -63,4 +63,5 @@ if __name__ == "__main__":
     fil("noyer_fonce_fil.jpg", 83, 44, (114, 74, 48), (64, 39, 25), 0.26)
     fil("chene_dore_fil.jpg", 97, 52, (190, 146, 98), (128, 88, 52), 0.20)
     fil("bois_noirci_fil.jpg", 103, 56, (62, 48, 40), (30, 22, 18), 0.22)
+    fil("teck_fil.jpg", 127, 50, (243, 211, 164), (203, 160, 112), 0.22)
     ramages("noyer_ramages.jpg", 37, (190, 148, 102), (98, 60, 36))

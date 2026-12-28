@@ -150,6 +150,7 @@ if __name__ == "__main__":
     cuir("cuir_noir.jpg", 151, (48, 48, 50), (16, 16, 17), 0.05)
     cuir("cuir_anthracite.jpg", 151, (84, 86, 87), (44, 46, 47), 0.04)
     toile("toile_ecrue.jpg", 231, (236, 228, 215), (204, 193, 177), 0.10)
+    toile("toile_sable.jpg", 271, (213, 187, 140), (180, 153, 107), 0.08)
     corde("corde_tressee.jpg", 241, (226, 204, 168), (156, 130, 94))
     toile("laine_anthracite.jpg", 251, (94, 95, 98), (50, 50, 53), 0.12, 512)
     velours("velours_taupe.jpg", 261, (186, 172, 153), (92, 80, 66))
