@@ -42,6 +42,8 @@ import gdl_fenetre
 _reload(gdl_fenetre)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
+import gdl_mur_rideau
+_reload(gdl_mur_rideau)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -58,8 +60,9 @@ def spec_of(module_name):
 def _familles():
     """Objets de la bibliothèque, modèles figés et garde-corps assemblés (catégorie Garde-corps)."""
     fams = gdl_lib.familles()
-    for cat, f in gdl_garde_corps.familles().items():
-        fams.setdefault(cat, {}).update(f)
+    for mod in (gdl_garde_corps, gdl_mur_rideau):
+        for cat, f in mod.familles().items():
+            fams.setdefault(cat, {}).update(f)
     return fams
 
 
@@ -67,6 +70,8 @@ def _spec_du_choix(choix):
     """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
     if choix.startswith(gdl_garde_corps.PREFIX):
         return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
+    if choix.startswith(gdl_mur_rideau.PREFIX):
+        return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith("MAIN:"):
         return spec_of(REGISTRE[choix[5:]])
     if choix.startswith(gdl_lib.MAILLAGE):
@@ -87,8 +92,9 @@ def choisir_type(spec):
     new = _spec_du_choix(choix)
     if new is None:
         return None
-    if "creer" in new:  # un garde-corps se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps se pose le long d'une courbe : lancez Curiosity sans sélection.")
+    if "creer" in new:  # garde-corps (le long d'une courbe), mur-rideau (sur une surface)
+        rs.MessageBox("« %s » ne remplace pas un objet posé : lancez Curiosity sans sélection "
+                      "(ou en sélectionnant la surface pour un mur-rideau)." % new.get("name", ""))
         return None
     if "maillage" in new:
         return new, False
@@ -112,6 +118,22 @@ def changer_maillage(oid):
 
 def main():
     sel = rs.SelectedObjects() or []
+    if any(rs.GetUserText(o, gdl_mur_rideau.MR_ID) for o in sel):
+        gdl_mur_rideau.commande()   # pièce d'un mur-rideau : le modifier
+        return
+    surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
+    if sel and surfaces and len(surfaces) == len(sel):
+        # surface ou mur sélectionné : le sélecteur, puis un mur-rideau (ou des boiseries) dessus
+        choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir",
+                                gdl_mur_rideau.CATEGORIE)
+        if not choix:
+            return
+        spec = _spec_du_choix(choix)
+        if spec is not None and choix.startswith(gdl_mur_rideau.PREFIX):
+            spec["creer"](spec, surfaces)
+        elif spec is not None:
+            rs.MessageBox("Sur une surface sélectionnée, Curiosity pose un mur-rideau ou des boiseries.")
+        return
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
         if not gdl:
@@ -147,7 +169,7 @@ def main():
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
-    elif "creer" in spec:  # objet posé autrement qu'en un point (garde-corps : le long d'une courbe)
+    elif "creer" in spec:  # objet posé autrement qu'en un point (garde-corps, mur-rideau)
         spec["creer"](spec)
     else:
         gdl_core.create_object(spec)
