@@ -50,6 +50,9 @@ LINGE = (240, 238, 233)                      # draps et oreillers
 CUIR_ANTHRACITE = (66, 68, 69)               # cuir satiné
 CHENE_BRUT = (172, 141, 104)                 # chêne brossé, un peu gris
 TOILE_ECRUE = (226, 217, 203)
+PAILLE = (208, 184, 146)                     # corde tressée
+TISSU_ANTHRACITE = (74, 76, 80)
+VELOURS_TAUPE = (142, 129, 112)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -92,10 +95,13 @@ MATERIAUX = {
     CUIR_ANTHRACITE: ("Cuir anthracite", 0.0, 1.0, 1.0, 0.0),
     CHENE_BRUT: ("Chêne brossé", 0.0, 0.88, 1.0, 0.0),
     TOILE_ECRUE: ("Toile écrue", 0.0, 1.0, 1.0, 0.0),
+    PAILLE: ("Corde tressée", 0.0, 1.0, 1.0, 0.0),
+    TISSU_ANTHRACITE: ("Laine anthracite", 0.0, 1.0, 1.0, 0.0),
+    VELOURS_TAUPE: ("Velours taupe", 0.0, 1.0, 1.0, 0.0),
 }
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
-REFLET = {VELOURS: 0.0, VELOURS_FRONCE: 0.0, TOILE_ECRUE: 0.0, CUIR_ANTHRACITE: 0.25}
+REFLET = {TISSU_ANTHRACITE: 0.0, VELOURS_TAUPE: 0.0, PAILLE: 0.0, VELOURS: 0.0, VELOURS_FRONCE: 0.0, TOILE_ECRUE: 0.0, CUIR_ANTHRACITE: 0.25}
 
 # Images : fichier, côté réel couvert (en mètres), sens.
 # "long" : le fil suit la plus grande dimension du morceau ; "droit" : à la verticale, ou en profondeur à plat.
@@ -121,6 +127,9 @@ TEXTURES = {
     CUIR_ANTHRACITE: ("cuir_anthracite.jpg", 0.40, "droit"),
     CHENE_BRUT: ("chene_brut_fil.jpg", 1.0, BOIS),
     TOILE_ECRUE: ("toile_ecrue.jpg", 0.50, "droit"),
+    PAILLE: ("corde_tressee.jpg", 1.0, "droit"),
+    TISSU_ANTHRACITE: ("laine_anthracite.jpg", 0.30, "droit"),
+    VELOURS_TAUPE: ("velours_taupe.jpg", 0.45, "droit"),
     CANNAGE: ("cannage.jpg", 0.11, "droit"),
     TRAVERTIN: ("travertin.jpg", 0.80, "droit"),
     INOX: ("inox_brosse.jpg", 0.25, BOIS),

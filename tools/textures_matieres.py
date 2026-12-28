@@ -96,6 +96,21 @@ def cuir(nom, graine, clair, fonce, patine, n=1024, k=150):
            clair, fonce, 5)
 
 
+def corde(nom, graine, clair, fonce, n=768, brins=56):
+    """Une assise entière : corde parallèle aux quatre bords, qui se croise sur les diagonales."""
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
+    cote = np.abs(x) > np.abs(y)
+    d = np.where(cote, np.abs(x), np.abs(y))         # distance au centre : les brins suivent le bord
+    b = d * brins / 2.0
+    al = np.random.RandomState(graine).randn(4, brins)
+    pan = np.where(cote, np.where(x > 0, 0, 1), np.where(y > 0, 2, 3))
+    v = 0.30 + 0.42 * np.abs(b % 1.0 * 2 - 1) ** 3 + 0.06 * al[pan, np.floor(b).astype(int) % brins]
+    le_long = np.where(cote, y, x)
+    v = v + 0.05 * np.sin(2 * np.pi * (le_long * 90 + b * 0.5)) + 0.04 * bruit(n, graine + 1, 2, 2)
+    v = v + 0.22 * np.exp(-(np.abs(np.abs(x) - np.abs(y)) / 0.012) ** 2)
+    ecrire(nom, v, clair, fonce, 5)
+
+
 def cannage(nom, graine, clair, fonce, n=512, mailles=8):
     """Cannage à trous octogonaux : brins doubles dans les deux sens, brins en biais aux angles."""
     y, x = np.mgrid[0:n, 0:n] * mailles / float(n)
@@ -135,6 +150,9 @@ if __name__ == "__main__":
     cuir("cuir_noir.jpg", 151, (48, 48, 50), (16, 16, 17), 0.05)
     cuir("cuir_anthracite.jpg", 151, (84, 86, 87), (44, 46, 47), 0.04)
     toile("toile_ecrue.jpg", 231, (236, 228, 215), (204, 193, 177), 0.10)
+    corde("corde_tressee.jpg", 241, (226, 204, 168), (156, 130, 94))
+    toile("laine_anthracite.jpg", 251, (94, 95, 98), (50, 50, 53), 0.12, 512)
+    velours("velours_taupe.jpg", 261, (186, 172, 153), (92, 80, 66))
     cannage("cannage.jpg", 161, (222, 190, 134), (70, 50, 30))
     travertin("travertin.jpg", 171, (234, 222, 202), (158, 134, 104))
     brosse("inox_brosse.jpg", 181, (196, 197, 195), (160, 161, 159))

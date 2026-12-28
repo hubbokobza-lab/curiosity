@@ -32,15 +32,15 @@ from gdl_matieres import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE, ha
 
 ID = "MOBILIER"
 PREFIX = ID + ":"
-VERSION = "mob5"
+VERSION = "mob7"
 DETAILS = [("silhouette", "Silhouette"), ("intermediaire", "Intermédiaire"), ("complet", "Complet")]
 
 
 # côtés des tubes, points par mètre le long des bois courbés, densité SubD (0 : la cage)
 FINESSE = {
     "silhouette": {"cotes": 6, "densite_lin": 40, "subd": 0},
-    "intermediaire": {"cotes": 10, "densite_lin": 120, "subd": 2},
-    "complet": {"cotes": 16, "densite_lin": 260, "subd": 3},
+    "intermediaire": {"cotes": 10, "densite_lin": 60, "subd": 2},
+    "complet": {"cotes": 12, "densite_lin": 100, "subd": 2},
 }
 
 
