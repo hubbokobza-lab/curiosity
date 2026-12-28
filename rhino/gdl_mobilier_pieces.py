@@ -34,7 +34,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp17"
+VERSION = "mobp18"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -2159,10 +2159,10 @@ def bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, pose):
         q = [2.0 * i / n - 1 for i in t]
         d = [0.0, 0.0, 0.0]
         for k in range(3):
-            if abs(q[k]) == 1:
+            if abs(q[k]) == 1 and (k < 2 or q[k] > 0):          # le dessous reste plan
                 a, b = q[(k + 1) % 3], q[(k + 2) % 3]
                 fa, fb = 1 - a * a, 1 - b * b
-                d[k] = q[k] * (gonfle * (fa * fb) ** 0.6 - creux * (fa * b ** 4 + fb * a ** 4))
+                d[k] = q[k] * (gonfle * (fa * fb) ** 0.6 - (creux if k == 2 else 0.3 * creux) * (fa * b ** 4 + fb * a ** 4))
         return pose((x0 + x1) / 2.0 + q[0] * (x1 - x0) / 2.0 + d[0], (y0 + y1) / 2.0 + q[1] * (y1 - y0) / 2.0 + d[1],
                     max(z0, (z0 + z1) / 2.0 + q[2] * (z1 - z0) / 2.0 + d[2]))
 
@@ -2218,26 +2218,36 @@ def facade(x0, x1, z0, z1, y, ep, prise, n):
 # Méridienne
 # ----------------------------------------------------------------------------
 def meridienne(dims, reglages):
-    """Assise profonde posée au sol, dossier au fond, un seul accoudoir court ; passepoils aux arêtes."""
+    """Assise profonde posée au sol, dossier au fond et un seul accoudoir, assemblés en coupe d'onglet ;
+    l'accoudoir file sur 1,08 m depuis l'arrière ; passepoils saillants aux arêtes."""
     rg_ = reglages or {}
     det, _f = _finesse(rg_)
     A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
     droite = rg_.get("cote") == "droite"
-    n = {"silhouette": 2, "intermediaire": 6, "complet": 10}[det]
+    n = {"silhouette": 2, "intermediaire": 6, "complet": 12}[det]
     out = []
 
     def poser(x, y, z):
         return rg.Point3d(A - x if droite else x, y, z)
 
-    def garnir(x0, x1, y0, y1, z0, z1, gonfle, creux):
-        m, coutures = bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, poser)
+    def garnir(x0, x1, y0, y1, z0, z1, gonfle, creux, pose=poser):
+        m, coutures = bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, pose)
         out.append((m, LIN, "solid"))
         if det == "complet":
             for l, ferme in coutures:
-                out.append((tube(l, 0.0030, 5, ferme), LIN, "solid"))
-    garnir(0.012, A - 0.012, 0.012, B - 0.010, 0.0, 0.415, 0.016, 0.009)
-    garnir(0.020, A - 0.020, B - 0.270, B - 0.004, 0.360, H - 0.010, 0.016, 0.009)
-    garnir(0.004, 0.300, B - 0.780, B - 0.262, 0.360, H - 0.010, 0.014, 0.007)
+                out.append((tube(l, 0.0050, 5, ferme), LIN, "solid"))
+    ep, long_ = 0.300, 1.080
+
+    def dossier(x, y, z):                    # bout gauche coupé d'onglet
+        c = max(0.0, min(ep, B - y))
+        return poser(c + x * (A - c) / A, y, z)
+
+    def accoudoir(x, y, z):                  # bout arrière coupé d'onglet
+        y0 = B - long_
+        return poser(x, y0 + (y - y0) * (long_ - max(0.0, min(ep, x))) / long_, z)
+    garnir(0.006, A - 0.006, 0.006, B - 0.006, 0.0, 0.420, 0.020, 0.028)
+    garnir(0.0, A - 0.016, B - ep, B - 0.010, 0.385, H, 0.016, 0.026, dossier)
+    garnir(0.016, ep, B - long_, B, 0.385, H, 0.016, 0.022, accoudoir)
     return out
 
 
@@ -3078,7 +3088,8 @@ def spec(cle):
         gen = [P("largeur", "Couchage", "choice", "160", options=[(q, q + " cm") for q in ("90", "140", "160", "180")]),
                P("tete", "Tête de lit", "choice", "garnie", options=[("garnie", "Garnie"), ("bois", "Bois"), ("sans", "Sans")])]
     elif cle == "meridienne":
-        gen = [P("cote", "Accoudoir", "choice", "gauche", options=[("gauche", "À gauche"), ("droite", "À droite")])]
+        gen = [P("cote", "Accoudoir", "choice", "gauche", options=[("gauche", "À gauche"), ("droite", "À droite")]),
+               P("A", "Largeur", "length", 1.08, 0.95, 1.60)]
     elif cle == "canape_capitonne":
         gen = [P("nb_places", "Places", "choice", "3", options=[(str(i), "%d places" % i if i > 1 else "Fauteuil") for i in (1, 2, 3, 4)])]
     elif cle == "chevet":
