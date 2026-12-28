@@ -92,6 +92,12 @@ import gdl_mur_hote
 _reload(gdl_mur_hote)
 import gdl_menuiserie
 _reload(gdl_menuiserie)
+import gdl_matieres
+_reload(gdl_matieres)
+import gdl_mobilier
+_reload(gdl_mobilier)
+import gdl_mobilier_pieces
+_reload(gdl_mobilier_pieces)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -142,6 +148,8 @@ def _spec_du_choix(choix):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith(gdl_menuiserie.PREFIX):
         return gdl_menuiserie.spec()
+    if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier modélisé (38 pièces)
+        return gdl_mobilier_pieces.spec_du_choix(choix)
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -174,7 +182,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
+                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces):  # générateurs, puis mobilier modélisé
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -292,6 +300,9 @@ def main():
             return
         if nom == gdl_menuiserie.ID:  # fenêtre dans un mur : le trou suit
             gdl_menuiserie.modifier(oid)
+            return
+        if gdl_mobilier_pieces.spec_du_choix(nom):
+            gdl_core.edit_object(gdl_mobilier_pieces.spec_du_choix(nom), oid, choisir_type)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
