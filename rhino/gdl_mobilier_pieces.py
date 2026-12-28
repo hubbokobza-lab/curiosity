@@ -3142,7 +3142,7 @@ def spec(cle):
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
         "build": lambda values: construire(cle, values), "habiller": habiller,
         "apercu": lambda values: gdl_mobilier.apercu(lambda v: construire(cle, v), values),
-        "meta": {"source": "Modelé d'après photo", "licence": "Essai interne, ne pas diffuser"},
+        "meta": {"source": "Modelé d'après photo", "licence": "Curiosity"},
     }
 
 
