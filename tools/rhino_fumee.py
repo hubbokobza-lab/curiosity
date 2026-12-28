@@ -206,6 +206,7 @@ ESSAIS = [
     ("fauteuil", POINT, {}, {"A": 0.7}, False),
     ("Chaise 1 27", POINT, {}, {"A": 0.55}, False),
     ("ifc", ifc, {}, {}, False),
+    (u"unités", None, {}, {}, False),
 ]
 
 
@@ -265,6 +266,25 @@ def dire(t, mode="a"):
         f.write(u"%s\n" % t)
 
 
+def essayer_unites(doc, C):
+    """Une longueur donnée en centimètres et une courbe minuscule sont refusées, sans rien laisser dans le dessin."""
+    l = Lieu(doc, len(ESSAIS))
+    if [r.get("unite") for r in C.reglages("garde-corps") if r["nom"] == "hauteur"] != [u"mètres"]:
+        raise Exception(u"unité absente de reglages()")
+    avant = vivants(doc)
+    for entree, reg in ((rg.LineCurve(l.p(), l.p(4)), {"hauteur": 110}), (rg.LineCurve(l.p(), l.p(0.04)), {})):
+        try:
+            C.poser("garde-corps", entree, **reg)
+        except C.Erreur as ex:
+            if u"hors d'échelle" not in u"%s" % ex:
+                raise
+        else:
+            raise Exception(u"valeur hors d'échelle acceptée : %s" % (reg or u"courbe de 4 cm"))
+    if vivants(doc) != avant:
+        raise Exception(u"un refus a laissé des objets dans le dessin")
+    return u"RÉUSSI", u"110 m et courbe de 4 cm refusés"
+
+
 def main():
     sc.doc = doc = Rhino.RhinoDoc.ActiveDoc
     dire(u"Curiosity, essai de tous les outils", "w")
@@ -286,7 +306,7 @@ def main():
                 continue
             t, suivi = time.time(), Suivi(doc)
             try:
-                etat, detail = essayer(doc, C, rang, essai)
+                etat, detail = essayer(doc, C, rang, essai) if essai[1] else essayer_unites(doc, C)
             except Exception as ex:
                 etat, detail = u"ÉCHOUÉ", u"%s : %s\n%s" % (type(ex).__name__, ex, u"" if isinstance(ex, C.Erreur) else traceback.format_exc())
             restes = suivi.nettoyer()

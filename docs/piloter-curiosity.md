@@ -2,6 +2,21 @@
 
 Pour poser, lire et modifier tout objet Curiosity sans fenêtre ni clic, depuis un agent ou un script Python. Une seule entrée : `rhino/curiosity.py`, cinq fonctions. Elle appelle le même code que les commandes ; un objet posé ainsi se rouvre normalement avec la commande `Curiosity`.
 
+## À lire d'abord : les unités
+
+**Les réglages sont en mètres, toujours. La géométrie et les points sont dans l'unité du document.** Dans un document en centimètres, un garde-corps de 1,10 m de haut sur une courbe de 4 m s'écrit :
+
+```text
+courbe = rg.LineCurve(rg.Point3d(0, 0, 0), rg.Point3d(400, 0, 0))   # 400 : des centimètres, comme le dessin
+curiosity.poser("garde-corps", courbe, hauteur=1.10)                 # 1.10 : des mètres, comme tout réglage
+```
+
+`reglages(outil)` donne l'unité de chaque réglage (`"unite": "mètres"`). Une valeur hors d'échelle est refusée, sans rien poser :
+
+> Réglage « hauteur » (Hauteur du garde-corps) : 110 m est hors d'échelle (possible : de 0.3 à 3 m), la valeur par défaut est 1 m. Les réglages sont en mètres, même si le document est en centimètres. Pour 110 centimètres, écrire 1.1.
+
+De même pour une entrée de moins de 10 cm, tracée en mètres par erreur. Seule exception à la règle : `largeurs` et `hauteurs` du mur-rideau, des suites en texte dans l'unité du document. Le plus sûr est de convertir avec `m`, `pt` et `ligne`, définis ci-dessous.
+
 ## 1. Charger le module
 
 Le script s'exécute **dans Rhino** (`_-RunPythonScript "<fichier.py>"`, ou un pont qui lance cette commande). Il commence ainsi :
@@ -35,7 +50,7 @@ Le paquet contient `curiosity.py` à partir de la première version publiée apr
 | Fonction | Rôle |
 |---|---|
 | `outils(recherche="")` | Outils et objets de bibliothèque : nom, entrée attendue, variantes. |
-| `reglages(outil)` | Réglages : nom, libellé, type, défaut, bornes, valeurs possibles. |
+| `reglages(outil)` | Réglages : nom, libellé, type, unité, défaut, bornes, valeurs possibles. |
 | `poser(outil, entree, **reglages)` | Pose et rend la liste des identifiants. |
 | `lire(objet)` | Outil, variante, réglages et objets d'entrée d'un objet posé. |
 | `modifier(objet, **reglages)` | Refait l'objet à la même place, rend les identifiants à jour. |
@@ -120,7 +135,6 @@ Autres outils : `pieds` et `corniche` (contour ou courbe), `fauteuil` (un point)
 
 ## 4. Pièges
 
-- **Unités.** Les longueurs des réglages sont en **mètres** ; la géométrie et les points sont dans l'**unité du document**. Exception : `largeurs` et `hauteurs` du mur-rideau sont des suites en texte, dans l'unité du document.
 - **L'identifiant peut changer** à chaque modification : toujours reprendre celui que rend `modifier`.
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
 - **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.

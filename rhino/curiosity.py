@@ -8,7 +8,7 @@
     curiosity.lire(ids[0])                                      {"outil", "reglages", ...}
     ids = curiosity.modifier(ids[0], hauteur=0.9)               refait à la même place
 
-Longueurs des réglages en mètres ; géométrie et points dans l'unité du document. Une erreur est une Erreur
+UNITÉS : réglages en MÈTRES, toujours ; géométrie et points dans l'unité du document (reglages() donne l'unité). Une erreur est une Erreur
 dont le texte, en français, dit quoi corriger.
 
 Le module ne contient pas la logique des outils : il appelle le code des commandes (creer, modifier,
@@ -16,7 +16,7 @@ gdl_core.edit_object) en répondant à la place de l'utilisateur (_Reponses). Un
 message sans réponse prévue devient une Erreur : aucune fenêtre ne peut s'ouvrir.
 """
 from __future__ import division, print_function, absolute_import
-import difflib, importlib, json, math, os, sys, unicodedata
+import difflib, importlib, json, math, os, re, sys, unicodedata
 _ici = os.path.dirname(os.path.abspath(__file__))
 _racine = os.path.dirname(_ici)
 # Même règle que gdl.py : ce dossier d'abord, et on oublie les modules Curiosity chargés d'un autre dossier.
@@ -204,7 +204,7 @@ def _egal(a, b):
 # ----------------------------------------------------------------------------
 # Réglages : lecture des paramètres d'une fiche (spec)
 # ----------------------------------------------------------------------------
-_TYPES = {"length": u"longueur (m)", "int": u"entier", "real": u"nombre", "bool": u"oui/non", "color": u"couleur [r, v, b]",
+_TYPES = {"length": u"longueur", "int": u"entier", "real": u"nombre", "bool": u"oui/non", "color": u"couleur [r, v, b]",
           "string": u"texte", "choice": u"choix"}
 
 
@@ -229,6 +229,80 @@ def _accepte_bloc(p):
     return hasattr(p, "valeurs") or (p.kind == "choice" and p.name.endswith("_src"))
 
 
+NOMS_UNITES = {"mm": u"millimètres", "cm": u"centimètres", "m": u"mètres"}
+SUITES = ("largeurs", "hauteurs")   # mur-rideau : suites en texte, dans l'unité du document
+
+
+def _unite_doc():
+    u = core.unit_label(_doc())
+    return NOMS_UNITES.get(u, u)
+
+
+def _unite(p):
+    """Unité d'un réglage, en clair ; None si la question ne se pose pas (choix, texte, oui/non...)."""
+    if p.kind == "length":
+        return u"mètres"
+    if p.kind == "string" and p.name in SUITES:
+        return u"%s (unité du document)" % _unite_doc()
+    if p.kind != "real":
+        return None
+    t = _norm(p.label)
+    if u"°" in t or "degre" in t or "angle" in t or "inclinaison" in t:
+        return u"degrés"
+    if p.name in ("loi_a", "loi_b", "loi_pas"):
+        return u"celle du réglage qui varie (mètres pour une longueur)"
+    return u"sans unité (degrés si c'est un angle)"
+
+
+def _nombre(x):
+    return (u"%.4f" % x).rstrip("0").rstrip(".")
+
+
+def _longueur(nom, label, v, lo, hi, defaut):
+    """Longueur en mètres, ou Erreur si elle n'est pas possible ou manifestement pas en mètres : hors des bornes de
+    l'outil, ou plus de 50 fois la valeur par défaut (110 pour un garde-corps de 1,10 m)."""
+    ou = u"Réglage « %s » (%s) : " % (nom, label)
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise Erreur(ou + u"un nombre est attendu, en mètres, reçu « %s »." % v)
+    def possible(y):
+        return (lo is None or y >= lo - 1e-9) and (hi is None or y <= hi + 1e-9)
+    try:
+        d = abs(float(defaut or 0))
+    except (TypeError, ValueError):
+        d = 0.0
+    def demesure(y):
+        return abs(y) >= 1.0 and (abs(y) > 50.0 * d if d else hi is None and abs(y) > 100.0)
+    if possible(x) and not demesure(x):
+        return x
+    t = ou + u"%s m est hors d'échelle" % _nombre(x)
+    if lo is not None or hi is not None:
+        t += u" (possible : de %s à %s m)" % (u"…" if lo is None else _nombre(lo), u"…" if hi is None else _nombre(hi))
+    if d:
+        t += u", la valeur par défaut est %s m" % _nombre(d)
+    t += u". Les réglages sont en mètres, même si le document est en %s." % _unite_doc()
+    # l'unité la plus vraisemblable : celle qui ramène la valeur au plus près du défaut
+    essais = [(abs(math.log(x / f / d)) if d and x > 0 else 0.0, x / f, u) for f, u in
+              ((core.unit_factor(_doc()), _unite_doc()), (100.0, u"centimètres"), (1000.0, u"millimètres"))
+              if f > 1.0 and possible(x / f) and not demesure(x / f)]
+    if essais:
+        _e, y, u = min(essais, key=lambda e: e[0])
+        t += u" Pour %s %s, écrire %s." % (_nombre(x), u, _nombre(y))
+    raise Erreur(t)
+
+
+def _suite(p, v):
+    """Suite de longueurs du mur-rideau, dans l'unité du document : chaque terme de 5 cm à 50 m."""
+    t = u"%s" % (v if not isinstance(v, (list, tuple)) else u", ".join(u"%s" % x for x in v))
+    k = core.unit_factor(_doc())
+    for mot in re.findall(r"\d+(?:\.\d+)?", t):
+        if not 0.05 <= float(mot) / k <= 50.0:
+            raise Erreur(u"Réglage « %s » (%s) : %s fait %g m, hors d'échelle. Exception à la règle des mètres : cette suite est "
+                         u"dans l'unité du document (%s)." % (p.name, p.label, mot, float(mot) / k, _unite_doc()))
+    return t
+
+
 def _fiche(p):
     d = {"nom": p.name, "libelle": p.label, "type": _TYPES.get(p.kind, u"composant" if hasattr(p, "valeurs") else u"spécial"),
          "defaut": p.default, "avance": bool(getattr(p, "avance", False))}
@@ -237,6 +311,9 @@ def _fiche(p):
         d["choix"] = ch
         if p.kind == "widget" and not hasattr(p, "valeurs"):
             d["type"] = u"choix"
+    u = _unite(p)
+    if u:
+        d["unite"] = u
     if p.lo is not None:
         d["min"] = p.lo
     if p.hi is not None:
@@ -249,14 +326,17 @@ def _fiche(p):
 def _valeur(p, v, doc):
     """Valeur donnée par l'appelant -> valeur du réglage, ou Erreur."""
     ou = u"Réglage « %s » (%s) : " % (p.name, p.label)
-    if p.kind in ("length", "int", "real"):
+    if p.kind == "length":
+        return _longueur(p.name, p.label, v, p.lo, p.hi, p.default)
+    if p.kind == "string" and p.name in SUITES:
+        return _suite(p, v)
+    if p.kind in ("int", "real"):
         try:
             x = float(v)
         except (TypeError, ValueError):
-            raise Erreur(ou + u"un nombre est attendu%s, reçu « %s »." % (u", en mètres" if p.kind == "length" else u"", v))
+            raise Erreur(ou + u"un nombre est attendu, reçu « %s »." % v)
         if (p.lo is not None and x < p.lo - 1e-9) or (p.hi is not None and x > p.hi + 1e-9):
-            aide = u" Les longueurs sont en mètres." if p.kind == "length" else u""
-            raise Erreur(ou + u"%s est hors limites (de %s à %s).%s" % (v, p.lo, p.hi, aide))
+            raise Erreur(ou + u"%s est hors limites (de %s à %s)." % (v, p.lo, p.hi))
         return int(round(x)) if p.kind == "int" else x
     if p.kind == "bool":
         if _norm(v) in ("non", "faux", "false", "0", "0.0"):
@@ -416,7 +496,17 @@ class _Demande(object):
         self.reponses = None
 
     def objet(self, admis, attendu, x=None):
-        return self.entree.objet(self.brut if x is None else x, admis, self.outil, attendu)
+        g = self.entree.objet(self.brut if x is None else x, admis, self.outil, attendu)
+        return g if x is self.extras.get("profil") and x is not None else self._echelle(g)
+
+    def _echelle(self, oid):
+        """Une entrée de moins de 10 cm a presque toujours été tracée en mètres dans un document en cm ou en mm."""
+        geo = self.doc.Objects.FindId(oid).Geometry
+        d = geo.GetBoundingBox(True).Diagonal.Length / core.unit_factor(self.doc)
+        if d < 0.1 and _nature(geo) != "point":
+            raise Erreur(u"L'entrée de « %s » ne mesure que %s m : elle est hors d'échelle. La géométrie se donne dans l'unité du "
+                         u"document (%s) : multiplier les mètres par %s." % (self.outil, _nombre(d), _unite_doc(), _nombre(core.unit_factor(self.doc))))
+        return oid
 
     def avec(self, **k):
         self.reponses = _Reponses(self.reglages, **k)
@@ -690,10 +780,11 @@ OUTILS = {
 ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
          "emprise", "cuisine", "pieds", "corniche", "fauteuil", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
-EXTRAS_OUVERTURE = [("allege", u"longueur (m)", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
+EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
                     ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
-                    ("retrait", u"longueur (m)", u"Retrait du cadre depuis la face", None)]
-EXTRAS_POINT = [DIRECTION, ("hauteur_plafond", u"longueur (m)", u"Luminaire suspendu : hauteur sous plafond", 2.5)]
+                    ("retrait", u"longueur", u"Retrait du cadre depuis la face", None)]
+EXTRAS_BORNES = {"allege": (0.0, 50.0, 0.9), "retrait": (0.0, 1.0, None), "hauteur_plafond": (1.0, 50.0, 2.5)}   # comme l'outil fenetre
+EXTRAS_POINT = [DIRECTION, ("hauteur_plafond", u"longueur", u"Luminaire suspendu : hauteur sous plafond", 2.5)]
 
 
 def _biblio():
@@ -769,11 +860,14 @@ def outils(recherche="", bibliotheque=True):
 
 
 def reglages(outil):
-    """[{"nom", "libelle", "type", "defaut", "min", "max", "choix", "avance"}] d'un outil ou d'un objet."""
+    """[{"nom", "libelle", "type", "unite", "defaut", "min", "max", "choix", "avance"}] d'un outil ou d'un objet.
+    unite : « mètres » pour toute longueur, quelle que soit l'unité du document."""
     _doc()
     _n, _v, s, _p, extras = _trouver(outil)
     return [_fiche(p) for p in _champs(s)] + [
-        {"nom": n, "libelle": lab, "type": t, "defaut": d, "avance": False, "a_la_pose": True} for n, t, lab, d in extras]
+        dict({"nom": n, "libelle": lab, "type": t, "defaut": d, "avance": False, "a_la_pose": True},
+             **({"unite": u"mètres"} if t == u"longueur" else {"unite": u"degrés"} if n == "direction" else {}))
+        for n, t, lab, d in extras]
 
 
 def poser(outil, entree, **reglages_):
@@ -784,6 +878,9 @@ def poser(outil, entree, **reglages_):
     propres = set(p.name for p in _champs(s))
     ex = dict((n, v) for n, v in reglages_.items() if n in noms and n not in propres)
     vals = _verifier(s, dict((n, v) for n, v in reglages_.items() if n not in ex), doc, outil)
+    for n, t, lab, _d in extras:
+        if t == u"longueur" and ex.get(n) is not None:
+            ex[n] = _longueur(n, lab, ex[n], *EXTRAS_BORNES[n])
     d = _Demande(nom, var, s, entree, vals, ex, doc)
     try:
         r = f(d)
@@ -942,7 +1039,9 @@ def aide(outil=None):
         print(u"Objets de bibliothèque : outils(\"chaise\"), puis poser(\"<nom>\", point).")
         return
     for r in reglages(outil):
-        t = u"%s%s : %s, %s, défaut %s" % (r["nom"], u" (avancé)" if r["avance"] else u"", r["libelle"], r["type"], r["defaut"])
+        t = u"%s%s : %s, %s%s, défaut %s" % (r["nom"], u" (avancé)" if r["avance"] else u"", r["libelle"], r["type"],
+                                             u" en " + r["unite"] if r.get("unite") in (u"mètres", u"degrés") else
+                                             u", " + r["unite"] if r.get("unite") else u"", r["defaut"])
         if "min" in r or "max" in r:
             t += u", de %s à %s" % (r.get("min"), r.get("max"))
         if r.get("choix"):
