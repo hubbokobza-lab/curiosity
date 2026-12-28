@@ -1,6 +1,6 @@
 # Import IFC
 
-Première version, branche `ifc`, 28/12/2026. **Rhino 8 et 9 seulement.** Lecture vérifiée hors Rhino ; pose dans Rhino pas encore essayée.
+Première version, branche `ifc`, 28/12/2026. **Rhino 8 et 9 seulement.** Lecture vérifiée hors Rhino ; pose vérifiée par script dans Rhino 9.2 sur Mac, avec l'exemple de 4 éléments. Pas encore essayés : la commande à la main (choix du fichier, réglages, téléchargement), un vrai fichier dans Rhino, Rhino 8, Windows.
 
 ## Ce que fait l'import
 

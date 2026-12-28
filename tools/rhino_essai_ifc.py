@@ -29,6 +29,14 @@ def verifier(nom, vrai, detail=""):
     dire("%s  %s %s" % ("OK    " if vrai else "ÉCHEC ", nom, detail))
 
 
+def presents(doc):
+    """Objets et calques encore là (Objects.Count compterait aussi les objets effacés)."""
+    r = Rhino.DocObjects.ObjectEnumeratorSettings()
+    r.HiddenObjects = r.LockedObjects = True
+    return (set(str(o.Id) for o in doc.Objects.GetObjectList(r)),
+            set(str(c.Id) for c in doc.Layers if not c.IsDeleted))
+
+
 def essai():
     import gdl_core, gdl_ifc, test_ifc
     doc = sc.doc
@@ -36,11 +44,13 @@ def essai():
                                                doc.ModelUnitSystem))
     chemin = os.path.join(tempfile.mkdtemp(), "essai import IFC.ifc")
     test_ifc.petit(-300000).write(chemin)
-    objets_avant, calques_avant = doc.Objects.Count, doc.Layers.ActiveCount
+    avant = presents(doc)
     for par_etage in (False, True):
         b = gdl_ifc.importer(chemin, par_etage=par_etage)
         try:
             gdl_ifc.rapport(b)
+            pose = presents(doc)
+            verifier("4 objets de plus dans le document", len(pose[0] - avant[0]) == 4)
             objs = dict((o.Attributes.Name, o) for o in (doc.Objects.FindId(i) for i in b["objets"]))
             verifier("4 objets", len(b["objets"]) == 4, str(sorted(objs)))
             mur = objs["Mur A"]
@@ -62,7 +72,8 @@ def essai():
                 calque = doc.Layers.FindId(i)
                 if calque is not None:
                     doc.Layers.Delete(calque.Index, True)
-    verifier("document rendu comme avant", (doc.Objects.Count, doc.Layers.ActiveCount) == (objets_avant, calques_avant))
+    apres = presents(doc)
+    verifier("document rendu comme avant", apres == avant, "%d objets, %d calques" % (len(apres[0]), len(apres[1])))
 
 
 try:
