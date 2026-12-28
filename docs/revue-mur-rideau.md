@@ -55,3 +55,42 @@ Les captures plus anciennes de la voile de type Fondation Vuitton (600 m², 670 
 4. **Double courbure et planéité.** Sur la même voile, laisser « Plans, triangulés s'ils sont gauches ». Les panneaux gauches sont coupés en deux triangles, et le calque « Mur-rideau::Écart de planéité » colore chaque panneau du vert (plan) au rouge. La ligne de commande donne l'écart maximal et le nombre de panneaux au-delà de 5 mm.
 5. **Annulation.** Après le test 1, faire Ctrl+Z une fois : tout le mur-rideau disparaît d'un coup (cadres, vitrages, groupe), et la surface d'origine reste.
 6. **Choisir un bloc.** Dans la fenêtre, onglet Éléments, cliquer « Choisir un bloc… » pour les panneaux. Les composants proposés sont au premier niveau, celui en place est coché, et il n'y a pas d'entrée « Remplissage automatique » de macOS.
+
+---
+
+# Étape du 28 décembre 2026 : trame décalée, alternance de tailles, sélecteur
+
+Ce qu'Hubert a demandé le 9/12 : des décalages en quinconce, sur plus de 2 rangs si besoin ; des panneaux de tailles différentes qui alternent ; peu de réglages visibles.
+
+## Fait (commit cb15435)
+
+- **Sélecteur de Curiosity** : nouvelle catégorie « Murs-rideaux et boiseries » avec deux entrées, « Mur-rideau » et « Boiseries ». C'est le même générateur ; Boiseries part d'autres valeurs par défaut (travées de 60 cm, cadres de 5 × 3 cm, panneaux de 19 mm, Panneau Boîte MR, pas d'analyse de planéité). On lance Curiosity sans sélection, puis on désigne la surface. Si une surface ou un mur est déjà sélectionné, le sélecteur s'ouvre sur cette catégorie et le mur-rideau est posé sur la surface sélectionnée. Une pièce de mur-rideau sélectionnée, puis Curiosity : on modifie le mur.
+- **Trame décalée** : réglage « Décalage sur n rangs » (1 : aucun, 2 : quinconce, 3 : un tiers par rang… jusqu'à 9), et « Ce qui se décale » : les montants d'un rang à l'autre, ou les traverses d'une travée à l'autre. Dans une trame décalée, la famille qui reste continue (les traverses, ou les montants) est posée en tronçons bout à bout coupés d'onglet ; l'autre s'arrête contre elle. Les panneaux des bords sont coupés au bord. Une division qui laisserait un morceau plus étroit que deux largeurs de cadre est supprimée.
+- **Alternance de tailles** : « Largeurs des travées » et « Hauteurs des rangs » acceptent une suite qui se répète, en unités du modèle (ex. « 120, 60, 60 » ou « 100, 50 » en cm). Le nombre de modules est celui dont le total est le plus proche de la longueur, puis le tout est mis à l'échelle pour tomber juste. Une seule valeur donne une trame régulière, comme avant. Les murs posés avant gardent leurs anciennes largeur et hauteur fixes. Ce n'est pas un modulateur (`gdl_modulation` n'est pas utilisé).
+- **Marge au bord** : le mur-rideau est posé en retrait du contour de la surface, détourée ou non.
+- **Réglages visibles** : seulement Sens, Largeurs, Hauteurs, Décalage, Ce qui se décale, Marge. Tout le reste est rangé dans « Réglages avancés » : découpage, pose épousée, inversion, composants, porte, fenêtres, finitions, variation.
+
+## Vu dans Rhino 9.2 (IronPython 2.7.12), par script via Almond, dans un document à moi (cm), à x = −300 m, puis effacé
+
+| Cas | Panneaux | Doublons, solides ouverts ou invalides, pièces flottantes |
+|---|---|---|
+| Plan 4 × 3 m, réglages par défaut | 3 (comme avant) | 0 |
+| Plan 6 × 3 m, décalage sur 3 rangs (`decale_3_rangs.png`) | 28 | 0 |
+| Plan 6 × 3 m, largeurs 120/60/60, hauteurs 100/50 (`alternance_tailles.png`) | 28 | 0 |
+| Plan 4 × 3 m, quinconce des traverses par travée (`quinconce_colonnes.png`) | 22 | 0 |
+| Quart de cylindre, décalage sur 3 rangs (`decale_cylindre.png`) | 43 | 0 |
+| Pignon détouré, quinconce (`decale_pignon.png`) | 41 | 0 |
+| Boiseries 4 × 2,7 m, marge 10 cm, quinconce (`boiseries.png`) | 19 | 0 |
+
+Les captures sont dans `travail/revue/mur-rideau/`.
+
+## Pas fait ou pas vu
+
+- **La fenêtre d'options et le sélecteur n'ont pas été ouverts à l'écran** : ils sont modaux et je les ai testés par script. J'ai vérifié par script la liste des réglages visibles et la catégorie du sélecteur.
+- **Unités des suites** : elles sont lues en unités du modèle. Un mur posé dans un fichier en cm puis modifié dans un fichier en mm lirait 120 mm.
+- **L'aperçu de la fenêtre** dessine la nouvelle trame, mais reste orienté selon le sens d'ouverture si on change le Sens dans la fenêtre (c'était déjà le cas avant).
+- **La marge est une seule valeur** pour les quatre côtés.
+
+## Profil de `gdl_moulure` (origin/recette) pour les montants et traverses : comment, sans dépendre de la branche
+
+`gdl_moulure` balaie un profil (bloc Rhino ou forme dessinée) le long d'un tracé. Le mur-rideau accepte déjà un bloc Rhino par rôle (« Choisir un bloc… », préfixe `bloc:`) : `_xf_bloc` le met à l'échelle de la longueur du cadre. Le plus simple serait un nouveau préfixe de source, `moulure:<forme>`, traité dans `construire()` : importer `gdl_moulure` seulement s'il existe (`try: import gdl_moulure`), et appeler `gdl_moulure.moulure(trace=[p0, p1], forme=…)` avec le tracé de chaque montant ou traverse dans le repère de pose. Sans le module, l'entrée n'apparaît pas dans le menu. Les coupes d'onglet viendraient du « motif_angle » de la moulure ou d'une coupe par le plan bissecteur déjà calculé (`coupe0` / `coupe1` de `_cadre`).
