@@ -56,18 +56,18 @@ def feutre(nom, graine, clair, fonce, n=512):
 
 def velours(nom, graine, clair, fonce, n=512):
     """Poil ras : larges moirures couchées, grain très fin."""
-    ecrire(nom, 0.48 + 0.065 * bruit(n, graine, 55, 32) + 0.025 * bruit(n, graine + 1, 13, 9) + 0.04 * bruit(n, graine + 2, 0.6, 1.4),
+    ecrire(nom, 0.48 + 0.045 * bruit(n, graine, 60, 50) + 0.03 * bruit(n, graine + 2, 0.6, 1.4),
            clair, fonce)
 
 
 def velours_fronces(nom, graine, clair, fonce, n=1024):
     """Un coussin entier, de couture à couture : moirures, et fronces courtes perpendiculaires aux coutures."""
     y, x = (np.mgrid[0:n, 0:n] + 0.5) / n
-    v = 0.48 + 0.065 * bruit(n, graine, 110, 64) + 0.025 * bruit(n, graine + 1, 26, 18) + 0.035 * bruit(n, graine + 2, 1.2, 2.8)
+    v = 0.48 + 0.045 * bruit(n, graine, 120, 100) + 0.03 * bruit(n, graine + 2, 1.2, 2.8)
     for i, (d, le_long) in enumerate(((x, False), (1 - x, False), (y, True), (1 - y, True))):
         plis = bruit(n, graine + 10 + i, 5, 60) if le_long else bruit(n, graine + 10 + i, 60, 5)
         portee = 0.055 * np.clip(1 + 0.45 * (bruit(n, graine + 20 + i, 26, 400) if le_long else bruit(n, graine + 20 + i, 400, 26)), 0.3, 2)
-        v = v + (0.11 if le_long else 0.13) * plis * np.exp(-(d / portee) ** 1.3) + 0.10 * np.exp(-d / 0.012)
+        v = v + 0.045 * plis * np.exp(-(d / portee) ** 1.3) + 0.10 * np.exp(-d / 0.012)
     ecrire(nom, v, clair, fonce)
 
 
@@ -129,10 +129,12 @@ if __name__ == "__main__":
     toile("tissu_lin.jpg", 211, (218, 208, 194), (162, 150, 134), 0.14)
     bouclette("tissu_bouclette.jpg", 121, (240, 235, 224), (176, 168, 152))
     feutre("feutre.jpg", 131, (244, 244, 239), (212, 212, 205))
-    velours("velours.jpg", 201, (182, 134, 48), (108, 72, 18))
-    velours_fronces("velours_fronces.jpg", 221, (182, 134, 48), (108, 72, 18))
+    velours("velours.jpg", 201, (168, 118, 40), (100, 64, 16))
+    velours_fronces("velours_fronces.jpg", 221, (168, 118, 40), (100, 64, 16))
     cuir("cuir_patine.jpg", 141, (172, 110, 66), (92, 52, 30), 0.13)
     cuir("cuir_noir.jpg", 151, (48, 48, 50), (16, 16, 17), 0.05)
+    cuir("cuir_anthracite.jpg", 151, (84, 86, 87), (44, 46, 47), 0.04)
+    toile("toile_ecrue.jpg", 231, (236, 228, 215), (204, 193, 177), 0.10)
     cannage("cannage.jpg", 161, (222, 190, 134), (70, 50, 30))
     travertin("travertin.jpg", 171, (234, 222, 202), (158, 134, 104))
     brosse("inox_brosse.jpg", 181, (196, 197, 195), (160, 161, 159))

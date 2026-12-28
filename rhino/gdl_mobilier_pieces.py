@@ -29,11 +29,11 @@ from gdl_mobilier import tube, anneau, _fini, DETAILS
 from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, BOULE,
                           METAL, OPALE, CHENE_CLAIR, CERISIER, NOYER_FONCE, TISSU_GRIS, INOX,
                           ACIER_NOIR, STRATIFIE, FEUTRE, LAITON, TRAVERTIN, NOYER_FIL, NOYER_RAMAGES,
-                          VELOURS, VELOURS_FRONCE, LAQUE_GRISE, POIGNEE, PIED_FONCE, COQUE, LIN, LINGE, habiller, plaquer_tout)
+                          VELOURS, VELOURS_FRONCE, LAQUE_GRISE, POIGNEE, PIED_FONCE, COQUE, LIN, LINGE, CUIR_ANTHRACITE, CHENE_BRUT, TOILE_ECRUE, habiller, plaquer_tout)
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp10"
+VERSION = "mobp11"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -1230,7 +1230,7 @@ def chaise_tapissee(dims, reglages):
         y = (ya + yb) / 2.0 + v
         w = w if w > 0 else w * 0.42
         return rg.Point3d(cx + u, y, nez(u, y) + w)
-    out.append((cadrer(coussin(2 * la, yb - ya, 0.124, nc, assise, 0.010), nc), VELOURS_FRONCE, "solid"))
+    out.append((cadrer(coussin(2 * la, yb - ya, 0.152, nc, assise, 0.010), nc), VELOURS_FRONCE, "solid"))
 
     y0, z0 = yb - 0.030, zs + 0.012
 
@@ -1242,7 +1242,7 @@ def chaise_tapissee(dims, reglages):
             w = w * gonfle if w > 0 else w * 0.42
             creux = 0.016 * (u / 0.5) ** 2             # les bords viennent un peu vers l'avant
             return rg.Point3d(cx + 2 * u * k, y0 + s * math.sin(t) - (w + creux) * math.cos(t), z0 + s * math.cos(t) + w * math.sin(t))
-        return coussin(1.0, s1 - s0, 0.104, nc, pose, 0.0)
+        return coussin(1.0, s1 - s0, 0.122, nc, pose, 0.0)
     out.append((cadrer(dos(la, ld, 0.0, pli, 1.0), nc), VELOURS_FRONCE, "solid"))
     out.append((cadrer(dos(ld, ld, pli, hd, 0.92), nc), VELOURS_FRONCE, "solid"))
 
@@ -1333,11 +1333,11 @@ def fauteuil_bridge(dims, reglages):
     ch += [(xg + R * (1 - math.cos(a)), yf - R + R * math.sin(a)) for a in [math.pi / 2 * i / pas for i in range(pas + 1)]]
     ch.append((A / 2.0, yf))
     ch += [(A - x, y) for x, y in ch[-2::-1]]
-    out.append((balayage(ch, demi, zb - 0.003, Z - 0.006, 0.022 if n else 0.0, n), CUIR_NOIR, "solid"))
+    out.append((balayage(ch, demi, zb - 0.003, Z - 0.006, 0.022 if n else 0.0, n), CUIR_ANTHRACITE, "solid"))
 
     # assise : plateau garni, puis coussin au nez en pente
     ar = 0.012 if n else 0.0
-    out.append((bloc(4 * r, A - 4 * r, y0 - 0.004, B - 0.06, zb - 0.007, zb + 0.030, ar, n), CUIR_NOIR, "solid"))
+    out.append((bloc(4 * r, A - 4 * r, y0 - 0.004, B - 0.06, zb - 0.007, zb + 0.030, ar, n), CUIR_ANTHRACITE, "solid"))
     xa = xg + demi - 0.004
     hc = 0.082
     za = zb + 0.024
@@ -1349,7 +1349,7 @@ def fauteuil_bridge(dims, reglages):
         x += (1 if x > A / 2.0 else -1) * (1 - q) ** 1.5 * min(1.0, 1.6 * d) * (xa - 4 * r - 0.004) * min(1.0, abs(x - A / 2.0) / (A / 2.0 - xa))
         return rg.Point3d(x, y - 0.012 + 0.060 * q * d, z + bombe)
     ca = bloc(xa, A - xa, y0 + 0.002, yf - demi + 0.004, za, za + hc, 0.016 if n else 0.0, n, pose=nez, nz=4)
-    out.append((ca, CUIR_NOIR, "solid"))
+    out.append((ca, CUIR_ANTHRACITE, "solid"))
     # coussin de dossier, posé contre le fond
     nc = {"silhouette": 4, "intermediaire": 12, "complet": 24}[det]
     t = math.radians(7.0)
@@ -1359,7 +1359,7 @@ def fauteuil_bridge(dims, reglages):
         w = w if w > 0 else w * 0.5
         s = v + H / 2.0
         return rg.Point3d(A / 2.0 + u, yf - demi - 0.050 + s * math.sin(t) - w * math.cos(t), za + hc - 0.012 + s * math.cos(t) + w * math.sin(t))
-    out.append((coussin(L, H, 0.080, nc, dos, 0.006), CUIR_NOIR, "solid"))
+    out.append((coussin(L, H, 0.080, nc, dos, 0.006), CUIR_ANTHRACITE, "solid"))
     if det == "complet":                     # surpiqûres : liserés aux bords du coussin de dossier
         bord = []
         for (ua, va), (ub, vb) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
@@ -1367,7 +1367,7 @@ def fauteuil_bridge(dims, reglages):
                 u, v = ua + (ub - ua) * i / 20.0, va + (vb - va) * i / 20.0
                 k = 0.006 * (abs(u) * abs(v)) ** 6
                 bord.append(dos(u * (1 - k) * L / 2.0, v * (1 - k * L / H) * H / 2.0, 0.0))
-        out.append((tube(bord, 0.0026, 8, ferme=True), CUIR_NOIR, "solid"))
+        out.append((tube(bord, 0.0026, 8, ferme=True), CUIR_ANTHRACITE, "solid"))
     return out
 
 
@@ -1574,7 +1574,7 @@ PROFONDEUR_REPOSE = 0.60                     # place prise devant le fauteuil pa
 
 
 def fauteuil_lounge(dims, reglages):
-    """Assise basse et épaisse, dossier enveloppant incliné, portés par deux flancs de bois sombre ;
+    """Assise basse et épaisse, dossier enveloppant incliné, portés par deux flancs de bois clair ;
     repose-pieds assorti en option."""
     rg_ = reglages or {}
     det, f = _finesse(rg_)
@@ -1593,47 +1593,70 @@ def fauteuil_lounge(dims, reglages):
             def pose(x, y, z, s=s, xe=xe):
                 return rg.Point3d(cx + xe - s * x, y0r + y, z)
             # le bandeau suit le galbe de l'assise : ses deux bouts reviennent vers l'intérieur
-            rb, m = 0.040 if n else 0.0, {"silhouette": 4, "intermediaire": 8, "complet": 16}[det]
+            rb, m = 0.046 if n else 0.0, {"silhouette": 4, "intermediaire": 8, "complet": 16}[det]
             ch = [(0.046 + 0.055 * (2.0 * i / m - 1) ** 2, ya + rb + (yb - ya - 2 * rb) * i / float(m)) for i in range(m + 1)]
-            b = balayage(ch, 0.044, 0.262, 0.392, rb, n + 2 if n else 0, pose)
-            out.append((fil(b, 90, 1.0, 0.2 * s), PIED_FONCE, "solid"))
+            b = balayage(ch, 0.048, 0.212, 0.352, rb, n + 2 if n else 0, pose)
+            out.append((fil(b, 90, 1.0, 0.2 * s), CHENE_BRUT, "solid"))
             for y1, y2 in larges:
-                out.append((fil(bloc(0.040, 0.104, y1, y2, 0.0, 0.300, 0.020 if n else 0.0, n, 0.030 if n else None, pose=pose), "z", 1.0, 0.3 * s + y1), PIED_FONCE, "solid"))
+                out.append((fil(bloc(0.040, 0.104, y1, y2, 0.0, 0.250, 0.020 if n else 0.0, n, 0.030 if n else None, pose=pose), "z", 1.0, 0.3 * s + y1), CHENE_BRUT, "solid"))
     y0r = y0
-    flancs(cx, 0.150, 0.680, ((0.130, 0.345), (0.490, 0.680)))
+    flancs(cx, 0.150, 0.680, ((0.115, 0.350), (0.480, 0.690)))
 
     # assise : galet épais, dessus incliné vers l'arrière
     a, b = cx - 0.078, 0.350
 
     def assise(x, y, z):
         z = z * (1.0 if z < 0 else 1.0 + 0.10 * (1 - (x / a) ** 2))
-        return rg.Point3d(cx + x, y0 + 0.370 + y, 0.330 + z - 0.055 * (y / b) * (0.5 + 0.5 * z / 0.088))
-    out.append((galet(a, b, 0.092, 3.0, 3.2, ng, assise), LAINE, "solid"))
+        return rg.Point3d(cx + x, y0 + 0.370 + y, 0.294 + z - 0.045 * (y / b) * (0.5 + 0.5 * z / 0.088))
+    out.append((galet(a, b, 0.092, 3.0, 3.2, ng, assise), TOILE_ECRUE, "solid"))
 
     # dossier : gros boudin en fer à cheval, plus haut au milieu, incliné
-    demi = 0.074
-    ra, rb = cx - 0.020 - demi, 0.300
+    demi = 0.080
+    ra, rb = cx - 0.030 - demi, 0.300
     nb = {"silhouette": 8, "intermediaire": 20, "complet": 40}[det]
-    ch = []
-    for i in range(nb + 1):
-        w = math.radians(-24 + 228.0 * i / nb)
-        e = 2.0 / 2.5
-        u, v = math.cos(w), math.sin(w)
-        ch.append((cx - ra * (1 if u > 0 else -1) * abs(u) ** e, 0.375 + rb * (1 if v > 0 else -1) * abs(v) ** e))
+    e, bout, pas = 2.0 / 2.5, 0.110, 4 * max(3, ng // 2 + 2)
 
-    def dossier(x, y, z):
+    def axe(w):
+        u, v = math.cos(w), math.sin(w)
+        return cx + ra * (1 if u > 0 else -1) * abs(u) ** e, 0.375 + rb * (1 if v > 0 else -1) * abs(v) ** e
+    fin = [axe(math.radians(-8 + 196.0 * i / 400.0)) for i in range(401)]
+    s_ = [0.0]
+    for (xa, ya), (xb, yb) in zip(fin, fin[1:]):
+        s_.append(s_[-1] + math.hypot(xb - xa, yb - ya))
+    tout, nr = s_[-1], max(3, nb // 5)
+    pos = [bout * (1 - math.cos(math.pi / 2 * i / nr)) for i in range(nr)]      # bouts en galet
+    pos += [bout + (tout - 2 * bout) * i / float(nb) for i in range(nb + 1)] + [tout - q for q in pos[::-1]]
+
+    def dossier(x, y, h):                    # incliné, un peu plus bas aux bouts
         q = max(0.0, min(1.0, (y - 0.24) / 0.43))
         q = q * q * (3 - 2 * q)
-        w = max(0.0, min(1.0, (y - 0.150) / 0.270))             # bouts en gros galet
-        z = 0.515 + (z - 0.515) * (0.50 + 0.50 * math.sin(math.pi / 2 * w))
-        h = (z - 0.365) * (0.80 + 0.20 * q)
-        return rg.Point3d(x, y0 + y + 0.24 * h * q, 0.365 + h)
-    out.append((balayage(ch, demi, 0.330, 0.755, 0.068 if n else 0.0, n + 2 if n else 0, dossier), LAINE, "solid"))
+        h *= 0.88 + 0.12 * q
+        return rg.Point3d(x, y0 + y + 0.34 * h * q, 0.325 + h)
+    an, j = [], 0
+    for q in pos:
+        while j < 399 and s_[j + 1] < q:
+            j += 1
+        t = (q - s_[j]) / (s_[j + 1] - s_[j])
+        x, y = [fin[j][k] + t * (fin[j + 1][k] - fin[j][k]) for k in (0, 1)]
+        tx, ty = [(fin[min(400, j + 4)][k] - fin[max(0, j - 4)][k]) for k in (0, 1)]
+        d = math.hypot(tx, ty)
+        k = math.sqrt(max(0.0, 1 - (1 - min(1.0, min(q, tout - q) / bout)) ** 2))
+        if k < 0.001:
+            an.append(dossier(x, y, 0.165))
+            continue
+        ligne = []
+        for i in range(pas):
+            w = 2 * math.pi * i / pas
+            u, v = math.cos(w), math.sin(w)
+            u, v = (1 if u > 0 else -1) * abs(u) ** 0.8, (1 if v > 0 else -1) * abs(v) ** 0.8
+            ligne.append(dossier(x + ty / d * demi * k * u, y - tx / d * demi * k * u, 0.165 + 0.170 * k * v))
+        an.append(ligne)
+    out.append((grille_fermee(an[1:-1], an[0], an[-1]), TOILE_ECRUE, "solid"))
 
     if avec:                                 # repose-pieds, centré devant
         y0r = 0.0
         flancs(0.330, 0.070, 0.410, ((0.090, 0.390),))
-        out.append((galet(0.258, 0.230, 0.080, 3.0, 3.2, ng, lambda x, y, z: rg.Point3d(cx + x, 0.240 + y, 0.330 + z * (1.0 if z < 0 else 1.0 + 0.12 * (1 - (x / 0.258) ** 2)))), LAINE, "solid"))
+        out.append((galet(0.258, 0.230, 0.080, 3.0, 3.2, ng, lambda x, y, z: rg.Point3d(cx + x, 0.240 + y, 0.292 + z * (1.0 if z < 0 else 1.0 + 0.12 * (1 - (x / 0.258) ** 2)))), TOILE_ECRUE, "solid"))
     return out
 
 
@@ -1645,7 +1668,7 @@ PROF_ANGLE = 0.95                            # profondeur des modules
 
 def canape_angle(dims, reglages):
     """Modules bas posés au sol : un angle, des modules droits sur les deux ailes, un accoudoir au bout
-    de la grande aile ; coutures marquées sur les arêtes."""
+    de la grande aile ; arêtes très arrondies, coussins bombés, coutures fines."""
     rg_ = reglages or {}
     det, f = _finesse(rg_)
     n = NIVEAU[det]
@@ -1653,9 +1676,9 @@ def canape_angle(dims, reglages):
     droite = rg_.get("cote") == "droite"
     P, ed, hs, hd = PROF_ANGLE, 0.235, 0.395, 0.710
     nc = {"silhouette": 3, "intermediaire": 10, "complet": 20}[det]
-    ar = 0.026 if n else 0.0
-    jeu = 0.0015
-    rp = 0.0035
+    ar = 0.030 if n else 0.0
+    jeu = 0.0010
+    rp = 0.0022
     out = []
 
     def poser(x, y, z):                      # l'angle est à gauche ; à droite, on passe en miroir
@@ -1667,13 +1690,12 @@ def canape_angle(dims, reglages):
 
     def assise(x0, x1, y0, y1):
         x0, x1, y0, y1 = x0 + jeu, x1 - jeu, y0 + jeu, y1 - jeu
-        out.append((bloc(x0, x1, y0, y1, 0.012, hs - 0.004, ar, n, pose=poser), LIN, "solid"))
         L, l = x1 - x0, y1 - y0
         xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
 
         def creux(u, v):                     # la couture s'affaisse un peu au milieu des bords
-            return -0.020 * (1 - abs(2 * u / L) ** 2.5) - 0.020 * (1 - abs(2 * v / l) ** 2.5)
-        out.append((coussin(L, l, 0.150, nc, lambda u, v, w: poser(xm + u, ym + v, hs + 0.012 + creux(u, v) + (w if w > 0 else w * 0.7)), 0.004), LIN, "solid"))
+            return -0.008 * (1 - abs(2 * u / L) ** 2.5) - 0.008 * (1 - abs(2 * v / l) ** 2.5)
+        out.append((coussin(L, l, 0.180, nc, lambda u, v, w: poser(xm + u, ym + v, hs + 0.012 + creux(u, v) + (w if w > 0 else w * 0.7)), 0.004), LIN, "solid"))
         m = 12
         bord = []
         for (a, b), (c, d) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
@@ -1682,13 +1704,15 @@ def canape_angle(dims, reglages):
                 bord.append((xm + u, ym + v, hs + 0.012 + creux(u, v)))
         couture(bord)
 
+    def corps(x0, x1, y0, y1, z, r):         # caisse continue d'une aile : pas de joint entre modules
+        out.append((bloc(x0, x1, y0, y1, 0.012, z, r, n, pose=poser), LIN, "solid"))
+
     def mur(p0, p1, sens):
-        """Dossier ou accoudoir : bloc de p0 à p1, face gonflée tournée vers sens (axe, signe)."""
+        """Coussin de dossier ou d'accoudoir de p0 à p1, gonflé vers sens (axe, signe)."""
         x0, x1, y0, y1 = p0[0] + jeu, p1[0] - jeu, p0[1] + jeu, p1[1] - jeu
-        out.append((bloc(x0, x1, y0, y1, 0.012, hd, ar * 1.4, n, pose=poser), LIN, "solid"))
         axe, s = sens
         z0 = hs + 0.030
-        h = hd - 0.004 - z0
+        h = hd - 0.030 - z0
         l = (y1 - y0) if axe == "x" else (x1 - x0)
         m = (y0 + y1) / 2.0 if axe == "x" else (x0 + x1) / 2.0
         q = ((x1 if s > 0 else x0) if axe == "x" else (y1 if s > 0 else y0)) - s * 0.010
@@ -1697,9 +1721,15 @@ def canape_angle(dims, reglages):
             w = w if w > 0 else w * 0.3
             z = z0 + h / 2.0 + v - (0.010 * (1 - abs(2 * u / l) ** 2.5) if v > 0 else 0.0)
             return poser(q + s * w, m + u, z) if axe == "x" else poser(m + u, q + s * w, z)
-        out.append((coussin(l - 0.004, h, 0.135, nc, face, 0.010), LIN, "solid"))
-        couture([(x0 + 0.004, y0 + 0.004, hd - 0.004), (x1 - 0.004, y0 + 0.004, hd - 0.004), (x1 - 0.004, y1 - 0.004, hd - 0.004), (x0 + 0.004, y1 - 0.004, hd - 0.004)])
+        out.append((coussin(l - 0.004, h, 0.165, nc, face, 0.010), LIN, "solid"))
 
+    # caisses : assises et dossiers des deux ailes, accoudoir ; elles se recouvrent dans l'angle
+    rm = 0.058 if n else 0.0
+    corps(ed - 0.04, A - ed + 0.04, B - P, B - ed + 0.04, hs - 0.004, ar)
+    corps(ed - 0.04, P, 0.0, B - P + 0.08, hs - 0.004, ar)
+    corps(0.0, A, B - ed, B, hd, rm)
+    corps(0.0, ed, 0.0, B - ed + 0.14, hd, rm)
+    corps(A - ed, A, B - P, B - ed + 0.14, hd, rm)
     # module d'angle
     assise(ed, P, B - P, B - ed)
     mur((0.0, B - P), (ed, B - ed), ("x", 1))
@@ -1869,7 +1899,7 @@ PIECES = {
     "chaise_coque": {"nom": "Chaise coque", "objet": chaise_coque, "famille": "Chaises",
                      "taille": (0.47, 0.54, 0.82), "reglages": {"pietement": "pieds"}},
     "fauteuil_lounge": {"nom": "Fauteuil lounge", "objet": fauteuil_lounge, "famille": "Fauteuils",
-                        "taille": (0.84, 0.84, 0.76), "reglages": {"repose_pieds": "non"}},
+                        "taille": (0.84, 0.84, 0.66), "reglages": {"repose_pieds": "non"}},
     "canape_angle": {"nom": "Canapé d'angle", "objet": canape_angle, "famille": "Canapés",
                      "taille": (2.95, 1.90, 0.71), "reglages": {"cote": "gauche"}},
     "lit": {"nom": "Lit", "objet": lit, "famille": "Lits",
