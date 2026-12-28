@@ -30,11 +30,11 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
                           METAL, OPALE, CHENE_CLAIR, CERISIER, NOYER_FONCE, TISSU_GRIS, INOX,
                           ACIER_NOIR, STRATIFIE, FEUTRE, LAITON, TRAVERTIN, NOYER_FIL, NOYER_RAMAGES,
                           VELOURS, VELOURS_FRONCE, LAQUE_GRISE, POIGNEE, PIED_FONCE, COQUE, LIN, LINGE, CUIR_ANTHRACITE, CHENE_BRUT, TOILE_ECRUE, TISSU, PAILLE,
-                          TISSU_ANTHRACITE, VELOURS_TAUPE, habiller, plaquer_tout)
+                          TISSU_ANTHRACITE, VELOURS_TAUPE, LAQUE_CREME, LAQUE_ORANGE, CUIR, habiller, plaquer_tout)
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp14"
+VERSION = "mobp16"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -1997,55 +1997,70 @@ def chaise_bureau(dims, reglages):
 # Bergère
 # ----------------------------------------------------------------------------
 def bergere(dims, reglages):
-    """Haut dossier à oreilles, joues évasées en accoudoirs, coque portée par un piètement de tube."""
+    """Haut dossier cintré à oreilles, appui de tête rapporté, joues qui partent du dossier et
+    enveloppent l'assise, coque portée par un piètement de tube."""
     det, f = _finesse(reglages)
-    c, lin = f["cotes"], f["lin"]
+    c, lin, n = f["cotes"], f["lin"], NIVEAU[det]
     cx, Z = dims["A"] / 2.0, dims["ZZYZX"]
-    nc = {"silhouette": 5, "intermediaire": 14, "complet": 24}[det]
+    nc = {"silhouette": 5, "intermediaire": 12, "complet": 20}[det]
+    haut = Z - 0.115                         # haut du dossier au milieu ; les oreilles montent plus haut
     out = []
 
-    def nappe(pose, ep, creux=None):
+    def nappe(pose, ep, gonfle=None):
         """Garniture d'épaisseur ep de part et d'autre d'une nappe pose(u, v), u et v de -1 à 1."""
         def p(u, v, w):
             k = 0.045 * (abs(u) * abs(v)) ** 6           # coins arrondis
             u, v = u * (1 - k), v * (1 - k)
             e = 1e-3
             q = _unitaire(rg.Vector3d.CrossProduct(pose(u + e, v) - pose(u - e, v), pose(u, v + e) - pose(u, v - e)))
-            return pose(u, v) + q * (w * ep + (creux(u, v) if creux and w > 0.05 else 0.0))
+            return pose(u, v) + q * (w * ep + (gonfle(u, v) if gonfle and w > 0.05 else 0.0))
         return coussin(2.0, 2.0, 1.0, nc, p, 0.0)
 
-    def dos(u, v):
+    def dos(u, v):                           # incliné, cintré en plan de plus en plus vers le haut
         t = (v + 1) / 2.0
-        o = abs(u) ** 2.2                    # les oreilles avancent et montent
-        y = 0.535 + 0.305 * t - 0.150 * o * (0.35 + 0.65 * t)
-        z = 0.215 + (Z - 0.125 - 0.215) * t + 0.150 * o * t * t
-        return rg.Point3d(cx + u * (0.235 + 0.205 * max(0.0, t) ** 0.85), y, z)
+        z = 0.190 + (haut - 0.190) * t
+        y = 0.480 + 0.412 * t - (0.030 + 0.125 * max(0.0, t)) * u * u
+        return rg.Point3d(cx + u * (0.265 + 0.200 * max(0.0, t) ** 0.9), y, z + 0.150 * abs(u) ** 2.2 * t * t)
+    out.append((nappe(dos, 0.080, lambda u, v: 0.030 * math.exp(-((v + 0.15) / 0.42) ** 2) * (1 - u * u)), TISSU_ANTHRACITE, "solid"))
 
-    def appui(u, v):                         # reins bombés, pli, puis appui de tête
-        t = (v + 1) / 2.0 - 0.06 * u * u     # le pli remonte vers les oreilles
-        bas = 0.030 * math.exp(-((t - 0.34) / 0.20) ** 6)
-        haut = 0.062 * math.sin(math.pi * (t - 0.56) / 0.36) ** 0.6 if 0.56 < t < 0.92 else 0.0
-        return (bas + haut) * (1 - abs(u) ** 4)
-    out.append((nappe(dos, 0.080, appui), TISSU_ANTHRACITE, "solid"))
-    if det != "silhouette":                  # couture du pli, sous l'appui de tête
-        pli = []
-        for i in range(nc + 1):
-            u = -0.80 + 1.60 * i / nc
-            v = 0.11 + 0.12 * u * u
-            a, b = dos(u + 0.001, v) - dos(u - 0.001, v), dos(u, v + 0.001) - dos(u, v - 0.001)
-            pli.append(dos(u, v) + _unitaire(rg.Vector3d.CrossProduct(a, b)) * (0.0400 + appui(u, v)))
-        out.append((tube(pli, 0.0055, 6), TISSU_ANTHRACITE, "solid"))
+    # appui de tête : bourrelet rapporté, bord bas débordant et creusé en sourire
+    tb = (Z - 0.365 - 0.190) / (haut - 0.190)
 
-    for s in (-1, 1):                        # joues
-        def joue(u, v, s=s):
-            t, h = (1 - s * u) / 2.0, (v + 1) / 2.0      # t : 0 devant, 1 au dossier
-            bas, haut = 0.265 - 0.045 * t, 0.600 - 0.095 * t - 0.030 * (1 - t) ** 6
-            return rg.Point3d(cx + s * (0.302 + 0.092 * h - 0.030 * t * h), 0.030 + 0.585 * t + 0.020 * h * (1 - t), bas + (haut - bas) * h)
-        out.append((nappe(joue, 0.100), TISSU_ANTHRACITE, "solid"))
+    def tete(u, v):
+        s = (v + 1) / 2.0
+        bas = tb + 0.035 * u * u
+        x, t = 0.955 * u, bas + (0.975 - bas) * s
+        e = 1e-3
+        q = _unitaire(rg.Vector3d.CrossProduct(dos(x + e, 2 * t - 1) - dos(x - e, 2 * t - 1), dos(x, 2 * t - 1 + e) - dos(x, 2 * t - 1 - e)))
+        return dos(x, 2 * t - 1) + q * (0.052 * (1 - s) ** 0.8 * (1 - abs(u) ** 5) if s < 1 else 0.0)
+    out.append((nappe(tete, 0.070), TISSU_ANTHRACITE, "solid"))
 
-    # assise, inclinée vers le dossier
-    ng = {"silhouette": 3, "intermediaire": 7, "complet": 11}[det]
-    out.append((galet(0.284, 0.315, 0.082, 6.0, 3.2, ng, lambda x, y, z: rg.Point3d(cx + x * (1 - 0.10 * (y + 0.315) / 0.63), 0.318 + y, 0.302 + z - 0.090 * (y + 0.315) / 0.63)), TISSU_ANTHRACITE, "solid"))
+    # joues : hautes et écartées devant, elles se resserrent et entrent dans le dossier
+    ne = 0.545
+    for s in (-1, 1):
+        def joue(x, y, z, s=s):
+            t, h = y / ne, z / 0.300
+            bas, sommet = 0.305 - 0.085 * t, 0.603 - 0.040 * t - 0.085 * t * t
+            axe = (0.283 - 0.018 * t) + (0.102 - 0.050 * t) * h
+            return rg.Point3d(cx + s * axe + x, y + 0.004 + 0.030 * (1 - h) * (1 - t), bas + (sommet - bas) * h)
+        ar = 0.026 if n else 0.0
+        out.append((bloc(-0.043, 0.043, 0.0, ne, 0.0, 0.300, ar, n, pose=joue, nz=1 if not n else 3), TISSU_ANTHRACITE, "solid"))
+        if det != "silhouette":              # passepoil du devant
+            tour_ = []
+            for i in range(24):
+                w = 2 * math.pi * i / 24
+                u, v = math.cos(w), math.sin(w)
+                k = 1.0 / (abs(u) ** 8 + abs(v) ** 8) ** 0.125
+                tour_.append(joue(0.027 * u * k, 0.0, 0.150 + 0.133 * v * k))
+            out.append((tube(tour_, 0.0032, 6, True), TISSU_ANTHRACITE, "solid"))
+
+    # assise et ventre de la coque, entre les joues
+    ng = {"silhouette": 3, "intermediaire": 6, "complet": 9}[det]
+    for a, b, h, y0, z0, rec in ((0.268, 0.285, 0.060, 0.300, 0.335, 0.055), (0.262, 0.270, 0.055, 0.300, 0.275, 0.050)):
+        def assise(x, y, z, b=b, y0=y0, z0=z0, rec=rec):
+            t = (y + b) / (2 * b)
+            return rg.Point3d(cx + x * (1 - 0.10 * t), y0 + y, z0 + z - rec * t)
+        out.append((galet(a, b, h, 7.0, 3.4, ng, assise), TISSU_ANTHRACITE, "solid"))
 
     # piètement
     r = 0.0100
@@ -2132,6 +2147,388 @@ def pouf(dims, reglages):
 
 
 # ----------------------------------------------------------------------------
+# Outils : bloc mou à coutures, façade moulée
+# ----------------------------------------------------------------------------
+def bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, pose):
+    """Bloc garni : six faces bombées de gonfle, dont les coutures s'affaissent de creux entre les coins.
+    Donne le maillage et les huit coutures visibles (le dessus et les montants) ; jamais sous z0."""
+    m = rg.Mesh()
+    ind = {}
+
+    def point(t):
+        q = [2.0 * i / n - 1 for i in t]
+        d = [0.0, 0.0, 0.0]
+        for k in range(3):
+            if abs(q[k]) == 1:
+                a, b = q[(k + 1) % 3], q[(k + 2) % 3]
+                fa, fb = 1 - a * a, 1 - b * b
+                d[k] = q[k] * (gonfle * (fa * fb) ** 0.6 - creux * (fa * b ** 4 + fb * a ** 4))
+        return pose((x0 + x1) / 2.0 + q[0] * (x1 - x0) / 2.0 + d[0], (y0 + y1) / 2.0 + q[1] * (y1 - y0) / 2.0 + d[1],
+                    max(z0, (z0 + z1) / 2.0 + q[2] * (z1 - z0) / 2.0 + d[2]))
+
+    def som(t):
+        if t not in ind:
+            ind[t] = m.Vertices.Add(point(t))
+        return ind[t]
+    for k in range(3):
+        for c in (0, n):
+            for i in range(n):
+                for j in range(n):
+                    q = []
+                    for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
+                        t = [0, 0, 0]
+                        t[k], t[(k + 1) % 3], t[(k + 2) % 3] = c, a, b
+                        q.append(som(tuple(t)))
+                    m.Faces.AddFace(*(q if c else q[::-1]))
+    m = _fini(m, souder=False)
+    m.Unweld(math.radians(40), True)
+    haut = [(i, 0, n) for i in range(n)] + [(n, i, n) for i in range(n)] + [(n - i, n, n) for i in range(n)] + [(0, n - i, n) for i in range(n)]
+    coutures = [([point(t) for t in haut], True)]
+    coutures += [([point((a, b, i)) for i in range(n + 1)], False) for a in (0, n) for b in (0, n)]
+    return m, coutures
+
+
+def facade(x0, x1, z0, z1, y, ep, prise, n):
+    """Façade de tiroir d'épaisseur ep, face avant en y, prise moulée dans la masse : anneaux emboîtés
+    (largeur, hauteur, relief vers l'avant), du plus grand au fond ; arche : la prise s'ouvre vers le bas."""
+    cx, cz = (x0 + x1) / 2.0, (z0 + z1) / 2.0
+    if not n:
+        return bloc(x0, x1, y, y + ep, z0, z1, 0.0, 0)
+    n = 6 if n > 2 else 3
+    arche = prise.get("arche")
+    an = [[rg.Point3d(a, q, b) for a, b, _u, _v in _rect(x0 + d, x1 - d, z0 + d, z1 - d, 0.0008, n)] for q, d in ((y + ep, 0.0), (y + 0.0015, 0.0), (y, 0.0005))]
+    zp = cz + prise.get("dz", 0.0)
+    for l, h, rel in prise["anneaux"]:
+        ligne = []
+        for a, b, _u, _v in _rect(cx - l / 2.0, cx + l / 2.0, zp - h / 2.0, zp + h / 2.0, h / 2.0 - 0.0005, n):
+            w = 1.0
+            if arche:
+                if b < zp:
+                    b = zp - (zp - b) * 0.10
+                w = max(0.0, min(1.0, (b - zp) / (h * 0.16)))
+                w = w * w * (3 - 2 * w)
+            ligne.append(rg.Point3d(a, y - rel * (w if rel > 0 else 1.0), b))
+        an.append(ligne)
+    m = grille_fermee(an, rg.Point3d(cx, y + ep, cz), rg.Point3d(cx, y - prise["anneaux"][-1][2], zp))
+    m.Unweld(math.radians(38), True)
+    return m
+
+
+# ----------------------------------------------------------------------------
+# Méridienne
+# ----------------------------------------------------------------------------
+def meridienne(dims, reglages):
+    """Assise profonde posée au sol, dossier au fond, un seul accoudoir court ; passepoils aux arêtes."""
+    rg_ = reglages or {}
+    det, _f = _finesse(rg_)
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    droite = rg_.get("cote") == "droite"
+    n = {"silhouette": 2, "intermediaire": 6, "complet": 10}[det]
+    out = []
+
+    def poser(x, y, z):
+        return rg.Point3d(A - x if droite else x, y, z)
+
+    def garnir(x0, x1, y0, y1, z0, z1, gonfle, creux):
+        m, coutures = bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, poser)
+        out.append((m, LIN, "solid"))
+        if det == "complet":
+            for l, ferme in coutures:
+                out.append((tube(l, 0.0030, 5, ferme), LIN, "solid"))
+    garnir(0.012, A - 0.012, 0.012, B - 0.010, 0.0, 0.415, 0.016, 0.009)
+    garnir(0.020, A - 0.020, B - 0.270, B - 0.004, 0.360, H - 0.010, 0.016, 0.009)
+    garnir(0.004, 0.300, B - 0.780, B - 0.262, 0.360, H - 0.010, 0.014, 0.007)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Canapé capitonné
+# ----------------------------------------------------------------------------
+def largeur_capitonne(places):
+    return 0.52 + 0.58 * int(places)
+
+
+def canape_capitonne(dims, reglages):
+    """Dossier et accoudoirs d'un seul tenant, à la même hauteur, roulés vers l'extérieur et capitonnés
+    en losanges ; coussins d'assise plats, pieds tournés."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    n, c = NIVEAU[det], f["cotes"]
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    places = int(rg_.get("nb_places") or 3)
+    out = []
+    # ligne extérieure en plan, de l'avant gauche à l'avant droit, coins arrondis
+    R = 0.285
+    droit, quart = B - R, math.pi / 2 * R
+    total = 2 * droit + 2 * quart + (A - 2 * R)
+
+    def ligne(u):                            # point et normale vers l'intérieur
+        u = max(0.0, min(total, u))
+        if u > total / 2.0:
+            x, y, nx, ny = ligne(total - u)
+            return A - x, y, -nx, ny
+        if u <= droit:
+            return 0.0, u, 1.0, 0.0
+        if u <= droit + quart:
+            w = (u - droit) / R
+            return R - R * math.cos(w), droit + R * math.sin(w), math.cos(w), -math.sin(w)
+        return R + u - droit - quart, B, 0.0, -1.0
+
+    # section : (vers l'intérieur, hauteur), du bas extérieur au bas intérieur
+    rr = 0.112
+    zc = H - rr
+    debut = math.radians(212)
+    fixe = [(0.050, 0.085), (0.050, 0.30), (0.045, zc + rr * math.sin(debut) - 0.02)]
+    nr = {"silhouette": 3, "intermediaire": 4, "complet": 5}[det]
+    a1 = math.radians(120)
+    roule = [(rr + rr * math.cos(debut + (a1 - debut) * i / float(nr)), zc + rr * math.sin(debut + (a1 - debut) * i / float(nr))) for i in range(nr)]
+    # partie capitonnée : du dessus du roulé jusqu'au bas du dossier intérieur
+    a2 = math.radians(-8)
+    arc, pente = rr * (a1 - a2), 0.235
+    pas_q = 0.118
+
+    def devant(t):                           # longueur depuis le dessus -> section et normale
+        if t <= arc:
+            w = a1 - t / rr
+            return rr + rr * math.cos(w), zc + rr * math.sin(w), math.cos(w), math.sin(w)
+        k = (t - arc) / pente
+        return rr + rr * math.cos(a2) + 0.030 * k, zc + rr * math.sin(a2) - pente * k, 0.99, 0.13
+    long_ = arc + pente
+    div_p, div_q = {"silhouette": (0, 0), "intermediaire": (4, 2), "complet": (6, 3)}[det]
+    if div_p:
+        ts = [pas_q * j / float(div_q) for j in range(int(long_ / pas_q * div_q) + 1)]
+    else:
+        ts = [0.0, arc * 0.5, arc, long_]
+    if long_ - ts[-1] > 0.012:
+        ts.append(long_)
+    # capitons : un nombre entier de losanges, symétrique
+    cols = int(round(total / 0.170))
+    pc = total / cols
+    if div_p:
+        us = [pc * i / float(div_p) for i in range(cols * div_p + 1)]
+    else:
+        us = [0.0, droit] + [droit + quart * i / 3.0 for i in (1, 2, 3)]
+        us = us + [total - u for u in us[::-1]]
+    # q = 0,5 au premier rang de boutons, deux rangs et demi plus bas on s'arrête
+    rangs = 3
+
+    def capiton(u, t):
+        if not div_p:
+            return 0.0
+        p, q = u / pc, t / pas_q - 1.0 / 3 if div_q == 3 else t / pas_q - 0.5
+        pad = (abs(math.sin(math.pi * (p + 0.5 * q))) * abs(math.sin(math.pi * (p - 0.5 * q)))) ** 0.55
+        w = max(0.0, min(1.0, 1 + q / 0.4)) * max(0.0, min(1.0, 1 + (rangs - 0.6 - q) / 0.4))
+        w *= max(0.0, min(1.0, min(u, total - u) / 0.05))
+        return 0.044 * (pad * w + 0.70 * (1 - w)) - 0.030
+    an = []
+    for u in us:
+        x, y, nx, ny = ligne(u)
+        sec = fixe + roule
+        pts = [(a, z) for a, z in sec]
+        for t in ts:
+            a, z, na, nz = devant(t)
+            d = capiton(u, t)
+            pts.append((a + na * d, z + nz * d))
+        pts.append((0.262, 0.085))
+        an.append([rg.Point3d(x + nx * a, y + ny * a, z) for a, z in pts])
+
+    def pole(u):
+        x, y, nx, ny = ligne(u)
+        return rg.Point3d(x + nx * 0.13, y + ny * 0.13, 0.50)
+    m = grille_fermee(an, pole(0.0), pole(total))
+    m.Unweld(math.radians(62), True)
+    out.append((m, CUIR, "solid"))
+    if div_p:                                # boutons, au croisement des plis
+        q0 = 1.0 / 3 if div_q == 3 else 0.5
+        for k in range(rangs):
+            t = (k + q0) * pas_q
+            for i in range(cols + 1):
+                u = pc * (i + (0.5 if k % 2 else 0.0))
+                if u < 0.06 or u > total - 0.06:
+                    continue
+                x, y, nx, ny = ligne(u)
+                a, z, na, nz = devant(t)
+                p0 = rg.Point3d(x + nx * (a - na * 0.032), y + ny * (a - na * 0.032), z - nz * 0.032)
+                p1 = rg.Point3d(x + nx * (a - na * 0.023), y + ny * (a - na * 0.023), z - nz * 0.023)
+                out.append((tube([p0, p1], [0.0105, 0.0080], 6 if det == "complet" else 5), CUIR, "solid"))
+    if det == "complet":                     # passepoil du devant des accoudoirs
+        for l in (an[0], an[-1]):
+            out.append((tube(l, 0.0038, 5, True), CUIR, "solid"))
+
+    # ceinture et coussins
+    ar = 0.012 if n else 0.0
+    xi = 0.235
+    out.append((bloc(xi, A - xi, 0.020, B - 0.20, 0.085, 0.300, ar, min(n, 2)), CUIR, "solid"))
+    nc = {"silhouette": 3, "intermediaire": 8, "complet": 11}[det]
+    L = (A - 2 * xi - 0.012) / places
+    for i in range(places):
+        xm = xi + 0.006 + (i + 0.5) * L
+        ng = {"silhouette": 2, "intermediaire": 4, "complet": 5}[det]
+        out.append((galet(L / 2.0 - 0.001, 0.335, 0.078, 9.0, 3.6, ng, lambda x, y, z, xm=xm: rg.Point3d(xm + x, 0.338 + y, 0.372 + z)), CUIR, "solid"))
+        if det == "complet":
+            for dz in (-0.030, 0.030):
+                l = []
+                for j in range(24):
+                    w = 2 * math.pi * j / 24
+                    u, v = math.cos(w), math.sin(w)
+                    k = 1.0 / (abs(u) ** 9 + abs(v) ** 9) ** (1 / 9.0)
+                    l.append(rg.Point3d(xm + (L / 2.0 - 0.0035) * u * k, 0.338 + 0.3325 * v * k, 0.372 + dz))
+                out.append((tube(l, 0.0030, 5, True), CUIR, "solid"))
+    # pieds tournés
+    pr = [(0, 0.0), (0.020, 0.0), (0.026, 0.012), (0.034, 0.045), (0.030, 0.066), (0.036, 0.076), (0.036, 0.087), (0, 0.087)]
+    if det == "silhouette":
+        pr = [(0, 0.0), (0.022, 0.0), (0.036, 0.087), (0, 0.087)]
+    xs = [0.13, A - 0.13] + ([A / 2.0] if places > 2 else [])
+    for x in xs:
+        for y in (0.075, B - 0.13):
+            out.append((tour(x, y, pr, max(8, f["tour"] // 4), 50), PIED_FONCE, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Chevet
+# ----------------------------------------------------------------------------
+def chevet(dims, reglages):
+    """Deux joues jusqu'au sol, deux tiroirs suspendus entre elles, prises ovales moulées."""
+    det, _f = _finesse(reglages)
+    n = NIVEAU[det]
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    ej, ar = 0.022, 0.0015 if n else 0.0
+    out = []
+    for x in (0.0, A - ej):                  # joue à coin avant abattu
+        prof = [(0.0, 0.0), (0.0, H - 0.014), (0.016, H)]
+        dos = [(B, 0.0), (B, H - 0.014), (B, H)]
+        out.append((bande([(p, z) for p, z in prof], [(p, z) for p, z in dos], x, x + ej, lambda a, b, c: rg.Point3d(c, a, b)), LAQUE_CREME, "solid"))
+    zb, zh, yf = H - 0.330, H - 0.032, 0.006
+    out.append((bloc(ej - 0.0005, A - ej + 0.0005, yf + 0.022, B - 0.004, zb, zh, ar, min(n, 2)), LAQUE_CREME, "solid"))
+    l, h = A - 2 * ej - 0.004, (zh - zb) / 2.0
+    prise = {"anneaux": [(l - 0.030, 0.110, 0.0), (l - 0.036, 0.104, 0.0), (l - 0.050, 0.088, 0.008), (l - 0.064, 0.075, 0.0125), (l - 0.074, 0.066, 0.0085), (l - 0.080, 0.060, -0.011), (l - 0.084, 0.056, -0.011)]}
+    for i in range(2):
+        z0 = zb + i * h
+        out.append((facade(ej + 0.002, A - ej - 0.002, z0 + 0.0015, z0 + h - 0.0015, yf, 0.020, prise, n), LAQUE_CREME, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Bureau
+# ----------------------------------------------------------------------------
+def bureau(dims, reglages):
+    """Plateau gainé sur un cadre de tube à quatre pieds, sabots de bois, caisson à tiroirs suspendu."""
+    rg_ = reglages or {}
+    det, f = _finesse(rg_)
+    n, c = NIVEAU[det], f["cotes"]
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    r = 0.0110
+    out = []
+
+    def inox(l):
+        out.append((tube(_pts(l), r, c), INOX, "solid"))
+    e = 0.006 if n else 0.0
+    out.append((bloc(0.018, A - 0.018, 0.0, B, H - 0.050, H, 0.010 if n else 0.0, n, 0.020 if n else None), CUIR_NOIR, "solid"))
+    for y in (0.034, B - 0.034):             # deux arceaux, l'angle cintré embrasse le bout du plateau
+        inox(ligne_cintree([((r, y, 0.045), 0, 0), ((r, y, H - 0.016), 0.060, 0.6), ((A - r, y, H - 0.016), 0.060, 0.6), ((A - r, y, 0.045), 0, 0)], min(60, f["lin"])))
+        for x in (r, A - r):
+            out.append((tube(_pts([(x, y, 0.0), (x, y, 0.047)]), r + 0.0004, c), CHENE_CLAIR, "solid"))
+    for x in (r, A - r):
+        out.append((tube(_pts([(x, 0.034, 0.215), (x, B - 0.034, 0.215)]), 0.0075, c), INOX, "solid"))
+    out.append((tube(_pts([(r, B * 0.62, 0.215), (A - r, B * 0.62, 0.215)]), 0.0075, c), INOX, "solid"))
+
+    ou = rg_.get("caisson") or "gauche"
+    if ou != "sans":
+        l, z0, z1, y0, y1 = 0.330, 0.125, 0.605, 0.040, 0.450
+        x0 = 0.050 if ou == "gauche" else A - 0.050 - l
+        x1 = x0 + l
+        ep = 0.014
+        a = 0.0015 if n else 0.0
+        q = min(n, 2)
+        for u0, u1, w0, w1, sens in ((x0, x1, z1 - ep, z1, 0), (x0, x1, z0, z0 + ep, 0), (x0, x0 + ep, z0 + ep - 0.0005, z1 - ep + 0.0005, "z"), (x1 - ep, x1, z0 + ep - 0.0005, z1 - ep + 0.0005, "z")):
+            out.append((fil(bloc(u0, u1, y0, y1, w0, w1, a, q), sens, 1.0, w0 + u0), CHENE_CLAIR, "solid"))
+        out.append((fil(bloc(x0 + ep - 0.001, x1 - ep + 0.001, y0 + 0.022, y1 - 0.004, z0 + ep - 0.001, z1 - ep + 0.001, 0.0, 0), 0), CHENE_CLAIR, "solid"))
+        hs = [0.115, 0.098, 0.059, 0.059, 0.059, 0.059]
+        k = (z1 - z0 - 2 * ep) / sum(hs)
+        z = z0 + ep
+        prise = {"anneaux": [(0.076, 0.0205, 0.0), (0.074, 0.0185, 0.0), (0.071, 0.0155, -0.009), (0.069, 0.0135, -0.009)], "dz": 0.006}
+        for i, h in enumerate(hs):
+            m = facade(x0 + ep + 0.001, x1 - ep - 0.001, z + 0.001, z + h * k - 0.001, y0 + 0.004, 0.016, prise, n)
+            out.append((fil(m, 0, 1.0, 0.17 * i), CHENE_CLAIR, "solid"))
+            z += h * k
+        for x in (x0 + 0.045, x1 - 0.045):
+            for y in (y0 + 0.050, y1 - 0.050):
+                out.append((tube(_pts([(x, y, z1 - 0.002), (x, y, H - 0.045)]), 0.0080, c), INOX, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Console
+# ----------------------------------------------------------------------------
+def console(dims, reglages):
+    """Plateau étroit arrondi à un bout, porté par un fût oblong et par un panneau plein."""
+    det, f = _finesse(reglages)
+    n = NIVEAU[det]
+    A, B, H = dims["A"], dims["B"], dims["ZZYZX"]
+    ep, a = 0.030, 0.003 if n else 0.0
+    pas = {"silhouette": 6, "intermediaire": 16, "complet": 28}[det]
+
+    def dalle(x0, x1, y0, y1, z0, z1, ch):
+        """Dalle dont le bout x0 est en demi-cercle, arêtes abattues de ch."""
+        R = (y1 - y0) / 2.0
+        an = []
+        for d, z in (((ch, z0), (0.0, z0 + ch), (0.0, z1 - ch), (ch, z1)) if ch else ((0.0, z0), (0.0, z1))):
+            l = [rg.Point3d(x1 - d, y1 - d, z)]
+            for i in range(pas + 1):
+                w = math.pi / 2 + math.pi * i / pas
+                l.append(rg.Point3d(x0 + R + (R - d) * math.cos(w), (y0 + y1) / 2.0 + (R - d) * math.sin(w), z))
+            an.append(l + [rg.Point3d(x1 - d, y0 + d, z)])
+        m = grille_fermee(an, rg.Point3d((x0 + x1) / 2.0, (y0 + y1) / 2.0, z0), rg.Point3d((x0 + x1) / 2.0, (y0 + y1) / 2.0, z1))
+        m.Unweld(math.radians(28), True)
+        return m
+    out = [(fil(dalle(0.0, A, 0.0, B, H - ep, H, a), 0), PIED_FONCE, "solid")]
+    out.append((fil(dalle(0.030, A - 0.030, 0.030, B - 0.030, H - ep - 0.022, H - ep + 0.001, 0.0), 0, 1.0, 0.3), PIED_FONCE, "solid"))
+    out.append((fil(bloc(A - 0.032, A - 0.002, 0.004, B - 0.004, 0.0, H - ep + 0.001, a / 2.0, min(n, 2)), "z", 1.0, 0.4), PIED_FONCE, "solid"))
+    # fût : section oblongue, les deux faces longues planes
+    lx, ly = 0.105, B / 2.0 - 0.032
+    an = []
+    m = pas // 2 * 2
+    for z in (0.0, H - ep - 0.021):
+        l = []
+        for s in (1, -1):
+            for i in range(m + 1):
+                w = (0 if s > 0 else math.pi) + math.pi * i / m
+                l.append(rg.Point3d(0.170 + lx * math.cos(w), B / 2.0 + s * (ly - lx) + lx * math.sin(w), z))
+        an.append(l)
+    fut = grille_fermee(an, rg.Point3d(0.170, B / 2.0, 0.0), rg.Point3d(0.170, B / 2.0, H - ep - 0.021))
+    fut.Unweld(math.radians(35), True)
+    out.append((fil(fut, "z", 1.0, 0.7), PIED_FONCE, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Commode
+# ----------------------------------------------------------------------------
+TIROIR_COMMODE = 0.157
+
+
+def commode(dims, reglages):
+    """Tiroirs superposés laqués sur un socle, prises en arche moulées dans la façade."""
+    det, _f = _finesse(reglages)
+    n = NIVEAU[det]
+    A, B = dims["A"], dims["B"]
+    nb = int((reglages or {}).get("tiroirs") or 3)
+    zs = 0.039
+    H = zs + nb * TIROIR_COMMODE
+    ar = 0.002 if n else 0.0
+    out = [(bloc(0.0, A, 0.021, B, 0.0, H, ar, min(n, 2)), LAQUE_ORANGE, "solid"),
+           (bloc(0.0, A, 0.002, 0.030, 0.0, zs - 0.004, ar, min(n, 2)), LAQUE_ORANGE, "solid")]
+    k = min(1.0, A / 0.45)
+    prise = {"arche": True, "dz": -0.024, "anneaux": [(0.216 * k, 0.140, 0.0), (0.208 * k, 0.134, 0.0), (0.182 * k, 0.116, 0.006), (0.160 * k, 0.099, 0.0195), (0.150 * k, 0.090, 0.0225),
+                                                      (0.134 * k, 0.076, 0.0205), (0.124 * k, 0.068, -0.003), (0.120 * k, 0.064, -0.003)]}
+    for i in range(nb):
+        z0 = zs + i * TIROIR_COMMODE
+        out.append((facade(0.001, A - 0.001, z0, z0 + TIROIR_COMMODE - 0.004, 0.0, 0.019, prise, n), LAQUE_ORANGE, "solid"))
+    return out
+
+
+# ----------------------------------------------------------------------------
 # Catalogue des pièces
 # ----------------------------------------------------------------------------
 PIECES = {
@@ -2183,6 +2580,18 @@ PIECES = {
                      "taille": (0.36, 0.36, 0.42), "reglages": {"pieds": 3}},
     "pouf": {"nom": "Pouf à bourrelets", "objet": pouf, "famille": "Tabourets",
              "taille": (0.42, 0.42, 0.41), "reglages": {"forme": "rond"}},
+    "meridienne": {"nom": "Méridienne", "objet": meridienne, "famille": "Canapés",
+                   "taille": (1.08, 1.50, 0.76), "reglages": {"cote": "gauche"}},
+    "canape_capitonne": {"nom": "Canapé capitonné", "objet": canape_capitonne, "famille": "Canapés",
+                         "taille": (largeur_capitonne(3), 0.92, 0.74), "reglages": {"nb_places": 3}},
+    "chevet": {"nom": "Chevet", "objet": chevet, "famille": "Tables",
+               "taille": (0.45, 0.375, 0.63), "reglages": {}},
+    "bureau": {"nom": "Bureau", "objet": bureau, "famille": "Tables",
+               "taille": (1.40, 0.70, 0.72), "reglages": {"caisson": "gauche"}},
+    "console": {"nom": "Console", "objet": console, "famille": "Rangements",
+                "taille": (1.00, 0.36, 0.84), "reglages": {}},
+    "commode": {"nom": "Commode", "objet": commode, "famille": "Rangements",
+                "taille": (0.60, 0.35, 0.51), "reglages": {"tiroirs": 3}},
 }
 AVEC_BRAS = {"chaise_empilable": 0.545, "chaise_tapissee": 0.585, "chaise_bureau": 0.70}      # largeur avec accoudoirs
 
@@ -2210,7 +2619,8 @@ DISPOSABLES = [_disposable(c) for c in (
     "chaise_tube", "fauteuil_boudins", "lampe_plissee", "table_cannelee", "canape_cadre", "tabouret_haut",
     "suspension_feutre", "lampadaire_globe", "table_plateau", "enfilade_lamelles",
     "chaise_coque", "fauteuil_lounge", "canape_angle", "lit", "chaise_empilable", "chaise_tapissee", "fauteuil_bridge", "gueridon", "bibliotheque_montants",
-    "chaise_paillee", "chaise_bureau", "bergere", "tabouret_bas", "pouf")]
+    "chaise_paillee", "chaise_bureau", "bergere", "tabouret_bas", "pouf",
+    "meridienne", "canape_capitonne", "chevet", "bureau", "console", "commode")]
 
 
 def construire(cle, values=None):
@@ -2244,6 +2654,10 @@ def construire(cle, values=None):
         A = AVEC_BRAS[cle]
     elif cle == "canape_angle":
         B = float(v.get("B") or B0)
+    elif cle == "canape_capitonne":
+        A = largeur_capitonne(v.get("nb_places") or 3)
+    elif cle == "commode":
+        B = 0.405 if int(v.get("tiroirs") or 3) > 4 else B0
     elif cle == "lit":
         A = int(v.get("largeur") or 160) / 100.0 + 0.04
     elif cle == "lampadaire_globe" and v.get("forme") == "arc":
@@ -2290,6 +2704,20 @@ def spec(cle):
     elif cle == "lit":
         gen = [P("largeur", "Couchage", "choice", "160", options=[(q, q + " cm") for q in ("90", "140", "160", "180")]),
                P("tete", "Tête de lit", "choice", "garnie", options=[("garnie", "Garnie"), ("bois", "Bois"), ("sans", "Sans")])]
+    elif cle == "meridienne":
+        gen = [P("cote", "Accoudoir", "choice", "gauche", options=[("gauche", "À gauche"), ("droite", "À droite")])]
+    elif cle == "canape_capitonne":
+        gen = [P("nb_places", "Places", "choice", "3", options=[(str(i), "%d places" % i if i > 1 else "Fauteuil") for i in (1, 2, 3, 4)])]
+    elif cle == "chevet":
+        gen = [P("A", "Largeur", "length", 0.45, 0.35, 0.65)]
+    elif cle == "bureau":
+        gen = [P("A", "Largeur", "length", 1.40, 1.10, 2.00),
+               P("caisson", "Caisson", "choice", "gauche", options=[("gauche", "À gauche"), ("droite", "À droite"), ("sans", "Sans")])]
+    elif cle == "console":
+        gen = [P("A", "Longueur", "length", 1.00, 0.80, 1.80)]
+    elif cle == "commode":
+        gen = [P("A", "Largeur", "length", 0.60, 0.40, 1.20),
+               P("tiroirs", "Tiroirs", "choice", "3", options=[(str(i), "%d tiroirs" % i) for i in range(2, 9)])]
     elif cle == "chaise_bureau":
         gen = [P("hauteur_assise", "Hauteur d'assise", "length", 0.47, 0.42, 0.55),
                P("accoudoirs", "Accoudoirs", "choice", "non", options=[("non", "Sans"), ("oui", "Avec")])]

@@ -53,6 +53,8 @@ TOILE_ECRUE = (226, 217, 203)
 PAILLE = (208, 184, 146)                     # corde tressée
 TISSU_ANTHRACITE = (74, 76, 80)
 VELOURS_TAUPE = (142, 129, 112)
+LAQUE_CREME = (216, 202, 172)
+LAQUE_ORANGE = (206, 126, 50)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -98,6 +100,8 @@ MATERIAUX = {
     PAILLE: ("Corde tressée", 0.0, 1.0, 1.0, 0.0),
     TISSU_ANTHRACITE: ("Laine anthracite", 0.0, 1.0, 1.0, 0.0),
     VELOURS_TAUPE: ("Velours taupe", 0.0, 1.0, 1.0, 0.0),
+    LAQUE_CREME: ("Laque crème", 0.0, 0.50, 1.0, 0.0),
+    LAQUE_ORANGE: ("Laque orange", 0.0, 0.50, 1.0, 0.0),
 }
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
