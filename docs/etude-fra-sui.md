@@ -69,6 +69,10 @@ Le premier passage avait échoué sur trois des cinq : le trou d'une porte s'arr
 Rhino rendait un mur ouvert que les percements suivants refusaient. Le trou descend maintenant 2 cm plus bas, et
 un mur solide n'est remplacé que par un solide.
 
+La même correction vaut pour les portes déjà dans Curiosity. Quatre d'entre elles (Door, Arch Double Door, Rectangular
+Door Opening, Garage Double Door) percent un mur qui reste solide. Cet essai ne contrôlait que le trou : les
+portes elles-mêmes sortaient vides, faute des macros d'Objets 27 dans la copie de travail.
+
 Restent visibles : le vitrage n'est pas transparent (couleurs de calque, pas de matière), et la tête de l'anse de
 panier est à facettes, comme les courbes GDL à leur résolution par défaut. Les faces isolées dans les vantaux
 (8 par vantail) viennent des objets eux-mêmes (`PLANE`), pas d'un défaut.
