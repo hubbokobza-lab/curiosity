@@ -594,6 +594,19 @@ def construire(cle, values=None):
     return p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v)
 
 
+def apercu(construire, values):
+    """Pièce allégée pour l'aperçu filaire de la fenêtre d'options (le complet y serait trop lent)."""
+    v = dict(values)
+    if v.get("detail", "complet") == "complet":
+        v["detail"] = "intermediaire"
+    return construire(v)
+
+
+def _habiller(doc, attributs, rgb):
+    import gdl_mobilier_pieces
+    return gdl_mobilier_pieces.habiller(doc, attributs, rgb)
+
+
 def spec(cle):
     """Fiche pour le sélecteur : un réglage visible et le niveau de détail."""
     if cle not in PIECES:
@@ -610,6 +623,7 @@ def spec(cle):
     return {
         "id": PREFIX + cle, "name": p["nom"], "dialog_title": "Options : %s" % p["nom"].lower(),
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
-        "build": lambda values: construire(cle, values),
+        "build": lambda values: construire(cle, values), "habiller": _habiller,
+        "apercu": lambda values: apercu(lambda v: construire(cle, v), values),
         "meta": {"source": "Dessiné par Curiosity", "licence": "Curiosity"},
     }

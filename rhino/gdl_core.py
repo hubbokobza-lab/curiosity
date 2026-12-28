@@ -506,7 +506,7 @@ def ask_options(spec, values, doc, type_label=None):
     except Exception as ex:
         print("modulation : onglet indisponible (%s)" % ex)
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
-                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"),
+                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("apercu") or spec.get("build"),
                         type_label)
     ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     if dlg.swap:
@@ -661,6 +661,8 @@ def geometries(doc, spec, values):
         else:
             a.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
             a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+            if spec.get("habiller"):  # matériau de rendu posé par le module de l'objet (mobilier)
+                spec["habiller"](doc, a, rgb)
             if not values.get("gs_shadow", 1):
                 try:
                     a.CastsShadows = False

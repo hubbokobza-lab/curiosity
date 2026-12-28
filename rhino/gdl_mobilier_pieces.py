@@ -23,7 +23,9 @@ Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
 from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
-from gdl_mobilier import tube, anneau, encombrement, _fini, DETAILS
+import os
+import gdl_mobilier
+from gdl_mobilier import tube, anneau, _fini, DETAILS
 from gdl_mobilier import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE
 
 ID = "MOBILIER2"
@@ -495,9 +497,9 @@ def materiau(doc, rgb):
     import Rhino
     nom, metal, rugosite, opacite, lumiere = fiche
     nom = u"Curiosity - " + (nom if isinstance(nom, type(u"")) else nom.decode("utf-8"))
-    i = doc.Materials.Find(nom, True)
-    if i >= 0:
-        return i
+    for m in doc.Materials:                  # Materials.Find ne retrouve pas ces noms : un doublon par pièce
+        if not m.IsDeleted and m.Name == nom:
+            return m.Index
     m = Rhino.DocObjects.Material()
     m.Name = nom
     c = [q / 255.0 for q in rgb]
@@ -989,6 +991,12 @@ PIECES = {
 }
 
 
+def encombrement(dims, reglages):
+    """Boîte réelle (le canapé prend la largeur de ses places)."""
+    places = (reglages or {}).get("places")
+    return (largeur_cadre(places) if places else dims["A"], dims["B"], dims["ZZYZX"])
+
+
 def _disposable(cle, detail="intermediaire"):
     p = PIECES[cle]
     reg = dict(p["reglages"])
@@ -1056,5 +1064,28 @@ def spec(cle):
         "id": PREFIX + cle, "name": p["nom"], "dialog_title": "Options : %s" % p["nom"].lower(),
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
         "build": lambda values: construire(cle, values), "habiller": habiller,
-        "meta": {"source": "Dessiné par Curiosity", "licence": "Curiosity"},
+        "apercu": lambda values: gdl_mobilier.apercu(lambda v: construire(cle, v), values),
+        "meta": {"source": "Modelé d'après photo", "licence": "Essai interne, ne pas diffuser"},
     }
+
+
+# ----------------------------------------------------------------------------
+# Sélecteur : les pièces de ce module et celles de gdl_mobilier, dans une catégorie à part
+# ----------------------------------------------------------------------------
+CATEGORIE = "Mobilier (essai)"
+VIGNETTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vignettes_mobilier")
+
+
+def familles():
+    """{catégorie: {nom: [(variante, choix, dossier de la vignette, niveau, provenance)]}}"""
+    return {CATEGORIE: dict((p["nom"], [("", prefixe + cle, os.path.join(VIGNETTES, cle), "Essentiel", CATEGORIE)])
+                            for prefixe, pieces in ((gdl_mobilier.PREFIX, gdl_mobilier.PIECES), (PREFIX, PIECES))
+                            for cle, p in pieces.items())}
+
+
+def spec_du_choix(nom):
+    """Fiche d'un choix du sélecteur ou d'un objet posé (GDL_ID), None si ce n'est pas une de ces pièces."""
+    for prefixe, f in ((gdl_mobilier.PREFIX, gdl_mobilier.spec), (PREFIX, spec)):
+        if nom.startswith(prefixe):
+            return f(nom[len(prefixe):])
+    return None

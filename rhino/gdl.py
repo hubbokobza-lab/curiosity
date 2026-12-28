@@ -56,6 +56,10 @@ import gdl_mur
 _reload(gdl_mur)
 import gdl_plafond
 _reload(gdl_plafond)
+import gdl_mobilier
+_reload(gdl_mobilier)
+import gdl_mobilier_pieces
+_reload(gdl_mobilier_pieces)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -88,6 +92,8 @@ def _spec_du_choix(choix):
         return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
+    if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier (essai)
+        return gdl_mobilier_pieces.spec_du_choix(choix)
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
         return spec_main(cle, var)
@@ -119,7 +125,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine):  # générateurs le long d'une courbe
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_mobilier_pieces):  # générateurs le long d'une courbe, mobilier (essai)
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
@@ -177,6 +183,9 @@ def main():
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            return
+        if gdl_mobilier_pieces.spec_du_choix(nom):
+            gdl_core.edit_object(gdl_mobilier_pieces.spec_du_choix(nom), oid, choisir_type)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
