@@ -8,7 +8,7 @@ Commande « Curiosity » (raccourci « GDL ») :
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
 from __future__ import division, print_function, absolute_import
-import sys, os, importlib
+import sys, os, json, importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 d = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.expanduser("~/Desktop/GDL-Rhino/rhino")
 # Le plugin peut lire le code d'un autre dossier (CuriosityDev : main, recette, une branche) : on met ce
@@ -36,11 +36,69 @@ import gdl_picker
 _reload(gdl_picker)
 import gdl_maillage
 _reload(gdl_maillage)
+import gdl_repartition
+_reload(gdl_repartition)
+import gdl_fenetre
+_reload(gdl_fenetre)
+import gdl_modulation
+_reload(gdl_modulation)
+import gdl_modulation_fenetre
+_reload(gdl_modulation_fenetre)
+import gdl_garde_corps
+_reload(gdl_garde_corps)
+import gdl_dispositions
+_reload(gdl_dispositions)
+import gdl_emprise
+_reload(gdl_emprise)
+import gdl_disposer
+_reload(gdl_disposer)
+import gdl_pieds
+_reload(gdl_pieds)
+import gdl_corniches
+_reload(gdl_corniches)
+import gdl_moulure
+_reload(gdl_moulure)
+import gdl_cuisine_plan
+_reload(gdl_cuisine_plan)
+import gdl_cuisine
+_reload(gdl_cuisine)
+import banquette_plan
+_reload(banquette_plan)
+import gdl_banquette
+_reload(gdl_banquette)
+import gdl_mur
+_reload(gdl_mur)
+import gdl_cadre_images
+_reload(gdl_cadre_images)
+import gdl_cadre
+_reload(gdl_cadre)
+import gdl_cadres
+_reload(gdl_cadres)
+import gdl_plafond
+_reload(gdl_plafond)
+import gdl_vegetation_formes
+_reload(gdl_vegetation_formes)
+import gdl_vegetation_pose
+_reload(gdl_vegetation_pose)
+import gdl_vegetation
+_reload(gdl_vegetation)
+import gdl_mur_rideau
+_reload(gdl_mur_rideau)
+import gdl_menuiserie_plan
+_reload(gdl_menuiserie_plan)
+import gdl_menuiserie_lib
+_reload(gdl_menuiserie_lib)
+import gdl_mur_hote
+_reload(gdl_mur_hote)
+import gdl_menuiserie
+_reload(gdl_menuiserie)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
     "GDL_Fauteuil2": "fauteuil_2",
+    "GDL_Escalier": "escalier",
 }
+GENERATEURS = "Curiosity"  # provenance des objets calculés (escaliers…) dans le sélecteur
 
 
 def spec_of(module_name):
@@ -49,27 +107,107 @@ def spec_of(module_name):
     return m.SPEC
 
 
+def spec_main(cle, variante=""):
+    """Spec d'un objet porté en Python ; variante : valeur par défaut de son paramètre « forme »."""
+    m = importlib.import_module(REGISTRE[cle])
+    _reload(m)
+    if variante and hasattr(m, "spec_variante"):
+        return m.spec_variante(variante)
+    return m.SPEC
+
+
 def _spec_du_choix(choix):
     """Résultat du sélecteur -> spec d'objet paramétrique, ou {"maillage": dossier} pour un modèle figé."""
+    if choix.startswith(gdl_garde_corps.PREFIX):
+        return gdl_garde_corps.spec(choix[len(gdl_garde_corps.PREFIX):])
+    if choix.startswith(gdl_dispositions.PREFIX):
+        return gdl_dispositions.spec(choix[len(gdl_dispositions.PREFIX):])
+    if choix.startswith(gdl_disposer.PREFIX):  # disposition dans une emprise (serré, semis)
+        return gdl_disposer.spec(choix[len(gdl_disposer.PREFIX):])
+    if choix.startswith(gdl_cuisine.PREFIX):
+        return gdl_cuisine._spec_preset(choix)
+    if choix.startswith(gdl_vegetation.PREFIX):
+        return gdl_vegetation.spec(choix[len(gdl_vegetation.PREFIX):])
+    if choix.startswith(gdl_pieds.PREFIX):
+        return gdl_pieds.spec(choix[len(gdl_pieds.PREFIX):])
+    if choix.startswith(gdl_moulure.PREFIX):
+        return gdl_moulure.spec(choix[len(gdl_moulure.PREFIX):])
+    if choix.startswith(gdl_corniches.PREFIX):
+        return gdl_corniches.spec(choix[len(gdl_corniches.PREFIX):])
+    if choix.startswith(gdl_banquette.PREFIX):
+        return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
+    if choix.startswith(gdl_cadre.PREFIX):
+        return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
+    if choix.startswith(gdl_mur_rideau.PREFIX):
+        return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
+    if choix.startswith(gdl_menuiserie.PREFIX):
+        return gdl_menuiserie.spec()
     if choix.startswith("MAIN:"):
-        return spec_of(REGISTRE[choix[5:]])
+        cle, _s, var = choix[5:].partition("|")
+        return spec_main(cle, var)
     if choix.startswith(gdl_lib.MAILLAGE):
         return {"maillage": choix[len(gdl_lib.MAILLAGE):], "root_dev": gdl_lib.root_dev()}
     return gdl_lib.spec_for(choix)
 
 
 def _extra():
-    return {spec_of(mod).get("name", k): "MAIN:" + k for k, mod in REGISTRE.items()}
+    """Objets portés à la main sans catégorie propre (« Portés à la main » dans le sélecteur)."""
+    out = {}
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        if not s.get("categorie"):
+            out[s.get("name", k)] = "MAIN:" + k
+    return out
+
+
+def _familles():
+    """Catalogue de la bibliothèque, générateurs rangés dans leur catégorie (Escaliers, Garde-corps, Cuisine…)
+    et dispositions de mobilier recomposées (à la place de celles d'Archicad)."""
+    fams = gdl_lib.familles()
+    for k, mod in REGISTRE.items():
+        s = spec_of(mod)
+        cat = s.get("categorie")
+        if not cat:
+            continue
+        vs = s.get("variantes") or [("", "")]
+        fams.setdefault(cat, {})[s.get("name", k)] = [
+            (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
+            for lab, val in vs]
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
+                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie):  # générateurs posés sur une géométrie (courbe, emprise, points, surface)
+        for cat, f in gen.familles().items():
+            fams.setdefault(cat, {}).update(f)
+    return gdl_dispositions.fusionner(fams)  # dispositions de mobilier recomposées
 
 
 def choisir_type(spec):
     """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
     fam = gdl_lib.famille_of(spec.get("name", ""))
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
     if not choix:
         return None
     new = _spec_du_choix(choix)
     if new is None:
+        return None
+    if new.get("id") == gdl_cadre.ID:
+        rs.MessageBox("Un cadre se pose sur un rectangle ou en un point : lancez Curiosity sans objet Curiosity sélectionné.")
+        return None
+    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID,
+                         gdl_moulure.ID, gdl_banquette.ID):
+        # se pose le long d'une courbe, pas à la place d'un objet
+        rs.MessageBox("Un garde-corps, une cuisine, une banquette, une disposition dans une emprise, des pieds ou une "
+                      "moulure se posent sur une courbe : sélectionnez la courbe puis lancez Curiosity.")
+        return None
+    if new.get("id") == gdl_vegetation.ID:
+        rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
+                      "sélectionnez-les, puis lancez Curiosity.")
+        return None
+    if new.get("id") == gdl_mur_rideau.ID_SELECTEUR:
+        rs.MessageBox("« %s » ne remplace pas un objet posé : sélectionnez la surface puis lancez Curiosity."
+                      % new.get("name", ""))
+        return None
+    if new.get("id") == gdl_menuiserie.ID:
+        rs.MessageBox("Une fenêtre se pose dans un mur : lancez Curiosity sans objet Curiosity sélectionné.")
         return None
     if "maillage" in new:
         return new, False
@@ -79,7 +217,7 @@ def choisir_type(spec):
 def changer_maillage(oid):
     """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
     nom = rs.GetUserText(oid, "Curiosity Nom") or ""
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
     if not choix:
         return
     new = _spec_du_choix(choix)
@@ -92,16 +230,68 @@ def changer_maillage(oid):
 
 
 def main():
+    sc.sticky[gdl_cuisine.STICKY_COURBE] = None
+    gdl_menuiserie.reprendre(sc.doc)   # murs percés par des fenêtres : trous remis en face, puis suivis
     sel = rs.SelectedObjects() or []
+    gdl = []
+    if any(rs.GetUserText(o, gdl_mur_rideau.MR_ID) for o in sel):
+        gdl_mur_rideau.commande()   # pièce d'un mur-rideau : le modifier
+        return
+    surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
-        if not gdl:
-            rs.MessageBox("La sélection ne contient aucun objet de Curiosity.")
+        pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
+        if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
+            if len(pieces) > 1:
+                print("Plusieurs pièces de cuisine sélectionnées : remplacement de la première seulement.")
+            gdl_cuisine.changer(pieces[0])
             return
+        courbes = [o for o in sel if rs.IsCurve(o)]
+        if not gdl and courbes:
+            # courbe sélectionnée : le générateur choisi ensuite (cuisine…) la prend sans la redemander
+            sc.sticky[gdl_cuisine.STICKY_COURBE] = str(courbes[0])
+            sel = []
+    # Sélection sans objet Curiosity : c'est la géométrie d'un générateur (courbe d'un garde-corps,
+    # points, courbes ou surfaces d'une plantation). On ouvre le sélecteur ; le générateur choisi
+    # reprend la sélection.
+    if gdl:
         oid = gdl[0]
         nom = rs.GetUserText(oid, gdl_core.USER_ID)
         if nom.startswith(gdl_maillage.PREFIX):
             changer_maillage(oid)
+            return
+        if nom == gdl_garde_corps.ID:
+            gdl_core.edit_object(gdl_garde_corps.spec(), oid)
+            return
+        if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
+            gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
+            return
+        if nom == gdl_disposer.ID:  # emprise : options (la courbe modifiée est relue à l'OK)
+            gdl_core.edit_object(gdl_disposer.spec(), oid)
+            return
+        if nom == gdl_cuisine.ID:
+            gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            return
+        if nom == gdl_vegetation.ID:  # plantation : réglages, et relecture de sa géométrie d'origine
+            gdl_vegetation.modifier(oid)
+            return
+        if nom == gdl_pieds.ID:
+            gdl_core.edit_object(gdl_pieds.spec(), oid)
+            return
+        if nom == gdl_moulure.ID:
+            gdl_core.edit_object(gdl_moulure.spec(), oid)
+            return
+        if nom == gdl_corniches.ID:
+            gdl_core.edit_object(gdl_corniches.spec(), oid)
+            return
+        if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
+            gdl_banquette.modifier(oid)
+            return
+        if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
+            gdl_cadre.modifier(oid)
+            return
+        if nom == gdl_menuiserie.ID:  # fenêtre dans un mur : le trou suit
+            gdl_menuiserie.modifier(oid)
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
@@ -109,22 +299,44 @@ def main():
                 rs.MessageBox("Source GDL introuvable pour « %s »." % nom)
                 return
             gdl_core.edit_object(spec, oid, choisir_type)
+            if spec.get("mur"):
+                print("Curiosity : le trou du mur n'a pas été recalculé. Si la largeur ou la hauteur a changé, "
+                      "annuler (Ctrl+Z) puis reposer la porte ou fenêtre.")
             return
         if nom not in REGISTRE:
             rs.MessageBox("Objet « %s » inconnu : module absent du registre." % nom)
             return
         if len(gdl) > 1:
             print("Plusieurs objets de Curiosity sélectionnés : modification du premier seulement.")
-        gdl_core.edit_object(spec_of(REGISTRE[nom]), oid, choisir_type)
+        try:  # variante actuelle (forme) : « Changer de type » ne la confond pas avec un réglage
+            forme = json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}").get("forme", "")
+        except ValueError:
+            forme = ""
+        gdl_core.edit_object(spec_main(nom, forme), oid, choisir_type)
         return
-    choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, _extra())
+    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
     if not choix:
+        return
+    if choix.endswith("|courbe"):
+        # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
+        if not rs.Command("_CuriosityEscalier", False):
+            print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
         return
     spec = _spec_du_choix(choix)
     if spec is None:
         return
     if "maillage" in spec:
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
+    elif "creer" in spec and choix.startswith(gdl_mur_rideau.PREFIX):
+        spec["creer"](spec, surfaces or None)  # mur-rideau, boiseries : sur la surface sélectionnée
+    elif choix.startswith(gdl_menuiserie.PREFIX):
+        gdl_menuiserie.commande(surfaces)      # fenêtre : dans le mur sélectionné, ou à choisir
+    elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
+        spec["creer"](spec)
+    elif spec.get("mur"):
+        gdl_mur.poser(spec)  # porte ou fenêtre : posée dans un mur
+    elif gdl_plafond.candidat(spec):
+        gdl_plafond.create(spec)   # luminaires suspendus : pose au plafond
     else:
         gdl_core.create_object(spec)
 

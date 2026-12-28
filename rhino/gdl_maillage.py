@@ -19,8 +19,9 @@ USER_ID = "GDL_ID"  # même clé que les objets paramétriques (gdl_core.USER_ID
 
 
 def lire_meta(d):
-    with io.open(os.path.join(d, "meta.json"), encoding="utf-8") as f:
-        return json.load(f)
+    # lu en binaire puis décodé : Rhino 7 (IronPython 2.7) plante sur les accents en mode texte
+    with io.open(os.path.join(d, "meta.json"), "rb") as f:
+        return json.loads(f.read().decode("utf-8-sig"))
 
 
 def _cache():

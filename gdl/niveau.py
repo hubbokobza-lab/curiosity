@@ -34,6 +34,8 @@ CATEGORIE = {
     "Cadre": (ECARTE, "Composant de mur-rideau"),
     "Panneau": (ECARTE, "Composant de mur-rideau (Panneau / Porte / Fenêtre MR)"),
 }
+# Poteaux, lisses, panneaux de 1.9 Garde-corps : posés ensemble par le type Garde-corps (rhino/gdl_garde_corps.py)
+COMPOSANT_GC = (AVANCE, "Composant de garde-corps, posé le long d'une courbe par le type Garde-corps")
 _ANCIENS = {"garder": ESSENTIEL, "écarter": AVANCE, "à discuter": AVANCE}
 _MANUEL = None
 
@@ -50,8 +52,17 @@ def manuel():
         _MANUEL = {}
         fn = MANUEL_FILE
         if os.path.exists(fn):
-            with io.open(fn, encoding="utf-8-sig") as f:
-                for r in csv.DictReader(f, delimiter=";"):
+            # Lecture à la main : dans Rhino 7 (IronPython 2.7), csv + io.open plantent sur les
+            # accents quand le fichier n'a pas de marqueur de début (BOM).
+            with io.open(fn, "rb") as f:
+                txt = f.read().decode("utf-8")
+            if txt[:1] == u"\ufeff":
+                txt = txt[1:]
+            lignes = [l for l in txt.replace(u"\r", u"").split(u"\n") if l.strip()]
+            cols = [c.strip() for c in lignes[0].split(u";")] if lignes else []
+            for l in lignes[1:]:
+                r = dict(zip(cols, [c.strip() for c in l.split(u";")]))
+                if True:
                     nom = _clean(r.get("Nom", ""))
                     dec = (r.get("Décision") or "").strip()
                     dec = _ANCIENS.get(dec.lower(), dec)
@@ -66,6 +77,9 @@ def niveau(path):
     nom, cat = _clean(parts[-1]), _clean(parts[-2])
     if nom in manuel():
         return manuel()[nom]
+    # avant CATEGORIE : « Panneau » y désigne les panneaux de mur-rideau
+    if any(_clean(p) == "Garde-corps" for p in parts[:-1]):
+        return COMPOSANT_GC
     if cat in CATEGORIE:
         return CATEGORIE[cat]
     for p in parts[:-1]:

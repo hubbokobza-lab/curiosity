@@ -1,0 +1,1305 @@
+# -*- coding: utf-8 -*-
+"""Cuisine posée le long d'un tracé (le mur) : générateur de Curiosity.
+
+Comme un planificateur de cuisiniste : on dessine le linéaire, Curiosity pose des modules de
+largeur standard (meubles bas, évier, plaques, lave-vaisselle, frigo en colonne), des meubles
+d'angle dans les coins, des meubles hauts et une hotte, un plan de travail continu et une crédence.
+Chaque module se remplace en un clic (fenêtre d'options, plan du linéaire) par un autre type,
+par un objet Curiosity, par un bloc du modèle ou par une géométrie sélectionnée. Les objets
+Archicad (Eléments de cuisine 27, Équipement ménager 27, Eviers 27) sont les valeurs par défaut.
+
+Le calcul du linéaire est dans gdl_cuisine_plan (sans Rhino) ; la pose des blocs passe par
+gdl_repartition, les fenêtres par gdl_fenetre. La cuisine est un seul bloc (objet Curiosity) :
+le tracé et la disposition sont dans ses paramètres (GDL_PARAMS, mètres, relatifs au point
+d'insertion).
+"""
+from __future__ import division, print_function, absolute_import
+import copy
+import Rhino.Geometry as rg
+import Rhino.DocObjects as rdo
+import scriptcontext as sc
+import rhinoscriptsyntax as rs
+import Eto.Forms as ef
+import Eto.Drawing as ed
+import System
+import gdl_core as core
+from gdl_core import P
+import gdl_lib
+import gdl_scene
+import gdl_repartition as R
+import gdl_cuisine_plan as C
+import gdl_modulation as M
+
+ID = "CUISINE"
+PREFIX = ID + ":"
+CATEGORIE = "Cuisine"
+G = R.GDL
+
+# Composants proposés par rôle : (objet de la bibliothèque, libellé)
+COMPOSANTS = {
+    "bas": [("Meuble bas bloc 27", u"Meuble bas"), ("Meuble bas chanfrein 27", u"Meuble bas chanfrein")],
+    "haut": [("Armoire murale bloc 27", u"Armoire murale"), ("Armoire murale chanfrein 27", u"Armoire murale chanfrein")],
+    "colonne": [("Colonne bloc 27", u"Colonne"), ("Colonne chanfrein 27", u"Colonne chanfrein")],
+    "angle_bas": [("Meuble bas angle en L 27", u"Meuble bas d'angle en L")],
+    "angle_haut": [("Armoire murale angle en L 27", u"Armoire murale d'angle en L")],
+    "evier": [(u"Evier à double bacs 27", u"Évier à deux bacs"), ("Evier Belfast 27", u"Évier Belfast")],
+    "plaques": [("Table de cuisson encastrable 27", u"Plaques encastrables"),
+                (u"Table de cuisson électrique 27", u"Plaques électriques")],
+    "hotte": [("Hotte encastrable 27", u"Hotte encastrable")],
+    "lave_vaisselle": [("Lave-vaisselle encastrable 27", u"Lave-vaisselle encastrable")],
+    "frigo": [("Colonne bloc 27", u"Colonne (frigo intégré)"), (u"Réfrigérateur haut 27", u"Réfrigérateur"),
+              (u"Réfrigérateur 2 portes 27", u"Réfrigérateur deux portes")],
+}
+DEFAUT = dict((r, G + c[0][0]) for r, c in COMPOSANTS.items())
+ELECTROMENAGER = set(n for r in ("evier", "plaques", "hotte", "lave_vaisselle", "frigo")
+                     for n, _l in COMPOSANTS[r] if not n.startswith("Colonne"))
+LIBELLE_ROLE = {"bas": u"Meubles bas", "haut": u"Meubles hauts", "colonne": u"Colonnes",
+                "angle_bas": u"Angles (bas)", "angle_haut": u"Angles (hauts)", "evier": u"Évier",
+                "plaques": u"Plaques de cuisson", "hotte": u"Hotte", "lave_vaisselle": u"Lave-vaisselle",
+                "frigo": u"Réfrigérateur"}
+ROLES = ("bas", "haut", "colonne", "angle_bas", "angle_haut", "evier", "plaques", "hotte", "lave_vaisselle", "frigo")
+
+# Meubles de cuisine d'Archicad : repère propre (dos sur le mur en y = 0, avant vers -Y, origine au
+# coin arrière gauche), largeur réglée par corpusWidth, plan de travail intégré coupé (bCounter = 0).
+MEUBLES = ("Meuble bas", "Colonne", "Armoire murale")
+
+COUL_PLAN = (214, 206, 190)
+COUL_FILEUSE = (236, 234, 228)
+COUL_CREDENCE = (190, 196, 200)
+
+
+def _meuble(nom):
+    return any(nom.startswith(m) for m in MEUBLES)
+
+
+def _angle(nom):
+    return _meuble(nom) and " angle " in nom
+
+
+# ----------------------------------------------------------------------------
+# Composants GDL
+# ----------------------------------------------------------------------------
+def _run(nom, parametres=None):
+    """Exécute un objet de la bibliothèque -> [(géométrie, couleur, kind)] en mètres."""
+    lib = gdl_lib.library()
+    part = lib.find(nom)
+    if part is None:
+        print(u"Cuisine : objet « %s » introuvable dans la bibliothèque." % nom)
+        return []
+    from gdl.interp import Interpreter
+    scene = Interpreter(lib).run_part(part, overrides=parametres or None)
+    scene.shapes = [s for s in scene.shapes
+                    if not (s.kind == "tube" and len(set(tuple(q[:3]) for q in s.params["path"][1:-1])) < 2)]
+    geos, failed = gdl_scene.scene_to_geometry(scene)
+    if failed or scene.report["errors"]:
+        print(u"Cuisine %s : %d formes, non converties %s, erreurs %d"
+              % (nom, len(scene.shapes), failed, len(scene.report["errors"])))
+    return [g for g in geos if g[2] != "guide"]
+
+
+# Façade des meubles bas et colonnes Archicad devant le caisson (corpusDepth) : 4,8 cm.
+FACADE = 0.048
+
+
+def _parametres(nom, largeur=None, cote_angle=None, profondeur=None):
+    """Réglages imposés à un meuble de cuisine Archicad pour sa place dans le linéaire. La profondeur
+    passe par corpusDepth (vérifié : 0,38 donne un meuble de 0,43 m, façade comprise) ; la hauteur
+    n'est pas transmise : sans le script des paramètres d'Archicad, les façades ne la suivent pas."""
+    if not _meuble(nom):
+        # électroménager proposé : largeur A = celle de la case (sinon la hotte de 90 cm et l'évier de
+        # 81 cm débordaient de leur case de 60 sur les voisins ; vérifié : A les met à la largeur)
+        p = {"a": largeur} if largeur and nom in ELECTROMENAGER else {}
+        if profondeur and nom.startswith("Hotte"):
+            p["b"] = round(min(0.5, max(0.3, profondeur - 0.1)), 4)  # 0,50 m au-dessus de 0,60
+        return p
+    p = {"bcounter": 0}
+    if profondeur and not _angle(nom) and not nom.startswith("Armoire murale"):
+        p["corpusdepth"] = round(max(0.2, profondeur - FACADE), 4)
+    if _angle(nom):
+        if profondeur and not nom.startswith("Armoire murale"):
+            # ailes du meuble d'angle bas : corpusDepthLeft/Right (0,58 pour 0,60 ; vérifié : 0,38 -> 0,38)
+            q = round(max(0.2, profondeur - 0.02), 4)
+            p.update({"corpusdepthleft": q, "corpusdepthright": q})
+        if cote_angle:
+            p.update({"corpuslengthleft": cote_angle, "corpuslengthright": cote_angle,
+                      "cabinetlengthleft": cote_angle, "cabinetlengthright": cote_angle})
+    elif largeur:
+        p.update({"a": largeur, "corpuswidth": largeur, "cabinetwidth": largeur})
+    return p
+
+
+def _vignette(nom):
+    return _run(nom, _parametres(nom, 0.6, 1.0))
+
+
+# ----------------------------------------------------------------------------
+# Tracé et disposition
+# ----------------------------------------------------------------------------
+def _reglages(values):
+    f = lambda k, d: float(values.get(k) if values.get(k) is not None else d)
+    r = {"H": f("hauteur_bas", 0.9), "ep": f("epaisseur", 0.04), "deb": f("debord", 0.02),
+         "prof": f("profondeur", 0.6), "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)}
+    if _module_vise(values, MOD_CUISINE):
+        # réglages de toute la cuisine : la valeur du module au début du tracé (u = 0)
+        for cle, param, lim in (("prof", "profondeur", (0.55, 0.9)), ("ep", "epaisseur", (0.01, 0.2))):
+            v = M.valeur(values, MOD_CUISINE, param, 0.0, base=r[cle])
+            r[cle] = round(M.garde_fou(param, float(v), lim), 4)
+    return r
+
+
+# ----------------------------------------------------------------------------
+# Modulation (docs/modulation-interface.md) : réglages modulables, bornes et pas
+# ----------------------------------------------------------------------------
+MOD_MODULES = "modules"    # meubles bas de remplissage, élément par élément le long du tracé
+MOD_HAUTS = "hauts"        # meubles hauts et hotte, élément par élément
+MOD_CUISINE = "cuisine"    # réglages de toute la cuisine (valeur au début du tracé)
+
+
+def cibles(values):
+    """Ce que l'onglet Modulation propose de faire varier, avec bornes et pas par défaut. Pas la
+    hauteur sous le plan de travail : les meubles Archicad la gardent à 90 cm."""
+    return [
+        (MOD_MODULES, u"Meubles bas de remplissage", [
+            M.cible("largeur", u"Largeur", 0.30, 0.90, 0.15, unite="m")]),
+        (MOD_HAUTS, u"Meubles hauts", [
+            M.cible("ecart", u"Hauteur au-dessus du plan de travail", 0.45, 0.75, 0.05, unite="m")]),
+        (MOD_CUISINE, u"Cuisine", [
+            M.cible("profondeur", u"Profondeur", 0.55, 0.70, 0.05, unite="m"),
+            M.cible("epaisseur", u"Épaisseur du plan de travail", 0.02, 0.06, 0.01, unite="m")]),
+    ]
+
+
+def _module_vise(values, role):
+    """Vrai si la modulation est active et qu'un branchement vise ce rôle."""
+    if not isinstance(values, dict) or not values.get("modulation"):
+        return False
+    mod = M.lire(values.get("modulation"))
+    return bool(mod["actif"]) and any(l.get("role") == role for l in mod["liens"])
+
+
+def _moduler_largeurs(values, pts, d, r):
+    """Courses de meubles bas de remplissage redécoupées selon la modulation « Largeur »."""
+    if not _module_vise(values, MOD_MODULES):
+        return d
+    loi = M.loi(values)
+    lib = C.libre(pts, r["prof"], r["angle"])
+    segs = C.segments(pts)
+    total = sum(s_[2] for s_ in segs) or 1.0
+    d = copy.deepcopy(d)
+    cum, k, out = 0.0, 0, []
+    for t, (a, _b), seg in zip(d["troncons"], lib, segs):
+        def largeur_de(kk, x, debut=cum + a):
+            sa = debut + x
+            p, _dir = C._point(pts, sa)
+            v = loi(MOD_MODULES, kk, 0, sa / total, 0.0, {"largeur": C.STANDARD}, (p[0], p[1], 0.0))
+            return M.garde_fou("largeur", float(v.get("largeur", C.STANDARD)), (C.LARGEUR_MIN, C.LARGEUR_MAX))
+        nt, k = C.moduler_largeurs(t, largeur_de, 0.0, k)
+        out.append(nt)
+        cum += seg[2]
+    d["troncons"] = out
+    return d
+
+
+def trace(values):
+    """Tracé de travail (2D, pièce à droite) et altitude."""
+    q = values.get("courbe") or []
+    z = float(q[0][2]) if q and len(q[0]) > 2 else 0.0
+    return C.normaliser([(p[0], p[1]) for p in q], values.get("cote") or "droite"), z
+
+
+def disposition(values):
+    """Disposition accordée au tracé et au côté de la pièce."""
+    pts, _z = trace(values)
+    if len(pts) < 2:
+        return None
+    r = _reglages(values)
+    d = values.get("modules") or None
+    if d and d.get("cote") != (values.get("cote") or "droite"):
+        d = None
+    d = C.accorder(d, pts, r["prof"], r["angle"])
+    d = _moduler_largeurs(values, pts, d, r)
+    d["cote"] = values.get("cote") or "droite"
+    return d
+
+
+def constrain(values, changed=""):
+    v = dict(values)
+    mod = v.get("modulation")
+    if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("liens") \
+            and not mod.get("cables"):  # onglet laissé tel quel : même cuisine que sans lui
+        v.pop("modulation")
+    d = disposition(v)
+    if d is not None:
+        v["modules"] = d
+    return v
+
+
+# ----------------------------------------------------------------------------
+# Construction
+# ----------------------------------------------------------------------------
+def _v(p, z=0.0):
+    return rg.Point3d(p[0], p[1], z)
+
+
+def _boite_xf(defn, k):
+    bb = R.boite(defn, k)
+    return bb if bb.IsValid else None
+
+
+class _Pose(object):
+    def __init__(self, doc, out, values):
+        self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
+        self.values = values
+        self.r = _reglages(values)
+
+    def source(self, role, propre=""):
+        return propre or self.values.get(role) or DEFAUT.get(role, "")
+
+    def definition(self, source, largeur=None, angle=None, profondeur=None):
+        t, nom = R.nature(source)
+        if t == "gdl":
+            par = _parametres(nom, largeur, angle, profondeur)
+            return R.definition(self.doc, source, lambda n: _run(n, par), sorted(par.items()))
+        if t == "bloc":
+            return R.definition(self.doc, source)
+        return None
+
+    def module(self, source, o, d, l, z, sommet=False, ajuster=False):
+        """Pose un élément dans la case du module : meuble Archicad par son repère (dos sur le mur),
+        tout autre élément centré dans la case, face avant vers la pièce. z : bas de l'élément, ou
+        dessus de l'élément si sommet (évier, plaques affleurant le plan de travail)."""
+        t, nom = R.nature(source)
+        if t is None:
+            return None
+        meuble = t == "gdl" and _meuble(nom)
+        defn = self.definition(source, l if meuble or nom in ELECTROMENAGER else None,
+                               self.r["angle"] if meuble else None,
+                               self.r["prof"] if meuble or nom in ELECTROMENAGER else None)
+        if defn is None:
+            return None
+        bb = _boite_xf(defn, self.k)
+        if bb is None:
+            return None
+        if sommet:
+            z = z - (bb.Max.Z - bb.Min.Z)
+        if meuble:
+            xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d[0], d[1], 0)),
+                                       rg.Transform.Translation(0, 0, z - bb.Min.Z))
+            w = bb.Max.X - bb.Min.X
+            if w > l + 0.005:
+                # meuble Archicad plus large que sa case (l'armoire murale ne descend pas sous 0,556 m) :
+                # réduit en largeur plutôt que de déborder sur le voisin
+                xf = rg.Transform.Multiply(xf, rg.Transform.Scale(rg.Plane.WorldXY, l / w, 1.0, 1.0))
+        else:
+            n = C.droite(d)
+            # centré dans la case ; plus profond que la case : dos contre le mur (il dépasse devant,
+            # il ne traverse pas le mur)
+            prof = max(self.r["prof"], bb.Max.Y - bb.Min.Y)
+            c = (o[0] + d[0] * l / 2.0 + n[0] * prof / 2.0, o[1] + d[1] * l / 2.0 + n[1] * prof / 2.0)
+            aj = (l, None, None) if ajuster else None
+            xf = R.pose(defn, self.k, _v(c, z), rg.Vector3d(n[0], n[1], 0), aj)
+        self.out.append(R.reference(defn, xf, self.k))
+        return defn
+
+    def coin(self, source, o, d_out, z):
+        t, nom = R.nature(source)
+        if t is None:
+            return
+        defn = self.definition(source, None, self.r["angle"], self.r["prof"])
+        if defn is None:
+            return
+        bb = _boite_xf(defn, self.k)
+        if bb is None:
+            return
+        if t == "gdl" and _meuble(nom):
+            # meuble d'angle Archicad : sommet du coin à l'origine, murs le long de +X (sortant) et -Y
+            xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d_out[0], d_out[1], 0)),
+                                       rg.Transform.Translation(0, 0, z - bb.Min.Z))
+        else:
+            # autre élément : centré sur le carré du coin
+            a = self.r["angle"]
+            n = C.droite(d_out)
+            d_in = (-n[0], -n[1])
+            c = (o[0] - d_in[0] * a / 2.0 + d_out[0] * a / 2.0, o[1] - d_in[1] * a / 2.0 + d_out[1] * a / 2.0)
+            xf = R.pose(defn, self.k, _v(c, z), rg.Vector3d(d_out[0] - d_in[0], d_out[1] - d_in[1], 0))
+        self.out.append(R.reference(defn, xf, self.k))
+
+
+def _rect(c, d, n, w, p):
+    """Rectangle (polyligne fermée) centré en c, côtés w selon d et p selon n."""
+    pts = []
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1)):
+        pts.append(rg.Point3d(c[0] + d[0] * sx * w / 2.0 + n[0] * sy * p / 2.0,
+                              c[1] + d[1] * sx * w / 2.0 + n[1] * sy * p / 2.0, 0.0))
+    return rg.PolylineCurve(pts)
+
+
+def _dalle(contour, trous, z0, h):
+    """Solide plan (contour 2D, trous) de z0 à z0 + h."""
+    tol = 1e-5
+    crv = rg.PolylineCurve([rg.Point3d(p[0], p[1], 0.0) for p in contour + [contour[0]]])
+    crvs = [crv] + list(trous)
+    breps = rg.Brep.CreatePlanarBreps(crvs, tol)
+    if not breps:
+        breps = rg.Brep.CreatePlanarBreps([crv], tol)
+    out = []
+    for b in breps or []:
+        face = b.Faces[0]
+        ext = face.CreateExtrusion(rg.LineCurve(rg.Point3d(0, 0, 0), rg.Point3d(0, 0, h)), True)
+        if ext is not None:
+            ext.Transform(rg.Transform.Translation(0, 0, z0))
+            out.append(ext)
+    return out
+
+
+class _Sortie(list):
+    """Éléments de build(), chacun rangé sous la clé de la pièce en cours (module, coin, plan)."""
+
+    def __init__(self):
+        list.__init__(self)
+        self.cle = ("plan",)
+        self.cles = []
+
+    def append(self, x):
+        list.append(self, x)
+        self.cles.append(self.cle)
+
+
+def build(values):
+    return list(_construire(values))
+
+
+def _construire(values):
+    """Éléments de la cuisine ; la sortie garde, pour chacun, la pièce à laquelle il appartient
+    (out.cles) et le repère de chaque pièce (out.reperes : clé -> (origine, direction) en m)."""
+    out = _Sortie()
+    out.reperes = {}
+    pts, z = trace(values)
+    if len(pts) < 2:
+        return out
+    disp = values.get("modules")
+    if not disp or disp.get("signature") != C.signature(pts):
+        disp = disposition(values)
+    pose = _Pose(sc.doc, out, values)
+    r = pose.r
+    H, ep = r["H"], r["ep"]
+    haut_plan = z + H + ep
+    z_hauts = haut_plan + r["ecart"]
+    hauts = bool(values.get("hauts", 1))
+    ajuster = bool(values.get("ajuster", 0))
+    mods, coins = C.placements(pts, disp, r["prof"], r["angle"])
+    M.remettre_bornes()
+    total = sum(s_[2] for s_ in C.segments(pts)) or 1.0
+    loi_hauts = M.loi(values) if _module_vise(values, MOD_HAUTS) else None
+
+    def z_haut(i, s):
+        """Altitude des hauts à l'abscisse s (modulée élément par élément, sinon z_hauts)."""
+        if loi_hauts is None:
+            return z_hauts
+        p, _dir = C._point(pts, s)
+        v = loi_hauts(MOD_HAUTS, i, 0, s / total, 0.0, {"ecart": r["ecart"]}, (p[0], p[1], z))
+        return haut_plan + M.garde_fou("ecart", float(v.get("ecart", r["ecart"])), (0.3, 1.5))
+    n_haut = [0]
+    trous = []
+    for p in mods:
+        m, o, d = p["m"], p["o"], p["d"]
+        t, l = m["type"], float(m["l"])
+        n = C.droite(d)
+        out.cle = ("m", p["i"], p["k"])
+        out.reperes[out.cle] = (o, d, z)
+        if t == "fileuse":
+            c = (o[0] + d[0] * l / 2.0 + n[0] * (r["prof"] - 0.02) / 2.0, o[1] + d[1] * l / 2.0 + n[1] * (r["prof"] - 0.02) / 2.0)
+            contour = [(c[0] + d[0] * sx * l / 2.0 + n[0] * sy * (r["prof"] - 0.02) / 2.0,
+                        c[1] + d[1] * sx * l / 2.0 + n[1] * sy * (r["prof"] - 0.02) / 2.0)
+                       for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            for g in _dalle(contour, [], z, H):
+                out.append((g, COUL_FILEUSE, "solid"))
+        elif C.ROLE.get(t):
+            role = C.ROLE[t]
+            pose.module(pose.source(role, m.get("src")), o, d, l, z, ajuster=ajuster and t not in C.GRAND)
+        # élément dans le plan de travail
+        role_plan = C.SUR_PLAN.get(t)
+        if role_plan:
+            src = pose.source(role_plan, m.get("src_plan"))
+            defn = pose.module(src, o, d, l, haut_plan, sommet=True)
+            if defn is not None and role_plan == "evier":
+                bb = _boite_xf(defn, pose.k)
+                if bb is not None:
+                    w = min(bb.Max.X - bb.Min.X, l) - 0.03
+                    pp = min(bb.Max.Y - bb.Min.Y, r["prof"]) - 0.03
+                    c = (o[0] + d[0] * l / 2.0 + n[0] * r["prof"] / 2.0, o[1] + d[1] * l / 2.0 + n[1] * r["prof"] / 2.0)
+                    if w > 0.05 and pp > 0.05:
+                        trous.append(_rect(c, d, n, w, pp))
+        # élément haut
+        if hauts and t not in C.GRAND:
+            h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
+            if h in ("haut", "hotte"):
+                zh = z_haut(n_haut[0], 0.5 * (p["s0"] + p["s1"]))
+                n_haut[0] += 1
+                pose.module(pose.source(h, m.get("src_haut")), o, d, l, zh, ajuster=ajuster)
+    for c in coins:
+        m = c["m"]
+        if c["nature"] != "angle" or m.get("type") != "angle":
+            continue
+        out.cle = ("c", c["c"])
+        out.reperes[out.cle] = (c["o"], c["d_out"], z)
+        pose.coin(pose.source("angle_bas", m.get("src")), c["o"], c["d_out"], z)
+        if hauts:
+            s_coin = sum(s_[2] for s_ in C.segments(pts)[:c["c"] + 1])
+            pose.coin(pose.source("angle_haut", m.get("src_haut")), c["o"], c["d_out"], z_haut(None, s_coin))
+    # plan de travail continu (interrompu par les colonnes) et crédence
+    out.cle = ("plan",)
+    out.reperes[out.cle] = (pts[0], C.segments(pts)[0][3], z)
+    for s0, s1 in C.intervalles_plan(pts, disp, r["prof"], r["angle"]):
+        contour = C.bande(pts, s0, s1, r["prof"] + r["deb"])
+        for g in _dalle(contour, trous, z + H, ep):
+            out.append((g, COUL_PLAN, "solid"))
+        if values.get("credence", 1):
+            hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
+            for g in _dalle(C.bande(pts, s0, s1, 0.01), [], haut_plan, hc):
+                out.append((g, COUL_CREDENCE, "solid"))
+    msg = M.message_bornes()
+    if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
+        print(msg)
+    _dernier_message[0] = msg
+    return out
+
+
+_dernier_message = [""]
+
+
+# ----------------------------------------------------------------------------
+# Fenêtres
+# ----------------------------------------------------------------------------
+import gdl_fenetre as F
+
+
+class ChoixModule(F.ChoixBloc):
+    """Choix de bloc d'un module : la valeur vide signifie « l'élément de la cuisine » (rôle)."""
+
+    def _montrer(self):
+        vide = not self.source
+        src = self.source or (self.defaut_de() if getattr(self, "defaut_de", None) else "")
+        self.nom.Text = (u"Celui de la cuisine : " if vide else u"") + F._libelle_source(src, self.composants)
+        try:
+            s, self.source = self.source, src
+            geo = self._geometrie()
+            self.source = s
+            self.vue.set_geometry(geo)
+        except Exception as ex:
+            print(u"vignette : %s" % ex)
+            self.vue.set_geometry([])
+
+
+def _choix_bloc(source, role, defaut_de, signaler=None):
+    c = ChoixModule()
+    c.defaut_de = defaut_de
+    c.configurer(source, COMPOSANTS.get(role, []), _vignette, u"Celui de la cuisine", role)
+    c.signaler = signaler
+    return c
+
+
+class DialogueModule(ef.Dialog[bool]):
+    """Fenêtre d'un module : type, largeur, élément, élément haut, épinglé."""
+
+    def configurer(self, titre, m, defauts, coin=False):
+        self.m = dict(m)
+        self.coin = coin
+        self.defauts = defauts
+        self.action = ""
+        self.Title = titre
+        self.Padding = ed.Padding(12)
+        self.Resizable = False
+        lay = ef.DynamicLayout()
+        lay.Spacing = ed.Size(6, 6)
+
+        self.type = ef.DropDown()
+        types = C.COINS if coin else C.TYPES
+        self.types = [t for t, _l in types]
+        for _t, lab in types:
+            self.type.Items.Add(lab)
+        self.type.SelectedIndex = max(0, self.types.index(m.get("type")) if m.get("type") in self.types else 0)
+        self.type.SelectedIndexChanged += F._sans_plantage(self._type_change)
+        lay.AddRow(self._lab(u"Type"), self.type)
+
+        if not coin:
+            self.largeur = ef.NumericStepper()
+            self.largeur.DecimalPlaces = 1
+            self.largeur.MinValue, self.largeur.MaxValue = 5.0, 300.0
+            self.largeur.Value = float(m.get("l", 0.6)) * 100.0
+            self.largeur.Width = 80
+            boutons = ef.StackLayout()
+            boutons.Orientation = ef.Orientation.Horizontal
+            boutons.Spacing = 2
+            for w in C.LARGEURS:
+                b = ef.Button()
+                b.Text = "%g" % (w * 100)
+                b.Width = 38
+                b.Click += F._sans_plantage((lambda v: (lambda s, e: setattr(self.largeur, "Value", v * 100.0)))(w))
+                boutons.Items.Add(ef.StackLayoutItem(b))
+            lay.AddRow(self._lab(u"Largeur (cm)"), self.largeur)
+            lay.AddRow(None, boutons)
+
+        lay.AddRow(self._titre(u"Élément"))
+        self.zone_src = ef.Panel()
+        lay.AddRow(self.zone_src)
+        self.zone_plan = ef.Panel()
+        lay.AddRow(self.zone_plan)
+
+        lay.AddRow(self._titre(u"Au-dessus"))
+        if not coin:
+            self.haut = ef.DropDown()
+            for _t, lab in C.HAUTS:
+                self.haut.Items.Add(lab)
+            self.haut.SelectedIndex = [t for t, _l in C.HAUTS].index(m.get("haut") or "")
+            self.haut.SelectedIndexChanged += F._sans_plantage(self._type_change)
+            lay.AddRow(self._lab(u"Élément haut"), self.haut)
+        self.zone_haut = ef.Panel()
+        lay.AddRow(self.zone_haut)
+
+        if not coin:
+            self.epingle = ef.CheckBox()
+            self.epingle.Text = u"Épinglé : garde sa place et sa largeur quand le linéaire change"
+            self.epingle.Checked = bool(m.get("epingle"))
+            lay.AddRow(self.epingle)
+            # une largeur choisie à la main est gardée : sans épingle, le recalcul la remettait au standard
+            self.largeur.ValueChanged += F._sans_plantage(lambda s, e: setattr(self.epingle, "Checked", True))
+
+        partout = ef.Button()
+        partout.Text = u"Remplacer partout"
+        partout.ToolTip = u"Cet élément devient celui de tous les modules de ce type"
+        partout.Click += F._sans_plantage(self._partout)
+        sup = None
+        if not coin:
+            sup = ef.Button()
+            sup.Text = u"Supprimer"
+            sup.Click += F._sans_plantage(self._supprimer)
+        ok = ef.Button()
+        ok.Text = "OK"
+        ok.Click += F._sans_plantage(lambda s, e: self._fermer(True))
+        an = ef.Button()
+        an.Text = "Annuler"
+        an.Click += lambda s, e: self.Close(False)
+        self.DefaultButton, self.AbortButton = ok, an
+        lay.AddSeparateRow(partout, sup, None, an, ok)
+        self.Content = lay
+        self._type_change(None, None)
+        return self
+
+    def _lab(self, t):
+        l = ef.Label()
+        l.Text = t
+        l.VerticalAlignment = ef.VerticalAlignment.Center
+        return l
+
+    def _titre(self, t):
+        l = ef.Label()
+        l.Text = t
+        l.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
+        return l
+
+    def _type_actuel(self):
+        return self.types[self.type.SelectedIndex]
+
+    def _role(self):
+        t = self._type_actuel()
+        return ("angle_bas" if t == "angle" else "") if self.coin else C.ROLE.get(t, "")
+
+    def _role_haut(self):
+        if self.coin:
+            return "angle_haut" if self._type_actuel() == "angle" else ""
+        h = [t for t, _l in C.HAUTS][self.haut.SelectedIndex] or C.HAUT_DEFAUT.get(self._type_actuel(), "haut")
+        return h if h in ("haut", "hotte") else ""
+
+    def _type_change(self, s, e):
+        role = self._role()
+        self.c_src = _choix_bloc(self.m.get("src") if role == C.ROLE.get(self.m.get("type"), "") or self.coin else "",
+                                 role, lambda: self.defauts.get(role, "")) if role else None
+        self.zone_src.Content = self.c_src if self.c_src is not None else self._lab(u"Aucun élément (case vide)")
+        rp = "" if self.coin else C.SUR_PLAN.get(self._type_actuel(), "")
+        self.c_plan = _choix_bloc(self.m.get("src_plan") or "", rp, lambda: self.defauts.get(rp, "")) if rp else None
+        self.zone_plan.Content = self.c_plan
+        rh = self._role_haut()
+        self.c_haut = _choix_bloc(self.m.get("src_haut") or "", rh, lambda: self.defauts.get(rh, "")) if rh else None
+        self.zone_haut.Content = self.c_haut if self.c_haut is not None else self._lab(u"Rien au-dessus")
+
+    def _valeurs(self):
+        m = dict(self.m)
+        m["type"] = self._type_actuel()
+        m["src"] = self.c_src.valeur() if self.c_src is not None else ""
+        m["src_plan"] = self.c_plan.valeur() if self.c_plan is not None else ""
+        m["src_haut"] = self.c_haut.valeur() if self.c_haut is not None else ""
+        if not self.coin:
+            m["l"] = round(float(self.largeur.Value) / 100.0, 4)
+            m["haut"] = [t for t, _l in C.HAUTS][self.haut.SelectedIndex]
+            m["epingle"] = 1 if self.epingle.Checked else 0
+        return m
+
+    def _fermer(self, ok):
+        self.m = self._valeurs()
+        if not self.coin and ok and (self.m.get("src") or self.m.get("src_haut")):
+            self.m["epingle"] = 1  # un meuble remplacé à la main garde sa place
+        self.Close(ok)
+
+    def _partout(self, s, e):
+        self.action = "partout"
+        self.m = self._valeurs()
+        self.Close(True)
+
+    def _supprimer(self, s, e):
+        self.action = "supprimer"
+        self.Close(True)
+
+
+class PlanCuisine(ef.Drawable):
+    """Plan du linéaire, vu de dessus : une case par module, cliquable."""
+    LARGEUR, HAUTEUR = 560, 230
+
+    def configurer(self, dlg, valeur):
+        self.dlg = dlg
+        self.disp = copy.deepcopy(valeur) if valeur else None
+        self.vals = dict(dlg.values)
+        self.signaler = None
+        self.cases = []
+        self.Size = ed.Size(self.LARGEUR, self.HAUTEUR)
+        self.Paint += F._sans_plantage(self._peindre)
+        self.MouseDown += F._sans_plantage(self._clic)
+        return self
+
+    # interface du widget
+    def valeur(self):
+        return self.disp
+
+    def definir(self, v):
+        self.disp = copy.deepcopy(v) if v else None
+        self.Invalidate()
+
+    def actualiser(self, vals):
+        self.vals = dict(vals)
+        if vals.get("modules"):
+            self.disp = copy.deepcopy(vals["modules"])
+        self.Invalidate()
+
+    # dessin
+    def _cadre(self, pts, r):
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        m = r["prof"] + 0.3
+        x0, x1, y0, y1 = min(xs) - m, max(xs) + m, min(ys) - m, max(ys) + m
+        s = min((self.LARGEUR - 20) / max(1e-6, x1 - x0), (self.HAUTEUR - 20) / max(1e-6, y1 - y0))
+        return lambda p: ed.PointF(10 + (p[0] - x0) * s, self.HAUTEUR - 10 - (p[1] - y0) * s)
+
+    def _peindre(self, s, e):
+        g = e.Graphics
+        g.FillRectangle(ed.Color.FromArgb(250, 250, 248), 0, 0, self.LARGEUR, self.HAUTEUR)
+        pts, _z = trace(self.vals)
+        if len(pts) < 2 or not self.disp:
+            return
+        r = _reglages(self.vals)
+        T = self._cadre(pts, r)
+        mods, coins = C.placements(pts, self.disp, r["prof"], r["angle"])
+        self.cases = []
+        police = ed.Fonts.Sans(8)
+        for p in mods:
+            m, o, d = p["m"], p["o"], p["d"]
+            n = C.droite(d)
+            l, pr = float(m["l"]), r["prof"]
+            q = [o, (o[0] + d[0] * l, o[1] + d[1] * l), (o[0] + d[0] * l + n[0] * pr, o[1] + d[1] * l + n[1] * pr),
+                 (o[0] + n[0] * pr, o[1] + n[1] * pr)]
+            poly = [T(x) for x in q]
+            t = m["type"]
+            fond = {"frigo": (205, 225, 245), "colonne": (215, 215, 230), "evier": (210, 235, 240),
+                    "plaques": (245, 220, 205), "lave_vaisselle": (225, 235, 215), "fileuse": (235, 235, 235),
+                    "vide": (250, 250, 248)}.get(t, (240, 236, 226))
+            if m.get("src"):
+                fond = (255, 240, 200)  # élément remplacé
+            g.FillPolygon(ed.Color.FromArgb(*fond), System.Array[ed.PointF](poly))
+            g.DrawPolygon(ed.Color.FromArgb(60, 60, 60), System.Array[ed.PointF](poly))
+            if m.get("epingle"):
+                g.FillEllipse(ed.Color.FromArgb(40, 110, 200), poly[0].X - 2, poly[0].Y - 2, 4, 4)
+            c = T((o[0] + d[0] * l / 2 + n[0] * pr / 2, o[1] + d[1] * l / 2 + n[1] * pr / 2))
+            txt = C.LETTRE.get(t, "") + ("\n" if C.LETTRE.get(t) else "") + "%g" % round(l * 100, 1)
+            taille = g.MeasureString(police, txt)
+            g.DrawText(police, ed.Colors.Black, c.X - taille.Width / 2, c.Y - taille.Height / 2, txt)
+            self.cases.append((poly, ("module", p["i"], p["k"])))
+        for c in coins:
+            o, a = c["o"], r["angle"]
+            if c["nature"] != "angle":
+                continue
+            q = [o, (o[0] - c["d_in"][0] * a, o[1] - c["d_in"][1] * a), (o[0] - c["d_in"][0] * a + c["d_out"][0] * a,
+                 o[1] - c["d_in"][1] * a + c["d_out"][1] * a), (o[0] + c["d_out"][0] * a, o[1] + c["d_out"][1] * a)]
+            poly = [T(x) for x in q]
+            fond = (240, 228, 210) if c["m"].get("type") == "angle" else (250, 250, 248)
+            g.FillPolygon(ed.Color.FromArgb(*fond), System.Array[ed.PointF](poly))
+            g.DrawPolygon(ed.Color.FromArgb(60, 60, 60), System.Array[ed.PointF](poly))
+            self.cases.append((poly, ("coin", c["c"], 0)))
+        trait = ed.Pen(ed.Color.FromArgb(30, 30, 30), 2.5)
+        for a, b in zip(pts, pts[1:]):
+            g.DrawLine(trait, T(a), T(b))
+        aide = u"Clic sur une case : changer le module"
+        g.DrawText(police, ed.Color.FromArgb(120, 120, 120), 8, 4, aide)
+        # modules épinglés plus longs que la place : signalé, rien n'est rogné en silence
+        y = 18
+        for i, ((d0, d1), t) in enumerate(zip(C.libre(pts, r["prof"], r["angle"]), self.disp["troncons"])):
+            trop = C.depassement(t, d1 - d0)
+            if trop > 0.005:
+                msg = u"Tronçon %d : dépasse de %g cm, réduisez un module" % (i + 1, round(trop * 100, 1))
+                g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
+                y += 14
+        for i in C.coins_serres(pts, r["prof"], r["angle"]):
+            msg = u"Coin %d : mur trop court pour le meuble d'angle (%g cm par mur), coin laissé vide" % (
+                i + 1, round(r["angle"] * 100, 1))
+            g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
+            y += 14
+
+    @staticmethod
+    def _dedans(pt, poly):
+        x, y, c = pt.X, pt.Y, False
+        n = len(poly)
+        for i in range(n):
+            a, b = poly[i], poly[(i + 1) % n]
+            if (a.Y > y) != (b.Y > y) and x < (b.X - a.X) * (y - a.Y) / ((b.Y - a.Y) or 1e-9) + a.X:
+                c = not c
+        return c
+
+    def _clic(self, s, e):
+        for poly, (quoi, i, k) in self.cases:
+            if self._dedans(e.Location, poly):
+                self._ouvrir(quoi, i, k)
+                return
+
+    def _defauts(self):
+        try:
+            v = self.dlg._collect()
+        except Exception:
+            v = self.vals
+        return dict((r, v.get(r) or DEFAUT.get(r, "")) for r in ROLES)
+
+    def _ouvrir(self, quoi, i, k):
+        if quoi == "module":
+            m = self.disp["troncons"][i][k]
+            titre = u"Module %d du tronçon %d : %s" % (k + 1, i + 1, C.LIBELLE.get(m["type"], m["type"]))
+            dlg = DialogueModule().configurer(titre, m, self._defauts())
+        else:
+            m = self.disp["coins"][i]
+            dlg = DialogueModule().configurer(u"Coin %d" % (i + 1), m, self._defauts(), coin=True)
+        if not dlg.ShowModal(self):
+            return
+        if dlg.action == "partout":
+            self._partout(quoi, dlg.m)
+        elif quoi == "module":
+            t = self.disp["troncons"][i]
+            if dlg.action == "supprimer":
+                del t[k]
+            else:
+                t[k] = dlg.m
+            self._recalculer(i)
+        else:
+            self.disp["coins"][i] = dlg.m
+        self.Invalidate()
+        if self.signaler is not None:
+            self.signaler(None, None)
+
+    def _recalculer(self, i):
+        pts, _z = trace(self.vals)
+        r = _reglages(self.vals)
+        lib = C.libre(pts, r["prof"], r["angle"])
+        a, b = lib[i]
+        self.disp["troncons"][i] = C.recalculer(self.disp["troncons"][i], b - a)
+
+    def _partout(self, quoi, m):
+        """L'élément choisi devient celui de la cuisine pour ce rôle ; les modules du même type
+        reprennent l'élément de la cuisine."""
+        if quoi == "coin":
+            regles = [("angle_bas", m.get("src")), ("angle_haut", m.get("src_haut"))]
+            for c in self.disp["coins"]:
+                c["src"], c["src_haut"] = "", ""
+        else:
+            t = m["type"]
+            regles = [(C.ROLE.get(t), m.get("src")), (C.SUR_PLAN.get(t), m.get("src_plan"))]
+            h = m.get("haut") or C.HAUT_DEFAUT.get(t)
+            if h in ("haut", "hotte"):
+                regles.append((h, m.get("src_haut")))
+            for tr in self.disp["troncons"]:
+                for x in tr:
+                    if x["type"] == t:
+                        x["src"], x["src_plan"], x["src_haut"] = "", "", ""
+        for role, src in regles:
+            if role and src:
+                c = self.dlg.ctrl.get(role)
+                if c is not None:
+                    c.definir(src)
+
+
+def plan_cuisine(nom, libelle):
+    p = core.P(nom, libelle, "widget", None, options=lambda dlg, p, v: PlanCuisine().configurer(dlg, v))
+    p.pleine_ligne = True
+    return p
+
+
+def _tabs():
+    cb = lambda role: F.choix_bloc(role, LIBELLE_ROLE[role], COMPOSANTS[role], _vignette, None, DEFAUT[role])
+    return [
+        ("Meubles", [cb("bas"), cb("haut"), cb("colonne"), cb("angle_bas"), cb("angle_haut"),
+                     P("ajuster", u"Ajuster les blocs à la largeur de leur case", "bool", 0)]),
+        (u"Électroménager", [cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
+        ("Plan de travail", [
+            P("epaisseur", u"Épaisseur du plan de travail", "length", 0.04, 0.01, 0.2),
+            P("debord", u"Débord avant du plan de travail", "length", 0.02, 0.0, 0.2),
+            P("credence", u"Crédence", "bool", 1),
+            P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
+        ]),
+        ("Dimensions", [
+            core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (meubles Archicad : 90 cm fixes)",
+                          "length", 0.9, 0.5, 1.2)),
+            P("profondeur", u"Profondeur des meubles bas (55 cm au moins : électroménager standard)",
+              "length", 0.6, 0.55, 1.0),
+            P("ecart_hauts", u"Écart entre le plan de travail et les hauts", "length", 0.6, 0.3, 1.5),
+            core.avance(P("cote_angle", u"Longueur des meubles d'angle sur chaque mur", "length", 1.0, 0.6, 1.5)),
+        ]),
+    ]
+
+
+def _general():
+    return [
+        plan_cuisine("modules", u"Plan du linéaire"),
+        P("cote", u"Côté de la pièce (par rapport au sens du tracé)", "choice", "droite",
+          options=[("droite", u"À droite"), ("gauche", u"À gauche")]),
+        P("hauts", u"Meubles hauts", "bool", 1),
+    ]
+
+
+def apres_options(values, doc):
+    """« Géométrie sélectionnée… » -> bloc, pour les rôles et pour chaque module."""
+    values = R.resoudre_selections(doc, values, ROLES)
+    if values is None:
+        return None
+    d = values.get("modules") or {}
+    for liste in (d.get("troncons") or []) + [d.get("coins") or []]:
+        for m in liste:
+            for cle in ("src", "src_plan", "src_haut"):
+                v = m.get(cle) or ""
+                if v.startswith(R.SELECTION):
+                    src = R.bloc_depuis_selection(doc, invite=u"Géométrie de l'élément du module")
+                    if src is None:
+                        return None
+                    m[cle] = src
+    return values
+
+
+def spec(preset=None):
+    tabs = _tabs()
+    general = _general()
+    if preset == "Sans hauts":
+        for p in general:
+            if p.name == "hauts":
+                p.default = 0
+    return {
+        "id": ID, "name": u"Cuisine" + (" " + preset if preset else ""),
+        "dialog_title": u"Options de la cuisine", "general": general, "tabs": tabs,
+        "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "apres_options": apres_options,
+        "modulation": cibles,
+        "meta": {"source": u"Éléments de cuisine et équipement ménager d'Archicad 27, assemblés par Curiosity",
+                 "licence": u"CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
+    }
+
+
+# ----------------------------------------------------------------------------
+# Sélecteur et pose
+# ----------------------------------------------------------------------------
+def familles():
+    lib = gdl_lib.library()
+    part = lib.find("Meuble bas bloc 27")
+    if part is None:
+        return {}
+    fam = [(nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD) for nom in (u"Complète", u"Sans hauts")]
+    return {CATEGORIE: {u"Cuisine sur un tracé": fam}}
+
+
+def _spec_preset(choix):
+    p = choix[len(PREFIX):]
+    return spec(None if p == u"Complète" else p)
+
+
+# ----------------------------------------------------------------------------
+# Pose en pièces : une courbe -> une cuisine composée et posée, chaque module un objet à part
+# ----------------------------------------------------------------------------
+PIECE_ID = "CUISINE_PIECE"           # GDL_ID d'une pièce de cuisine (module, coin, plan de travail)
+T_CUISINE = "Curiosity cuisine"      # identifiant de la cuisine (commun à ses pièces)
+T_COURBE = "Curiosity courbe"        # id de la courbe d'origine (régénération future)
+T_CLE = "Curiosity position"         # m:<tronçon>:<rang>, c:<coin>, plan
+T_ORIGINE = "Curiosity origine"      # premier sommet du tracé (unités du document)
+STICKY_COURBE = "Curiosity cuisine courbe"
+
+
+def _cle_txt(cle):
+    return ":".join(str(x) for x in cle)
+
+
+def _cle_de(txt):
+    parts = (txt or "").split(":")
+    if parts[0] == "m" and len(parts) == 3:
+        return ("m", int(parts[1]), int(parts[2]))
+    if parts[0] == "c" and len(parts) == 2:
+        return ("c", int(parts[1]))
+    return ("plan",)
+
+
+def _libelle_piece(values, cle):
+    d = values.get("modules") or {}
+    if cle[0] == "m":
+        try:
+            m = d["troncons"][cle[1]][cle[2]]
+        except (KeyError, IndexError):
+            return u"Module"
+        return u"%s %g cm (tronçon %d, module %d)" % (C.LIBELLE.get(m["type"], m["type"]),
+                                                      round(float(m["l"]) * 100, 1), cle[1] + 1, cle[2] + 1)
+    if cle[0] == "c":
+        return u"Coin %d" % (cle[0 + 1] + 1)
+    return u"Plan de travail et crédence"
+
+
+def refus_courbe(crv, doc):
+    """Raison pour laquelle cette courbe ne peut pas porter une cuisine (None : elle convient)."""
+    if not isinstance(crv, rg.Curve):
+        return u"l'objet choisi n'est pas une courbe"
+    k = core.unit_factor(doc)
+    ok, pl = crv.TryGetPolyline()
+    if not ok:
+        if crv.IsLinear(doc.ModelAbsoluteTolerance):
+            pl = rg.Polyline([crv.PointAtStart, crv.PointAtEnd])
+        else:
+            return (u"une cuisine suit des murs droits : la courbe doit être une ligne ou une polyligne "
+                    u"(les arcs et courbes libres sont refusés ; Polyligne, ou Convertir en polyligne)")
+    zs = [p.Z for p in pl]
+    if max(zs) - min(zs) > 0.005 * k:
+        return u"la courbe doit être à plat, à hauteur constante (c'est le pied du mur, au sol)"
+    if crv.GetLength() < 0.6 * k:
+        return u"la courbe mesure %.2f m : il faut au moins 0,60 m pour un module" % (crv.GetLength() / k)
+    try:
+        inter = rg.Intersect.Intersection.CurveSelf(crv, doc.ModelAbsoluteTolerance)
+        if inter is not None and inter.Count > 0 and not crv.IsClosed:
+            return u"la courbe se recoupe elle-même"
+    except Exception:
+        pass
+    return None
+
+
+def _courbe_choisie(doc):
+    """Courbe déjà sélectionnée (ou retenue par la commande avant le sélecteur), sinon demandée."""
+    import System as _S
+    cid = sc.sticky.get(STICKY_COURBE)
+    sc.sticky[STICKY_COURBE] = None
+    if cid and doc.Objects.FindId(_S.Guid(str(cid))) is not None:
+        return _S.Guid(str(cid))
+    sel = [o for o in (rs.SelectedObjects() or []) if rs.IsCurve(o)]
+    if sel:
+        return sel[0]
+    return rs.GetObject(u"Tracé de la cuisine : la ligne du mur, contre laquelle se posent les meubles",
+                        rs.filter.curve, preselect=True)
+
+
+def _cadre(o, d, z):
+    """Repère d'une pièce, en m : origine o (dos, côté gauche), axe X le long du mur."""
+    import math
+    xf = rg.Transform.Rotation(math.atan2(d[1], d[0]), rg.Vector3d.ZAxis, rg.Point3d.Origin)
+    return rg.Transform.Multiply(rg.Transform.Translation(o[0], o[1], z), xf)
+
+
+def pieces(values):
+    """[(clé, repère en m, [(géométrie en m, couleur, genre)])] dans l'ordre de pose."""
+    out = _construire(values)
+    groupes, ordre = {}, []
+    for item, cle in zip(out, out.cles):
+        if cle not in groupes:
+            groupes[cle] = []
+            ordre.append(cle)
+        groupes[cle].append(item)
+    res = []
+    for cle in ordre:
+        o, d, z = out.reperes.get(cle, ((0.0, 0.0), (1.0, 0.0), 0.0))
+        res.append((cle, _cadre(o, d, z), groupes[cle]))
+    return res
+
+
+def _definition_piece(doc, nom, cadre, items, k):
+    inv = cadre.TryGetInverse()[1]
+    ech = rg.Transform.Scale(rg.Point3d.Origin, k)
+    geoms, attrs = [], []
+    for g, rgb, kind in items:
+        if g is None:
+            continue
+        h = g.Duplicate()
+        h.Transform(rg.Transform.Multiply(ech, inv))
+        a = rdo.ObjectAttributes()
+        a.ObjectColor = System.Drawing.Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+        a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+        geoms.append(h)
+        attrs.append(a)
+    if not geoms:
+        return -1
+    while doc.InstanceDefinitions.Find(nom) is not None:
+        nom += "+"
+    return doc.InstanceDefinitions.Add(nom, u"Cuisine Curiosity", rg.Point3d.Origin, geoms, attrs)
+
+
+def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):
+    """Pose la cuisine en pièces (une instance par module, coin et plan de travail). origine : premier
+    sommet du tracé, unités du document. Renvoie {clé: id}."""
+    import json
+    k = core.unit_factor(doc)
+    ids = {}
+    vtxt = json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON)
+    for cle, cadre, items in pieces(values):
+        nom = u"CUISINE %s %s" % (str(cuisine_id)[:8], _cle_txt(cle))
+        idx = _definition_piece(doc, nom, cadre, items, k)
+        if idx < 0:
+            continue
+        cadre_doc = rg.Transform.Multiply(rg.Transform.Scale(rg.Point3d.Origin, k),
+                                          rg.Transform.Multiply(cadre, rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k)))
+        xf = rg.Transform.Multiply(rg.Transform.Translation(origine[0], origine[1], origine[2]), cadre_doc)
+        a = rdo.ObjectAttributes()
+        if calque >= 0:
+            a.LayerIndex = calque
+        a.Name = u"Cuisine : " + _libelle_piece(values, cle)
+        a.SetUserString(core.USER_ID, PIECE_ID)
+        a.SetUserString(core.USER_PARAMS, vtxt)
+        a.SetUserString(T_CUISINE, str(cuisine_id))
+        a.SetUserString(T_COURBE, str(courbe_id or ""))
+        a.SetUserString(T_CLE, _cle_txt(cle))
+        a.SetUserString(T_ORIGINE, "%r,%r,%r" % tuple(origine))
+        ids[cle] = doc.Objects.AddInstanceObject(idx, xf, a)
+    return ids
+
+
+def pieces_de(doc, cuisine_id):
+    return [o for o in doc.Objects if o.Attributes.GetUserString(T_CUISINE) == str(cuisine_id)
+            and o.Attributes.GetUserString(core.USER_ID) == PIECE_ID]
+
+
+def regenerer(doc, cuisine_id, values, cle_a_selectionner=None):
+    """Remplace toutes les pièces de la cuisine par celles de `values` (même origine, même courbe,
+    même calque). Renvoie l'id de la pièce `cle_a_selectionner` (ou None)."""
+    anciens = pieces_de(doc, cuisine_id)
+    if not anciens:
+        return None
+    a0 = anciens[0].Attributes
+    origine = [float(x) for x in a0.GetUserString(T_ORIGINE).split(",")]
+    courbe = a0.GetUserString(T_COURBE)
+    calque = a0.LayerIndex
+    defs = set()
+    for o in anciens:
+        defs.add(o.InstanceDefinition.Index)
+        doc.Objects.Delete(o, True)
+    for i in defs:
+        d = doc.InstanceDefinitions[i]
+        if d is not None and not d.IsDeleted and len(d.GetReferences(1)) == 0:
+            doc.InstanceDefinitions.Delete(i, True, True)
+    ids = poser_pieces(doc, values, origine, cuisine_id, courbe, calque)
+    doc.Views.Redraw()
+    return ids.get(cle_a_selectionner) if cle_a_selectionner else None
+
+
+# -- composition : ce que le générateur propose de lui-même ----------------------------------------
+def triangle(values):
+    """Distances (m) entre réfrigérateur, évier et plaques (centres des façades) et leur somme ;
+    None pour un élément absent."""
+    pts, _z = trace(values)
+    r = _reglages(values)
+    mods, _coins = C.placements(pts, values["modules"], r["prof"], r["angle"])
+    c = {}
+    for p in mods:
+        t = p["m"]["type"]
+        if t in ("frigo", "evier", "plaques") and t not in c:
+            n = C.droite(p["d"])
+            l = float(p["m"]["l"])
+            c[t] = (p["o"][0] + p["d"][0] * l / 2 + n[0] * r["prof"], p["o"][1] + p["d"][1] * l / 2 + n[1] * r["prof"])
+    dist = lambda a, b: ((c[a][0] - c[b][0]) ** 2 + (c[a][1] - c[b][1]) ** 2) ** 0.5 if a in c and b in c else None
+    cotes = [dist("frigo", "evier"), dist("evier", "plaques"), dist("plaques", "frigo")]
+    return cotes, (sum(cotes) if None not in cotes else None)
+
+
+def creer(spec_):
+    """Cuisine posée d'après une courbe, sans question : la courbe sélectionnée (ou désignée) est le
+    pied du mur ; le générateur compose la cuisine et la pose en pièces. La fenêtre de réglages
+    s'ouvre ensuite en sélectionnant le plan de travail puis Curiosity."""
+    import time, uuid
+    doc = sc.doc
+    cid = _courbe_choisie(doc)
+    if not cid:
+        return None
+    obj = doc.Objects.FindId(cid)
+    crv = obj.Geometry if obj is not None else None
+    refus = refus_courbe(crv, doc)
+    if refus:
+        print(u"Curiosity : cuisine impossible : %s." % refus)
+        rs.MessageBox(u"Cuisine impossible : %s." % refus, 0, u"Curiosity")
+        return None
+    t0 = time.time()
+    k = core.unit_factor(doc)
+    ok, pl = crv.TryGetPolyline()
+    if not ok:
+        pl = [crv.PointAtStart, crv.PointAtEnd]
+    pts = [(p.X / k, p.Y / k, p.Z / k) for p in pl]
+    o = pts[0]
+    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+    values = constrain(values)
+    cuisine_id = uuid.uuid4()
+    ids = poser_pieces(doc, values, (o[0] * k, o[1] * k, o[2] * k), cuisine_id, cid, doc.Layers.CurrentLayerIndex)
+    doc.Views.Redraw()
+    _resume(values, len(ids), time.time() - t0)
+    return ids.get(("plan",))
+
+
+def _resume(values, n, duree):
+    d = values["modules"]
+    nmod = sum(len(t) for t in d["troncons"]) + sum(1 for c in d["coins"] if c.get("type") == "angle")
+    cotes, somme = triangle(values)
+    tri = u""
+    if somme:
+        tri = u" ; triangle froid-évier-cuisson %.1f m (%s)" % (somme, u" + ".join("%.1f" % x for x in cotes))
+    pts, _z = trace(values)
+    r = _reglages(values)
+    alertes = [u"tronçon %d dépasse de %g cm" % (i + 1, round(C.depassement(t, b - a) * 100, 1))
+               for i, (t, (a, b)) in enumerate(zip(d["troncons"], C.libre(pts, r["prof"], r["angle"])))
+               if C.depassement(t, b - a) > 0.005]
+    alertes += [u"coin %d trop court pour un meuble d'angle, laissé vide" % (i + 1)
+                for i in C.coins_serres(pts, r["prof"], r["angle"])]
+    print(u"Cuisine posée : %d modules, %d pièces, en %.1f s%s." % (nmod, n, duree, tri))
+    for a in alertes:
+        print(u"Curiosity : " + a + u".")
+    print(u"Pour changer un module : sélectionnez-le, puis lancez Curiosity. Pour les réglages de toute "
+          u"la cuisine : sélectionnez le plan de travail, puis Curiosity.")
+
+
+# -- remplacement d'un module sélectionné ---------------------------------------------------------
+def choix_pour(values, cle):
+    """Remplaçants proposés pour la pièce : [(libellé, fonction(values) -> values)]."""
+    d = values["modules"]
+    out = []
+    if cle[0] == "m":
+        i, kk = cle[1], cle[2]
+        m = d["troncons"][i][kk]
+        l = float(m["l"])
+
+        def mettre(type_, src="", src_plan="", haut=""):
+            def f(v):
+                t = v["modules"]["troncons"][i]
+                n = dict(t[kk])
+                n.update({"type": type_, "src": src, "src_plan": src_plan, "haut": haut, "src_haut": "",
+                          "epingle": 1})
+                t[kk] = n
+                return v
+            return f
+        for t, lab in C.TYPES:
+            role = C.ROLE.get(t)
+            variantes = COMPOSANTS.get(C.SUR_PLAN.get(t) or role or "", [])
+            if t in ("bas", "colonne", "frigo") and len(variantes) > 1:
+                for nom, vl in variantes:
+                    out.append((u"%s : %s (%g cm)" % (lab, vl, round(l * 100, 1)),
+                                mettre(t, src="" if G + nom == DEFAUT.get(role) else G + nom)))
+            elif t in ("evier", "plaques") and len(variantes) > 1:
+                for nom, vl in variantes:
+                    out.append((u"%s : %s (%g cm)" % (lab, vl, round(l * 100, 1)),
+                                mettre(t, src_plan="" if G + nom == DEFAUT.get(C.SUR_PLAN[t]) else G + nom)))
+            else:
+                out.append((u"%s (%g cm)" % (lab, round(l * 100, 1)), mettre(t)))
+        # combinaisons qui tiennent dans la même place : deux meubles bas de largeurs standard
+        for a in C.LARGEURS:
+            b = round(l - a, 4)
+            if a <= b + 1e-6 and any(abs(b - w) < 1e-6 for w in C.LARGEURS):
+                def deux(v, a=a, b=b):
+                    t = v["modules"]["troncons"][i]
+                    t[kk:kk + 1] = [C.module("bas", a, 1), C.module("bas", b, 1)]
+                    return v
+                out.append((u"Deux meubles bas de %g et %g cm" % (round(a * 100, 1), round(b * 100, 1)), deux))
+        # même module, autre largeur : les voisins de remplissage s'ajustent, une fileuse comble le jeu
+        pts, _z = trace(values)
+        r = _reglages(values)
+        lib = C.libre(pts, r["prof"], r["angle"]) if len(pts) >= 2 else []
+        if i < len(lib):
+            longueur = lib[i][1] - lib[i][0]
+            for w in C.LARGEURS_TYPE.get(m["type"], ()):
+                if abs(w - l) < 1e-6 or C.changer_largeur(d["troncons"][i], kk, w, longueur) is None:
+                    continue
+
+                def largeur(v, w=w, longueur=longueur):
+                    t = C.changer_largeur(v["modules"]["troncons"][i], kk, w, longueur)
+                    for x in t:
+                        if x.get("epingle") and abs(float(x["l"]) - w) < 1e-6 and x.get("type") == m["type"] \
+                                and x.get("src") == m.get("src"):
+                            x["_choisi"] = 1   # retrouvé après le recalcul, pour le sélectionner
+                            break
+                    v["modules"]["troncons"][i] = t
+                    return v
+                out.append((u"%s %g cm au lieu de %g (les voisins s'ajustent)" % (
+                    C.LIBELLE.get(m["type"], m["type"]), round(w * 100, 1), round(l * 100, 1)), largeur))
+        # au-dessus
+        for h, lab in C.HAUTS[1:]:
+            def dessus(v, h=h):
+                v["modules"]["troncons"][i][kk]["haut"] = h
+                return v
+            out.append((u"Au-dessus : %s" % lab, dessus))
+    elif cle[0] == "c":
+        n = cle[1]
+        for t, lab in C.COINS:
+            def coin(v, t=t):
+                v["modules"]["coins"][n]["type"] = t
+                return v
+            out.append((lab, coin))
+    return out
+
+
+def appliquer(values, fonction):
+    import json
+    v = json.loads(json.dumps(values))
+    return constrain(fonction(v))
+
+
+def cle_choisie(values, defaut):
+    """Position du module marqué par un remplacement qui change la largeur (marque retirée), sinon
+    defaut."""
+    for i, t in enumerate((values.get("modules") or {}).get("troncons") or []):
+        for k, m in enumerate(t):
+            if m.pop("_choisi", None):
+                return ("m", i, k)
+    return defaut
+
+
+def changer(oid):
+    """Commande Curiosity sur une pièce de cuisine sélectionnée : remplaçants du module (même place),
+    ou réglages de toute la cuisine pour le plan de travail. Un seul Ctrl+Z (la commande ouvre
+    l'enregistrement d'annulation)."""
+    import json
+    doc = sc.doc
+    o = doc.Objects.FindId(oid)
+    values = json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    cid = o.Attributes.GetUserString(T_CUISINE)
+    cle = _cle_de(o.Attributes.GetUserString(T_CLE))
+    REGLAGES = u"Réglages de toute la cuisine…"
+    choix = choix_pour(values, cle)
+    libelles = [lab for lab, _f in choix] + [REGLAGES]
+    titre = _libelle_piece(values, cle)
+    rep = rs.ListBox(libelles, u"Remplacer sur place (les voisins et le plan de travail suivent)", titre) \
+        if choix else REGLAGES
+    if not rep:
+        return None
+    if rep == REGLAGES:
+        spec_ = spec()
+        v = core.ask_options(spec_, values, doc)
+        if v is None or v == core.SWAP:
+            return None
+        v = spec_["apres_options"](v, doc)
+        if v is None:
+            return None
+        v = constrain(v)
+    else:
+        v = appliquer(values, choix[libelles.index(rep)][1])
+    cle = cle_choisie(v, cle)
+    nid = regenerer(doc, cid, v, cle)
+    if nid:
+        rs.SelectObject(nid)
+    print(u"Cuisine : %s -> %s." % (titre, rep))
+    return nid

@@ -7,24 +7,35 @@ try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
     ROOT = os.path.expanduser("~/Desktop/GDL-Rhino")
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+# Le paquet gdl/ (à la racine) doit passer avant rhino/gdl.py (la commande), qui porte le même nom.
+if ROOT in sys.path:
+    sys.path.remove(ROOT)
+sys.path.insert(0, ROOT)
+if "gdl" in sys.modules and not hasattr(sys.modules["gdl"], "__path__"):
+    del sys.modules["gdl"]
 import importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
-import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.interp, gdl.library, gdl.niveau
-for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.interp, gdl.library, gdl.niveau):
+import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.hote, gdl.interp, gdl.library, gdl.niveau
+for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote, gdl.interp, gdl.library, gdl.niveau):
     _reload(_m)
 from gdl.library import Library
 from gdl.interp import Interpreter
 from gdl.params import ui_layout
+from gdl.scene import ouvertures
 from gdl.niveau import niveau, ECARTE, SUPPRIME
 import gdl_core as core
 import gdl_scene
 import gdl_sync
 _reload(gdl_sync)
+import gdl_mur
+_reload(gdl_mur)
+from gdl.library import is_porte_fenetre
 
-HORS_PERIMETRE = ("escalier", "stair", "fenêtres", "portes", "doors and windows",
-                  "garde-corps", "railing", "mur-rideau", "curtain")
+# « doors and windows » : doublon anglais (Archicad 28) des portes et fenêtres de la bibliothèque 27.
+# Châssis de toit et lucarnes : hébergés par un toit, pas par un mur.
+HORS_PERIMETRE = ("escalier", "stair", "doors and windows", "châssis de toit",
+                  "garde-corps", "railing", "mur-rideau", "curtain",
+                  "fra-sui")   # menuiseries paramétrables : pas dans le sélecteur, en attente de leur outil
 PREFIX = "LIB:"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
 _LIB = None
@@ -96,15 +107,44 @@ def catalogue():
     return out
 
 
+# Réglages sans effet sur le volume 3D : on ne les montre pas dans la fenêtre d'options
+_SANS_3D_TAGS = ("PenColor", "FillPattern", "LineType")
+_SANS_3D_NOMS = ("gs_ui_current_page", "idetlevel2d", "isymbolstyle")
+_SANS_3D_PREFIXES = ("gs_list_", "fm_")
+_SANS_3D_ONGLETS = ("2d", "encombrement", "description", "listing", "minimum space")
+_LIBELLES = {"a": "Largeur", "b": "Profondeur", "zzyzx": "Hauteur"}
+
+
+def _sans_3d(part):
+    """Noms (minuscules) des paramètres qui ne changent rien au volume : stylos, hachures,
+    types de ligne, symbole 2D, listes et métrés."""
+    out = set()
+    for tag, name, _l, _f in part.params.order:
+        low = name.lower()
+        if tag in _SANS_3D_TAGS or low in _SANS_3D_NOMS or low.startswith(_SANS_3D_PREFIXES):
+            out.add(low)
+    return out
+
+
+def _texte(x):
+    """Libellé d'une liste de choix : « 2 » plutôt que « 2.0 »."""
+    try:
+        v = float(x)
+        return str(int(v)) if v == int(v) else x
+    except (TypeError, ValueError, OverflowError):
+        return x
+
+
 def _P(field, lists):
     kind, name, label, default, _child = field
+    label = label or _LIBELLES.get(name.lower(), name)
     if kind == "title":
         return core.P(name, label, "title")
     if kind == "bool":
         default = 1 if default else 0
     e = lists.get(name.lower())
     if e and e["choices"] and kind != "bool":
-        return core.P(name, label, "choice", default, options=list(zip(e["choices"], e["labels"])))
+        return core.P(name, label, "choice", default, options=[(c, _texte(t)) for c, t in zip(e["choices"], e["labels"])])
     lo, hi = e["range"] if e and e["range"] else (None, None)
     return core.P(name, label, kind, default, lo, hi)
 
@@ -122,7 +162,10 @@ def spec_for(part_name):
         lists, hidden = {}, set()
     G = [_P(f, lists) for f in general]
     T = []
+    hidden = set(hidden) | _sans_3d(part)
     for ttl, fields in tabs:
+        if any(m in (ttl or "").lower() for m in _SANS_3D_ONGLETS):
+            continue
         ps = [_P(f, lists) for f in fields if f[1].lower() not in hidden]
         if any(p.kind != "title" for p in ps):
             T.append((ttl, ps))
@@ -154,19 +197,31 @@ def spec_for(part_name):
         return out
     nom = part.name[:-3] if part.name.endswith(" 27") else part.name
 
+    mur = is_porte_fenetre(part.path)
+
     def build(values):
         scene = Interpreter(lib).run_part(part, overrides=values)
         geos, failed = gdl_scene.scene_to_geometry(scene)
+        if mur:  # repère GDL des portes et fenêtres (y vertical) -> bloc en z vertical
+            xf = gdl_mur.vers_z_haut()
+            for g in geos:
+                if g[0] is not None:
+                    g[0].Transform(xf)
         r = scene.report
         if failed or r["commands"] or r["errors"]:
             print("GDL %s : %d formes, non converties %s, commandes ignorées %s, erreurs %d"
                   % (nom, len(scene.shapes), failed, dict(r["commands"]), len(r["errors"])))
         return geos
 
+    def trous(values, epaisseur, retrait):
+        """Trou(s) du mur décrits par l'objet : [(contour [(x, y)], z0, z1)] en mètres, repère GDL."""
+        return ouvertures(Interpreter(lib).run_part(part, overrides=values), epaisseur, retrait)
+
     return {
         "id": PREFIX + part.name, "name": nom, "dialog_title": "Options " + nom,
         "general": G, "tabs": T, "constrain": constrain, "build": build,
         "meta": meta_of(part), "version": version_moteur(),
+        "mur": mur, "path": part.path, "trous": trous if mur else None,
     }
 
 
@@ -175,8 +230,7 @@ def meta_of(part):
     fn = os.path.join(part.path, "libpartdocs.xml")
     txt = ""
     if os.path.exists(fn):
-        with io.open(fn, encoding="utf-8-sig") as f:
-            txt = f.read().replace("\r", "\n")
+        txt = gdl.library.lire_texte(fn).replace(u"\r", u"\n")
 
     def tag(t):
         m = re.search(r"<%s[^>]*>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</%s>" % (t, t), txt, re.S)
@@ -188,6 +242,17 @@ def meta_of(part):
                 "licence": "CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"}
     return {"source": part.name, "author": auteur, "licence": lic,
             "keywords": tag("Keywords").rstrip(", "), "comment": tag("CommentSection")}
+
+
+def categorie_of(nom):
+    """Catégorie d'un objet de la bibliothèque (dossier parent, sans « 27 »), comme dans catalogue()."""
+    p = library().find(nom)
+    if p is None:
+        return ""
+    parts = p.path.split(os.sep)
+    cat = parts[-2] if len(parts) > 1 else ""
+    cat = cat[:-3] if cat.endswith(" 27") else cat
+    return unicodedata.normalize("NFC", u"%s" % cat)   # dossiers macOS : accents décomposés
 
 
 def _clean(n):

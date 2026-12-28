@@ -189,6 +189,24 @@ GLOB_DEFAUTS = {
     "glob_mvo_cwacc_detlevel": 4.0, "glob_mvo_cwjunct_detlevel": 4.0,
 }
 
+# LIBRARYGLOBAL : réglages de vue que les macros des portes et fenêtres lisent en 3D, à leur valeur
+# par défaut d'Archicad (bibliothèque 27 : 2 = détaillé ; Doors and Windows : 3 = complet).
+LIBRARY_GLOBALS = {
+    ("lg_dwsymbsettings", "iwindowmvodetlevel3d"): 2.0,
+    ("lg_dwsymbsettings", "idoormvodetlevel3d"): 2.0,
+    ("dw_mvosettings", "iwindow3ddetlevel"): 3.0,
+    ("dw_mvosettings", "idoor3ddetlevel"): 3.0,
+    ("dw_mvosettings", "bwindow3dhandles"): 1.0,
+    ("dw_mvosettings", "bdoor3dhandles"): 1.0,
+    ("frasui_globaloptions", "opline3dview"): 0.0,  # traits d'ouverture dessinés sur les vantaux en 3D
+}
+# GLOB_SCRIPT_TYPE vu par le script maître pendant la 3D (Archicad : 3). 0 : ancien comportement.
+SCRIPT_TYPE = 3
+
+# GLOB_* : contexte d'exécution. run_part simule la vue 3D (script 3D, GLOB_CONTEXT 3) ;
+# les autres GLOB_* valent GLOB_DEFAUTS, sinon 0 (sauf ceux qu'un script affecte lui-même).
+GLOB_3D = {"glob_script_type": 3.0, "glob_context": 3.0, "glob_view_type": 3.0, "glob_scale": 100.0}
+
 # REQUEST(question, nom, var1, ...) : réponses hors Archicad. Valeurs (liste) ou None = échec (0).
 REQUESTS = {
     "working_length_unit": ["%.2m"], "calc_length_unit": ["%.2m"], "calc_area_unit": ["%.2sqm"],
@@ -221,11 +239,11 @@ def _gdl_number_format(fmt, x):
 
 CONTROL = ("if", "else", "endif", "for", "next", "while", "endwhile", "repeat", "until", "do",
            "gosub", "goto", "return", "end", "del", "dim", "call", "parameters")
-IGNORED = ("hotspot", "unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
+IGNORED = ("unid", "shadow", "model", "lock", "tolerance", "rad", "fill", "line_type",
            "style", "status", "sect_attrs", "rem", "text2", "richtext", "coor", "set",
            "define", "ac_show2dhotspotsin3d", "building_material", "sect_fill",
            "file_dependence", "wallniche", "wallhole", "wallblock", "light",
-           "toler", "hotline", "hotarc", "closeaddonscope", "preparefunction", "vardim", "request", "hotspot2", "line2", "rect2",
+           "toler", "hotline", "hotarc", "closeaddonscope", "preparefunction", "vardim", "request", "line2", "rect2",
            "poly2", "poly2_", "circle2", "arc2", "project2", "fragment2", "drawing2",
            # découpes du mur ou du toit hôte : sans objet hors Archicad
            "cwall_", "xwall_", "xwall_{2}", "cwall_{2}", "croof_", "bwall_", "bwall_{2}")
@@ -360,15 +378,75 @@ class Interpreter(object):
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.seen_warn = set()
         self.rng = random.Random(part.name)
+        self.globs = GLOB_3D
         env = self._new_env(part)
         if env.get("idetlevel3d") == 2:
             # 3D « selon échelle » n'existe pas (Archicad le retire des valeurs permises) : par options de vue
             env["idetlevel3d"] = 1.0
+        # Globales du mur hôte (WALL_*, WIDO_*, SYMB_*) : visibles de l'objet et de toutes ses macros
+        self.ctx = {}
         for k, v in (overrides or {}).items():
-            env[k.lower()] = garray_of(v)
+            if k.lower() in GLOBALS:
+                self.ctx[k.lower()] = v
+            else:
+                env[k.lower()] = garray_of(v)
+        if "wido_frame_thickness" not in self.ctx and "gs_frame_thk" in env:
+            # Archicad la tire de l'épaisseur de cadre de la porte ou fenêtre : on prend gs_frame_thk
+            self.ctx["wido_frame_thickness"] = env["gs_frame_thk"]
+        self._vantaux_doubles(part, env)
+        if u"fra-sui" in part.path.lower():
+            self._parametres(part, env)
         self._run_scripts(part, env)
         self._epaisseur_probable()
         return self.scene
+
+    PASSES_PARAMETRES = 3
+
+    def _parametres(self, part, env):
+        """Exécute les scripts de paramètres (maître + vl.gdl) de l'objet et de ses macros, comme Archicad
+        après une modification : largeur du trou, du vantail, des meneaux... suivent la largeur demandée.
+        Les instructions PARAMETERS des macros changent les paramètres de l'objet (env). Archicad relance
+        le script tant que des valeurs changent : ici, PASSES_PARAMETRES fois au plus."""
+        garde = (self.scene, self.steps, self.put, self.m, self.tf)
+        self._mode_params = True
+        try:
+            for _passe in range(self.PASSES_PARAMETRES):
+                self.scene, self.steps, self.put = Scene(), 0, collections.deque()
+                self.modifs = []
+                self._run_scripts(part, copy.deepcopy(env))
+                change = False
+                for nom, ops, val in self.modifs:
+                    if nom not in env:
+                        continue
+                    if self._path_get(("path", nom, [("i", [("num", i) for i in o[1]]) for o in ops]), env, warn=False) != val:
+                        change = True
+                        self._path_set(nom, ops, val, env)
+                if not change:
+                    break
+        finally:
+            self._mode_params = False
+            self.scene, self.steps, self.put, self.m, self.tf = garde
+
+    OUVERTURE_DOUBLE = re.compile(r"^\s*iOpeningMethod\s*=\s*2\b", re.I | re.M)
+    # type d'ouvrant à 1 vantail -> le même à 2 vantaux (GeneralDoorUnit, script de paramètres)
+    VANTAUX_DOUBLES = {1.0: 5.0, 3.0: 6.0}
+
+    def _vantaux_doubles(self, part, env):
+        # Les portes doubles (iOpeningMethod = 2 dans leur script maître) sont enregistrées avec un
+        # ouvrant à 1 vantail ; Archicad le passe à 2 vantaux dans le script de paramètres de
+        # GeneralDoorUnit, que le moteur n'exécute pas. Sans cela : un seul vantail de toute la largeur.
+        v = env.get("gs_leaf_optype_m")
+        if v is None:
+            return
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return
+        if v not in self.VANTAUX_DOUBLES:
+            return
+        maitre = part.script("1d.gdl") if hasattr(part, "script") else None
+        if maitre and self.OUVERTURE_DOUBLE.search(maitre):
+            env["gs_leaf_optype_m"] = self.VANTAUX_DOUBLES[v]
 
     EPAISSEUR_PROBABLE = 0.01  # m
 
@@ -379,6 +457,34 @@ class Interpreter(object):
         if sh and all(s.kind == "poly" for s in sh):
             for s in sh:
                 s.kind, s.params = "prism", dict(s.params, h=self.EPAISSEUR_PROBABLE)
+
+    def run_2d(self, part, overrides=None):
+        """Exécute script maître + script 2D, pour les HOTSPOT2 (scene.hotspots, z = 0).
+
+        Les commandes de dessin 2D sont ignorées ; ADD2 / ROT2 / MUL2 déplacent le repère.
+        """
+        from .hote import contexte_defaut
+        self.hote = dict((k.lower(), v) for k, v in contexte_defaut(part).items())
+        self.scene = Scene()
+        self.m, self.tf = M.IDENTITY, []
+        self.cuts, self.put, self.depth, self.steps = [], collections.deque(), 0, 0
+        self.style = {"font": "Arial", "size": 3.0, "anchor": 1}
+        self.styles = {}
+        self.material, self.pen, self.resol = 0, 1, 18
+        self.mesh = {"v": [], "e": [], "p": []}
+        self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
+        self.seen_warn = set()
+        self.rng = random.Random(part.name)
+        env = self._new_env(part)
+        for k, v in (overrides or {}).items():
+            env[k.lower()] = garray_of(v)
+        self._mode2d = True
+        try:
+            self._run_scripts(part, env)
+        finally:
+            self._mode2d = False
+        self.scene.shapes = []  # le 2D ne produit pas de volumes
+        return self.scene
 
     def run_ui(self, part, values=None, modpar=""):
         """Exécute script maître + script des valeurs (vl.gdl).
@@ -394,6 +500,7 @@ class Interpreter(object):
         self.mesh = {"v": [], "e": [], "p": []}
         self.groups, self.gstack, self.ginv, self.gsaved, self.gcount = {}, [], [], [], 0
         self.lists, self.hidden = {}, set()
+        self.globs, self.ctx = {}, {}
         self.hote = {}
         self.rng = random.Random(part.name)
         env = self._new_env(part)
@@ -437,9 +544,10 @@ class Interpreter(object):
         return env
 
     def _script3d(self, part):
-        key = (part.path, "1d+3d")
+        nom = "vl" if getattr(self, "_mode_params", False) else "2d" if getattr(self, "_mode2d", False) else "3d"
+        key = (part.path, "1d+" + nom)
         if key not in self.scripts:
-            m, t = part.script("1d.gdl") or "", part.script("3d.gdl") or ""
+            m, t = part.script("1d.gdl") or "", part.script(nom + ".gdl") or ""
             self.scripts[key] = Script(m + "\n" + t) if (m or t) else None
         return self.scripts[key]
 
@@ -491,10 +599,12 @@ class Interpreter(object):
             return math.pi
         if name == "nsp":
             return float(len(self.put))
+        if name == "glob_script_type":  # 3 : script 3D ; 5 : script des paramètres (run_ui)
+            return 5.0 if getattr(self, "_ui_mode", False) or getattr(self, "_mode_params", False) else float(SCRIPT_TYPE)
         if name.startswith("glob_"):
-            return GLOB_DEFAUTS.get(name, 0.0)
+            return getattr(self, "globs", {}).get(name, GLOB_DEFAUTS.get(name, 0.0))
         if name in GLOBALS:
-            return GLOBALS[name]
+            return getattr(self, "ctx", {}).get(name, GLOBALS[name])
         if name in self.hote:
             v = self.hote[name]
             return copy.deepcopy(v) if isinstance(v, (GArray, GDict)) else v
@@ -660,6 +770,20 @@ class Interpreter(object):
                 return 1.0
             return 0.0
         if name == "libraryglobal":
+            # LIBRARYGLOBAL(objet, paramètre, var) : réglages de la vue (MVO) d'Archicad. Ceux que
+            # lisent les macros en 3D reçoivent la valeur par défaut d'Archicad ; le reste échoue.
+            vals = [self.ev(x, env) for x in args[:2]]
+            cle = tuple(str(v).lower() for v in vals)
+            if cle in LIBRARY_GLOBALS and len(args) > 2:
+                self._assign_var(args[2], LIBRARY_GLOBALS[cle], env)
+                return 1.0
+            if len(cle) == 2 and len(args) > 2 and cle[0].startswith("frasui_"):
+                # Bibliothèque FRA-SUI : pièces visibles, stylos... La valeur est celle enregistrée
+                # dans l'objet de réglages. Sans elle, toutes les menuiseries sont masquées.
+                reglages = self.lib.find(cle[0])
+                if reglages is not None and cle[1] in reglages.params.defaults:
+                    self._assign_var(args[2], copy.deepcopy(reglages.params.defaults[cle[1]]), env)
+                    return 1.0
             return 0.0
         if name == "initaddonscope":
             vals = [self.ev(a, env) for a in args[:1]]
@@ -1055,6 +1179,8 @@ class Interpreter(object):
                 self.m = self.tf.pop()
 
     def _param_stmt(self, s, env):
+        if getattr(self, "_mode_params", False):
+            return self._param_objet(s, env)
         p = Parser(s.toks, 1)
         while p.peek() is not None:
             tok = p.peek()
@@ -1068,6 +1194,19 @@ class Interpreter(object):
                 p.accept("OP", ",")
             else:
                 p.i += 1
+
+    def _param_objet(self, s, env):
+        # PARAMETERS nom = v, tableau[i][j] = v... : change la variable et le paramètre de l'objet posé
+        for seg in self._segments(s.toks, 1):
+            if len(seg) < 3 or seg[0].type != "ID":
+                continue
+            p = Parser(seg, 1)
+            ops = [("i", [self.ev(i, env) for i in o[1]]) if o[0] == "i" else o for o in p.suffixes()]
+            if not p.accept("OP", "=") or any(o[0] != "i" for o in ops):
+                continue
+            val = self.ev(p.expr(), env)
+            self._path_set(seg[0].value, ops, val, env)
+            self.modifs.append((seg[0].value, ops, val))
 
     # -- appel de macro --------------------------------------------------------
     def _call(self, s, fr):
@@ -1200,9 +1339,10 @@ class Interpreter(object):
         self.groups[gid] = tree
         return gid
 
-    def _triples(self, vals, start, n):
-        flat = vals[start:start + 3 * n]
-        return [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 2, 3)]
+    def _triples(self, vals, start, n, stride=3, si=2):
+        """(x, y, statut) de n sommets ; stride valeurs par sommet, statut à la position si."""
+        flat = vals[start:start + stride * n]
+        return [(flat[i], flat[i + 1], flat[i + si]) for i in range(0, len(flat) - stride + 1, stride)]
 
     def _command(self, s, fr):
         name = s.name
@@ -1241,7 +1381,16 @@ class Interpreter(object):
             if ext is not None and len(vals) >= 3:
                 ext.preparer(str(vals[1]), vals[2], vals[3:])
             return
+        if name in ("wallhole", "wallniche") and not getattr(self, "_mode2d", False):
+            return self._trou(name, s, env)
         if name in IGNORED:
+            # commande sans objet hors Archicad (WALLHOLE, POLY2_…) : ses GET / USE vident quand même
+            # le tampon PUT, sinon les valeurs restantes décalent les prismes suivants
+            if any(t.type == "ID" and t.value == "get" for t in s.toks):
+                try:
+                    self.values(self._args(s), env)
+                except Exception:
+                    pass
             return
         if name == "dict":
             return self._cmd_dict(s, fr)
@@ -1289,6 +1438,38 @@ class Interpreter(object):
     def c_xform(self, v, fr, s):
         self._push(M.xform(v))
 
+    # transformations 2D (script 2D : poignées HOTSPOT2)
+    def c_add2(self, v, fr, s):
+        self._push(M.translate(*(list(v) + [0, 0])[:2] + [0]))
+
+    def c_rot2(self, v, fr, s):
+        self._push(M.rotz(v[0]))
+
+    def c_mul2(self, v, fr, s):
+        self._push(M.scale(*(list(v) + [1, 1])[:2] + [1]))
+
+    # poignées : HOTSPOT x, y, z [, unID [, paramReference, flags [, displayParam]]]
+    def _hotspot(self, s, fr, v, pos, n):
+        args = self._args(s)
+        def nom(i):
+            if len(args) > i and args[i][0] in ("var", "idx", "path"):
+                return args[i][1]
+            return None
+        h = {"pos": M.apply(self.m, pos), "id": v[n] if len(v) > n else None,
+             "param": nom(n + 1), "flags": int(v[n + 2]) if len(v) > n + 2 else 0,
+             "display": nom(n + 3), "plan": n == 2, "src": fr.part}
+        if h["param"] and len(args) > n + 1 and args[n + 1][0] == "idx":
+            h["index"] = [self.ev(i, fr.env) for i in args[n + 1][2]]
+        # repère local de l'objet : sert aux poignées d'angle (axe Z courant)
+        h["axez"] = (self.m[2], self.m[6], self.m[10])
+        self.scene.hotspots.append(h)
+
+    def c_hotspot(self, v, fr, s):
+        self._hotspot(s, fr, v, tuple((list(v) + [0, 0, 0])[:3]), 3)
+
+    def c_hotspot2(self, v, fr, s):
+        self._hotspot(s, fr, v, tuple((list(v) + [0, 0])[:2]) + (0.0,), 2)
+
     # attributs
     def c_material(self, v, fr, s):
         self.material = v[0] if v else 0
@@ -1323,12 +1504,31 @@ class Interpreter(object):
     def c_ellips(self, v, fr, s):
         self._emit("ellips", fr, {"h": v[0], "r": v[1], "resol": self.resol})
 
+    # trou du mur
+    def _trou(self, nom, s, env):
+        """WALLHOLE n, statut, x, y, masque... [, rx, ry, rz] : traverse tout le mur ;
+        WALLNICHE n, méthode, statut, rx, ry, rz, d, x, y, masque... : part du plan z = 0 dans la
+        direction (rx, ry, rz), sur la profondeur d (0 : sans fin, à l'opposé). Voir Scene.ouvertures."""
+        try:
+            v = self.values(self._args(s), env)
+            n = int(round(v[0]))
+            debut = 2 if nom == "wallhole" else 7
+            tr = self._triples(v, debut, n)
+            contours = contours_from_status(tr, self.resol)
+            if nom == "wallhole":
+                self.scene.trous.append({"contours": contours, "matrix": self.m, "dir": None, "d": 0.0})
+            else:
+                self.scene.trous.append({"contours": contours, "matrix": self.m,
+                                         "dir": tuple(float(x) for x in v[3:6]), "d": float(v[6])})
+        except Exception:
+            self.warn("commands", nom)
+
     # prismes
-    def _prism(self, v, fr, s, offset, kind, with_status, mats=None):
+    def _prism(self, v, fr, s, offset, kind, with_status, mats=None, stride=3, si=2):
         n = int(round(v[offset]))
         h = v[offset + 1]
         if with_status:
-            tr = self._triples(v, offset + 2, n)
+            tr = self._triples(v, offset + 2, n, stride, si)
         else:
             flat = v[offset + 2:offset + 2 + 2 * n]
             tr = [(flat[i], flat[i + 1], 15) for i in range(0, len(flat) - 1, 2)]
@@ -1350,19 +1550,12 @@ class Interpreter(object):
         self._emit("prism", fr, {"h": h, "n": n, "approx": "hprism"}, cont)
 
     def c_cprism_(self, v, fr, s):
+        # CPRISM_{2} : sommets (x, y, angle, statut, matériau) ; {3} et {4} : masque avant n
         var = s.toks[0].variant or 1
         if var >= 2:
-            # CPRISM_{2} haut, bas, côté, n, h, x, y, angle, statut, matériau, ...
-            # CPRISM_{3} et {4} : masque après les matériaux. Angle des faces latérales ignoré.
-            off = 3 if var == 2 else 4
-            n, h = int(round(v[off])), v[off + 1]
-            pts = v[off + 2:off + 2 + 5 * n]
-            tr = [(pts[i], pts[i + 1], pts[i + 3]) for i in range(0, len(pts) - 4, 5)]
-            cont = contours_from_status(tr, self.resol, lambda t: self.warn("commands", "statut:" + t))
-            self._emit("cprism", fr, {"h": h, "n": n}, cont, v[2] if len(v) > 2 else None)
+            self._prism(v, fr, s, 4 if var >= 3 else 3, "cprism", True, v[2] if len(v) > 2 else None, 5, 3)
             return
-        off = 3
-        self._prism(v, fr, s, off, "cprism", True, v[2] if len(v) > 2 else None)
+        self._prism(v, fr, s, 3, "cprism", True, v[2] if len(v) > 2 else None)
 
     def c_cprism(self, v, fr, s):
         self._prism(v, fr, s, 3, "cprism", False, v[2] if len(v) > 2 else None)
@@ -1588,15 +1781,15 @@ class Interpreter(object):
 
     # prismes particuliers (approchés en prisme droit pour l'instant)
     def c_sprism_(self, v, fr, s):
-        n = int(round(v[3]))
-        if (s.toks[0].variant or 1) >= 2:
-            # SPRISM_{2} : x, y, s, mat par sommet
-            zb, zt, start = v[14], v[8], 16
-            flat = v[start:start + 4 * n]
-            tr = [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat) - 3, 4)]
+        # SPRISM_{2} : sommets (x, y, statut, matériau) ; {3} et {4} : masque avant n
+        var = s.toks[0].variant or 1
+        o = 1 if var >= 3 else 0
+        n = int(round(v[3 + o]))
+        if var >= 2:
+            zb, zt, start, stride = v[14 + o], v[8 + o], 16 + o, 4
         else:
-            zb, zt, start = 0.0, v[8], 10
-            tr = self._triples(v, start, n)
+            zb, zt, start, stride = 0.0, v[8], 10, 3
+        tr = self._triples(v, start, n, stride)
         cont = contours_from_status(tr, self.resol)
         self._push(M.translate(0, 0, zb))
         self._emit("prism", fr, {"h": zt - zb, "n": n, "approx": "sprism"}, cont)

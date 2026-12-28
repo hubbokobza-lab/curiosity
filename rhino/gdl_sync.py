@@ -52,8 +52,8 @@ def _etat_fn():
 
 def etat():
     try:
-        with open(_etat_fn()) as f:
-            return json.load(f)
+        with open(_etat_fn(), "rb") as f:
+            return json.loads(f.read().decode("utf-8-sig"))
     except (OSError, IOError, ValueError):
         return {}
 

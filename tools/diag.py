@@ -13,8 +13,11 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-HORS = ("escalier", "stair", "fenêtres", "portes", "doors and windows", "garde-corps",
-        "railing", "mur-rideau", "curtain")
+# Garde-corps : dans le périmètre (assemblés le long d'une courbe par rhino/gdl_garde_corps.py).
+# Portes et fenêtres de la bibliothèque 27 : dans le périmètre (posées dans un mur, rhino/gdl_mur.py).
+# « stair » écarte aussi hsf/Stair and Railing ; « doors and windows » : doublon anglais Archicad 28 ;
+# châssis de toit : hébergés par un toit.
+HORS = ("escalier", "stair", "doors and windows", "châssis de toit", "mur-rideau", "curtain")
 FRAC = re.compile(r"\d+\s*/\s*\d+(\.\d+)?\"")
 CTX = ("wall_", "wido_", "roof", "opening")
 # Objets réellement grands (> 20 m) : pas de signal « taille suspecte »

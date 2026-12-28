@@ -4,8 +4,15 @@ from __future__ import division, print_function, absolute_import
 import Rhino
 import Eto.Forms as ef
 import Eto.Drawing as ed
+import unicodedata
 
 TOUTES = "Toutes provenances"
+
+
+def _plat(t):
+    """Minuscules sans accents : « eclairage » trouve « Éclairage »."""
+    t = unicodedata.normalize("NFD", u"%s" % (t or ""))
+    return "".join(c for c in t if unicodedata.category(c) != "Mn").lower()
 
 
 class Picker(ef.Dialog[bool]):
@@ -87,7 +94,7 @@ class Picker(ef.Dialog[bool]):
         self._fill()
 
     def _fill(self):
-        q = (self.search.Text or "").lower()
+        q = _plat(self.search.Text).strip()
         avance = bool(self.advanced.Checked)
         src = Picker.source
         root = ef.TreeItemCollection()
@@ -98,10 +105,13 @@ class Picker(ef.Dialog[bool]):
             ci = ef.TreeItem()
             ci.Text = cat
             for fam in sorted(groups[cat]):
-                if q and q not in fam.lower() and q not in cat.lower():
-                    continue
                 items = [t for t in groups[cat][fam]
                          if (avance or len(t) < 4 or t[3] == "Essentiel") and (src is None or len(t) < 5 or t[4] == src)]
+                # la recherche porte aussi sur les variantes et les noms d'objets
+                if q and q not in _plat(fam) and q not in _plat(cat):
+                    items = [t for t in items if q in _plat(t[0]) or q in _plat(t[1])]
+                    if not items:
+                        continue
                 if not items:
                     continue
                 fi = ef.TreeItem()
