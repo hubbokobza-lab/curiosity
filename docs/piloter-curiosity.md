@@ -49,13 +49,13 @@ Le paquet contient `curiosity.py` à partir de la première version publiée apr
 
 | Fonction | Rôle |
 |---|---|
-| `outils(recherche="")` | Outils et objets de bibliothèque : nom, entrée attendue, variantes. |
+| `outils(recherche="")` | Outils et mobilier : nom, entrée attendue, variantes. |
 | `reglages(outil)` | Réglages : nom, libellé, type, unité, défaut, bornes, valeurs possibles. |
 | `poser(outil, entree, **reglages)` | Pose et rend la liste des identifiants. |
 | `lire(objet)` | Outil, variante, réglages et objets d'entrée d'un objet posé. |
 | `modifier(objet, **reglages)` | Refait l'objet à la même place, rend les identifiants à jour. |
 
-`aide()` et `aide(outil)` écrivent la même chose en clair. Un outil s'écrit `"garde-corps"` ou, avec sa variante, `"garde-corps:Barreaux"` ; un objet de bibliothèque, par son nom : `"Chaise 1 27"`. `entree` est l'identifiant d'un objet du dessin, ou une géométrie Rhino que l'outil ajoute au dessin (rendue dans `ids.entree`). Une demande impossible lève `curiosity.Erreur`, dont le texte dit quoi corriger et propose les noms les plus proches.
+`aide()` et `aide(outil)` écrivent la même chose en clair. Un outil s'écrit `"garde-corps"` ou, avec sa variante, `"garde-corps:Barreaux"` ; une pièce de mobilier, `"mobilier:commode"`. `entree` est l'identifiant d'un objet du dessin, ou une géométrie Rhino que l'outil ajoute au dessin (rendue dans `ids.entree`). Une demande impossible lève `curiosity.Erreur`, dont le texte dit quoi corriger et propose les noms les plus proches.
 
 ## 3. Un exemple par outil
 
@@ -66,9 +66,9 @@ Les exemples s'exécutent à la suite, après le bloc de chargement.
 print(curiosity.outils("chaise")[:3])
 curiosity.aide("garde-corps")
 
-# Objet de bibliothèque : un point
-ids = curiosity.poser("Chaise 1 27", pt(0, 0), direction=90)
-ids = curiosity.modifier(ids[0], A=0.55)
+# Mobilier : un point
+ids = curiosity.poser("mobilier:commode", pt(0, 0), direction=90)
+ids = curiosity.modifier(ids[0], A=0.9)
 print(curiosity.lire(ids[0])["reglages"]["A"])
 
 # Garde-corps : une courbe
@@ -131,15 +131,15 @@ if os.path.isfile(fichier):
     ids = curiosity.poser("ifc", fichier, par_etage=True)
 ```
 
-Autres outils : `pieds` et `corniche` (contour ou courbe), `fauteuil` (un point), portes et fenêtres de la bibliothèque (même entrée que `fenetre`).
+Autres outils : `pieds` et `corniche` (contour ou courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
 
 ## 4. Pièges
 
 - **L'identifiant peut changer** à chaque modification : toujours reprendre celui que rend `modifier`.
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
 - **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
-- **Première pose lente.** Lecture de la bibliothèque : de quelques secondes à une minute. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
-- **Bibliothèque vide ou FRA-SUI absente.** L'erreur le dit. Ouvrir la commande `Curiosity` une fois, avec internet, pour les objets ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
+- **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
+- **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
 - **IFC.** Python 3 seulement, donc ni Rhino 7 ni IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.
 - **Moteur Python.** Sans `#! python 3` en première ligne, Rhino 8 et 9 lancent le script avec IronPython ; les deux marchent. Rhino 7 n'a qu'IronPython 2.7.
 - **Rhino 7** ouvre une alerte modale si une exception sort du script : l'entourer de `try`. Refermer aussi les fichiers écrits, sinon ils restent vides.

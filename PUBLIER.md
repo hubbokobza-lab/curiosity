@@ -5,7 +5,8 @@ Le principe : on sépare le **code** (plugin Rhino) des **données** (objets GDL
 | Quoi | Où | Mise à jour chez l'utilisateur |
 |---|---|---|
 | Code : `gdl/`, `rhino/` | Rhino Package Manager (Yak) | Le Gestionnaire de paquets signale la nouvelle version. L'utilisateur clique sur « Mettre à jour ». |
-| Objets : HSF essentiels, `editeurs/` | Release GitHub (un zip versionné) | Automatique : au lancement, le plugin compare sa version à la dernière Release et télécharge le zip s'il y a plus récent. |
+| Pièces d'Archicad de la cuisine, du garde-corps et du mur-rideau (0.5 et suivants) | Release GitHub `pieces-AAAA.MM.JJ` (2,5 Mo) | Automatique, à la première utilisation d'un de ces outils, puis vérifiée au plus une fois par heure. |
+| Bibliothèque complète (0.4 et précédents) | Release GitHub `objets-AAAA.MM.JJ` | Automatique, au lancement. |
 | Objets Archicad (.gsm Rivage) | Même Release GitHub | Téléchargement manuel. Dans l'agence, on peut lier la bibliothèque à un dossier partagé ou synchronisé. |
 
 Avec ce découpage, ajouter un objet (une nouvelle lampe, par exemple) se fait par une simple Release GitHub, sans republier le plugin.
@@ -18,7 +19,27 @@ Dépôt public : https://github.com/hubbokobza-lab/curiosity
 2. Créer le dépôt : `git init`, premier commit, puis `gh repo create <nom> --private --source . --push`.
 3. Garder les crédits : `NOTICE` (CC BY 4.0 GRAPHISOFT) et `LICENCE.md`.
 
-## 2. Release des objets (fait le 04/12/2026)
+## 2. Release des pièces (version légère, 0.5) : à faire
+
+Tant qu'aucune Release `pieces-…` n'existe, la cuisine, le garde-corps et le mur-rideau préviennent qu'il leur manque des pièces sur un poste neuf. **La publier avant le paquet 0.5.0.**
+
+```bash
+python3 -B tools/pieces.py --verifier
+```
+
+```bash
+python3 -B tools/pieces.py --archive
+```
+
+La première commande donne l'inventaire par outil et compare la bibliothèque réduite à la complète ; la seconde construit `dist/pieces.zip` (46 objets, 87 macros). Aucune ne publie. Pour publier, avec la date du jour :
+
+```bash
+gh release create pieces-AAAA.MM.JJ dist/pieces.zip --latest=false --title "Pièces d'Archicad" --notes "Objets Archicad (c) GRAPHISOFT, CC BY 4.0"
+```
+
+Le plugin 0.5 ne lit que les Releases `pieces-`, le 0.4 que les `objets-` : les deux peuvent coexister. Un poste qui a déjà la bibliothèque complète s'en sert et ne télécharge rien. Relancer l'outil dès qu'un générateur emploie une nouvelle pièce.
+
+## 2 bis. Release des objets (0.4 et précédents, fait le 04/12/2026)
 
 Versions publiées : https://github.com/hubbokobza-lab/curiosity/releases
 
@@ -74,7 +95,7 @@ tools/paquet.sh --public
 
 Une version publiée ne peut pas être remplacée. Le Package Manager signale la mise à jour aux utilisateurs.
 
-Les **objets**, eux, ne passent pas par ce paquet : `tools/release.py --publier` (section 2).
+Les **pièces d'Archicad** ne passent pas par ce paquet (section 2).
 
 ## Modèles 3D figés (Poly Haven…)
 

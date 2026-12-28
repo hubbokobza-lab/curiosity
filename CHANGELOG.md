@@ -8,6 +8,27 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.0 (2026-12-28, branche `light`, non publié)
+
+Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad, mais ses outils de dessin et son propre mobilier.
+
+### Ajouté
+- **Mobilier** : 38 pièces modélisées (sièges, canapés, tables, rangements, lit, luminaires, extérieur), réglables après la pose. Elles servent aussi aux dispositions.
+- **Pilotage par script** : outil `mobilier` (`"mobilier:commode"`).
+
+### Modifié
+- **Plus de téléchargement au premier lancement** (52 Mo, 175 Mo une fois dépliés). La cuisine, le garde-corps et le mur-rideau assemblent encore 46 pièces d'Archicad : une archive de 2,5 Mo, téléchargée à la première utilisation de l'un d'eux. Si elle manque, l'outil le dit ; le reste fonctionne sans.
+- **Dispositions** (tables, salons, chambre, bureaux) : elles placent le mobilier de Curiosity au lieu de celui d'Archicad. Le poste PMR, les écrans et les cloisons de bureau n'ont pas d'équivalent et disparaissent.
+- Un poste où la bibliothèque complète est déjà installée continue de s'en servir, sans rien télécharger.
+
+### Retiré du sélecteur
+- Tous les objets de la bibliothèque Archicad, **portes et fenêtres comprises** (« Fenêtre dans un mur » reste), les modèles Poly Haven, les lampes Rivage et le fauteuil porté à la main. Le code reste : `CURIOSITY_ARCHICAD=1` les remontre sur un poste qui a la bibliothèque. Un objet déjà posé garde sa géométrie ; pour rouvrir ses réglages, il faut cette bibliothèque.
+
+### Corrigé
+- Sur Mac, les outils lancés par IronPython (Rhino 7) rangeaient leurs données dans `~/.curiosity` au lieu de `~/Library/Application Support/Curiosity`.
+
+Vérifié par script dans Rhino 9 sur Mac (Python 3 et IronPython). Non essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+
 ## Plugin 0.4.1 (2026-12-28, serveur de test)
 
 - **Pilotage par script** : le module `curiosity` permet de lister les outils et leurs réglages, de poser, lire et modifier un objet sans fenêtre ni clic, depuis un script Python ou un agent. Voir `docs/piloter-curiosity.md`.

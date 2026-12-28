@@ -98,6 +98,8 @@ En rouvrant ses options (objet sélectionné, commande Curiosity), on relit la c
 
 ## Mobilier de la bibliothèque (08/12)
 
+> **Depuis la 0.5**, les groupes et les préréglages placent le mobilier de Curiosity (`gdl_mobilier`, `gdl_mobilier_pieces`), mis à la taille de la place. Ce qui suit sur les objets d'Archicad ne vaut plus que sur un poste qui a la bibliothèque complète, avec `CURIOSITY_ARCHICAD=1`.
+
 Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier ? ». Commit `f12047b`.
 
 - **Tout objet de la bibliothèque est disposable.** Dans « Choisir un bloc… », on prend n'importe lequel des objets gardés au tri et on laisse « Tailles » vide : l'objet est exécuté à ses réglages par défaut et sa boîte donne son encombrement. Il est posé à sa taille (une seule définition, mise à l'échelle si la taille est modulée). Avec des tailles saisies, il est mis à la taille de sa place, comme avant.

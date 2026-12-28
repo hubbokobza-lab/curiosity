@@ -4,7 +4,7 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
-Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte deux choses : une **bibliothèque d'objets paramétriques** (les objets GDL d'Archicad, lus par un interpréteur écrit en Python) et des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtres et portes, moulures, banquette, cuisine, dispositions, végétation), plus un **import IFC**. Un objet posé garde ses réglages et se régénère quand on le modifie.
+Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** et un **import IFC**. Depuis la 0.5 (branche `light`), la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
 
@@ -14,6 +14,7 @@ Le dépôt a trois étages. **Regarder la bonne branche avant de conclure qu'une
 |---|---|---|
 | `main` | Ce qui est publié ou en cours de publication : interpréteur, bibliothèque, sélecteur, plugin, et depuis le 28/12/2026 tous les générateurs de `recette` (plugin 0.4.0). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
 | `recette` | `main` plus les branches de travail réunies, pour tout essayer d'un coup avant de fusionner dans `main`. | Reconstruite par fusion des branches ; ne pas y développer directement. |
+| `light` | Version légère (0.5.0) : `main` et `catalogue`, sans la bibliothèque Archicad dans le sélecteur. | Attend l'accord de l'éditeur pour rejoindre `main`. |
 | une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `ifc`, `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche, puis est fusionné dans `recette`. |
 
 État au 28/12/2026 : `recette` et `ifc` sont fusionnées dans `main` ; le plugin 0.4.0 est sur le serveur de test du Gestionnaire de paquets, pas encore public ; presque rien n'a été essayé à la main (voir `diag.html`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; le lien « l'objet suit sa courbe » n'existe que sur `escaliers` ; `tables` et `armoire` ne sont pas commencées ; le mobilier de `catalogue` n'est pas dans `recette`.
@@ -47,6 +48,8 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 
+**Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation. `tools/pieces.py` en fait l'inventaire par générateur : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.
+
 ### 3.3 Les générateurs
 
 | Générateur | Module | Entrée | Note |
@@ -63,6 +66,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
+| Mobilier (38 pièces) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` | point | |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
