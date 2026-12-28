@@ -13,6 +13,7 @@
     enfilade_lamelles enfilade à portes à lamelles                   réglage : longueur
 
 Matériaux de rendu : MATERIAUX les associe aux couleurs ; habiller(doc, attributs, rgb) les pose.
+Textures de bois : TEXTURES, images dessinées par tools/textures_bois.py ; fil() pose leurs coordonnées.
 
 La correspondance avec les photos est tenue à part, hors du dépôt.
 
@@ -30,7 +31,7 @@ from gdl_mobilier import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp2"
+VERSION = "mobp3"
 
 CHROME = (196, 200, 204)
 CUIR_NOIR = (34, 34, 36)
@@ -43,7 +44,6 @@ METAL = (120, 118, 114)
 OPALE = (250, 246, 236)
 CHENE_CLAIR = (201, 164, 126)
 CERISIER = (205, 158, 108)
-NOYER = (163, 121, 80)
 NOYER_FONCE = (98, 62, 40)
 TISSU_GRIS = (176, 176, 173)
 INOX = (178, 179, 177)
@@ -52,6 +52,9 @@ STRATIFIE = (112, 113, 115)
 FEUTRE = (236, 236, 230)
 LAITON = (184, 143, 80)
 TRAVERTIN = (222, 208, 186)
+NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
+NOYER_RAMAGES = (164, 122, 80)
+CHENE_FIL = (202, 165, 127)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -72,10 +75,12 @@ MATERIAUX = {
     OPALE: ("Verre opale", 0.0, 0.30, 1.0, 0.25),
     CHENE_CLAIR: ("Chêne clair", 0.0, 0.55, 1.0, 0.0),
     CERISIER: ("Bois miel", 0.0, 0.50, 1.0, 0.0),
-    NOYER: ("Noyer", 0.0, 0.48, 1.0, 0.0),
     NOYER_FONCE: ("Noyer foncé", 0.0, 0.48, 1.0, 0.0),
     STRATIFIE: ("Stratifié mat", 0.0, 0.60, 1.0, 0.0),
     TRAVERTIN: ("Travertin", 0.0, 0.65, 1.0, 0.0),
+    NOYER_FIL: ("Noyer de fil", 0.0, 0.55, 1.0, 0.0),
+    NOYER_RAMAGES: ("Noyer ramageux", 0.0, 0.55, 1.0, 0.0),
+    CHENE_FIL: ("Chêne de fil", 0.0, 0.70, 1.0, 0.0),
     # pièces de gdl_mobilier
     BOIS_FONCE: ("Hêtre teinté", 0.0, 0.38, 1.0, 0.0),
     CANNAGE: ("Cannage", 0.0, 0.80, 1.0, 0.0),
@@ -84,6 +89,9 @@ MATERIAUX = {
     TISSU: ("Bouclette", 0.0, 1.0, 1.0, 0.0),
     CHENE: ("Chêne", 0.0, 0.55, 1.0, 0.0),
 }
+
+TEXTURES = {NOYER_FIL: "noyer_fil.jpg", NOYER_RAMAGES: "noyer_ramages.jpg", CHENE_FIL: "chene_fil.jpg"}
+FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
 # côtés des tubes, points par mètre, pas des révolutions, points par boudin
 FINESSE = {
@@ -124,6 +132,20 @@ def grille_fermee(anneaux, bas=None, haut=None):
             m.Faces.AddFace(b, j2, j)
             m.Faces.AddFace(h, (k - 1) * n + j, (k - 1) * n + j2)
     return _fini(m, souder=False)
+
+
+def fil(m, sens, large=1.0, u0=0.0, v0=0.0):
+    """Coordonnées de texture en mètres, fil du bois le long de X (sens "x") ou de Z ("z")."""
+    m.TextureCoordinates.Clear()
+    for i in range(m.Vertices.Count):
+        p, q = m.Vertices[i], m.Normals[i]
+        cote = abs(q.X) > max(abs(q.Y), abs(q.Z))
+        if sens == "x":
+            u, v = (p.Y, p.Z) if cote else (p.Y + p.Z, p.X)
+        else:
+            u, v = (p.Y if cote else p.X), p.Z
+        m.TextureCoordinates.Add((u - u0) / large, v - v0)
+    return m
 
 
 def tour(cx, cy, profil, pas, arete=None):
@@ -434,22 +456,30 @@ def table_cannelee(dims, reglages):
     for i in range(1, n + 1):                # chant haut : arrondi serré
         t = math.pi / 2 * i / n
         pr.append((R - 0.026 + 0.026 * math.cos(t), H - 0.030 + 0.030 * math.sin(t)))
-    for i in range(1, n + 1):                # doucine vers le creux
+    pr.append((R - 0.030, H))
+    pr.append((R - 0.0303, H))               # joint entre l'anneau du chant et le plateau
+    for i in range(1, n + 1):                # doucine longue vers le creux
         t = i / float(n)
-        pr.append((R - 0.030 - 0.034 * t, H - 0.017 * t * t * (3 - 2 * t)))
-    pr.append((0, H - 0.017))
-    out.append((tour(cx, cy, pr, int(f["tour"] * (1 if det == "silhouette" else 1.5))), CHENE_CLAIR, "solid"))
+        pr.append((R - 0.030 - 0.062 * t, H - 0.012 * t * t * (3 - 2 * t)))
+    pr.append((0, H - 0.012))
+    m = fil(tour(cx, cy, pr, int(f["tour"] * (1 if det == "silhouette" else 1.5))), "x")
+    for i in range(m.Vertices.Count):        # anneau du chant : fil en travers, développé en miroir
+        p = m.Vertices[i]
+        ra = math.hypot(p.X - cx, p.Y - cy)
+        if ra > R - 0.0301:
+            m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(R * abs(math.atan2(p.Y - cy, p.X - cx)), p.Z + (R - ra)))
+    out.append((m, CHENE_FIL, "solid"))
 
-    # pied : douze pans légèrement plats, une côte fine à chaque angle
+    # pied : douze pans légèrement plats, une côte à arêtes vives à chaque angle
     ht = H - e + 0.002
     cotes = 12
     sect = 2 * math.pi / cotes
     if det == "silhouette":
         loc = [0.0]
     elif det == "intermediaire":
-        loc = [-4.5, -1.6, 0.0, 1.6, 4.5, 15.0]
+        loc = [-2.7, -1.2, 1.2, 2.7, 15.0]
     else:
-        loc = [-9.0, -5.0, -3.2, -2.2, -1.2, 0.0, 1.2, 2.2, 3.2, 5.0, 9.0, 15.0]
+        loc = [-9.0, -5.0, -2.7, -1.2, 0.0, 1.2, 2.7, 5.0, 9.0, 15.0]
 
     def rayon(z):
         t = z / ht
@@ -459,7 +489,7 @@ def table_cannelee(dims, reglages):
 
     def saillie(z):                          # la côte s'efface en bas (abattue) et file vers le haut
         t = z / ht
-        return 0.0150 * k * min(1.0, 0.25 + t / 0.05) * (1 - 0.35 * t)
+        return 0.0120 * k * min(1.0, 0.60 + t / 0.08) * (1 - 0.35 * t)
     nz = {"silhouette": 5, "intermediaire": 14, "complet": 36}[det]
     zs = [0.0, 0.004, 0.010] + [0.022 + (ht - 0.022) * i / float(nz) for i in range(nz + 1)]
     if det == "silhouette":
@@ -476,19 +506,26 @@ def table_cannelee(dims, reglages):
                 u = sect / 2 - abs(w)
                 rr = ro * math.cos(sect / 2) / math.cos(u)
                 rr -= 0.0022 * k * (1 - (u / (sect / 2)) ** 2)      # pans à peine creusés
-                rr += sa * math.exp(-(abs(d) / 1.9) ** 1.4)
+                rr += sa * max(0.0, min(1.0, (2.7 - abs(d)) / 1.5))
                 t = i * sect + w
                 ligne.append(rg.Point3d(cx + rr * math.cos(t), cy + rr * math.sin(t), z))
         an.append(ligne)
     m = grille_fermee(an, rg.Point3d(cx, cy, 0), rg.Point3d(cx, cy, ht))
     m.Unweld(math.radians(50), True)
-    out.append((m, CHENE_CLAIR, "solid"))
+    m.TextureCoordinates.Clear()             # fil vertical, développé autour du pied, en miroir devant et derrière
+    for i in range(m.Vertices.Count):
+        p = m.Vertices[i]
+        m.TextureCoordinates.Add(0.12 * k * abs(math.atan2(p.Y - cy, p.X - cx)), p.Z)
+    out.append((m, CHENE_FIL, "solid"))
     return out
 
 
 # ----------------------------------------------------------------------------
 # Matériaux de rendu
 # ----------------------------------------------------------------------------
+IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
+
+
 def materiau(doc, rgb):
     """Indice du matériau physique de cette couleur dans le document (créé au besoin), ou -1."""
     fiche = MATERIAUX.get(tuple(int(q) for q in rgb))
@@ -513,6 +550,14 @@ def materiau(doc, rgb):
     p.Opacity = opacite
     if lumiere:
         p.Emission = Rhino.Display.Color4f(c[0] * lumiere, c[1] * lumiere, c[2] * lumiere, 1.0)
+    image = TEXTURES.get(tuple(int(q) for q in rgb))
+    if image:
+        try:
+            t = Rhino.DocObjects.Texture()
+            t.FileName = os.path.join(IMAGES, image)
+            m.SetTexture(t, Rhino.DocObjects.TextureType.PBR_BaseColor)
+        except Exception as ex:              # sans image, il reste la couleur unie
+            print("texture de bois indisponible : %s" % ex)
     return doc.Materials.Add(m)
 
 
@@ -926,29 +971,28 @@ def enfilade_lamelles(dims, reglages):
     ep, mo = 0.026, 0.072                    # épaisseur du caisson, largeur des montants
     ar = 0.0025 if n else 0.0
     out = []
-    out.append((bloc(0, A, 0, B, H - ep, H, ar, n), NOYER, "solid"))
-    out.append((bloc(0, A, 0, B, zb, zb + ep, ar, n), NOYER, "solid"))
+    out.append((fil(bloc(0, A, 0, B, H - ep, H, ar, n), "x"), NOYER_FIL, "solid"))
+    out.append((fil(bloc(0, A, 0, B, zb, zb + ep, ar, n), "x", 1.0, 0.31, 0.4), NOYER_FIL, "solid"))
     for x in (0.0, A - mo):
-        out.append((bloc(x, x + mo, 0.0015, B, zb + ep - 0.001, H - ep + 0.001, ar, n), NOYER, "solid"))
-    out.append((bloc(mo - 0.001, A - mo + 0.001, B - 0.012, B - 0.002, zb + ep - 0.001, H - ep + 0.001, 0.0, 0), NOYER, "solid"))
+        out.append((fil(bloc(x, x + mo, 0.0015, B, zb + ep - 0.001, H - ep + 0.001, ar, n), "x", 1.0, 0.17), NOYER_FIL, "solid"))
+    out.append((fil(bloc(mo - 0.001, A - mo + 0.001, B - 0.012, B - 0.002, zb + ep - 0.001, H - ep + 0.001, 0.0, 0), "x"), NOYER_FIL, "solid"))
 
-    # portes : lamelles de 16 mm séparées par une rainure
-    yf, ye, g = 0.010, 0.018, 0.0007
-    L = A / 2.0 - mo
-    nl = int(round(L / 0.016))
+    # portes : lamelles d'environ 16 mm, à peine bombées (au complet) ; l'image porte leurs joints,
+    # car des rainures creusées, plus fines qu'un point à l'écran, donnaient un moiré
+    yf, ye = 0.010, 0.018
+    images = max(1, int(round((A / 2.0 - mo) / FEUILLES)))
+    nl = 29 * images
     for k in (0, 1):
         x0 = mo if k == 0 else A / 2.0 + 0.001
         x1 = A / 2.0 - 0.001 if k == 0 else A - mo
-        if det == "silhouette":
-            dev = [(x0, yf), (x1, yf)]
+        p = (x1 - x0) / nl
+        if det == "complet":
+            dev = [(x0 + i * p / 4.0, yf + (0.0005 if i % 4 == 0 else 0.000125 if i % 2 else 0.0))
+                   for i in range(4 * nl + 1)]
         else:
-            dev = [(x0, yf)]
-            p = (x1 - x0) / nl
-            for i in range(1, nl):
-                x = x0 + i * p
-                dev += [(x - g, yf), (x, yf + 0.0006), (x + g, yf)]
-            dev.append((x1, yf))
-        out.append((bande(dev, [(x, yf + ye) for x, _y in dev], zb + ep + 0.001, H - ep - 0.001), NOYER, "solid"))
+            dev = [(x0, yf), (x1, yf)]
+        m = bande(dev, [(x, yf + ye) for x, _y in dev], zb + ep + 0.001, H - ep - 0.001)
+        out.append((fil(m, "z", (x1 - x0) / images, x0, 0.02), NOYER_RAMAGES, "solid"))
         # prise : platine claire et fente sombre
         if det != "silhouette":
             xm = A / 2.0 + (-1 if k == 0 else 1) * 0.031
