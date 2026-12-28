@@ -8,6 +8,12 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.4.1 (2026-12-28, serveur de test)
+
+- **Pilotage par script** : le module `curiosity` permet de lister les outils et leurs réglages, de poser, lire et modifier un objet sans fenêtre ni clic, depuis un script Python ou un agent. Voir `docs/piloter-curiosity.md`.
+- Chaque réglage indique son unité ; une valeur manifestement hors d'échelle (un garde-corps de 110 m) est refusée avec la valeur à écrire.
+- Essai de tous les outils par script dans Rhino 9 (Python 3 et IronPython) et Rhino 7.38 ; l'import IFC reste réservé à Rhino 8 et 9. Rhino 8 non essayé.
+
 ## Plugin 0.4.0 (2026-12-28, serveur de test)
 
 Version d'essai : publiée sur le serveur de test du Gestionnaire de paquets, pas encore pour tous. Presque tout ce qui suit est vérifié par script dans Rhino 9 sur Mac, pas encore à la main.
