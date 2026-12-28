@@ -77,6 +77,8 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 
 Lancer Python avec `-B` pour ne pas créer de `__pycache__`.
 
+Pour contribuer, ou pour qu'un agent (IA) s'y retrouve : [AGENTS.md](AGENTS.md) décrit les branches, l'architecture, les règles de code et les vérifications.
+
 ## Droits
 
 © 2026 Bouchaud Architectes. Tous droits réservés sur le code, la conception et la mise en forme de Curiosity. Les objets de la bibliothèque Archicad restent la propriété de GRAPHISOFT et sont réutilisés sous licence CC BY 4.0. Les lampes Rivage sont la propriété de Boîte à Part et de Bouchaud Architectes. Le détail est dans [LICENCE.md](LICENCE.md). Pour toute demande de réutilisation : [h.bokobza@bouchaudarchitectes.com](mailto:h.bokobza@bouchaudarchitectes.com)
