@@ -55,3 +55,95 @@ Les captures plus anciennes de la voile de type Fondation Vuitton (600 m², 670 
 4. **Double courbure et planéité.** Sur la même voile, laisser « Plans, triangulés s'ils sont gauches ». Les panneaux gauches sont coupés en deux triangles, et le calque « Mur-rideau::Écart de planéité » colore chaque panneau du vert (plan) au rouge. La ligne de commande donne l'écart maximal et le nombre de panneaux au-delà de 5 mm.
 5. **Annulation.** Après le test 1, faire Ctrl+Z une fois : tout le mur-rideau disparaît d'un coup (cadres, vitrages, groupe), et la surface d'origine reste.
 6. **Choisir un bloc.** Dans la fenêtre, onglet Éléments, cliquer « Choisir un bloc… » pour les panneaux. Les composants proposés sont au premier niveau, celui en place est coché, et il n'y a pas d'entrée « Remplissage automatique » de macOS.
+
+---
+
+# Étape du 28 décembre 2026 : trame décalée, alternance de tailles, sélecteur
+
+Ce qu'Hubert a demandé le 9/12 : des décalages en quinconce, sur plus de 2 rangs si besoin ; des panneaux de tailles différentes qui alternent ; peu de réglages visibles.
+
+## Fait (commit cb15435)
+
+- **Sélecteur de Curiosity** : nouvelle catégorie « Murs-rideaux et boiseries » avec deux entrées, « Mur-rideau » et « Boiseries ». C'est le même générateur ; Boiseries part d'autres valeurs par défaut (travées de 60 cm, cadres de 5 × 3 cm, panneaux de 19 mm, Panneau Boîte MR, pas d'analyse de planéité). On lance Curiosity sans sélection, puis on désigne la surface. Si une surface ou un mur est déjà sélectionné, le sélecteur s'ouvre sur cette catégorie et le mur-rideau est posé sur la surface sélectionnée. Une pièce de mur-rideau sélectionnée, puis Curiosity : on modifie le mur.
+- **Trame décalée** : réglage « Décalage sur n rangs » (1 : aucun, 2 : quinconce, 3 : un tiers par rang… jusqu'à 9), et « Ce qui se décale » : les montants d'un rang à l'autre, ou les traverses d'une travée à l'autre. Dans une trame décalée, la famille qui reste continue (les traverses, ou les montants) est posée en tronçons bout à bout coupés d'onglet ; l'autre s'arrête contre elle. Les panneaux des bords sont coupés au bord. Une division qui laisserait un morceau plus étroit que deux largeurs de cadre est supprimée.
+- **Alternance de tailles** : « Largeurs des travées » et « Hauteurs des rangs » acceptent une suite qui se répète, en unités du modèle (ex. « 120, 60, 60 » ou « 100, 50 » en cm). Le nombre de modules est celui dont le total est le plus proche de la longueur, puis le tout est mis à l'échelle pour tomber juste. Une seule valeur donne une trame régulière, comme avant. Les murs posés avant gardent leurs anciennes largeur et hauteur fixes. Ce n'est pas un modulateur (`gdl_modulation` n'est pas utilisé).
+- **Marge au bord** : le mur-rideau est posé en retrait du contour de la surface, détourée ou non.
+- **Réglages visibles** : seulement Sens, Largeurs, Hauteurs, Décalage, Ce qui se décale, Marge. Tout le reste est rangé dans « Réglages avancés » : découpage, pose épousée, inversion, composants, porte, fenêtres, finitions, variation.
+
+## Vu dans Rhino 9.2 (IronPython 2.7.12), par script via Almond, dans un document à moi (cm), à x = −300 m, puis effacé
+
+| Cas | Panneaux | Doublons, solides ouverts ou invalides, pièces flottantes |
+|---|---|---|
+| Plan 4 × 3 m, réglages par défaut | 3 (comme avant) | 0 |
+| Plan 6 × 3 m, décalage sur 3 rangs (`decale_3_rangs.png`) | 28 | 0 |
+| Plan 6 × 3 m, largeurs 120/60/60, hauteurs 100/50 (`alternance_tailles.png`) | 28 | 0 |
+| Plan 4 × 3 m, quinconce des traverses par travée (`quinconce_colonnes.png`) | 22 | 0 |
+| Quart de cylindre, décalage sur 3 rangs (`decale_cylindre.png`) | 43 | 0 |
+| Pignon détouré, quinconce (`decale_pignon.png`) | 41 | 0 |
+| Boiseries 4 × 2,7 m, marge 10 cm, quinconce (`boiseries.png`) | 19 | 0 |
+
+Les captures sont dans `travail/revue/mur-rideau/`.
+
+## Pas fait ou pas vu
+
+- **La fenêtre d'options et le sélecteur n'ont pas été ouverts à l'écran** : ils sont modaux et je les ai testés par script. J'ai vérifié par script la liste des réglages visibles et la catégorie du sélecteur.
+- **Unités des suites** : elles sont lues en unités du modèle. Un mur posé dans un fichier en cm puis modifié dans un fichier en mm lirait 120 mm.
+- **L'aperçu de la fenêtre** dessine la nouvelle trame, mais reste orienté selon le sens d'ouverture si on change le Sens dans la fenêtre (c'était déjà le cas avant).
+- **La marge est une seule valeur** pour les quatre côtés.
+
+## Profil de `gdl_moulure` (origin/recette) pour les montants et traverses : comment, sans dépendre de la branche
+
+`gdl_moulure` balaie un profil (bloc Rhino ou forme dessinée) le long d'un tracé. Le mur-rideau accepte déjà un bloc Rhino par rôle (« Choisir un bloc… », préfixe `bloc:`) : `_xf_bloc` le met à l'échelle de la longueur du cadre. Le plus simple serait un nouveau préfixe de source, `moulure:<forme>`, traité dans `construire()` : importer `gdl_moulure` seulement s'il existe (`try: import gdl_moulure`), et appeler `gdl_moulure.moulure(trace=[p0, p1], forme=…)` avec le tracé de chaque montant ou traverse dans le repère de pose. Sans le module, l'entrée n'apparaît pas dans le menu. Les coupes d'onglet viendraient du « motif_angle » de la moulure ou d'une coupe par le plan bissecteur déjà calculé (`coupe0` / `coupe1` de `_cadre`).
+
+---
+
+# Étape du 28 décembre 2026 (2) : n'importe quel bloc en panneau, montant ou traverse
+
+Ce qu'Hubert a demandé : « fais juste en sorte qu'on puisse mettre n'importe quel bloc en tant qu'élément de mur-rideau ou garde-corps et ça ira. au pire, on modélisera ».
+
+## Fait (commit b7acd04)
+
+- **Onglet Éléments, trois réglages visibles : Panneau, Montant, Traverse.** Chacun propose « Par défaut », chaque bloc de ce fichier Rhino, ou « Bloc du dessin… ».
+  - Avec « Bloc du dessin… », on désigne le bloc dans le modèle après OK. Si on désigne des objets ordinaires plutôt qu'un bloc, ils deviennent un bloc « Mur-rideau panneau » (ou montant, traverse). Son point de base est leur coin bas gauche, au milieu de leur épaisseur.
+  - Les composants par défaut (Cadre 27, Panneau MR 27, Panneau Boîte MR pour les boiseries) sont passés dans les réglages avancés, avec les cadres de bord et le mode d'ajustement.
+- **Une phrase dans l'onglet** donne la convention : « Bloc dessiné en vue de face : origine = coin bas gauche, X = largeur, Z = hauteur, Y = épaisseur (Y = 0 : plan des panneaux). Montant ou traverse : la plus grande dimension (Z ou X) devient la longueur. »
+- **Ajustement d'un panneau** : le bloc est étiré à la largeur et à la hauteur de sa case, épaisseur conservée. Le réglage avancé « Bloc de panneau dans sa case » permet aussi de garder ses proportions et de le centrer.
+- **Ajustement d'un montant ou d'une traverse** : le bloc est étiré sur sa longueur seulement, section conservée et centrée. Un profil dessiné couché (le long de X) est redressé.
+- **Trame décalée et alternance de tailles** : chaque case est ajustée à sa propre taille, donc un même bloc suit des cases différentes.
+- **Murs posés avant cette étape** : ils gardent leurs composants. Un ancien réglage `panneau` (ou `montant`, `traverse`) est relu comme « Par défaut » avec ce composant, ou comme le bloc s'il en désignait un.
+- **Fonction réutilisable** : `rhino/gdl_ajuste_bloc.py`, petit module sans dépendance au mur-rideau, prévu pour que le garde-corps le reprenne. Il fournit :
+  - `boite(idef)` : la boîte englobante d'une définition ;
+  - `case(bb, largeur, hauteur, mode)` avec `ETIRER` ou `PROPORTIONS` ;
+  - `barre(bb, longueur)` ;
+  - `CONVENTION` et `MODES` : le texte de la convention et les libellés des modes.
+
+  Les transformations rendues placent le bloc dans un repère normalisé (X largeur, Z hauteur ou longueur, Y épaisseur conservée). Chaque générateur passe ensuite de ce repère au sien ; dans le mur-rideau, c'est fait par `_VERS_PANNEAU` et `_VERS_CADRE`.
+
+## Vu dans Rhino 9.2 (IronPython 2.7.12), par script, à x = −300 m, puis effacé
+
+| Cas | Pièces | Doublons, invalides, solides ouverts, flottants |
+|---|---|---|
+| Plan 6 × 3 m, panneau, montant et traverse en blocs quelconques, décalage 3, largeurs 120/60/60 (`blocs_panneaux.png`) | 38 panneaux, 43 montants, 72 traverses | 0 |
+| Même trame, panneau seul en bloc, proportions gardées (`blocs_proportions.png`) | idem | 0 |
+| Quart de cylindre, blocs, quinconce (`blocs_cylindre.png`) | 66 panneaux | 0 |
+
+- **Panneau de l'essai** : une plaque de 80 × 120 cm avec une cassette et un bouton sphérique en saillie côté extérieur. On le voit étiré dans des cases de 60 à 120 cm, la saillie tournée vers l'extérieur.
+- **Montant de l'essai** : un tube de 50 cm, étiré à la hauteur de chaque rang.
+- **Traverse de l'essai** : une barre dessinée couchée le long de X, redressée.
+
+**Redéfinition du bloc** (`blocs_redefini.png`) : on modifie la géométrie de la définition dans Rhino, et les 142 instances posées changent de forme **immédiatement**. En revanche, la mise à l'échelle avait été calculée sur l'ancienne taille du bloc : si sa boîte englobante change, les cases ne tombent juste qu'après une régénération (sélectionner une pièce, Curiosity, OK).
+
+## Limites
+
+- **Panneaux non rectangulaires** (triangles, bords détourés) : le bloc est étiré au rectangle englobant de la case. Il n'est pas coupé au contour.
+- **Montants et traverses en bloc** : ils ne reçoivent pas les coupes d'onglet (le bloc est étiré tel quel). Aux jonctions des chaînes continues et aux angles, c'est une coupe droite.
+- **Cadres de bord** : ils restent au composant par défaut, sauf si on choisit un bloc dans les réglages avancés.
+- **Surfaces courbes en pose épousée** : un bloc est déformé avec la surface, comme avant ; en pose facettée (par défaut), il est posé plan dans chaque case.
+- **Pas vu à l'écran** : la fenêtre d'options et la désignation interactive « Bloc du dessin… ». Leur partie non interactive est vérifiée par script (liste des choix, migration des anciens murs).
+
+## Gestes pour Hubert
+
+1. Dessiner l'élément en vue de face, ou reprendre un bloc existant : le coin bas gauche à l'origine du bloc, la largeur selon X, la hauteur selon Z, l'épaisseur selon Y. Le côté Y négatif est l'extérieur.
+2. Sélectionner la surface, lancer Curiosity, choisir Mur-rideau (ou Boiseries).
+3. Onglet Éléments : Panneau → choisir le bloc, ou « Bloc du dessin… » puis OK et désigner le bloc ou les objets. Même chose pour Montant et Traverse.
+4. Pour changer le bloc plus tard : le modifier dans Rhino (BlockEdit), puis sélectionner une pièce du mur-rideau, Curiosity, OK, pour recaler les tailles.

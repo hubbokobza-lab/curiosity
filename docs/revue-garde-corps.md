@@ -80,6 +80,43 @@ Mesures après correction, pour les 16 cas :
 - lisses et main courante d'un seul tenant sur toute la polyligne : une seule pièce par lisse, quel
   que soit le tracé.
 
+## (e) Bloc quelconque comme élément (28 décembre)
+
+Demande d'Hubert : « fais juste en sorte qu'on puisse mettre n'importe quel bloc en tant qu'élément
+de mur-rideau ou garde-corps et ça ira ». Commit `6d4db94`.
+
+- **Onglet Éléments.** Un réglage par rôle (poteaux, barreaux, panneaux, main courante, lisses
+  intermédiaires) : « Par défaut », les blocs du fichier, ou « Bloc du dessin… ». Ce dernier
+  reprend un bloc désigné, ou convertit des objets désignés en bloc : point de base au coin bas
+  gauche, au milieu de l'épaisseur. Une phrase rappelle la convention, la même que pour le
+  mur-rideau.
+- **Par défaut.** C'est le choix initial : le composant Archicad du type choisi. Les composants
+  par défaut et les deux ajustements sont en réglages avancés.
+- **Ajustement.** Il passe par `rhino/gdl_ajuste_bloc.py` du mur-rideau, non modifié.
+  - Poteau, barreau : posé debout, centré en X, pied au sol. En avancé, il est soit étiré à la
+    hauteur (par défaut), soit gardé à sa taille.
+  - Panneau : `case`, mis à la largeur de la travée et à la hauteur entre la garde au sol et le jour
+    sous la main courante. Il est étiré, ou garde ses proportions (avancé), et il est cisaillé selon
+    la pente.
+  - Main courante, lisse : `barre`, étirée sur chaque segment, section conservée, cisaillée selon la
+    pente. La main courante est sous sa ligne, comme le composant ; une lisse est centrée sur la
+    sienne. Sur une courbe cintrée, il y a un bloc par segment du découpage (écart d'au plus 1 cm),
+    sans déformation le long de la courbe. Les raccords ne sont pas coupés d'onglet.
+  - Les barreaux s'arrêtent sous une main courante en bloc comme sous un composant.
+- **Vu dans Rhino 9**, par script (`tools/rhino_revue_garde_corps.py`), sans la fenêtre :
+  - 6 cas × 3 tracés (droite, pente, courbe libre), avec des blocs dessinés exprès : barreau
+    torsadé à boule, panneau en croix, main courante en T dessinée couchée ;
+  - poses, boîtes et 18 captures dans `travail/revue/garde-corps-blocs/` ;
+  - rien sous le sol, panneaux inclinés selon la pente, main courante en T sur la courbe libre en
+    63 segments ;
+  - « Par défaut » donne le garde-corps d'avant.
+- **Non vu** : la fenêtre d'options elle-même (liste, phrase de convention, « Bloc du dessin… »
+  à la souris), et Rhino 7.
+- **Onglet « Variation »** : dans la recette, il n'existe plus pour le garde-corps. Il a été remplacé
+  par « Modulation » le 5 décembre, elle-même masquée aujourd'hui (`CURIOSITY_MODULATION=1` pour la
+  revoir). Les tests 4 et 6 ne le citent plus. Une ancienne loi posée reste lue et convertie. La
+  règle commune de grisage (`d936286`) ne vaut plus que pour dispositions et mur-rideau.
+
 ## (b) Défauts trouvés et non corrigés
 
 | Gravité | Défaut |
@@ -161,16 +198,14 @@ Mesures après correction, pour les 16 cas :
      2. Ctrl+Z une fois.
      3. Ctrl+Y (refaire), ou reposer le garde-corps.
      4. Créer un bloc quelconque (`_Block`, avec un petit cylindre par exemple).
-     5. Sélectionner le garde-corps, `Curiosity`, onglet Éléments, Barreaux > « Choisir un
-        bloc… » > Bloc du modèle > ce bloc, puis OK.
-     6. Rouvrir et, dans l'onglet Variation, choisir Barreaux, Rotation, Sinus, de 0 à 90, puis
-        OK.
+     5. Sélectionner le garde-corps, `Curiosity`, onglet Éléments, Barreaux > ce bloc, puis OK.
+     6. Rouvrir et passer la hauteur à 1,10 m, puis OK.
      7. Ctrl+Z une fois, puis une deuxième fois.
    - À voir :
      - à l'étape 2, le garde-corps disparaît en entier, et la ligne reste ;
      - après l'étape 5, les barreaux remplacés par le bloc ;
-     - après l'étape 6, les barreaux tournés en ondulant ;
-     - au premier Ctrl+Z de l'étape 7, la rotation disparaît et le bloc reste ;
+     - après l'étape 6, le garde-corps plus haut, les barreaux en bloc étirés à la nouvelle hauteur ;
+     - au premier Ctrl+Z de l'étape 7, la hauteur revient à 1,00 m et le bloc reste ;
      - au deuxième, les barreaux d'origine reviennent.
    - Si Rhino répond « Nothing to undo » / « Rien à annuler » à l'étape 2, c'est le défaut décrit
      en (c) : le dire, la correction est dans le plugin.
@@ -184,5 +219,19 @@ Mesures après correction, pour les 16 cas :
    - Gestes : `_Polyline` droite de 5 m, `Curiosity`, Garde-corps > Fonte, OK. Regarder le dessus
      de la main courante de près, en vue ombrée.
    - À voir : une main courante lisse, avec les têtes ornées des barreaux juste en dessous.
-   - Puis onglet Variation : avec « Aucune variation », les autres champs doivent être grisés ;
-     ils redeviennent actifs dès qu'on choisit un élément.
+7. **N'importe quel bloc comme élément.**
+   - Gestes :
+     1. Dessiner un barreau de fantaisie en vue de face, pied en bas : par exemple une boîte
+        torsadée de 1 m de haut avec une boule en tête. `_Block`, point de base au pied.
+     2. `_Polyline` droite de 5 m, `Curiosity`, Garde-corps > Barreaux. Onglet Éléments :
+        Barreaux > « Bloc « … » », puis OK.
+     3. Refaire avec Panneaux : Panneaux > « Bloc du dessin… », OK, puis cliquer quelques objets
+        dessinés de face (un cadre, une croix) : ils deviennent un bloc.
+     4. Refaire sur une courbe libre et sur une polyligne en pente (de (0,0,0) à (5,0,1.5)).
+   - À voir :
+     - les barreaux en bloc entre les poteaux, à la hauteur du garde-corps, sous la main
+       courante ;
+     - les panneaux en bloc étirés à chaque travée, inclinés comme le tracé en pente ;
+     - « Par défaut » partout : le même garde-corps qu'avant ;
+     - en avancé, « Gardé à sa taille » : le bloc garde sa hauteur dessinée, même s'il dépasse
+        de la main courante.

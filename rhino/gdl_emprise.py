@@ -411,9 +411,14 @@ def choisir(rng, proportions):
 
 
 def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5, marge=0.0, graine=1,
-          maximum=0, desordre=0.0, var_taille=0.0, rotation=0.0, var_rotation=0.0, reglage=None):
+          maximum=0, desordre=0.0, var_taille=0.0, rotation=0.0, var_rotation=0.0, reglage=None,
+          rayons=None, recouvrement=0.0):
     """Points dans le contour 2D. proportions : poids des éléments du mélange.
     reglage(nom, x, y, i, base) -> densité, distance, taille, rotation modulées.
+    rayons : demi-encombrement de chaque type (m) ou None. Donnés, chaque type reste à son rayon du
+    bord (au moins marge), et deux éléments sont tenus à la somme de leurs rayons × (1 - recouvrement)
+    au moins (en plus de la distance minimale) : un arbre et une touffe d'herbe ne demandent pas la
+    même place. Répartition aléatoire seulement ; en trame, le plus grand rayon tient le bord.
     Rend [(type, x, y, rotation en degrés, échelle)]."""
     rng = random.Random(graine)
     reglage = reglage or _neutre
@@ -424,8 +429,13 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
     def val(nom, x, y, i, defaut):
         return borner(nom, _lire(reglage, nom, x, y, i, defaut))
 
-    def ok_bord(x, y):
-        return dedans(poly, x, y) and (marge <= 0 or _dist_bord(poly, x, y) >= marge)
+    rec = max(0.0, min(1.0, recouvrement or 0.0))   # 1 : seuls la distance et le bord comptent
+
+    def ok_bord(x, y, t=None):
+        m = marge
+        if rayons:
+            m = max(m, rayons[t] if t is not None else max(rayons))
+        return dedans(poly, x, y) and (m <= 0 or _dist_bord(poly, x, y) >= m)
 
     # densité modulée : moyenne et maximum relevés sur une grille de l'emprise ; le semis vise la
     # moyenne et éclaircit (tirage) en proportion de d / maximum, que la modulation monte ou descende
@@ -471,37 +481,56 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         # aléatoire à distance minimale (Poisson par fléchettes), densité locale par tirage
         cible = min(maximum, int(round(dmoy * A)))
         dmin = max(0.01, min(borner("distance", distance), min(BORNES["distance"][1], distance)))
-        cell = dmin / math.sqrt(2)
+        rmax = max(rayons) if rayons else 0.0
+        besoin_max = max(dmin, 2 * rmax * (1 - rec))
+        cell = max(dmin / math.sqrt(2), besoin_max / 6.0)
         grille = {}
-        essais = 0
-        while len(pts) < cible and essais < 30 * max(1, cible) + 200:
-            essais += 1
-            x, y = rng.uniform(bx0, bx1), rng.uniform(by0, by1)
-            if not ok_bord(x, y):
-                continue
-            d = _lire(reglage, "densite", x, y, len(pts), densite)
-            if rng.random() > borner("densite", d) / dmax:
-                continue
-            r = val("distance", x, y, len(pts), distance)
-            gx, gy = int(math.floor(x / cell)), int(math.floor(y / cell))
-            n = int(math.ceil(r / cell))
-            libre = True
-            for ix in range(gx - n, gx + n + 1):
-                for iy in range(gy - n, gy + n + 1):
-                    for (qx, qy) in grille.get((ix, iy), ()):
-                        if (qx - x) ** 2 + (qy - y) ** 2 < r * r:
-                            libre = False
+        types = []
+        # avec des rayons par type : une passe par type, du plus grand au plus petit (sinon les
+        # petits, plus nombreux, prennent toute la place avant les grands), chacun pour sa part
+        if rayons:
+            tot = sum(max(0.0, p) for p in proportions) or 1.0
+            passes = [(t, int(round(cible * max(0.0, proportions[t]) / tot)))
+                      for t in sorted(range(len(rayons)), key=lambda t: -rayons[t]) if proportions[t] > 0]
+        else:
+            passes = [(None, cible)]
+        for tp, cible_t in passes:
+            fait = 0
+            essais = 0
+            while fait < cible_t and len(pts) < maximum and essais < 30 * max(1, cible_t) + 200:
+                essais += 1
+                x, y = rng.uniform(bx0, bx1), rng.uniform(by0, by1)
+                t = tp
+                if not ok_bord(x, y, t):
+                    continue
+                d = _lire(reglage, "densite", x, y, len(pts), densite)
+                if rng.random() > borner("densite", d) / dmax:
+                    continue
+                r = val("distance", x, y, len(pts), distance)
+                gx, gy = int(math.floor(x / cell)), int(math.floor(y / cell))
+                n = int(math.ceil(max(r, (rayons[t] + rmax) * (1 - rec) if rayons else 0.0) / cell))
+                libre = True
+                for ix in range(gx - n, gx + n + 1):
+                    for iy in range(gy - n, gy + n + 1):
+                        for (qx, qy, tq) in grille.get((ix, iy), ()):
+                            rq = max(r, (rayons[t] + rayons[tq]) * (1 - rec)) if rayons else r
+                            if (qx - x) ** 2 + (qy - y) ** 2 < rq * rq:
+                                libre = False
+                                break
+                        if not libre:
                             break
                     if not libre:
                         break
-                if not libre:
-                    break
-            if libre:
-                pts.append((x, y))
-                grille.setdefault((gx, gy), []).append((x, y))
+                if libre:
+                    pts.append((x, y))
+                    types.append(t)
+                    fait += 1
+                    grille.setdefault((gx, gy), []).append((x, y, t))
     out = []
+    if repartition in ("trame", "quinconce"):
+        types = []
     for i, (x, y) in enumerate(pts):
-        t = choisir(rng, proportions)
+        t = types[i] if i < len(types) and types[i] is not None else choisir(rng, proportions)
         s = val("taille", x, y, i, 1.0 + (rng.uniform(-1, 1) * var_taille if var_taille else 0.0))
         rot = val("rotation", x, y, i, rotation + (rng.uniform(-1, 1) * var_rotation if var_rotation else 0.0))
         out.append((t, x, y, rot, s))

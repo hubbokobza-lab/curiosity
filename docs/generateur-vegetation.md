@@ -318,38 +318,56 @@ courbure 0 à 2, échelle 0,2 à 3.
 
 ### (a) Ce qui marche
 
-Vu dans Rhino 9 (passage du 06/12, captures dans `travail/revue/vegetation/`) :
+Vu dans Rhino 9 le 08/12 (9.1, document vide en centimètres ; captures et journaux dans
+`travail/revue/vegetation/`, scripts `tools/rhino_revue_vegetation.py` et `tools/rhino_revue_vegetation_2.py`,
+sans erreur, document rendu vide) :
 - les 21 essences aux trois niveaux de détail, tous les plafonds de faces tenus ;
-- la fenêtre de réglages se construit (onglets Plante, Disposition, Mélange, Modulation) ;
-- pose sur points, alignement le long d'une courbe (hauteur et courbure modulées), massif dans
-  un contour fermé et sur une surface, feuillage d'hiver et d'automne, refus d'une surface verticale ;
-- nettoyage complet après la revue (aucun objet ni bloc laissé).
+- la fenêtre de réglages se construit (onglets Plante, Disposition, Mélange, Modulation), le changement
+  d'essence garde les supports ;
+- corrections du 06/12 : touffes sans forme de champignon, chêne aux branches basses relevées, densité
+  modulée par un attracteur sur une surface en relief (49 sujets posés sur le relief), maillages
+  remplis en bloc ;
+- pose sur points, alignement le long d'une courbe ouverte (hauteur et courbure modulées), mélange de
+  trois essences dans un contour fermé (204 sujets), feuillage d'hiver et d'automne, refus d'une
+  surface verticale ;
+- essence modulée par une rampe : lavande, puis stipa, puis miscanthus le long de la courbe ;
+- niveau de détail modulé : silhouette, intermédiaire, complet le long de la courbe ;
+- `gdl_disposer` voit les 21 éléments et les sème à leur taille : massif lavande, stipa, miscanthus
+  (65 sujets sur 54 m²) et bosquet bouleau, chêne, amélanchier (36 sujets sur 3 150 m²).
 
-Vérifié hors Rhino seulement (`python3 tools/test_vegetation.py`, images de contrôle) — corrections
-faites après le passage Rhino et pas encore revues dedans :
-- silhouette des touffes moins « en champignon » (rayons planchers) ;
-- chêne : branches basses qui ne plongent plus vers le sol ;
-- densité modulée par un attracteur (le point est maintenant transmis à la loi) ;
-- remplissage des maillages en bloc (`_mesh_en_bloc`, avec repli sur le chemin lent) ;
-- cadrage des planches de la revue (longue focale, rangs écartés).
+Temps mesurés dans Rhino 9 le 08/12 :
 
-### (b) Ce qui reste
+| Opération | Temps |
+|---|---|
+| 252 blocs (21 essences, 3 détails, 4 variantes) | 12,8 s (165 s le 06/12, avant le remplissage en bloc) |
+| Une variante, en moyenne | 51 ms |
+| Une variante, au pire (pin parasol ou chêne complet, 14 000 à 15 000 faces) | 0,32 à 0,34 s |
+| Mélange de trois essences, 204 sujets (blocs déjà créés) | 0,02 s |
+| Alignement, détail modulé, 10 chênes (12 blocs créés) | 1,9 s |
+| Massif par `gdl_disposer`, 65 sujets | 0,09 s |
+| Bosquet par `gdl_disposer`, 36 arbres | 0,24 s |
 
-- Passage dans Rhino de tout ce qui a été fait le 08/12 (voir (c)) : `tools/rhino_revue_vegetation.py`
-  est prêt, il travaille vers x = −4000 m et nettoie à la fin.
+### (b) Défauts vus et ce qui reste
+
+- **Semis de l'outil commun, réglage « éléments sans contact » (coché par défaut)** : le plus grand
+  élément du mélange fixe la distance de tous, et sa demi-diagonale la marge. Le même massif passe de
+  65 sujets à 6. Pour la végétation il faut le décocher ; le préréglage « Végétation » de
+  `gdl_disposer` devrait le faire (`"sans_contact": 0`), à décider côté dispositions (fichier commun
+  non touché). Décoché, une bande reste vide le long du bord (marge égale à la plus grande demi-diagonale).
+- **Hauteur déclarée et hauteur réelle diffèrent** pour plusieurs éléments de `DISPOSABLES` (la taille
+  déclarée est la hauteur nominale de l'essence) : hosta 1,01 m pour 0,55 (hampes florales),
+  miscanthus 2,39 pour 1,70, prairie 0,66 pour 0,45, chêne 15,6 pour 14. L'encombrement au sol sert seul
+  au semis ; à recaler si l'outil commun se met à lire la hauteur.
 - Pots, jarres, jardinières (profil de révolution réutilisable) et plantes d'intérieur : **pas commencé**.
 - Lien avec l'Historique de Rhino, vignettes dans le sélecteur, matériaux de rendu.
 
 ### (c) Non vérifié
 
-- **Rien de la journée du 08/12 n'a été exécuté dans Rhino** (Rhino fermé) : fusion de la recette,
-  `DISPOSABLES` vus par `gdl_disposer`, semis par `gdl_emprise`, modulateurs `M.cible` (essence et
-  niveau de détail modulés compris), six familles au sélecteur. Contrôlé hors Rhino : compilation,
-  `tools/test_vegetation.py` (semis, densité modulée, marge, relief, familles), `tools/test_emprise.py`.
 - Rhino 7 (IronPython 2.7) : jamais exécuté, seulement une syntaxe prudente et `tools/verif_py27.py`.
-- La fenêtre réellement ouverte et manipulée à la main ; les gestes « créer » puis « modifier »
-  une plantation existante.
-- Les temps après allègement (voir plus haut).
+- La fenêtre réellement ouverte et manipulée à la main (les scripts la construisent sans l'afficher) ;
+  les gestes « créer » puis « modifier » une plantation existante ; le sélecteur et ses six familles à l'écran.
+- La fenêtre de `gdl_disposer` avec les essences dans sa liste d'éléments (seul le calcul est passé).
+- Unités autres que le centimètre ; un document déjà chargé.
 
 ### (d) Essais pour Hubert
 

@@ -4,13 +4,48 @@ Les changements de Curiosity visibles par un utilisateur de Rhino : commandes, f
 
 Deux sortes de versions :
 - **le plugin** (`0.3.0`…), installé et mis à jour par le Gestionnaire de paquets de Rhino ;
-- **les objets** (`objets-AAAA.MM.JJ`), publiés dans les [versions du dépôt](https://github.com/hubbokobza-lab/curiosity/releases) et téléchargés seuls par le plugin.
+- **les données**, publiées dans les [versions du dépôt](https://github.com/hubbokobza-lab/curiosity/releases) et téléchargées seules par le plugin : `pieces-AAAA.MM.JJ` depuis la 0.5, `objets-AAAA.MM.JJ` (bibliothèque complète) pour la 0.4 et les précédentes.
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## Plugin, prochaine version
+## Plugin 0.5.0 (2026-12-28)
+
+Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad, mais ses outils de dessin et son propre mobilier.
 
 ### Ajouté
+- **Mobilier** : 38 pièces modélisées (sièges, canapés, tables, rangements, lit, luminaires, extérieur), réglables après la pose. Elles servent aussi aux dispositions.
+- **Pilotage par script** : outil `mobilier` (`"mobilier:commode"`).
+
+### Modifié
+- **Plus de téléchargement au premier lancement** (52 Mo, 175 Mo une fois dépliés). La cuisine, le garde-corps et le mur-rideau assemblent encore 46 pièces d'Archicad : une archive de 2,5 Mo, téléchargée à la première utilisation de l'un d'eux. Si elle manque, l'outil le dit ; le reste fonctionne sans.
+- **Dispositions** (tables, salons, chambre, bureaux) : elles placent le mobilier de Curiosity au lieu de celui d'Archicad. Le poste PMR, les écrans et les cloisons de bureau n'ont pas d'équivalent et disparaissent.
+- Un poste où la bibliothèque complète est déjà installée continue de s'en servir, sans rien télécharger. Les versions 0.3 et 0.4 continuent de trouver leur archive : la nouvelle porte un autre nom.
+
+### Retiré du sélecteur
+- Tous les objets de la bibliothèque Archicad, **portes et fenêtres comprises** (« Fenêtre dans un mur » reste), les modèles Poly Haven, les lampes Rivage et le fauteuil porté à la main. Le code reste : `CURIOSITY_ARCHICAD=1` les remontre sur un poste qui a la bibliothèque. Un objet déjà posé garde sa géométrie ; pour rouvrir ses réglages, il faut cette bibliothèque.
+
+### Corrigé
+- Sur Mac, les outils lancés par IronPython (Rhino 7) rangeaient leurs données dans `~/.curiosity` au lieu de `~/Library/Application Support/Curiosity`.
+
+Vérifié par script dans Rhino 9 sur Mac (Python 3 et IronPython), avec les fichiers rangés comme dans le paquet. Non essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+
+## Plugin 0.4.1 (2026-12-28, serveur de test)
+
+- **Pilotage par script** : le module `curiosity` permet de lister les outils et leurs réglages, de poser, lire et modifier un objet sans fenêtre ni clic, depuis un script Python ou un agent. Voir `docs/piloter-curiosity.md`.
+- Chaque réglage indique son unité ; une valeur manifestement hors d'échelle (un garde-corps de 110 m) est refusée avec la valeur à écrire.
+- Essai de tous les outils par script dans Rhino 9 (Python 3 et IronPython) et Rhino 7.38 ; l'import IFC reste réservé à Rhino 8 et 9. Rhino 8 non essayé.
+
+## Plugin 0.4.0 (2026-12-28, serveur de test)
+
+Version d'essai : publiée sur le serveur de test du Gestionnaire de paquets, pas encore pour tous. Presque tout ce qui suit est vérifié par script dans Rhino 9 sur Mac, pas encore à la main.
+
+### Ajouté
+- **N'importe quel bloc comme élément** : mur-rideau (panneau, montant, traverse), garde-corps (poteau, barreau, panneau, main courante, lisse) et banquette acceptent un bloc du fichier ou des objets désignés, à la place du composant par défaut. Onglet « Éléments ».
+- **Banquette en pinceau de motif** : motif courant, d'angle, de début et de fin, chacun prédéfini ou pris dans le dessin ; angle arrondi, biseauté ou vif ; bout net ou en quart de tour.
+- **Fenêtre dans un mur** : commande `CuriosityFenetre` (ou Fenêtres dans le sélecteur). Trois formes (rectangulaire, anse de panier, tête en pente), largeur, hauteur, allège, vantaux, ouverture. Le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime. Demande la bibliothèque FRA-SUI d'Archicad, non distribuée avec Curiosity.
+- **Import IFC** : commande `CuriosityIFC` (Rhino 8 et 9). Un maillage par élément, calques par classe ou par étage, propriétés dans le texte utilisateur. Télécharge IfcOpenShell au premier usage, après accord. Voir `docs/ifc.md`.
+- **Cuisine, dispositions de mobilier, végétation, cadres** : nouveaux outils du sélecteur (voir leurs notes dans `docs/`).
+- **Moulure** (branche `pieds-corniches`) : corniche, plinthe et cimaise réunies en un seul outil qui fonctionne comme un pinceau de motif le long d'une courbe ouverte ou fermée. Motif courant : profil balayé (12 formes prédéfinies ou profil dessiné) ou élément 3D répété et déformé le long de la courbe ; motif d'angle et motifs de bout facultatifs, coupe d'onglet sinon ; pas et ajustement (étirer, espacer, couper le dernier). Vérifié par script dans Rhino 9 (IronPython et Python 3), pas encore essayé à la main. Voir `docs/moulure.md`.
 - **Pieds et corniches** (nouvelle catégorie du sélecteur, branche `pieds-corniches`). **Pieds** : on sélectionne un contour fermé tracé à plat (le dessous du meuble) et un jeu de pieds est posé dessous, aux angles, en retrait, avec des pieds intermédiaires au-delà d'une portée ; 14 modèles (fuseau à sabot, compas, sabre, tourné à bagues, gaine, gradins, épingle, rond, boule, bloc, tulipe, X, patin, plinthe en retrait). **Corniche** : un profil de moulure suit une courbe sélectionnée, ouverte ou fermée, avec des angles en onglet et des retours en bout ; 12 profils (doucine, talon, quart-de-rond, cavet, gorge, gradins, paquebot, bandeau, biseau, tore, joncs, corniche composée), en corniche, couronnement de meuble, plinthe ou cimaise. Inclinaison et sections des pieds, hauteur et saillie du profil peuvent être modulées.
 - **Escaliers sur une ligne de foulée** : commande `CuriosityEscalier` (ou Escaliers › « Sur une ligne de foulée » dans le sélecteur). On choisit une courbe en plan, dessinée du bas vers le haut ; les marches y sont réparties selon Blondel, balancées dans les tournants, et l'escalier se recalcule quand on modifie la courbe (Historique de Rhino).
 - **Escaliers** (nouvelle catégorie du sélecteur) : escalier calculé à partir de la hauteur à monter, de la largeur et du giron, posé par un point de départ et une direction. Formes : droit, droit avec palier, quart tournant avec palier ou balancé, demi-tournant. Structure : paillasse béton, ou limons avec marches et contremarches. Le nombre de marches suit la hauteur de marche (et l'inverse), le giron peut suivre Blondel, et la fenêtre contrôle le règlement choisi (habitation individuelle ou collective, lieux de travail, ERP). Ligne de foulée sur le calque « GDL Encombrement ».
@@ -22,6 +57,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **20 objets retirés** des objets publiés : suppléments de mur (conduits de cheminée, niche), trois têtes de mur, deux cadres profilés de mur-rideau et les gabarits vides « Modèles LPM ». Ils n'ont aucune forme sans un mur ou un projet Archicad ; ils n'étaient de toute façon jamais proposés.
 
 ### Corrigé
+- **Portes dans un mur** : un trou de porte qui s'arrêtait au pied du mur laissait le mur ouvert ; il est maintenant percé proprement.
 - **Objets disproportionnés** : 25 objets retrouvent leur taille réelle (Vitrine, Lave-linge, Sèche-linge, Hotte, Berceau, Transat, Chaise de bureau 1…), grâce à une meilleure lecture des arcs.
 - **Table de cuisson à gaz** : elle ne s'étire plus sur 91 m.
 - **Environ 100 objets à la bonne taille** : fenêtres historiques et cintrées, oriels, colonnes, lampadaires, poutres préfabriquées, Cloison bureau, Modèle maison. Les lampes Rivage ont leur diamètre exact.

@@ -80,8 +80,10 @@ La fonction doit rendre l'élément **à la taille demandée**. La disposition n
 |---|---|
 | `tailles` | Liste de `(A, B, ZZYZX)` proposées quand l'utilisateur ne saisit pas de tailles. En mode semis, seule la première sert. |
 | `reglages` | Réglages propres de l'élément (une variante de style = une entrée de `DISPOSABLES`). |
-| `encombrement(dims, reglages)` | Rend `(A, B, ZZYZX)`, la boîte réelle quand elle diffère de `dims` (un arbre plus large que son tronc…). Non utilisé pour l'instant : la boîte est mesurée sur la géométrie. |
-| `libelle` | Texte affiché dans le menu ; par défaut, le nom. |
+| `encombrement(dims, reglages)` | Rend `(A, B, ZZYZX)`, la boîte réelle quand elle diffère de `dims` (un arbre plus large que son tronc…). Sert au semis : chaque élément reste à son rayon du bord, et « sans contact » tient deux éléments à la somme de leurs rayons. |
+| `libelle` | Texte affiché dans la liste ; par défaut, le nom. |
+| `famille` | Rubrique de la liste à cocher (« Arbres », « Assises »…). Par défaut, le texte entre parenthèses à la fin du libellé (« Chêne pédonculé (arbre) » → « Arbre »). |
+| `variantes` | Nombre de variantes (défaut 1). Chaque place en tire une au hasard, de façon reproductible (même tirage, même résultat), et la fonction la reçoit dans `reglages["variante"]` (de 0 à n − 1). Le réglage « Variantes par élément » de la fenêtre peut en demander davantage. |
 
 ## 4. Ce que fait la disposition
 

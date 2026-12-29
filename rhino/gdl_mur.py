@@ -32,7 +32,23 @@ EPAISSEURS = ("wall_thickness", "wall_start_thickness", "wall_end_thickness")
 
 def est_fenetre(path):
     low = unicodedata.normalize("NFC", path).lower().replace("\\", "/")
+    if est_frasui(path):
+        return not low.rsplit("/", 1)[-1].startswith("porte")
     return "fenêtres" in low or "/windows/" in low
+
+
+def est_frasui(path):
+    """Menuiserie de la bibliothèque FRA-SUI : décrit elle-même son trou, cadre en retrait dans le mur."""
+    return "fra-sui" in path.lower()
+
+
+RETRAIT_FRASUI = 0.10   # m, de la face extérieure du mur au cadre (WIDO_SILL d'Archicad)
+
+
+def retrait_defaut(path):
+    if not est_frasui(path) or "/porte int" in unicodedata.normalize("NFC", path).lower().replace("\\", "/"):
+        return 0.0
+    return RETRAIT_FRASUI
 
 
 def vers_z_haut():
@@ -107,13 +123,34 @@ def repere(origine, n):
     return rg.Transform.ChangeBasis(rg.Plane(origine, u, n), rg.Plane.WorldXY)
 
 
-def volume_ouverture(values, epaisseur, k):
-    """Boîte d'ouverture dans le repère du bloc (unités du document), un peu plus épaisse que le mur."""
+def volume_ouverture(values, epaisseur, k, pied=None):
+    """Boîte d'ouverture dans le repère du bloc (unités du document), un peu plus épaisse que le mur ;
+    prolongée sous le pied du mur si elle s'y arrête (voir volumes_trous)."""
     lg = float(values.get("ac_wallhole_width") or values.get("A") or values.get("a") or 1.0) * k
     ht = float(values.get("ac_wallhole_height") or values.get("B") or values.get("b") or 1.0) * k
     m = 0.01 * k
-    box = rg.Box(rg.Plane.WorldXY, rg.Interval(-lg / 2, lg / 2), rg.Interval(-epaisseur - m, m), rg.Interval(0, ht))
+    box = rg.Box(rg.Plane.WorldXY, rg.Interval(-lg / 2, lg / 2), rg.Interval(-epaisseur - m, m), rg.Interval(-0.02 * k if pied is not None and abs(pied) < 0.005 else 0, ht))
     return box.ToBrep()
+
+
+def volumes_trous(trous, k, pied=None):
+    """Trous décrits par l'objet (gdl.scene.ouvertures) -> solides dans le repère du bloc.
+    pied (m) : hauteur du pied du mur dans ce repère ; un trou qui s'y arrête est prolongé dessous, sinon
+    sa base se confond avec la face inférieure du mur et la soustraction rend un mur ouvert."""
+    out = []
+    for pts, z0, z1 in trous:
+        bas = min(y for (_x, y) in pts)
+        if pied is not None and abs(bas - pied) < 0.005:
+            pts = [(x, y - 0.02 if y - bas < 1e-6 else y) for (x, y) in pts]
+        base = [rg.Point3d(x * k, -z0 * k, y * k) for (x, y) in pts]
+        srf = rg.Surface.CreateExtrusion(rg.PolylineCurve(base + [base[0]]), rg.Vector3d(0, -(z1 - z0) * k, 0))
+        b = srf.ToBrep().CapPlanarHoles(sc.doc.ModelAbsoluteTolerance) if srf else None
+        if b is None or not b.IsSolid:
+            continue
+        if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+            b.Flip()
+        out.append(b)
+    return out
 
 
 def _calque_ouvertures(doc):
@@ -126,16 +163,42 @@ def _calque_ouvertures(doc):
     return idx
 
 
-def percer(doc, mur_id, trou):
-    """Perce le mur (solide) ; renvoie True si le mur a été remplacé."""
+def _soustraire(mur, trous, tol, solide):
+    """Mur moins les volumes, un par un, sinon leur réunion ; None si le résultat n'est pas un seul volume sain."""
+    def bon(res):
+        return bool(res) and len(res) == 1 and res[0].IsValid and (res[0].IsSolid or not solide)
+
+    brep = mur
+    for trou in trous:
+        res = rg.Brep.CreateBooleanDifference(brep, trou, tol)
+        if not bon(res):
+            break
+        brep = res[0]
+    else:
+        return brep
+    union = rg.Brep.CreateBooleanUnion(trous, tol) if len(trous) > 1 else None
+    if union:
+        res = rg.Brep.CreateBooleanDifference([mur], list(union), tol)
+        if bon(res):
+            return res[0]
+    return None
+
+
+def percer(doc, mur_id, trous):
+    """Perce le mur (solide) d'un ou plusieurs volumes ; renvoie True si le mur a été remplacé."""
+    if isinstance(trous, rg.Brep):
+        trous = [trous]
     brep = _brep_of(mur_id)
     if brep is None:
         return False
     tol = doc.ModelAbsoluteTolerance
-    res = rg.Brep.CreateBooleanDifference(brep, trou, tol)
-    if not res or len(res) != 1 or not res[0].IsValid:
+    solide = brep.IsSolid
+    brep = _soustraire(brep, trous, tol, solide)
+    if brep is None:
         return False
-    return doc.Objects.Replace(mur_id, res[0])
+    if len(trous) > 1:
+        brep.MergeCoplanarFaces(tol)
+    return doc.Objects.Replace(mur_id, brep)
 
 
 def demander_mur(path):
@@ -195,9 +258,10 @@ def demander_mur(path):
     return rg.Point3d(p1), n, e, None
 
 
-def poser(spec, values=None, mur=None, allege=None, inverse=False):
+def poser(spec, values=None, mur=None, allege=None, inverse=False, retrait=None):
     """Pose une porte ou fenêtre. mur : (origine, normale, épaisseur, id) et allege (m) évitent les questions ;
-    inverse : symétrie gauche / droite (sens d'ouverture)."""
+    inverse : symétrie gauche / droite (sens d'ouverture) ; retrait (m) : cadre FRA-SUI en retrait de la
+    face cliquée, qui est alors la face extérieure du mur."""
     doc = sc.doc
     k = core.unit_factor(doc)
     path = spec.get("path", "")
@@ -222,19 +286,33 @@ def poser(spec, values=None, mur=None, allege=None, inverse=False):
     values = dict(values)
     for key in EPAISSEURS:
         values[key] = round(e / k, 6)
+    frasui = est_frasui(path)
+    if retrait is None:
+        retrait = retrait_defaut(path)
+    if frasui:
+        values["wido_sill"] = retrait
     idx, _name = core.ensure_definition(doc, spec, values)
-    xf = repere(rg.Point3d(o.X, o.Y, o.Z + allege), n)
+    xf = repere(rg.Point3d(o.X, o.Y, o.Z + allege) - n * (retrait * k), n)
     if inverse:  # symétrie gauche / droite : la porte s'ouvre de l'autre côté (mêmes dimensions)
         xf = xf * rg.Transform.Mirror(rg.Plane.WorldYZ)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec, values)
     oid = doc.Objects.AddInstanceObject(idx, xf, attr)
-    trou = volume_ouverture(values, e, k)
-    trou.Transform(xf)
-    if not (mur_id is not None and percer(doc, mur_id, trou)):
+    trous = []
+    mur_brep = _brep_of(mur_id) if mur_id is not None else None
+    pied = None if mur_brep is None else (mur_brep.GetBoundingBox(True).Min.Z - o.Z - allege) / k
+    if frasui:
+        trous = volumes_trous(spec["trous"](values, e / k, retrait), k, pied)
+    trous = trous or [volume_ouverture(values, e, k, pied)]
+    for trou in trous:
+        trou.Transform(xf)
+        if trou.SolidOrientation == rg.BrepSolidOrientation.Inward:
+            trou.Flip()   # la symétrie retourne le volume
+    if not (mur_id is not None and percer(doc, mur_id, trous)):
         a = rdo.ObjectAttributes()
         a.LayerIndex = _calque_ouvertures(doc)
-        doc.Objects.AddBrep(trou, a)
+        for trou in trous:
+            doc.Objects.AddBrep(trou, a)
         if mur_id is not None:
             print("Curiosity : percement du mur impossible, volume d'ouverture posé sur le calque « %s »." % OUVERTURES)
     doc.Views.Redraw()
