@@ -58,7 +58,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 
 | Générateur | Module | Entrée | Note |
 |---|---|---|---|
-| Garde-corps | `gdl_garde_corps.py` | courbe | `docs/revue-garde-corps.md` |
+| Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py` | courbe | `docs/revue-garde-corps.md` |
 | Mur-rideau, boiseries | `gdl_mur_rideau.py` | surface ou mur | `docs/revue-mur-rideau.md` |
 | Escalier | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
@@ -124,7 +124,7 @@ python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
-python3 tools/test_emprise.py                    # et test_vegetation, test_modulation, test_escalier, test_cuisine, test_banquette (160 s)
+python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_cuisine, test_banquette (160 s)
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 

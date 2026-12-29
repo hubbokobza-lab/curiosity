@@ -74,6 +74,9 @@ print(curiosity.lire(ids[0])["reglages"]["A"])
 # Garde-corps : une courbe
 ids = curiosity.poser("garde-corps:Barreaux", ligne((0, 5), (4, 5), (4, 8)), hauteur=1.1)
 ids = curiosity.modifier(ids[0], espacement=0.12)
+# sur un arc ou une courbe libre : panneaux et blocs cintrés (sur_courbe="suivre", par défaut) ou droits ("facettes")
+arc = rg.ArcCurve(rg.Arc(pt(8, 5), pt(10, 7), pt(12, 5)))
+ids = curiosity.poser("garde-corps:Panneaux", arc, sur_courbe="suivre")
 
 # Mur-rideau : une surface, ou (volume, numéro de face). Rend toutes les pièces
 mur = rg.NurbsSurface.CreateFromCorners(pt(0, 10), pt(5, 10), pt(5, 10, 3), pt(0, 10, 3))
@@ -140,6 +143,7 @@ Autres outils : `pieds` et `corniche` (contour ou courbe). Les objets de la bibl
 - **L'identifiant peut changer** à chaque modification : toujours reprendre celui que rend `modifier`.
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
 - **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
+- **Garde-corps posé avant la 0.5.2** : il est lu avec `sur_courbe="facettes"` et garde son aspect ; `modifier(objet, sur_courbe="suivre")` le cintre.
 - **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
 - **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
 - **IFC.** Python 3 seulement, donc ni Rhino 7 ni IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.
