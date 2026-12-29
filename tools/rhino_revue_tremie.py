@@ -23,6 +23,7 @@ import System
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.Display as rd
+import Rhino.DocObjects as rdo
 import scriptcontext as sc
 
 DOSSIER = os.environ.get("CURIOSITY_REVUE") or os.path.join(tempfile.gettempdir(), "revue-tremie")
@@ -71,25 +72,27 @@ def bilan_solides(doc, oid):
 
 
 def image(doc, bb, nom, plan=False):
-    """Capture dans une vue flottante à nous, fermée ensuite : les vues de l'utilisateur ne bougent pas."""
-    v = doc.Views.Add("Revue tremie", rd.DefinedViewportProjection.Top if plan else rd.DefinedViewportProjection.Perspective,
-                      System.Drawing.Rectangle(100, 100, 900, 700), True)
+    """Capture par la vue active, remise comme elle était. Pas de vue flottante : sur Mac, elle laisse une fenêtre vide."""
+    v = doc.Views.ActiveView
+    vp = v.ActiveViewport
+    cadre, cible = rdo.ViewportInfo(vp), vp.CameraTarget
     try:
-        vp = v.ActiveViewport
-        if not plan:
-            c = bb.Center
-            d = bb.Diagonal.Length
+        c, d = bb.Center, bb.Diagonal.Length
+        if plan:
+            vp.SetProjection(rd.DefinedViewportProjection.Top, None, False)
+        else:
+            vp.SetProjection(rd.DefinedViewportProjection.Perspective, None, False)
             vp.SetCameraLocations(c, c + rg.Vector3d(-0.9 * d, -1.3 * d, 1.1 * d))
-        m = rd.DisplayModeDescription.GetDisplayMode(rd.DisplayModeDescription.ShadedId)   # quel que soit le nom, traduit ou non
         vp.ZoomBoundingBox(bb)
-        v.Redraw()
+        m = rd.DisplayModeDescription.GetDisplayMode(rd.DisplayModeDescription.ShadedId)   # quel que soit le nom, traduit ou non
         b = v.CaptureToBitmap(System.Drawing.Size(900, 700), m)
         if b is None:
             return "pas d'image"
         b.Save(os.path.join(DOSSIER, nom + ".png"), System.Drawing.Imaging.ImageFormat.Png)
         return nom + ".png"
     finally:
-        v.Close()
+        vp.SetViewProjection(cadre, True)
+        vp.SetCameraTarget(cible, False)
 
 
 def suivi_de_fumee():
