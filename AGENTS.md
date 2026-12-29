@@ -83,7 +83,7 @@ Convention de découpage : le **calcul** est dans un module en Python pur (`*_pl
 ## 4. Les principes de conception
 
 1. **La géométrie du dessin est le point d'entrée.** L'utilisateur trace une courbe ou une surface, la sélectionne, puis génère l'objet. On ne dessine pas dans la commande.
-2. **Peu de réglages visibles.** Deux ou trois par outil, le reste derrière « Réglages avancés ». Pas de liste de composants façon BIM.
+2. **Peu de réglages visibles.** Deux ou trois par outil en tête, le reste dans un groupe « Réglages avancés », déplié par défaut (décision du 29/12/2026) et repliable. Pas de liste de composants façon BIM.
 3. **Un résultat immédiat.** L'outil pose sa meilleure proposition avec des réglages par défaut ; on ajuste ensuite.
 4. **Rien n'est figé.** Resélectionner un objet rouvre ses réglages.
 5. **Un outil par besoin, un moteur commun.** Corniche, plinthe et cimaise sont le même pinceau (`gdl_moulure`) ; mur-rideau et boiseries le même générateur.

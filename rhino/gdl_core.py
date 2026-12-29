@@ -35,12 +35,12 @@ class P(object):
         self.name, self.label, self.kind = name, label, kind
         self.default, self.lo, self.hi = default, lo, hi
         self.options = options or []   # kind "choice" : [(valeur, libellé)] ; kind "widget" : fabrique
-        self.avance = False            # True : rangé dans « Réglages avancés » (replié)
+        self.avance = False            # True : rangé dans « Réglages avancés » (dépliés par défaut)
         self.pleine_ligne = False      # widget sur toute la largeur, libellé au-dessus
 
 
 def avance(p):
-    """Marque un paramètre comme réglage avancé (replié dans son onglet)."""
+    """Marque un paramètre comme réglage avancé (groupe « Réglages avancés » de son onglet, déplié par défaut)."""
     p.avance = True
     return p
 
@@ -275,7 +275,7 @@ class OptionsDialog(ef.Dialog[bool]):
             entete = ef.Label()  # Header est un Control, pas un texte
             entete.Text = "Réglages avancés"
             ex.Header = entete
-            ex.Expanded = False
+            ex.Expanded = True   # dépliés par défaut : on voit tout, on replie si on veut
             ex.Content = self._rangs(plus)
             t.AddRow(ex)
         t.Add(None)
