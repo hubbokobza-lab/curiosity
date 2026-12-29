@@ -26,6 +26,12 @@ for _n, _m in list(sys.modules.items()):
         del sys.modules[_n]
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
+import gdl_garde
+_reload(gdl_garde)
+import gdl_catalogue
+_reload(gdl_catalogue)
+import gdl_apercu
+_reload(gdl_apercu)
 import gdl_core
 _reload(gdl_core)
 import gdl_scene
@@ -191,10 +197,23 @@ def _familles():
     return fams
 
 
+def _entrees():
+    """Fiches du sélecteur, à plat (gdl_catalogue)."""
+    pieces = dict((m.PREFIX + c, p) for m in (gdl_mobilier, gdl_mobilier_pieces) for c, p in m.PIECES.items())
+    return gdl_catalogue.entrees(_familles(), pieces, _extra())
+
+
+def _choisir_remplacant(choix=None):
+    """Sélecteur réduit à ce qui peut prendre la place d'un objet posé : ce qui se pose en un point."""
+    liste = [e for e in _entrees() if e["pose"] == gdl_catalogue.POINT or e["archicad"]]
+    cat = next((e["categorie"] for e in liste if e["choix"] == choix), None)
+    return gdl_picker.pick(liste, gdl_lib.vignette, "Remplacer", cat, choix)
+
+
 def choisir_type(spec):
     """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
     fam = gdl_lib.famille_of(spec.get("name", ""))
-    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", fam)
+    choix = _choisir_remplacant(spec.get("id"))
     if not choix:
         return None
     new = _spec_du_choix(choix)
@@ -227,8 +246,7 @@ def choisir_type(spec):
 
 def changer_maillage(oid):
     """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
-    nom = rs.GetUserText(oid, "Curiosity Nom") or ""
-    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra(), "Choisir", gdl_lib.famille_of(nom))
+    choix = _choisir_remplacant()
     if not choix:
         return
     new = _spec_du_choix(choix)
@@ -328,7 +346,7 @@ def main():
             forme = ""
         gdl_core.edit_object(spec_main(nom, forme), oid, choisir_type)
         return
-    choix = gdl_picker.pick(_familles(), gdl_lib.vignette, _extra())
+    choix = gdl_picker.pick(_entrees(), gdl_lib.vignette)
     if not choix:
         return
     if choix.endswith("|courbe"):

@@ -30,7 +30,7 @@ Rhino 7 doit être à jour (Service Release 38 ou plus). Le plugin a été essay
 
 ## Utilisation
 
-- **`Curiosity`, sans sélection** : ouvre le catalogue (catégories, familles, variantes, vignette, recherche). Choisir un objet, régler ses options, le placer.
+- **`Curiosity`, sans sélection** : ouvre le catalogue : catégories à gauche, vignettes, fiche de l'objet à droite, recherche dans tout le catalogue. Choisir un objet, régler ses options, le placer.
 - **`Curiosity`, avec un objet posé sélectionné** : rouvre ses options et le met à jour sur place. Le bouton **Changer de type…** remplace l'objet par un autre en gardant sa position.
 - **`CuriosityMiseAJour`** : vérifie tout de suite s'il existe une version plus récente des pièces d'Archicad (le plugin le fait seul, une fois par heure au plus).
 

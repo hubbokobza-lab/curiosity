@@ -132,7 +132,7 @@ class Vignettes(ef.Drawable):
     def configurer(self, dlg, v):
         self.dlg, self.forme, self.signaler = dlg, v or "rect", None
         self.Size = ed.Size(len(M.FORMES) * (self.COTE + self.ECART), self.COTE + 24)
-        self.Paint += gdl_fenetre._sans_plantage(self._paint)
+        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
         self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
         return self
 
@@ -270,14 +270,16 @@ def dialogue(vals):
     doc = sc.doc
     dlg = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], vals, core.unit_factor(doc),
                              core.unit_label(doc), _contraindre, apercu)
-    dlg.view.yaw = dlg.view.pitch = 0.0
-    dlg.view.Invalidate()
+    dlg.view.de_face()
     return dlg
 
 
 def demander(vals):
     dlg = dialogue(vals)
-    return dlg.values if dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
+    try:
+        return dlg.values if dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
+    finally:
+        dlg.view.fermer()
 
 
 # ----------------------------------------------------------------------------

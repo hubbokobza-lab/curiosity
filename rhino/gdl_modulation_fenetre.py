@@ -10,6 +10,7 @@ gdl_modulation (actif, modules, liens). Fichier à part de gdl_fenetre pour limi
 de fusion avec les branches qui en ont une copie.
 """
 from __future__ import division, print_function, absolute_import
+import gdl_garde
 import math, json, os
 import Eto.Forms as ef
 import Eto.Drawing as ed
@@ -33,15 +34,7 @@ def _haut(c):
     return s
 
 
-def _sans_plantage(f):
-    """Sous Python 3 (Rhino 8 et 9), une exception dans un gestionnaire Eto ferme Rhino."""
-    def g(*a):
-        try:
-            return f(*a)
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-    return g
+_sans_plantage = gdl_garde.protege   # nom historique
 
 
 def _label(texte, gras=False, petit=False, gris=False):
@@ -121,7 +114,7 @@ class Graphe(ef.Drawable):
     def configurer(self, calcul, largeur=150, hauteur=46):
         self.calcul = calcul
         self.Size = ed.Size(largeur, hauteur)
-        self.Paint += _sans_plantage(self._paint)
+        self.Paint += _sans_plantage(self._paint, True)
         return self
 
     def _paint(self, sender, e):

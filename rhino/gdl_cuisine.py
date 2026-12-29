@@ -579,7 +579,7 @@ class DialogueModule(ef.Dialog[bool]):
         ok.Click += F._sans_plantage(lambda s, e: self._fermer(True))
         an = ef.Button()
         an.Text = "Annuler"
-        an.Click += lambda s, e: self.Close(False)
+        an.Click += F._sans_plantage(lambda s, e: self.Close(False))
         self.DefaultButton, self.AbortButton = ok, an
         lay.AddSeparateRow(partout, sup, None, an, ok)
         self.Content = lay
@@ -662,7 +662,7 @@ class PlanCuisine(ef.Drawable):
         self.signaler = None
         self.cases = []
         self.Size = ed.Size(self.LARGEUR, self.HAUTEUR)
-        self.Paint += F._sans_plantage(self._peindre)
+        self.Paint += F._sans_plantage(self._peindre, True)
         self.MouseDown += F._sans_plantage(self._clic)
         return self
 

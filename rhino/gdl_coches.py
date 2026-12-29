@@ -11,19 +11,13 @@ Le geste par défaut de la disposition dans une emprise : on coche autant d'él�
 Composant de fenêtre au sens de gdl_fenetre (valeur, definir, actualiser, signaler).
 """
 from __future__ import division, print_function, absolute_import
+import gdl_garde
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_core as core
 
 
-def _sans_plantage(f):
-    def g(*a):
-        try:
-            return f(*a)
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-    return g
+_sans_plantage = gdl_garde.protege   # nom historique
 
 
 def normaliser(v):

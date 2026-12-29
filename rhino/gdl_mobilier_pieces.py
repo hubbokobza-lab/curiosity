@@ -3197,12 +3197,11 @@ def dessiner_a_la_place(nom, dims=None):
 # Sélecteur : les pièces de ce module et celles de gdl_mobilier, dans une catégorie à part
 # ----------------------------------------------------------------------------
 CATEGORIE = "Mobilier"
-VIGNETTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vignettes_mobilier")
 
 
 def familles():
-    """{catégorie: {nom: [(variante, choix, dossier de la vignette, niveau, provenance)]}}"""
-    return {CATEGORIE: dict((p["nom"], [("", prefixe + cle, os.path.join(VIGNETTES, cle), "Essentiel", "Curiosity")])
+    """{catégorie: {nom: [(variante, choix, dossier, niveau, provenance)]}} ; vignettes : gdl_catalogue.image(choix)."""
+    return {CATEGORIE: dict((p["nom"], [("", prefixe + cle, None, "Essentiel", "Curiosity")])
                             for prefixe, pieces in ((gdl_mobilier.PREFIX, gdl_mobilier.PIECES), (PREFIX, PIECES))
                             for cle, p in pieces.items())}
 

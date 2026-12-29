@@ -8,6 +8,20 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.1 (2026-12-29)
+
+### Corrigé
+- **Rhino se fermait à la pose d'un meuble**, au clic sur OK dans la fenêtre d'options, pour les 38 pièces. L'aperçu de ces fenêtres était vide pour la même raison.
+- Une erreur dans une fenêtre de Curiosity ne ferme plus Rhino : elle s'affiche en un message court, dans la ligne de commande et dans `erreurs.log` (dossier de données de Curiosity).
+
+### Modifié
+- **Nouveau sélecteur** : catégories avec leur nombre d'objets à gauche, vignettes au centre, fiche de l'objet à droite (grande image, façon de poser, dimensions). Plus de sous-menus ni de variantes cachées dans une liste : chaque variante a sa vignette. La recherche porte sur toutes les catégories. Double-clic ou Entrée pose. La dernière catégorie et le dernier objet sont retenus.
+- **Vignettes** : une par entrée (127), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
+- **Aperçu en volume** dans les fenêtres d'options, à la place du filaire. On tourne autour avec la souris.
+- **Mobilier rangé par catégories** : chaises et tabourets, fauteuils, canapés, tables, rangements, lits, luminaires, extérieur. Les 35 pièces modelées d'après photo sont signalées comme une sélection de Boîte à Part (manon@boiteapart.com).
+
+Vérifié dans Rhino 9 sur Mac : une commode posée à la main par le sélecteur, puis les 38 meubles par les vraies fenêtres, boutons actionnés par script, en Python 3 et en IronPython. Non essayé dans Rhino 7 et 8, ni sous Windows.
+
 ## Plugin 0.5.0 (2026-12-28)
 
 Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad, mais ses outils de dessin et son propre mobilier.
