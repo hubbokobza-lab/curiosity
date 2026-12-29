@@ -10,6 +10,11 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.2 (à venir)
 
+### Ajouté
+- **Pieds de meuble : cadre sous le plateau.** Une ceinture relie les pieds sous le contour, en retrait du bord : « Cadre sous le plateau : aucun / ceinture », en tête des options. Elle est coupée d'onglet aux angles, s'arrête sur la face des pieds carrés, et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont dans les réglages avancés ; la ceinture est de la matière du pied. Elle est proposée d'office pour les pieds fuseau, compas, sabre, tourné, gaine, rond et bloc, pas pour l'épingle, les gradins et la boule.
+- **Pieds intermédiaires au choix** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. Pour une grande table, une **traverse centrale** relie les deux longs côtés au droit des pieds intermédiaires (automatique, aucune ou toujours).
+- Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre.
+
 ### Corrigé
 - **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code, pas encore vérifiée dans Rhino.
 - Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
