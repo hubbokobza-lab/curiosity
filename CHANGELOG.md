@@ -15,7 +15,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Escalier, trémie à prévoir** : pour les autres poses, la taille du trou à laisser dans le plancher pour garder 2,00 m sous plafond.
 
 ### Modifié
-- **Escalier, règles revues** sur les arrêtés, le code du travail et le règlement ERP. Le résultat nomme la règle en cause et sa source, et sépare ce qui est exigé de ce qui est conseillé. Jamais moins de 3 marches de suite, paliers compris, dans tous les usages. Nouveaux contrôles : paliers, volées trop longues, giron contre le mur, échappée. Le plancher d'arrivée ne compte plus comme une marche dans une volée. Détail : `docs/generateur-escalier.md`.
+- **Escalier, règles revues** sur les arrêtés, le code du travail et le règlement ERP. Le résultat nomme la règle en cause et sa source, et sépare ce qui est exigé de ce qui est conseillé. Jamais moins de 3 marches de suite, paliers compris, dans tous les usages. Choisir un programme (logement, parties communes, travail, ERP) met les réglages en accord avec lui. Dans les parties communes, le giron d'un tournant se mesure à 50 cm du mur. Nouveaux contrôles : paliers, volées trop longues, giron contre le mur, échappée. Le plancher d'arrivée ne compte plus comme une marche dans une volée. Détail : `docs/generateur-escalier.md`.
 
 ### Corrigé
 - **Escalier à limons qui tourne** : le limon des volées suivantes se plaçait à l'extérieur des marches.

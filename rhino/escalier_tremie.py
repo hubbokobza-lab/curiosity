@@ -48,12 +48,12 @@ class Impossible(Exception):
 # -- Réglages ----------------------------------------------------------------------------------------
 def _regle(v):
     return ep.regle(v.get("reglement", "libre")) or dict(
-        hmin=0.0, hmax=0.21, gmin=0.21, gmax=None, lmin=0.60, lbon=None, nez=None, vmin=1, vmax=None, foulee="mur", gext=None,
+        hmin=0.0, hmax=0.21, gmin=0.21, gmax=None, lmin=0.60, nez=None, vmin=ep.VOLEE_MINI, vmax=None, foulee="mur", gext=None,
         blondel=ep.CONSEIL, palier=ep.CONSEIL, src={})
 
 
 def _lignes(r, W, v):
-    return ep.ligne_giron(r, W, v.get("mesure_giron") or ep.JOUR60)[0]
+    return ep.ligne_giron(r, W, v.get("mesure_giron") or ep.MESURE_DEFAUT)[0]
 
 
 def _hauteurs(v):
@@ -436,6 +436,9 @@ def _finir(E, v, a, b, tourne):
     def dire(cle, nature, source, mesure, limite, texte):
         al.append({"nature": nature, "regle": cle, "mesure": mesure, "limite": limite, "texte": texte, "source": source})
 
+    for x in al:         # même sans règlement choisi, on ne propose pas moins de 3 marches de suite
+        if x["regle"] == "volée courte" and x["nature"] == ep.CONSEIL:
+            x["nature"] = ep.METIER
     dalle, fermee = float(v.get("dalle", 0.20)), v.get("cage_fermee", 1)
     if E["sortie"] > 1e-3:
         L = E["sortie"]

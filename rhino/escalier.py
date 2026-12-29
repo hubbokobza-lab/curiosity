@@ -56,7 +56,7 @@ def _texte(nom, libelle, lignes):
 
 VERIF = _texte("verif", "Résultat (calculé)", 6)
 DALLE = P("dalle", "Épaisseur du plancher d'arrivée", "length", 0.20, 0.0, 1.0)
-MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.JOUR60, options=ep.MESURES))
+MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.MESURE_DEFAUT, options=ep.MESURES))
 
 GENERAL = [
     P("forme", "Forme", "choice", ep.DROIT, options=FORMES_TYPES),
@@ -116,6 +116,8 @@ def constrain(v, changed=""):
     if courbe:
         L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
         v["longueur_foulee"] = round(L, 4)
+    if changed == "reglement":
+        ep.adapter(v, courbe)
     if changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
@@ -144,12 +146,15 @@ def constrain(v, changed=""):
     if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
         v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
         return v
+    if v.get("forme") != ep.DROIT and not courbe:
+        reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
+        k = int(v["nb_avant"])
+        if k and v.get("forme") != ep.QUART_BALANCE and reste >= 2 * ep.VOLEE_MINI:   # 3 marches de suite de chaque côté du palier
+            k = max(ep.VOLEE_MINI, min(k, reste - ep.VOLEE_MINI))
+        v["nb_avant"] = max(0, min(k, reste))
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    if v.get("forme") != ep.DROIT and not courbe:
-        reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
-        v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
     plus = ["Foulée de %s." % ep._m(L)] if courbe else []
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)

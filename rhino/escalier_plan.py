@@ -204,7 +204,7 @@ def resume(r):
 # -- Règles ----------------------------------------------------------------------------------------
 # Trois natures d'écart, plus la place (voir docs/generateur-escalier.md) :
 #   TEXTE   : écrit dans un arrêté, le code du travail ou le règlement de sécurité ;
-#   METIER  : règle de l'art chiffrée par la profession (plaquette de la Fédération de l'industrie du béton,
+#   METIER  : règle de l'art chiffrée par la profession, référence retenue par l'éditeur (plaquette de la Fédération de l'industrie du béton,
 #             « Escalier en béton, savoir appliquer la réglementation », 2018) ; un texte y renvoie parfois sans chiffre ;
 #   CONSEIL : usage ou confort, n'empêche rien ;
 #   PLACE   : l'escalier sort de la trémie.
@@ -221,7 +221,7 @@ CIRCULAIRE = "circulaire du 30/11/2007, annexe 8"
 TRAVAIL = "code du travail, R. 4216-12"
 TRAVAIL_LARGEUR = "code du travail, R. 4216-5"
 
-# hmin/hmax : hauteur de marche ; gmin/gmax : giron ; lmin : passage entre murs, ou du mur au noyau ; lbon : passage conseillé ;
+# hmin/hmax : hauteur de marche ; gmin/gmax : giron ; lmin : passage entre murs, ou du mur au noyau ; l_texte : minimum du texte, sous lmin ;
 # nez : débord maximal du nez ; vmin/vmax : marches par volée (le palier et le plancher d'arrivée ne comptent pas) ;
 # foulee : où se mesure le giron d'un tournant ("mur" : logement, distance au mur selon la largeur ; nombre : distance au
 # noyau ou au jour) ; gext : giron au mur, strictement inférieur ; blondel : nature de l'écart sur 2h + g ;
@@ -229,32 +229,33 @@ TRAVAIL_LARGEUR = "code du travail, R. 4216-5"
 # palier : nature de l'écart sur les paliers ; src : (nature, source) de chaque valeur.
 REGLES = [
     ("individuel", "Habitation individuelle",
-     dict(hmin=0.0, hmax=0.18, gmin=0.24, gmax=None, lmin=0.80, lbon=None, nez=None, vmin=3, vmax=None, foulee="mur", gext=None,
+     dict(hmin=0.0, hmax=0.18, gmin=0.24, gmax=None, lmin=0.80, nez=0.01, vmin=3, vmax=None, foulee="mur", gext=None,
           blondel=CONSEIL, palier=CONSEIL, src=dict(
-              hmax=(TEXTE, LOGEMENT), gmin=(TEXTE, LOGEMENT), lmin=(TEXTE, LOGEMENT), palier=ART))),
+              hmax=(TEXTE, LOGEMENT), gmin=(TEXTE, LOGEMENT), lmin=(TEXTE, LOGEMENT), nez=(METIER, FIB), palier=ART))),
     # 1,00 m entre mains courantes (art. 6.1) + 2 mains courantes de 10 cm = 1,20 m entre murs. Autour d'un fût rond de 40 cm au
     # plus, une seule main courante est exigée (art. 6.1, 3°) : 1,10 m.
     ("collectif", "Habitation collective (parties communes)",
-     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.20, lbon=None, l_fut=1.10, fut_max=0.40, nez=0.01, vmin=3, vmax=None,
+     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.20, l_fut=1.10, fut_max=0.40, nez=0.01, vmin=3, vmax=None,
           foulee=0.60, gext=None, blondel=CONSEIL, palier=CONSEIL, src=dict(
               hmax=(TEXTE, COMMUNES), gmin=(TEXTE, COMMUNES), lmin=(TEXTE, COMMUNES),
               nez=(METIER, "« débord excessif » interdit sans chiffre par l'art. 6.1 ; 1 cm : plaquette FIB"), palier=ART))),
     # À confirmer par l'éditeur : 0,80 m entre mains courantes, soit 1,00 m entre murs. Arrêté non relu.
     ("collectif_existant", "Parties communes existantes (à confirmer)",
-     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, lbon=None, nez=None, vmin=3, vmax=None, foulee=0.60, gext=None,
+     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, nez=None, vmin=3, vmax=None, foulee=0.60, gext=None,
           blondel=CONSEIL, palier=CONSEIL, src=dict(
               hmax=(TEXTE, EXISTANT), gmin=(TEXTE, EXISTANT), lmin=(TEXTE, EXISTANT), palier=ART))),
     # R. 4216-12, 4° et 8° : marches « conformes aux règles de l'art », sans chiffre ; les chiffres sont ceux de la plaquette FIB.
-    # R. 4216-5 : une unité de passage = 0,90 m, deux = 1,40 m. Les 0,80 m de R. 4216-8 ne valent qu'en rénovation.
+    # R. 4216-5 : une unité de passage = 0,90 m, deux = 1,40 m. La plaquette demande deux unités : 1,40 m ; sous 0,90 m, c'est le
+    # texte qui n'est plus respecté. Sans contremarche, les marches se recouvrent de 5 cm (plaquette).
     ("travail", "Lieux de travail (code du travail)",
-     dict(hmin=0.13, hmax=0.17, hbon=0.16, gmin=0.28, gmax=0.36, lmin=0.90, lbon=1.40, nez=None, vmin=3, vmax=25, foulee=0.60, gext=0.42,
+     dict(hmin=0.13, hmax=0.17, hbon=0.16, gmin=0.28, gmax=0.36, lmin=1.40, l_texte=0.90, nez=None, recouvre=0.05, vmin=3, vmax=25, foulee=0.60, gext=0.42,
           blondel=METIER, palier=TEXTE, src=dict(
-              hmin=(METIER, FIB), hmax=(METIER, FIB), gmin=(METIER, FIB), gmax=(METIER, FIB), lmin=(TEXTE, TRAVAIL_LARGEUR),
+              hmin=(METIER, FIB), hmax=(METIER, FIB), gmin=(METIER, FIB), gmax=(METIER, FIB), lmin=(METIER, FIB),
               vmin=(TEXTE, TRAVAIL), vmax=(TEXTE, TRAVAIL), gext=(TEXTE, TRAVAIL), palier=TRAVAIL))),
     # 1,20 m entre mains courantes (art. 7-1) + 2 x 10 cm = 1,40 m entre murs. 13 cm au moins n'est pas dans l'arrêté.
     # 3 marches au moins : CO 35 ; 25 au plus : CO 55 ; tournants : CO 56.
     ("erp", "ERP, IOP",
-     dict(hmin=0.13, hmax=0.16, gmin=0.28, gmax=None, lmin=1.40, lbon=None, nez=0.01, vmin=3, vmax=25, foulee=0.60, gext=0.42,
+     dict(hmin=0.13, hmax=0.16, gmin=0.28, gmax=None, lmin=1.40, nez=0.01, vmin=3, vmax=25, foulee=0.60, gext=0.42,
           blondel=CONSEIL, palier=TEXTE, src=dict(
               hmin=(METIER, FIB), hmax=(TEXTE, ERP_ACCES), gmin=(TEXTE, ERP_ACCES), lmin=(TEXTE, ERP_ACCES), nez=(TEXTE, ERP_ACCES),
               vmin=(TEXTE, "règlement ERP, CO 35"), vmax=(TEXTE, "règlement ERP, CO 55"), gext=(TEXTE, "règlement ERP, CO 56"),
@@ -262,17 +263,20 @@ REGLES = [
     ("libre", "Aucun contrôle", None),
 ]
 
-# Où se mesure le giron d'un tournant dans les parties communes : l'arrêté ne le dit pas. Choix laissé à l'utilisateur.
+# Où se mesure le giron d'un tournant dans les parties communes : l'arrêté ne le dit pas. La circulaire de 2007 et la plaquette
+# disent à 50 cm du mur : c'est la valeur par défaut. Sa cage type (2,80 m, noyau de 30 cm, 18 degrés par marche) y donne 28 cm.
 JOUR60, MUR50, JOUR50 = "jour60", "mur50", "jour50"
 MESURES = [
-    (JOUR60, "À 60 cm du jour ou du noyau"),
     (MUR50, "À 50 cm du mur (circulaire de 2007, plaquette FIB)"),
+    (JOUR60, "À 60 cm du jour ou du noyau"),
     (JOUR50, "À 50 cm du jour"),
 ]
+MESURE_DEFAUT = MUR50
 
 BLONDEL = (0.60, 0.64)
 ECHAPPEE, ECHAPPEE_BONNE = 2.00, 2.20       # plaquette FIB ; aucun texte trouvé qui la fixe pour un escalier
 COLLET_MIN, COLLET_BON = 0.06, 0.10         # largeur côté jour d'une marche balancée
+VOLEE_MINI = 3                              # jamais moins de 3 marches de suite
 PALIER_MEME_SENS = 1.00                     # CO 55, R. 4216-12 : longueur supérieure à 1 m
 
 
@@ -283,7 +287,7 @@ def regle(cle):
     return None
 
 
-def ligne_giron(r, W, mesure=JOUR60):
+def ligne_giron(r, W, mesure=MESURE_DEFAUT):
     """(distance au côté intérieur, libellé) de la ligne où se contrôle le giron d'un tournant."""
     f = r["foulee"] if r else 0.60
     if f == "mur":   # logement : 35 cm du mur pour 80 cm d'emmarchement, 50 cm pour 120 cm (interpolé entre les deux)
@@ -297,7 +301,7 @@ def ligne_giron(r, W, mesure=JOUR60):
     return f, "à %d cm du jour ou du noyau" % round(f * 100)
 
 
-def distance_foulee(r, W, mesure=JOUR60):
+def distance_foulee(r, W, mesure=MESURE_DEFAUT):
     return ligne_giron(r, W, mesure)[0]
 
 
@@ -402,6 +406,36 @@ def _m(x):
     return ("%.2f m" % x).replace(".", ",")
 
 
+def adapter(v, courbe=False):
+    """Réglages d'un escalier mis en accord avec le programme qu'on vient de choisir. Seul ce qui ne le respecte pas change ;
+    sur une ligne de foulée, le nombre de marches et le giron viennent de sa longueur."""
+    r = regle(v.get("reglement", "libre"))
+    if not r:
+        return v
+    v["largeur"] = max(float(v["largeur"]), r["lmin"])
+    if v.get("forme") in (PALIER, DEMI) and v.get("long_palier", v["largeur"]) < v["largeur"]:
+        v["long_palier"] = v["largeur"]
+    if r["nez"] is not None and "nez" in v:
+        v["nez"] = min(v["nez"], r["nez"])
+    if r.get("recouvre") and "nez" in v and not v.get("contremarches", 1):
+        v["nez"] = max(v["nez"], r["recouvre"])
+    if courbe:
+        return v
+    H = float(v["hauteur"])
+    n = max(int(v["nb_hauteurs"]), int(math.ceil(H / r["hmax"] - 1e-9)))
+    if r["hmin"] and H / n < r["hmin"]:
+        n = max(int(H / r["hmin"] + 1e-9), int(math.ceil(H / r["hmax"] - 1e-9)), 2)
+    h = H / n
+    g = min(max(float(v["giron"]), BLONDEL[0] - 2 * h), BLONDEL[1] - 2 * h)
+    g = max(g, r["gmin"])
+    v["nb_hauteurs"], v["h_marche"], v["giron"] = n, h, round(min(g, r["gmax"]) if r["gmax"] else g, 4)
+    return v
+
+
+def _courte(k, mini):
+    return ("volée trop courte : %d marche(s), %d au moins" % (k, mini)) if k else "une seule hauteur isolée après un palier"
+
+
 def alertes(v, res=None):
     """Écarts à la règle choisie : [{nature, regle, mesure, limite, texte, source}]. Vide : rien à signaler.
     regle : clé courte (« passage », « giron »...) ; texte : phrase à montrer."""
@@ -418,6 +452,9 @@ def alertes(v, res=None):
         dire("2h+g", r["blondel"] if r else CONSEIL, FIB if r else ART, b, BLONDEL[0] if b < BLONDEL[0] else BLONDEL[1],
              "le pas (2 hauteurs + 1 giron) fait %s, il doit rester entre 60 et 64" % _cm(b))
     if not r:
+        k = min(volees_de(marches))
+        if k < VOLEE_MINI:
+            dire("volée courte", CONSEIL, ART, k, VOLEE_MINI, _courte(k, VOLEE_MINI))
         return out
     src = r["src"]
     if h > r["hmax"] + TOL:
@@ -438,7 +475,7 @@ def alertes(v, res=None):
         dire("giron maxi", src["gmax"][0], src["gmax"][1], g, r["gmax"],
              "marches trop profondes : giron de %s, %s au plus" % (_cm(g), _cm(r["gmax"])))
     if bal:
-        mesure = v.get("mesure_giron") or JOUR60
+        mesure = v.get("mesure_giron") or MESURE_DEFAUT
         d, ou = ligne_giron(r, W, mesure)
         if res.get("alpha"):   # hélice : toutes les marches sont égales
             G, X = [(res["fut_rayon"] + d) * res["alpha"]], [(res["fut_rayon"] + W) * res["alpha"]]
@@ -473,10 +510,13 @@ def alertes(v, res=None):
                  % (_cm(c), "6 cm au moins" if c < COLLET_MIN - TOL else "viser 10 cm"))
     pm = passage_mini(r, res)
     if W < pm - TOL:
-        dire("passage", src["lmin"][0], src["lmin"][1], W, pm, "passage trop étroit : %s entre murs, %s au moins" % (_cm(W), _cm(pm)))
-    elif r["lbon"] and W < r["lbon"] - TOL:
-        dire("une unité de passage", CONSEIL, TRAVAIL_LARGEUR, W, r["lbon"],
-             "passage de %s : une seule unité de passage, %s pour deux" % (_cm(W), _cm(r["lbon"])))
+        n_, s_ = src["lmin"]
+        if W < r.get("l_texte", 0) - TOL:      # sous le minimum du texte lui-même
+            n_, s_ = TEXTE, "%s : %s au moins ; %s : %s" % (TRAVAIL_LARGEUR, _cm(r["l_texte"]), _cm(pm), s_)
+        dire("passage", n_, s_, W, pm, "passage trop étroit : %s entre murs, %s au moins" % (_cm(W), _cm(pm)))
+    if r.get("recouvre") and v.get("structure") == "limons" and not v.get("contremarches", 1) and v.get("nez", 0) < r["recouvre"] - TOL:
+        dire("recouvrement", METIER, FIB, v.get("nez", 0), r["recouvre"],
+             "sans contremarche, les marches doivent se recouvrir de %s : débord de %s" % (_cm(r["recouvre"]), _cm(v.get("nez", 0))))
     if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + TOL:
         dire("nez", src["nez"][0], src["nez"][1], v["nez"], r["nez"],
              "nez de marche trop débordant : %s, %s au plus" % (_cm(v["nez"]), _cm(r["nez"])))
@@ -486,8 +526,7 @@ def alertes(v, res=None):
              "volée trop longue : %d marches, %d au plus avant un palier" % (max(vol), r["vmax"]))
     if min(vol) < r["vmin"]:
         n_, s_ = src.get("vmin", (METIER, ART))
-        dire("volée courte", n_, s_, min(vol), r["vmin"], ("volée trop courte : %d marche(s), %d au moins" % (min(vol), r["vmin"]))
-             if min(vol) else "une seule hauteur isolée après un palier")
+        dire("volée courte", n_, s_, min(vol), r["vmin"], _courte(min(vol), r["vmin"]))
     for mc in marches:
         if mc["type"] != "palier":
             continue

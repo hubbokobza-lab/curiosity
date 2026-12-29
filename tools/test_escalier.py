@@ -63,7 +63,11 @@ def regles():
         ("collectif", dict(forme=ep.QUART, nb_avant=13), "volée courte"), ("erp", dict(hauteur=27 * 0.155, nb_hauteurs=27, giron=0.30), "volée"),
         ("erp", dict(hauteur=26 * 0.155, nb_hauteurs=26, giron=0.30), None),          # 25 marches : le plancher n'en est pas une
         ("travail", dict(hauteur=17 * 0.17), None), ("travail", dict(hauteur=17 * 0.16, giron=0.37), "giron maxi"),
-        ("travail", dict(hauteur=17 * 0.16, giron=0.27), "2h+g"), ("travail", dict(hauteur=17 * 0.16, largeur=0.90, giron=0.30), None),
+        ("travail", dict(hauteur=17 * 0.16, giron=0.27), "2h+g"), ("travail", dict(hauteur=17 * 0.16, largeur=1.40, giron=0.30), None),
+        ("travail", dict(hauteur=17 * 0.16, largeur=1.38, giron=0.30), "passage"),
+        ("individuel", dict(structure="limons", nez=0.02), "nez"), ("individuel", dict(structure="limons", nez=0.01), None),
+        ("travail", dict(hauteur=17 * 0.16, giron=0.30, structure="limons", contremarches=0, nez=0.04), "recouvrement"),
+        ("travail", dict(hauteur=17 * 0.16, giron=0.30, structure="limons", contremarches=0, nez=0.05), None),
         ("travail", dict(hauteur=17 * 0.16, largeur=0.88, giron=0.30), "passage"),
     ]
     for reg, k, attendu in cas:
@@ -85,9 +89,29 @@ def regles():
         dire((W >= ep.passage_mini(ep.regle("collectif"), res) - 1e-9) == bon, "passage %.2f autour d'un fût de rayon %.2f" % (W, rayon))
     # lieu de mesure
     r = ep.regle("collectif")
-    dire(abs(ep.distance_foulee(r, 1.3) - 0.60) < 1e-9 and abs(ep.distance_foulee(r, 1.3, ep.MUR50) - 0.80) < 1e-9, "lieu de mesure, collectif")
+    dire(abs(ep.distance_foulee(r, 1.3, ep.JOUR60) - 0.60) < 1e-9 and abs(ep.distance_foulee(r, 1.3) - 0.80) < 1e-9, "lieu de mesure, collectif")
     dire(abs(ep.distance_foulee(ep.regle("erp"), 1.6, ep.MUR50) - 0.60) < 1e-9, "lieu de mesure imposé en ERP")
     dire(abs(ep.distance_foulee(ep.regle("individuel"), 0.8) - 0.45) < 1e-9, "lieu de mesure, logement de 80 cm")
+    dire([x["regle"] for x in ep.alertes(droit(reglement="libre", hauteur=0.51, nb_hauteurs=3)) if x["regle"] != "2h+g"] == ["volée courte"],
+         "deux marches de suite sans règlement choisi : conseil")
+    # changer de programme remet les réglages en accord avec lui, d'où qu'on parte
+    for reg in [k for k, _l, x in ep.REGLES if x]:
+        for forme in (ep.DROIT, ep.PALIER, ep.QUART, ep.DEMI):
+            for H in (2.5, 2.8, 3.3):
+                for giron, W, nb in ((0.20, 0.70, 12), (0.28, 1.20, 17), (0.40, 0.90, 25)):
+                    v = droit(forme=forme, hauteur=H, giron=giron, largeur=W, nb_hauteurs=nb, long_palier=0.9, jour=0.1, nez=0.03,
+                              structure="limons", contremarches=nb % 2, reglement=reg)
+                    c = cles(ep.adapter(v), ep.plan(v))
+                    dire(not c, "programme %s, %s, H %.2f depuis %s : %s" % (reg, forme, H, (giron, W, nb), c))
+    # passage au travail : sous 90 cm c'est le texte, entre 90 et 140 cm la plaquette
+    for W, nature in ((0.88, ep.TEXTE), (0.95, ep.METIER)):
+        v = droit(reglement="travail", hauteur=17 * 0.16, largeur=W, giron=0.30)
+        dire([x["nature"] for x in ep.alertes(v) if x["regle"] == "passage"] == [nature], "nature du passage de %.2f" % W)
+    # cage type de la plaquette : 2,80 x 2,80 m, noyau de 30 cm, passage de 125 cm, 18 degrés par marche : giron de 28 cm
+    d = ep.distance_foulee(r, 1.25)
+    dire(0.28 <= (0.15 + d) * math.radians(18) < 0.29, "cage type de la plaquette")
+    E, x = et._un(et.HELICE, dict(tremie_a=2.80, tremie_b=2.80, hauteur=2.72, reglement="collectif"))
+    dire(E is not None and E["passe"], "hélice dans la cage type de la plaquette : %s" % x)
     # échappée et trémie à prévoir : droit, 16 hauteurs de 17,5 : (2,80 - 0,20 - 2,00) / 0,175 = 3 marches sous le plancher
     v = droit(hauteur=2.80, nb_hauteurs=16, giron=0.25, reglement="individuel")
     k, a, b = ep.tremie_a_prevoir(ep.plan(v), 0.20)
@@ -114,9 +138,9 @@ def verifier(E, v, a, b):
     if not E["passe"]:
         dire(any(x["nature"] in ep.BLOQUANTES and x["texte"] and x["source"] for x in E["alertes"]), qui + "refus sans raison")
         return
-    r = ep.regle(v["reglement"])
+    r = et._regle(v)
     dire(r["hmin"] - 1e-3 <= E["h"] <= r["hmax"] + 1e-3, qui + "hauteur de marche")
-    dire(E["giron"] >= r["gmin"] - 1e-3, qui + "giron")
+    dire(v["reglement"] == "libre" or E["giron"] >= r["gmin"] - 1e-3, qui + "giron")
     suites = "".join("P" if x["type"] == "palier" else "m" for x in m).split("P")
     dire(min(len(x) for x in suites) >= 3, qui + "moins de 3 marches de suite")
     for mc in m:                                      # passage remesuré : au plus près, du jour au mur
@@ -142,7 +166,7 @@ def au_hasard(nb, graine):
     R, compte, t0, pire = random.Random(graine), {}, time.time(), 0.0
     for i in range(nb):
         a, b = round(R.uniform(1.6, 6.0), 2), round(R.uniform(1.6, 5.0), 2)
-        v = dict(tremie_a=a, tremie_b=b, hauteur=round(R.uniform(2.4, 4.2), 2), reglement=R.choice(["individuel", "collectif", "erp", "travail"]),
+        v = dict(tremie_a=a, tremie_b=b, hauteur=round(R.uniform(2.4, 4.2), 2), reglement=R.choice(["individuel", "collectif", "erp", "travail", "libre"]),
                  sens=R.choice([ep.GAUCHE, ep.DROITE]), retourner=R.choice([0, 1]), jeu=R.choice([0.0, 0.02]),
                  depart=R.choice([et.AUTO, et.AUTO, et.LONG, et.COURT]), mesure_giron=R.choice([k for k, _l in ep.MESURES]))
         t = time.time()
@@ -166,7 +190,7 @@ def cages(usages):
     for reg in usages:
         H = HAUTEURS[reg]
         r = ep.regle(reg)
-        v = dict(tremie_a=1.5, tremie_b=1.0, hauteur=H, reglement=reg, mesure_giron=ep.JOUR60)
+        v = dict(tremie_a=1.5, tremie_b=1.0, hauteur=H, reglement=reg, mesure_giron=ep.MESURE_DEFAUT)
         for t in et.ORDRE:
             c = et.cage_mini(t, v)
             if c is None:
