@@ -415,11 +415,15 @@ une ellipse de 240 sommets avec un trou en 1,6 s (Python 3 du poste, hors Rhino)
 Une plantation posée avant garde son dessin tant qu'on ne rouvre pas ses réglages ; rouverte, elle
 est replantée avec le nouveau semis (le tirage change).
 
-**Vérifié par script hors Rhino seulement** (`tools/test_vegetation.py`). **Pas encore vu dans
-Rhino** : la lecture du contour d'une surface et d'une face, la mesure du rayon sur les blocs, le
-clic sur la face d'un volume. `tools/rhino_revue_vegetation_3.py` est prêt pour les trois premiers
-points (il mesure les sommets posés, écrit `journal3_<moteur>.txt` et quatre captures, puis retire
-ce qu'il a créé, par identifiants) ; le clic se vérifie à la main.
+**Vérifié par script hors Rhino** (`tools/test_vegetation.py`) **et dans Rhino 9.2, moteur
+Python 3, Mac** (`tools/rhino_revue_vegetation_3.py`, 29/12, document en centimètres) : mesuré sur
+les sommets posés, rien ne dépasse (0,000 m) pour le buis en rectangle (trois tirages) et en L, la
+pelouse sur une surface plane, un disque troué (contour lu en deux boucles, rien dans le trou), une
+nappe inclinée et la face du dessus d'une boîte ; bord garni à 97 à 99 %, plus longue plage nue
+0,10 à 0,20 m ; face verticale et face disparue refusées avec leur message ; lien `id|face` écrit
+et relu. Journal `journal3_py3.txt` et cinq captures `revue3_*.png` dans
+`travail/revue/vegetation/`. **Pas essayé** : le clic sur la face d'un volume et la fenêtre
+d'options (à la main), Rhino 7 et 8, Windows.
 
 ### (b) Défauts vus et ce qui reste
 
