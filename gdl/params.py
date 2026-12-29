@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Lecture de paramlist.xml (paramètres d'un objet ou d'une macro)."""
 from __future__ import division, print_function, absolute_import
+import copy
 import xml.etree.ElementTree as ET
 
 
@@ -9,6 +10,11 @@ class GArray(object):
 
     def __init__(self, d1=0, d2=0):
         self.d1, self.d2, self.data = d1, d2, {}
+
+    def __deepcopy__(self, memo):
+        n = GArray(self.d1, self.d2)      # copy.deepcopy ordinaire : dix fois plus lent, à chaque appel de macro
+        n.data = dict((k, copie(v)) for k, v in self.data.items())
+        return n
 
     def key(self, idx):
         return tuple(int(round(i)) for i in idx)
@@ -53,6 +59,17 @@ def garray_of(v):
 
 class GDict(dict):
     """Dictionnaire GDL (DICT) : clés en minuscules, valeurs nombres, chaînes, GArray ou GDict."""
+
+    def __deepcopy__(self, memo):
+        n = GDict()
+        for k, v in self.items():
+            n[k] = copie(v)
+        return n
+
+
+def copie(v):
+    """Copie indépendante d'une valeur GDL ; nombres et chaînes ne se modifient pas, ils sont rendus tels quels."""
+    return copy.deepcopy(v) if isinstance(v, (GArray, GDict, list, dict)) else v
 
 
 def _dict_from_xml(el):

@@ -140,6 +140,8 @@ python3 tools/test_emprise.py                    # et test_garde_corps, test_veg
 
 Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
+**Vitesse** : `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent.
+
 Les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écrivent un rapport. La commande `CuriosityDev` charge le code d'une branche choisie sans réinstaller le paquet.
 
 **Dire ce qui a réellement été vu.** Un rapport distingue toujours : vérifié par script, vu dans Rhino (quelle version), manipulé à la main, non essayé. Une géométrie valide par script n'est pas une fenêtre d'options qui marche.
