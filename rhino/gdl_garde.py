@@ -78,6 +78,7 @@ def signaler_erreur(muet=False):
 # un contrôle auquel on a fait « Evenement += f » sans le « -= » correspondant, et tout objet d'une classe Python
 # dérivée d'un contrôle Eto. Chaque fenêtre fermée restait donc entière en mémoire, vue 3D comprise, jusqu'à la
 # fermeture de Rhino. liberer() débranche tout et vide les objets dérivés : il n'en reste que des coquilles.
+# Débrancher ne suffit pas pour les contrôles qui ont été affichés (30/12/2026) : liberer() les rend un par un.
 # Ne pas appeler Dispose() sur la fenêtre : sur Mac, cela en recrée une, vide.
 _series = [0]           # fenêtres en cours de construction ou ouvertes, la dernière au bout
 _compte = [0]
@@ -147,7 +148,6 @@ def liberer(repere, fenetre=None, *autres):
     try:
         if sys.version_info[0] >= 3 and fenetre is not None:
             import Eto.Drawing as ed
-            import Eto.Forms as ef
             temoin = _Gestionnaire(None, True)
             temoin.serie = serie
             controles = [fenetre] + list(fenetre.Children)
@@ -160,9 +160,15 @@ def liberer(repere, fenetre=None, *autres):
                     x.Content = None
                 if x is not fenetre:
                     x.Detach()                # sinon elle retient son parent, donc tout le reste
+            fenetre.Content = None
+            for x in reversed(controles[1:]):  # les enfants avant leur parent, sinon le parent déjà rendu les refuse
+                # jamais la vue 3D : Rhino la détruit lui-même, une seconde fois la ferait planter
+                if not (type(x).__module__ or "").startswith("Rhino"):
+                    try:
+                        x.Dispose()           # sinon macOS garde ceux qui ont été affichés (champs, étiquettes, listes)
+                    except Exception:
+                        pass
             for x in derives:
-                if isinstance(x, ef.Drawable):
-                    x.Dispose()               # surface de dessin : son image (7 Mo pour la grille du sélecteur)
                 x.__dict__.clear()
             petit = ed.Size(1, 1)
             fenetre.MinimumSize = petit
