@@ -52,6 +52,14 @@ CAS += [
     ("tremie-angles-mur", "tremie 4 4", dict(hauteur=3.0, reglement="individuel", type_tremie="quatre_volees", mur_jour=1)),
     ("ligne-L", "ligne 0,0 3,0 3,3", dict(hauteur=2.8, reglement="collectif")), ("ligne-Z", "ligne 0,0 2.5,0 2.5,2.5 5,2.5", dict(hauteur=2.8, reglement="collectif")),
 ]
+CAS += [                                               # voûtes en brique : enduites au plâtre d'office (les cas du haut), ou apparentes
+    ("sarrasine-apparente", "escalier:quart_balance", dict(structure="sarrasine", enduit="apparente")),
+    ("catalane-apparente", "escalier:demi", dict(structure="catalane", enduit="apparente")),
+    ("algerienne-demi", "escalier:demi", dict(structure="algerienne")),
+    ("sarrasine-enduit-4cm", "escalier:quart_balance", dict(structure="sarrasine", ep_enduit=0.04)),
+    ("sarrasine-tremie", "tremie 4 2", dict(structure="sarrasine", hauteur=2.8)),
+    ("algerienne-ligne-L", "ligne 0,0 3,0 3,3", dict(structure="algerienne", hauteur=2.8)),
+]
 PERRONS = [("perron-" + m, "escalier:droit", dict(forme="perron", montees=m, hauteur=0.75, nb_hauteurs=5, h_marche=0.15, largeur=2.4, long_palier=1.4))
            for m in ("une", "deux", "retour", "trois", "pans", "courbe")]
 
@@ -151,6 +159,9 @@ def main():
                 prevu = sum(T.controle(q, nom) for q in calcul) if seul else None
                 ecart = "" if prevu is None else ", écart avec le calcul %.1f %%, pièces %d/%d" % (100 * (vol / m ** 3 / prevu - 1), n, len(calcul))
                 ok = n > 0 and not ouvertes and (prevu is None or (abs(vol / m ** 3 / prevu - 1) < 0.03 and n == len(calcul)))
+                couches = len([q for q in calcul if q.get("role") == "enduit"])
+                platre = ec.ep_enduit(dict(v, structure=ec.retenue(v, r))) > 0
+                ok = ok and couches == (0 if not platre else 1 if v["rampe"] != "aucun" else 2)      # sous-face, et rive si rien ne la couvre
                 if reg.get("reglement"):               # cas relevés : conforme d'office, et mur seulement si on l'a demandé
                     ok = ok and u"À revoir" not in v["verif"] and bool(mur) == nom.endswith("-mur")
                 bilan.append((nom, ok))

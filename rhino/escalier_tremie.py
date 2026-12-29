@@ -616,7 +616,7 @@ def dessiner(typ, v, a=None, b=None):
 
 CLES = ("hauteur", "tremie_a", "tremie_b", "reglement", "mesure_giron", "dalle", "cage_fermee", "superpose", "jeu", "sens",
         "retourner", "depart", "structure", "ep_paillasse", "h_limon", "d_limon", "ep_marche", "nez", "contremarches",
-        "sous_face", "ep_talon", "ep_dalle", "ep_voute", "fleche_angle", "fleche_berceau", "limon", "l_limon", "rampe", "ep_rampe")
+        "sous_face", "ep_talon", "ep_dalle", "ep_voute", "enduit", "ep_enduit", "fleche_angle", "fleche_berceau", "limon", "l_limon", "rampe", "ep_rampe")
 _CACHE = {}
 
 

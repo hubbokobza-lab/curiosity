@@ -9,7 +9,7 @@ Entrée : le plan d'escalier_plan.plan(). Sortie : une liste de volumes,
   {"role": r, "faces": [(points[u][v], degré u, degré v)]}   faces à points de contrôle (nœuds uniformes, extrémités tenues) ;
                                                              deux faces voisines ont les mêmes points sur leur bord commun ;
   {"role": r, "prisme": [(x, y)], "z0": z0, "z1": z1}        contour extrudé.
-Rôles : « marches », « structure », « remplissage », « appui » (limon, rampe), « chaperon ».
+Rôles : « marches », « structure », « remplissage », « enduit » (plâtre sous les voûtes en brique), « appui » (limon, rampe), « chaperon ».
 
 Repère courant : u avance d'une unité par marche (u = k au nez de la marche de rang k, compté de 0), v va de 0 (gauche) à 1 (droite).
 L'« angle rentrant » est le pied de contremarche ; c'est de là que se mesure l'épaisseur d'une paillasse (p. 262).
@@ -40,6 +40,7 @@ LIVRE = "Compagnons du Devoir, La maçonnerie et la taille de pierre, t. 8"
 
 DELARDEE, RESSAUTS, DALLES = "delardee", "ressauts", "dalles"
 AUCUN, JOUR, DEUX = "aucun", "jour", "deux"
+PLATRE, APPARENTE = "platre", "apparente"                    # sous-face des voûtes en brique
 RAMPANT, ARRONDI, REDANS = "rampant", "arrondi", "redans"
 
 LISSAGE = 0.25          # demi-longueur sur laquelle les cassures des courbes développées sont adoucies
@@ -47,13 +48,14 @@ PENTE_MAXI = 1.2        # au collet très étroit, l'épaisseur verticale ne sui
 COLLET_VOUTE, COLLET_PLEIN = 0.10, 0.04      # arrondi quand plusieurs marches partent du même angle
 PRISE_LIMON = 0.04      # les marches entrent de 3 à 5 cm dans le limon (p. 352)
 MORTIER = 0.02
+RAIDE = 2.5             # l'enduit, mesuré d'équerre, n'est pas compté plus de tant de fois à la verticale (naissance d'un berceau)
 EPS = 1e-9
 # Réglages de ce module et leurs valeurs par défaut (les objets posés avant la 0.5.2 ne les ont pas).
 DEFAUTS = dict(
     structure=BETON, ep_paillasse=0.18, ep_marche=0.04, nez=0.01, contremarches=1, ep_contremarche=0.02, d_limon=0.05,
     nb_cremailleres=1, l_cremaillere=0.25,
     sous_face=DELARDEE, recouvrement=0.04, ep_talon=0.10, ep_dalle=0.10, encastrement=0.0, deux_murs=0,
-    ep_voute=0.10, fleche_mur=0.10, fleche_angle=0.25, fleche_berceau=0.6, retrait_voute=0.02, cote_jour="auto",
+    ep_voute=0.10, fleche_mur=0.10, fleche_angle=0.25, fleche_berceau=0.6, retrait_voute=0.02, enduit=PLATRE, ep_enduit=0.015, cote_jour="auto",
     limon=AUCUN, l_limon=0.12, retombee=0.0,
     rampe=AUCUN, ep_rampe=0.15, h_rampe=0.90, chaperon=RAMPANT, pilier=1, echiffre=0, montees="une")
 
@@ -658,12 +660,81 @@ def voute(B, D, v, quoi, jour):
         arc = lambda w: 1.0 - math.sqrt(max(0.0, 1.0 - (2 * w - 1) ** 2))
         trav_b, trav_h = (lambda g, d, w: F * arc(w)), (lambda g, d, w: 0.6 * F * arc(w))
     if quoi == CATALANE:
-        return _catalane(B, v, c0, e)
+        return _catalane(B, v, c0, e, jour)
     ext = lambda g, d, w: D.z(g, d, w, fixe, 0.0) - trav_h(g, d, w)
     intr = lambda g, d, w: D.z(g, d, w, fixe, e) - trav_b(g, d, w)
-    u0 = _naissance(intr, N)
-    out = [corps("structure", portion(B, (u0, u0), (N, N), ext, intr, n=6, sol=False, fondre=True), dv, nv, vs)]
+    t = ep_enduit(v)
+
+    def fini(g, d, w):
+        """Sous-face de l'enduit : t d'équerre à la brique, dans les deux sens."""
+        a, b = max(0.0, w - 0.02), min(1.0, w + 0.02)
+        q = (trav_b(g, d, b) - trav_b(g, d, a)) / ((b - a) * max(0.1, ep._dist(*B.rang(g, d))))
+        return intr(g, d, w) - (D.z(g, d, w, fixe, e) - D.z(g, d, w, fixe, e + t)) * min(RAIDE, math.sqrt(1.0 + q * q))
+    u0 = _naissance(fini if t else intr, N)
+    if t:
+        out = _enduit(B, v, t, [(u0, N, ext, intr, fini)], jour, dv, nv, vs)
+    else:
+        out = [corps("structure", portion(B, (u0, u0), (N, N), ext, intr, n=6, sol=False, fondre=True), dv, nv, vs)]
     return out + _remplissage(B, v, ext, [(0.0, u0)], dv, nv, vs)
+
+
+def _enduit(B, v, t, volees, jour, dv, nv, vs):
+    """La voûte et son enduit au plâtre, découpés aux mêmes rangs pour que leur face commune soit la même. Enduit : une couche continue du départ à l'arrivée, paliers compris, retournée sur ce qui se voit
+    par-dessous (bout du socle, ressaut entre deux volées) ; puis la rive côté jour, sous les marches, si rien ne la couvre.
+    volees : [(rang de départ, rang d'arrivée, dessus de la voûte, sous-face de la brique, sous-face de l'enduit)]."""
+    W = [i / 8.0 for i in range(9)]
+    part = lambda u, s: tuple(min(0.4, B.part(c, min(B.N - 1, int(u + 1e-9)) if s > 0 else int(math.ceil(u - 1e-9)) - 1, t)) for c in ("gauche", "droite"))
+    S, out = [], []                                    # S : (de, à, sous-face de la brique, dessous de l'enduit)
+    for i, (a, b, ext, brique, fini) in enumerate(volees):
+        de, fin, deja = (a, a), (b, b), len(S)
+        bas = lambda g, d, w, f=fini: max(0.0, f(g, d, w))
+        tete = queue = None
+        if i == 0 and a > 0 and max(fini(a, a, w) for w in W) > 0.02:
+            tete = lambda g, d, w: 0.0                 # le bout du socle, là où la voûte est déjà haute
+        elif i > 0 and max(fini(a, a, w) - volees[i - 1][4](a, a, w) for w in W) > 0.005:
+            tete = lambda g, d, w, f=bas, p=volees[i - 1][4], a=a: max(0.0, min(f(g, d, w), p(a, a, w)))
+        if i + 1 < len(volees) and max(fini(b, b, w) - volees[i + 1][4](b, b, w) for w in W) > 0.005:
+            queue = lambda g, d, w, f=bas, p=volees[i + 1][4], b=b: max(0.0, min(f(g, d, w), p(b, b, w)))
+        if tete:
+            p = part(a, 1)
+            S.append((de, (a + p[0], a + p[1]), brique, tete))
+            de = S[-1][1]
+        if queue:
+            p = part(b, -1)
+            fin = (b - p[0], b - p[1])
+        S.append((de, fin, brique, bas))
+        if queue:
+            S.append((fin, (b, b), brique, queue))
+        T = []
+        for x, y, q, _b in S[deja:]:
+            T += portion(B, x, y, ext, q, n=7, sol=False, fondre=True)
+        out.append(corps("structure", T, dv, nv, vs))
+    T = []
+    for de, a, haut, bas in S:
+        T += portion(B, de, a, haut, bas, n=7, sol=False, fondre=True)
+    out.append(corps("enduit", T, dv, nv, vs))
+    if v["retrait_enduit"]:
+        i, w = (0, 0.0) if jour == "gauche" else (1, 1.0)
+        tr = _bandeau(B, jour, -t, 0.0)
+        zone = [((0.0, 0.0), S[0][0], lambda g, d, x: 0.0)] + [(de, a, bas) for de, a, _h, bas in S]
+        h, em, T = B.h, v["ep_marche"], []
+        for de, a, bas in zone:
+            x, y = de[i], a[i]
+            if y - x < 1e-6:
+                continue
+            f = lambda u, de=de, a=a, x=x, y=y: tuple(_lerp(de[j], a[j], (u - x) / (y - x)) for j in (0, 1))
+            K = [x, y]
+            for k in range(int(math.floor(x)), int(math.ceil(y))):       # une assise par marche, comme le remplissage
+                K += [float(k)] + ([k + min(0.25, B.part(jour, k, v["ep_contremarche"]))] if v["contremarches"] else [])
+            K = _dedupe(u for u in K if x <= u <= y)
+            for u0, u1 in zip(K, K[1:]):
+                k = int((u0 + u1) / 2.0)
+                sous = v["contremarches"] and (u0 + u1) / 2.0 < k + min(0.25, B.part(jour, k, v["ep_contremarche"]))
+                z = k * h if sous else (k + 1) * h - em
+                if z > 1e-6:
+                    T += portion(B, f(u0), f(u1), lambda g, d, x, z=z: z, lambda g, d, x, f=bas: f(g, d, w), tr, sol=False)
+        out.append(corps("enduit", T))
+    return out
 
 
 def _naissance(intr, N):
@@ -717,7 +788,7 @@ def _cintre(a, Lv, L, top, h, g, c0):
 def _fonds_catalane(v, r):
     """Du dessus de chaque marche au dessous du demi-berceau qui la porte."""
     M, h, g, out, i = r["marches"], r["h"], r["giron"], [], 0
-    c0, e = v["ep_marche"] + MORTIER, v["ep_voute"]
+    c0, e = v["ep_marche"] + MORTIER, v["ep_voute"] + ep_enduit(v)
     while i < len(M):
         j = i
         while j < len(M) and M[j]["type"] != "palier":
@@ -750,7 +821,7 @@ def fonds(v, r):
     return F
 
 
-def _catalane(B, v, c0, e):
+def _catalane(B, v, c0, e, jour):
     """Un demi-berceau par volée (p. 269-271) : droit en travers, cintré dans la longueur, raide au départ, horizontal en arrivant
     au mur qui lui fait face ; le palier est pris dans la voûte. La volée suivante repart plus bas, sur la précédente."""
     h, N, out = B.h, B.N, []
@@ -761,7 +832,7 @@ def _catalane(B, v, c0, e):
             j += 1
         vol.append((i, min(j + 1, N), j))
         i = min(j + 1, N)
-    P = []
+    P, t = [], ep_enduit(v)
     for a, b, j in vol:
         o, d = B.rang(a, a)[0], _montee(B, a)
         long = lambda p, o=o, d=d: (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1]
@@ -782,22 +853,26 @@ def _catalane(B, v, c0, e):
             p = _entre(*(B.rang(g, d2) + (w,)))
             x = 1.0 - min(1.0, max(0.0, long(p) / L))
             return ext(g, d2, w) - e * math.sqrt(1.0 + (2 * X * x / L) ** 2)
-        P.append((a, b, ext, intr))
+        P.append((a, b, ext, intr, (lambda g, d2, w, intr=intr, ext=ext: intr(g, d2, w) - (ext(g, d2, w) - intr(g, d2, w)) * t / e)))
     dv, nv = 3, 4
-    pleins = []
-    for a, b, ext, intr in P:
+    pleins, E = [], []
+    for a, b, ext, intr, fini in P:
         u0 = a
         if a == 0:
-            u0 = _naissance(intr, b)
+            u0 = _naissance(fini if t else intr, b)
             pleins = [(0.0, u0)]
         if u0 < b:
+            E.append((u0, b, ext, (lambda g, d, w, f=intr: max(0.0, f(g, d, w))), fini))
+        if u0 < b and not t:
             out.append(corps("structure", portion(B, (u0, u0), (b, b), ext, lambda g, d, w, f=intr: max(0.0, f(g, d, w)),
                                                    n=7, sol=False, fondre=True), dv, nv))
 
     def dessus(k):
-        for a, b, ext, _i in P:
-            if a <= k < b:
-                return ext
+        for q in P:
+            if q[0] <= k < q[1]:
+                return q[2]
+    if t and E:
+        out += _enduit(B, v, t, E, jour, dv, nv, None)
     for k in range(N):
         out += _remplissage(B, v, dessus(k), pleins, dv, nv, rangs=(k,))
     return out
@@ -843,7 +918,7 @@ def limon(B, D, v, c):
     """Limon : bord supérieur au-dessus des nez, bord inférieur parallèle à la sous-face, retombée comprise (p. 241, 291, 351)."""
     Z, l = Courbe(B, c, "nez"), 0.03
     haut = lambda g, d, w: Z.z(B.s(c, g if c == "gauche" else d)) + v["d_limon"]
-    e = v["ep_paillasse"] if v["structure"] in (BETON, CREMAILLERE) else v["ep_voute"] + v["ep_marche"] if v["structure"] in VOUTES else v["ep_talon"]
+    e = v["ep_paillasse"] if v["structure"] in (BETON, CREMAILLERE) else v["ep_voute"] + ep_enduit(v) + v["ep_marche"] if v["structure"] in VOUTES else v["ep_talon"]
     bas = lambda g, d, w: D.cote(c, g if c == "gauche" else d, 0.0, e) - v["retombee"]
     tr = _bandeau(B, c, 0.0, v["l_limon"])
     p = Z.pente(0.0)
@@ -1009,6 +1084,13 @@ def retenue(v, r):
     return REPLI[s] if raison(s, r) else s
 
 
+def ep_enduit(v):
+    """Épaisseur de l'enduit au plâtre sous une voûte en brique ; 0 si la brique est apparente, ou sans voûte."""
+    if v.get("structure") not in VOUTES or v.get("enduit", PLATRE) != PLATRE:
+        return 0.0
+    return v.get("ep_enduit", DEFAUTS["ep_enduit"])
+
+
 def _epaisseur(v):
     """Épaisseur, perpendiculaire à la pente, entre l'angle rentrant et la sous-face."""
     s = v.get("structure", BETON)
@@ -1016,7 +1098,7 @@ def _epaisseur(v):
         return v.get("ep_paillasse", 0.18)
     if s == PIERRE:
         return v.get("ep_talon", 0.10)
-    return v.get("ep_voute", 0.10) + v.get("ep_marche", 0.04) + MORTIER
+    return v.get("ep_voute", 0.10) + ep_enduit(v) + v.get("ep_marche", 0.04) + MORTIER
 
 
 def dessous(v, h, g):
@@ -1029,10 +1111,10 @@ def dessous(v, h, g):
             return (h + v.get("ep_dalle", 0.10),) * 2  # l'arrière du bloc passe sous le nez de la marche suivante
         return (2 * h, 2 * h) if f == RESSAUTS else (h + e * pente, h + e * pente)
     if s == ALGERIENNE:
-        x = max(h + e * pente, 2 * h + 0.03) + v.get("fleche_angle", 0.25)
+        x = max(h + e * pente, 2 * h + 0.03 + ep_enduit(v) * pente) + v.get("fleche_angle", 0.25)
         return x, x
     if s == BERCEAU:
-        x = h + e * pente + v.get("fleche_berceau", 0.5) * v.get("largeur", 1.0) / 2.0
+        x = h + e * pente + v.get("fleche_berceau", 0.5) * v.get("largeur", 1.0) / 2.0 + (RAIDE - 1.0) * ep_enduit(v) * pente
         return x, x
     return h + e * pente, e if s == BETON else h + e * pente
 
@@ -1076,7 +1158,7 @@ def volumes(r, v):
     if r.get("perron"):
         return perron(r, v)
     s = retenue(v, r)
-    v["structure"] = s
+    v["structure"], v["retrait_enduit"] = s, 0.0
     jour = cote_jour(r, v)
     limons, rampes, appuis = _appuis(r, v, s)
     out, retrait, M = [], dict(appuis), None
@@ -1086,7 +1168,8 @@ def volumes(r, v):
         if s in (PIERRE, MASSIF) and v["encastrement"] > 0 and (c != jour or (v["sous_face"] != DALLES and v["deux_murs"])):
             retrait[c] = -v["encastrement"]
         elif s in VOUTES and c == jour:
-            retrait[c] = v["retrait_voute"]
+            retrait[c] = v["retrait_voute"] + ep_enduit(v)     # le débord des marches se mesure à la face finie
+            v["retrait_enduit"] = ep_enduit(v)
     tourne = any(m["type"] == "balancee" for m in r["marches"])
     if s in RAPPORTEES and (limons or rampes):
         M = Bande(r, appuis, COLLET_PLEIN, True)
