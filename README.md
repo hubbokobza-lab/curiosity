@@ -43,7 +43,7 @@ Ces outils remplacent ceux d'Archicad absents de Rhino. Le principe est toujours
 | Outil | On part de | Ce qu'il pose |
 |---|---|---|
 | Garde-corps | une courbe | poteaux, barreaux ou panneaux, main courante, lisses ; suit les pentes |
-| Mur-rideau, boiseries | une surface | montants, traverses, panneaux ; décalages en quinconce, suites de tailles |
+| Mur-rideau, boiseries | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux ; décalages en quinconce, suites de tailles ; panneaux cintrés ou en facettes |
 | Escalier | une ligne de foulée (`CuriosityEscalier`) ou un point | marches selon Blondel, balancées dans les tournants |
 | Fenêtre dans un mur | un mur en volume fermé (`CuriosityFenetre`) | fenêtre rectangulaire, en anse de panier ou à tête en pente ; le trou suit quand on la déplace, la modifie ou la supprime |
 | Moulure | une courbe | corniche, plinthe ou cimaise, comme un pinceau de motif |

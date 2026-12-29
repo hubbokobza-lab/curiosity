@@ -45,9 +45,17 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
 - Un onglet qui n'avait que des réglages avancés les montre directement, sans titre ni flèche : « Forme » et « Garnissage » de la banquette, « Variation » et « Finitions » du mur-rideau et des boiseries. Pas encore vérifié dans Rhino.
 
+### Mur-rideau, ajouté
+- **Le mur-rideau suit une surface ondulée**, dans un sens ou dans les deux. Montants, traverses et cadres de bord sont balayés le long de la trame ; les panneaux sont découpés dans la surface et épaissis. Deux réglages en tête de l'onglet Trame : « Surface courbe : cadres » (suivent la surface, ou droits d'un nœud à l'autre) et « Surface courbe : panneaux » (cintrés, facettes triangulées si besoin, ou une facette plane par maille).
+- Avec des facettes, la fenêtre affiche l'écart de planéité maximal, le nombre de panneaux concernés, et conseille la triangulation quand un vitrage plan ne passe pas par ses quatre coins.
+- Le pas de la trame se règle en longueur réelle, le long des lignes de la surface.
+- La surface peut être la face d'un volume, cliquée ou prise avant par Ctrl+Maj+clic.
+- Un bloc du dessin reste possible comme panneau ou montant : il est posé droit dans chaque maille, tourné selon la surface.
+- Un mur-rideau déjà posé garde sa pose, et une surface plane donne le même mur qu'avant. Vérifié par calcul, pas encore dans Rhino.
+
 ### Garde-corps, ajouté
 - **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.
-- Réglage « Sur une courbe » (onglet Tracé) : « Suivre la courbe », par défaut, ou « Facettes droites », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
+- Réglage « Sur une courbe, panneaux et lisses » (onglet Tracé) : « Suivent la courbe (cintrés) », par défaut, ou « Facettes droites entre poteaux », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
 
 ### Garde-corps, modifié
 - Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
