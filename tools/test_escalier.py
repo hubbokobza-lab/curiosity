@@ -249,6 +249,41 @@ def avant():
         ep.alertes(v, res)
 
 
+# -- 5. Défauts relevés en se servant de l'outil (29/12/2026) -----------------------------------------
+def releves():
+    # le type proposé n'a jamais de mur ni de volume plein au milieu : le jour est vide
+    for a, b in ((4.0, 2.0), (3.0, 3.0)):
+        for H in (2.5, 2.7, 2.8, 3.0, 3.2):
+            for reg in ("individuel", "collectif", "erp", "travail", "libre"):
+                v = dict(tremie_a=a, tremie_b=b, hauteur=H, reglement=reg, type_tremie=et.AUTO, forme=ep.TREMIE)
+                try:
+                    r = ep.plan(v)
+                except et.Impossible:
+                    continue
+                dire(r["type_tremie"] != et.DEMI_FUT, "trémie %s x %s, %s, %s : mur au milieu proposé d'office" % (a, b, H, reg))
+    # le mur d'échiffre demandé a une épaisseur de mur, et reste dans le jour
+    C = [(1.0, 1.0), (3.0, 1.0), (3.0, 2.2), (1.0, 2.2)]
+    aire = lambda P: abs(sum(P[i - 1][0] * P[i][1] - P[i][0] * P[i - 1][1] for i in range(len(P)))) / 2.0
+    dire(abs(sum(aire(P) for P in et.murs_du_jour(C, 0.15)) - (2.0 * 1.2 - 1.7 * 0.9)) < 1e-9, "mur du jour : quatre murs de 15 cm")
+    dire(len(et.murs_du_jour([(0, 0), (2, 0), (2, 0.1), (0, 0.1)], 0.15)) == 1, "mur du jour étroit : un seul mur")
+    # lignes de foulée à angle vif, réglages d'office : conformes
+    for W, reg in ((1.2, "collectif"), (0.9, "individuel")):
+        for pts in ([(0, 0), (3, 0), (3, 3)], [(0, 0), (3, 0), (3, -3)], [(0, 0), (2.4, 0), (2.4, 2.4)], [(0, 0), (3, 0), (3, 2)], [(0, 0), (2, 0), (2, 1.3), (0, 1.3)],
+                    [(0, 0), (2.5, 0), (2.5, 2.5), (5, 2.5)], [(0, 0), (2.6, 0), (4.5, 1.9)]):
+            v = droit(forme=ep.COURBE, _foulee=pts, largeur=W, reglement=reg, hauteur=2.8, foulee_g=0.0, giron_min=0.10, nb_balancement=4, balancement=ep.CONTINU)
+            r = ep.regle(reg)
+            v["nb_hauteurs"] = ep.nombre_blondel(2.8, ep.longueur_utile(v), r["hmax"], gmin=r["gmin"], gmax=r["gmax"] or 1.0)
+            res = ep.plan(v)
+            dire(not ep.controle(v, res), "ligne %s, %s : %s" % (pts, reg, ep.controle(v, res)))
+            # girons égaux mesurés sur la foulée, marches jointives des deux côtés
+            for x, y in zip(res["marches"], res["marches"][1:]):
+                dire(ep._dist(x["ar_g"], y["av_g"]) < 1e-9 and ep._dist(x["ar_d"], y["av_d"]) < 1e-9, "ligne %s : marches disjointes" % (pts,))
+            dire(min(min(longueur(m["gauche"]), longueur(m["droite"])) for m in res["marches"]) >= 0.06, "ligne %s, %s : collet trop étroit" % (pts, reg))
+    # trop courte : l'outil dit de combien, et c'est vrai
+    v = droit(forme=ep.COURBE, _foulee=[(0, 0), (1.5, 0), (1.5, 1.5)], largeur=0.9, reglement="individuel", hauteur=2.8, foulee_g=0.0, balancement=ep.CONTINU, nb_auto=1)
+    dire("allonger la ligne de 0,80 m" in ep.remede_ligne(v), "remède : %s" % ep.remede_ligne(v))
+
+
 if __name__ == "__main__":
     t = time.time()
     quoi = sys.argv[1] if len(sys.argv) > 1 else "tout"
@@ -257,6 +292,7 @@ if __name__ == "__main__":
     if quoi in ("tout", "regles"):
         regles()
         avant()
+        releves()
     if quoi in ("tout", "cages"):
         cages(sys.argv[2:] or ["individuel", "collectif", "erp", "travail"])
     if quoi in ("tout", "contenues"):

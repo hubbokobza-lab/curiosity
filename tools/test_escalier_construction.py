@@ -145,6 +145,8 @@ FORMES = [
     ("quart balancé à droite", dict(forme=ep.QUART_BALANCE, trace_quart=ep.BALANCE, sens=ep.DROITE)),
     ("ligne en L", dict(forme=ep.COURBE, _foulee=[(0, 0), (2.4, 0), (2.4, 2.4)], foulee_g=0.0, giron_min=0.10, nb_balancement=4)),
     ("ligne courbe", dict(forme=ep.COURBE, _foulee=[(2.0 * math.sin(a / 20.0), 2.0 - 2.0 * math.cos(a / 20.0)) for a in range(0, 45)], foulee_g=0.0, giron_min=0.10, nb_balancement=4)),
+    ("ligne en L balancée", dict(forme=ep.COURBE, _foulee=[(0, 0), (2.4, 0), (2.4, 2.4)], foulee_g=0.0, balancement=ep.CONTINU)),
+    ("ligne en Z balancée", dict(forme=ep.COURBE, _foulee=[(0, 0), (2, 0), (2, 1.5), (4, 1.5)], foulee_g=0.0, balancement=ep.CONTINU)),
     ("hélice", None),
     ("trémie, demi balancé", dict(forme=ep.TREMIE, tremie_a=3.2, tremie_b=2.3, type_tremie=et.DEMI_JOUR)),
 ]

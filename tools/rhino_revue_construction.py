@@ -46,6 +46,12 @@ CAS += [
     ("sarrasine-echiffre", "escalier:droit", dict(structure="sarrasine", rampe="jour", echiffre=1, chaperon="arrondi")),
     ("massif-redans", "escalier:quart", dict(structure="massif", rampe="jour", chaperon="redans")),
 ]
+CAS += [
+    ("tremie-4x2", "tremie 4 2", dict(hauteur=3.0, reglement="collectif")), ("tremie-3x3", "tremie 3 3", dict(hauteur=3.0, reglement="collectif")),
+    ("tremie-4x2-mur", "tremie 4 2", dict(hauteur=3.0, reglement="collectif", type_tremie="demi_fut")),
+    ("tremie-angles-mur", "tremie 4 4", dict(hauteur=3.0, reglement="individuel", type_tremie="quatre_volees", mur_jour=1)),
+    ("ligne-L", "ligne 0,0 3,0 3,3", dict(hauteur=2.8, reglement="collectif")), ("ligne-Z", "ligne 0,0 2.5,0 2.5,2.5 5,2.5", dict(hauteur=2.8, reglement="collectif")),
+]
 PERRONS = [("perron-" + m, "escalier:droit", dict(forme="perron", montees=m, hauteur=0.75, nb_hauteurs=5, h_marche=0.15, largeur=2.4, long_palier=1.4))
            for m in ("une", "deux", "retour", "trois", "pans", "courbe")]
 
@@ -127,17 +133,26 @@ def main():
             t = time.time()
             x, y = 500 + 9 * (i % 9), 9 * (i // 9)
             try:
-                ou = rectangle(m, x, y, 2.8, 2.8, 0) if outil == "escalier:tremie" else rg.Point3d(x * m, y * m, 0)
-                ids = C.poser(outil, ou, reglement="libre", **reg)
+                q = outil.split()
+                if q[0] == "tremie":
+                    outil, ou = "escalier:tremie", rectangle(m, x, y, float(q[1]), float(q[2]), 0)
+                elif q[0] == "ligne":
+                    outil, ou = "escalier:courbe", rg.PolylineCurve([rg.Point3d((x + float(a)) * m, (y + float(b)) * m, 0) for a, b in (s.split(",") for s in q[1:])])
+                else:
+                    ou = rectangle(m, x, y, 2.8, 2.8, 0) if outil == "escalier:tremie" else rg.Point3d(x * m, y * m, 0)
+                ids = C.poser(outil, ou, **dict(dict(reglement="libre"), **reg))
                 n, ouvertes, bb, vol = bilan_solides(doc, ids[0])
                 v = json.loads(doc.Objects.FindId(ids[0]).Attributes.GetUserString(core.USER_PARAMS))
                 r = ep.plan(v)
                 calcul = ec.volumes(r, v)
                 # même nombre et même volume que le calcul, quand tout en vient (ni béton droit, ni limons, ni noyau)
-                seul = calcul and v["structure"] != "limons" and not r.get("noyau") and not r.get("fut")
+                mur = r.get("noyau") and (v.get("mur_jour") or r.get("type_tremie") == "demi_fut")
+                seul = calcul and v["structure"] != "limons" and not mur and not r.get("fut")
                 prevu = sum(T.controle(q, nom) for q in calcul) if seul else None
                 ecart = "" if prevu is None else ", écart avec le calcul %.1f %%, pièces %d/%d" % (100 * (vol / m ** 3 / prevu - 1), n, len(calcul))
                 ok = n > 0 and not ouvertes and (prevu is None or (abs(vol / m ** 3 / prevu - 1) < 0.03 and n == len(calcul)))
+                if reg.get("reglement"):               # cas relevés : conforme d'office, et mur seulement si on l'a demandé
+                    ok = ok and u"À revoir" not in v["verif"] and bool(mur) == nom.endswith("-mur")
                 bilan.append((nom, ok))
                 dire(u"%s %s : %.1f s, %d pièces, %d ouvertes, %.2f m3%s ; %s" % (u"OK   " if ok else u"ÉCHEC", nom, time.time() - t, n, ouvertes, vol / m ** 3, ecart,
                      ", ".join((image(doc, bb, nom), image(doc, bb, nom + "-dessous", True)))))

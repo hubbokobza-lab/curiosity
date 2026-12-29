@@ -57,6 +57,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Escalier : les réglages sans effet sur la construction ou la forme choisie sont grisés.
 
 ### Corrigé
+- Escalier dans une trémie : un volume plein remplissait le jour sur toute la hauteur. Le jour est vide ; un mur d'échiffre de 15 cm est au choix. Un escalier déjà posé se corrige quand on rouvre ses réglages.
+- Escalier sur une ligne à angle vif : le tournant avait un giron trop court (« À revoir »). Les marches sont balancées sur toute la ligne, et le résultat dit quoi changer quand la ligne est trop courte. Les escaliers déjà posés gardent leur tracé.
 - Escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
 
 ## Plugin 0.5.1 (2026-12-29)

@@ -119,10 +119,14 @@ def _griser(champs, v):
         sans += ["trace_quart", "nb_balancees"]
     elif v.get("trace_quart") == ep.BALANCE:
         sans.append("nb_balancees")
+    if v.get("balancement") == ep.CONTINU:
+        sans += ["giron_min", "nb_balancement"]
+    if not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
+        sans.append("ep_mur_jour")
     if v.get("forme") == ep.TREMIE and "sens" in sans:
         sans.remove("sens")
     for nom in set(list(SERT_A) + ["limon", "rampe", "l_limon", "retombee", "d_limon", "ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre", "montees", "structure",
-                                    "nb_avant", "jour", "cote_jour", "sens", "long_palier", "trace_quart", "nb_balancees"]):
+                                    "nb_avant", "jour", "cote_jour", "sens", "long_palier", "trace_quart", "nb_balancees", "giron_min", "nb_balancement", "ep_mur_jour"]):
         c = champs.get(nom)
         if c is not None:
             try:
@@ -247,7 +251,7 @@ def constrain(v, changed=""):
     if changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
-        n = ep.nombre_blondel(H, L, r["hmax"] if r else 0.25, gmin=r["gmin"] if r else 0.0,
+        n = ep.nombre_blondel(H, ep.longueur_utile(v), r["hmax"] if r else 0.25, gmin=r["gmin"] if r else 0.0,
                               gmax=r["gmax"] if r and r["gmax"] else 1.0)
     else:
         n = ep.nombre_hauteurs(H, float(v["h_marche"]))
@@ -256,7 +260,7 @@ def constrain(v, changed=""):
     h = H / n
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
     if courbe:   # le giron découle de la longueur de la ligne de foulée
-        v["giron"] = round(L / max(1, n - 1), 4)
+        v["giron"] = round(ep.longueur_utile(v) / max(1, n - 1), 4)
     elif v.get("blondel"):
         g = max(0.15, 0.63 - 2 * h)
         if r:
@@ -292,6 +296,8 @@ def constrain(v, changed=""):
         if e is not None and e < ep.ECHAPPEE - ep.TOL:
             ecarts.append({"nature": ep.METIER if r else ep.CONSEIL, "source": ep.FIB,
                            "texte": "on se cogne la tête %s : %s libres, 2,00 m au moins" % (ou, ep._m(e))})
+        if any(x["nature"] in ep.BLOQUANTES for x in ecarts):
+            plus = [ep.remede_ligne(v)] + plus
     v["verif"] = _resultat(v, res, ecarts, plus)
     return v
 
@@ -652,14 +658,15 @@ def _cadre_tremie(v):
 
 
 def _build_tremie(v, apercu=False):
-    """Escalier, et le noyau ou le fût qu'il entoure, tournés comme le rectangle désigné."""
+    """Escalier, le fût d'une hélice à noyau et le mur d'échiffre demandé autour du jour, tournés comme le rectangle désigné."""
     if v.get("_bloque") or not v.get("_tremie"):
         out = [_cadre_tremie(v)]                  # impossible : seulement la trémie
     else:
         r = ep.plan(v)
         out = _pieces(v, r)
-        if r.get("noyau"):
-            out.append((_prisme(r["noyau"], 0.0, r["hauteur"]), v["c_structure"], "solid"))
+        if r.get("noyau") and (v.get("mur_jour") or r["type_tremie"] == et.DEMI_FUT):   # sinon le jour est vide
+            teinte = _teintes(v, ec.retenue(v, r))["appui"]
+            out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "solid") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
         if r.get("fut"):
             x, y, rayon = r["fut"]
             out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "solid"))
@@ -683,8 +690,8 @@ META = {
 }
 
 def reprise(v):
-    """Un quart tournant posé avant la 0.5.2 garde son tracé rayonnant quand on rouvre ses réglages."""
-    return v if "trace_quart" in v else dict(v, trace_quart=ep.RAYONNANT)
+    """Un escalier posé avant la 0.5.2 garde son tracé (quart rayonnant, angles vifs) quand on rouvre ses réglages."""
+    return dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES), **v)
 
 
 SPEC = {
@@ -727,6 +734,7 @@ GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "struct
 TAB_FOULEE = ("Ligne de foulée", [
         P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
         P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
+        P("balancement", "Tournants à angle vif", "choice", ep.CONTINU, options=ep.BALANCEMENTS),
         P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
         P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
         DALLE,
@@ -829,6 +837,8 @@ TABS_TREMIE = [
         P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
         P("largeur_auto", "Passage proposé", "bool", 1),
         P("largeur", "Passage (du mur au jour ou au noyau)", "length", 1.0, 0.6, 4.0),
+        P("mur_jour", "Mur d'échiffre autour du jour (demi-tour balancé, paliers d'angle)", "bool", 0),
+        core.avance(P("ep_mur_jour", "Mur d'échiffre : épaisseur", "length", 0.15, 0.08, 0.40)),
         P("niveau_rect", "Le rectangle est dessiné", "choice", BAS,
           options=[(BAS, "Au niveau du départ (en bas)"), (HAUT, "Au niveau du plancher d'arrivée (en haut)")]),
         DALLE,

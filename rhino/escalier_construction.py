@@ -745,7 +745,8 @@ def fonds(v, r):
     M, F = r["marches"], []
     for i, m in enumerate(M):                          # contre un palier, le lissage descend un peu plus, vers l'angle
         coin = v["structure"] not in (BETON, LIMONS) and any(x["type"] == "palier" for x in M[max(0, i - 1):i + 2])
-        F.append((b if m["type"] == "palier" else a) + (0.06 if coin else 0.0))
+        serre = v.get("forme") == ep.COURBE and m["type"] == "balancee"         # deux tournants proches sur une ligne dessinée
+        F.append((b if m["type"] == "palier" else a) + (0.06 if coin else 0.04 if serre else 0.0))
     return F
 
 
