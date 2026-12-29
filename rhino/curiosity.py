@@ -527,6 +527,8 @@ def _poser_courbe(d):
     admis = ("courbe", "surface") if d.outil == "emprise" else ("courbe",)
     cid = d.objet(admis, OUTILS[d.outil]["entree"])
     with d.avec(objets=[cid]):
+        if d.outil == "emprise":   # désignée ici : la disposition ne repose pas la question (face d'un volume : face=n)
+            return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face")))
         return d.spec["creer"](d.spec)
 
 
@@ -765,7 +767,10 @@ OUTILS = {
                            u"degrés (défaut : -90, vers le sud)", None)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
-    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée ou une surface plane", poser=_poser_courbe,
+    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n)",
+                    poser=_poser_courbe,
+                    extras=[("face", u"nombre", u"Emprise sur un volume ou une polysurface : numéro de la face à remplir "
+                             u"(0 = la première)", None)],
                     variantes=lambda: _mod("gdl_disposer").VARIANTES),
     "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),

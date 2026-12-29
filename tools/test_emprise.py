@@ -222,6 +222,17 @@ o, ex, ey, n, poly, debout = E.plan_local([(0, 0, 3), (0, 4, 3), (5, 4, 3), (5, 
 print("  plafond tracé à l'envers : normale =", n, " debout =", debout)
 verifier(not debout and n[2] > 0.99, "sol : normale vers le bas")
 
+print("Trous d'une surface découpée")
+trou = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
+cas = [("dans le trou", (1.5, 1.5, 0.4, 0.4, 0), True), ("à cheval sur le bord", (0.9, 1.5, 0.4, 0.4, 0), True),
+       ("plus grand que le trou", (1.5, 1.5, 3.0, 3.0, 0), True), ("tourné, un coin dedans", (0.8, 1.2, 0.5, 0.5, 45), True),
+       ("à côté", (0.5, 0.5, 0.4, 0.4, 0), False), ("bord à bord", (0.8, 1.5, 0.4, 0.4, 0), False)]
+for nom, (x, y, w, d, rot), attendu in cas:
+    r = E.touche_trou(E.rectangle(x, y, w, d, rot), [trou])
+    print("  %-24s -> %s" % (nom, "retiré" if r else "gardé"))
+    verifier(r == attendu, "trou : « %s » mal jugé" % nom)
+verifier(not E.touche_trou(E.rectangle(1.5, 1.5, 0.4, 0.4, 0), []), "sans trou : élément retiré")
+
 print()
 if ERREURS:
     print("%d ERREURS :" % len(ERREURS))

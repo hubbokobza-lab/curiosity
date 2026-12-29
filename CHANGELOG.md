@@ -13,6 +13,11 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Corrigé
 - **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code, pas encore vérifiée dans Rhino.
 - Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
+- **Dispositions dans une emprise** (cadres au mur, bibliothèques, luminaires, végétation, tables, salons, mobilier le long des murs) : l'emprise peut être la **face d'un volume ou d'une polysurface**, par exemple le dessus d'une dalle ou la face d'un mur. On clique la face quand Curiosity demande l'emprise, ou on la sélectionne avant par Ctrl+Maj+clic. Avant, tout volume était refusé. Sur la face d'un mur, les cadres regardent vers l'extérieur du volume. Pas encore vérifié dans Rhino.
+- Surface plane découpée : rien n'est posé dans ses trous ni à cheval sur leur bord, et Curiosity dit combien d'éléments il a retirés.
+- Surface non plane : le message dit que l'emprise doit être une courbe fermée plane ou une surface plane. Tous les refus de l'emprise parlent maintenant de « courbe fermée ou surface plane ».
+- L'objet posé retient la face désignée : après une modification du volume, rouvrir ses options relit la face ; si elle a disparu, le contour d'origine est gardé.
+- Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
 - Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
 
 ## Plugin 0.5.1 (2026-12-29)
