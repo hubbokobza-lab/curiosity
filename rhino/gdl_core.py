@@ -289,7 +289,12 @@ class OptionsDialog(ef.Dialog[bool]):
             if p.kind == "title":
                 lbl = ef.Label()
                 lbl.Text = p.label
-                lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
+                if len(p.label) > 60:      # une phrase, pas un titre : sur plusieurs lignes, sinon elle élargit la fenêtre
+                    lbl.Font = ed.Fonts.Sans(10)
+                    lbl.Wrap = ef.WrapMode.Word
+                    lbl.Width = 300
+                else:
+                    lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
                 t.AddRow(lbl)
                 continue
             lab = ef.Label()

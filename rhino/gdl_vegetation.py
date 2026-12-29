@@ -21,7 +21,7 @@ de la branche dispositions. Pour celui-ci : especes(), sources(), encombrement()
 docs/generateur-vegetation.md).
 """
 from __future__ import division, print_function, absolute_import
-import math, json, time, random, hashlib
+import sys, math, json, time, random, hashlib
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -72,12 +72,13 @@ def _signature(graine, courbure, feuillage, saison):
     return hashlib.md5(txt.encode("utf-8")).hexdigest()[:6]
 
 
-_RAPIDE = [True]   # passe à False si le remplissage en bloc échoue une fois (autre version de Rhino)
+# IronPython (Rhino 7) convertit les tableaux si lentement que le remplissage sommet par sommet y va deux fois plus vite
+_RAPIDE = [sys.platform != "cli"]   # passe à False si le remplissage en bloc échoue une fois (autre version de Rhino)
 
 
 def _mesh_en_bloc(sommets, faces, k):
     """Maillage rempli en deux appels (tableaux copiés d'un bloc) au lieu d'un appel par sommet et
-    par face : quinze fois plus rapide sous Rhino 8 et 9, où chaque appel à Rhino coûte cher."""
+    par face : neuf fois plus rapide en Python 3 (Rhino 8 et 9), où chaque appel à Rhino coûte cher."""
     import clr
     import System
     from System.Runtime.InteropServices import GCHandle, GCHandleType, Marshal
@@ -93,7 +94,7 @@ def _mesh_en_bloc(sommets, faces, k):
         idx.append(f[2])
         idx.append(f[3] if len(f) == 4 else f[2])
     me = rg.Mesh()
-    for source, typ, n, par in ((System.Array[System.Single](plat), rg.Point3f, len(sommets), 3),
+    for source, typ, n, par in ((System.Array[System.Double](plat), rg.Point3d, len(sommets), 3),
                                 (System.Array[System.Int32](idx), rg.MeshFace, len(faces), 4)):
         cible = System.Array.CreateInstance(clr.GetClrType(typ), n)
         prise = GCHandle.Alloc(cible, GCHandleType.Pinned)

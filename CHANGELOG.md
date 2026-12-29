@@ -14,11 +14,15 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Rhino se fermait à la pose d'un meuble**, au clic sur OK dans la fenêtre d'options, pour les 38 pièces. L'aperçu de ces fenêtres était vide pour la même raison.
 - Une erreur dans une fenêtre de Curiosity ne ferme plus Rhino : elle s'affiche en un message court, dans la ligne de commande et dans `erreurs.log` (dossier de données de Curiosity).
 - Palmier : le bout des palmes était fait de faces de surface nulle, et Rhino refusait de copier le maillage.
+- Végétation : la pose des arbres est plus rapide dans Rhino 9. Le remplissage rapide des maillages y échouait sans le dire et passait par la voie lente, neuf fois plus longue.
+- Une phrase d'aide n'élargit plus la fenêtre d'options (celle du garde-corps faisait 1 660 points de large).
 
 ### Modifié
 - **Nouveau sélecteur** : catégories avec leur nombre d'objets à gauche, vignettes au centre, fiche de l'objet à droite (grande image, façon de poser, dimensions). Plus de sous-menus ni de variantes cachées dans une liste : chaque variante a sa vignette. La recherche porte sur toutes les catégories. Double-clic ou Entrée pose. La dernière catégorie et le dernier objet sont retenus.
 - **Vignettes** : une par entrée (127), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
 - **Aperçu en volume** dans les fenêtres d'options, à la place du filaire. On tourne autour avec la souris.
+- **Couleurs** : cuisine, garde-corps, mur-rideau et fenêtre prennent des teintes sobres (métal, façades claires, vitrage) au lieu de couleurs arbitraires. Un objet déjà posé change de teinte quand on le modifie.
+- Les petites vues à côté de « Choisir un bloc » sont aussi en volume.
 - **Mobilier rangé par catégories** : chaises et tabourets, fauteuils, canapés, tables, rangements, lits, luminaires, extérieur. Les 35 pièces modelées d'après photo sont signalées comme une sélection de Boîte à Part (manon@boiteapart.com).
 
 Vérifié dans Rhino 9 sur Mac : une commode posée à la main par le sélecteur, puis les 38 meubles par les vraies fenêtres, boutons actionnés par script, en Python 3 et en IronPython. Non essayé dans Rhino 7 et 8, ni sous Windows.
