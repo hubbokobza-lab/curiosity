@@ -5,6 +5,10 @@
     une courbe           ->  un alignement (écart réglable)
     une courbe fermée    ->  un massif à l'intérieur (ou un alignement sur le contour, au choix)
     une surface, un maillage, une polysurface  ->  un massif qui suit le relief
+    une face d'un volume  ->  un massif sur cette face seule (on la clique)
+
+Dans un massif, rien ne dépasse de l'emprise : une touffe reste à son rayon du bord (le rayon mesuré
+sur ses blocs), un arbre ou un arbuste y a son pied, sa couronne pouvant la déborder.
 
 Poids : chaque essence est générée en quelques variantes (4 par défaut), chacune un bloc de un à
 trois maillages (bois, feuilles, fleurs). Chaque sujet est une instance d'une variante tirée au
@@ -16,9 +20,8 @@ sélectionné, rouvre ses réglages ; si les points, courbes ou surfaces d'origi
 la plantation les relit (elle suit donc une courbe modifiée).
 
 Les formes (Weber et Penn pour les arbres, couches de brins pour les touffes) sont dans
-gdl_vegetation_formes ; le semis provisoire dans gdl_vegetation_semis, en attendant l'outil commun
-de la branche dispositions. Pour celui-ci : especes(), sources(), encombrement() (voir
-docs/generateur-vegetation.md).
+gdl_vegetation_formes ; le semis et l'alignement dans gdl_vegetation_pose. Pour l'outil commun de
+disposition : especes(), sources(), encombrement() (voir docs/generateur-vegetation.md).
 """
 from __future__ import division, print_function, absolute_import
 import sys, math, json, time, random, hashlib
@@ -41,7 +44,7 @@ PREFIXE_DEF = "Curiosity végétation "     # blocs des variantes
 SUPPORT = "Curiosity Support"             # texte utilisateur : identifiants des objets d'origine
 ROLE = "plante"                           # rôle des sujets dans la modulation
 PROVENANCE = "Curiosity"
-VERSION = "veg1+" + V.VERSION
+VERSION = "veg2+" + V.VERSION
 MAX_SUJETS = 20000
 
 # Ce que la modulation peut faire varier, avec les bornes et le pas par défaut du générateur.
@@ -51,6 +54,7 @@ BORNES = {"hauteur": (0.3, 2.5, 0.0), "densite": (0.0, 3.0, 0.0), "courbure": (0
           "echelle": (0.2, 3.0, 0.0)}   # garde-fous, quoi que l'utilisateur règle dans le branchement
 NIVEAUX = [d for d, _l in V.DETAILS]   # niveau de détail modulé : 1 silhouette, 2 intermédiaire, 3 complet
 STATS = {}   # nom de bloc -> (faces, secondes) des variantes générées dans cette session
+RAYONS = {}  # nom de bloc -> rayon réel de la variante, en mètres (le plus loin de son pied, vu de dessus)
 
 
 # ----------------------------------------------------------------------------
@@ -162,6 +166,8 @@ def variantes(doc, cle, detail="intermediaire", nombre=4, graine=1, courbure=1.0
         if idx < 0:
             continue
         STATS[nom] = (m.nb_faces(), time.time() - t0)
+        m.mesurer()
+        RAYONS[nom] = m.rayon
         out.append(doc.InstanceDefinitions[idx])
     return out
 
@@ -170,6 +176,22 @@ def sources(doc, cle, detail="intermediaire", nombre=4, graine=1, courbure=1.0, 
     """Sources au format de gdl_repartition (« bloc:<nom> ») des variantes d'une essence : ce que
     l'outil de semis de la branche dispositions peut poser tel quel."""
     return ["bloc:" + d.Name for d in variantes(doc, cle, detail, nombre, graine, courbure, feuillage, saison)]
+
+
+def rayon_bloc(d, k):
+    """Rayon réel d'une variante (mètres) : son sommet le plus loin du pied, vu de dessus. L'envergure
+    déclarée de l'essence est un ordre de grandeur ; des brins retombants la dépassent."""
+    if d.Name not in RAYONS:
+        r = 0.0
+        for o in d.GetObjects():
+            g = o.Geometry
+            if isinstance(g, rg.Mesh):
+                for q in g.Vertices:
+                    c = q.X * q.X + q.Y * q.Y
+                    if c > r:
+                        r = c
+        RAYONS[d.Name] = math.sqrt(r) / k
+    return RAYONS[d.Name]
 
 
 def purger(doc):
@@ -440,12 +462,96 @@ def _mesh_de(geo):
     return None
 
 
+def _texte(x):
+    return type(x).__name__ in ("str", "unicode")
+
+
+def lien(x):
+    """Support désigné -> (identifiant ou objet, face ou None). Accepte un identifiant, un objet,
+    (identifiant, face) ou le texte mémorisé « id|face » (le format de gdl_disposer.ecrire_lien)."""
+    if isinstance(x, (tuple, list)) and len(x) == 2:
+        return x[0], (None if x[1] is None else int(x[1]))
+    if _texte(x):
+        a, f = x.strip(), None
+        if "|" in a:
+            a, b = a.split("|", 1)
+            try:
+                f = int(b)
+            except ValueError:
+                f = None
+        return rs.coerceguid(a.strip()), f
+    return x, None
+
+
+def ecrire_lien(x):
+    oid, face = lien(x)
+    oid = oid.Id if isinstance(oid, rdo.RhinoObject) else oid
+    return "%s|%d" % (oid, face) if face is not None else str(oid)
+
+
+def _boucle(pts, k):
+    """Contour fermé vu de dessus, en mètres, 600 sommets au plus ; None s'il est dégénéré."""
+    out = []
+    for q in pts:
+        c = [round(q.X / k, 4), round(q.Y / k, 4)]
+        if not out or c != out[-1]:
+            out.append(c)
+    if len(out) > 1 and out[0] == out[-1]:
+        out.pop()
+    if len(out) > 600:
+        out = out[::int(math.ceil(len(out) / 600.0))]
+    if len(out) < 3 or S.E.aire(out) < 1e-8:
+        return None
+    return out
+
+
+def _contours(geo, mesh, k, aire):
+    """Contour d'une surface vue de dessus : le bord et les trous, [[x, y], ...] par boucle, en
+    mètres. Une surface seule donne ses bords exacts ; une polysurface, un volume ou un maillage,
+    la silhouette de son maillage. Rien si le contour ne se lit pas (aire : celle relevée par la
+    grille, pour écarter un contour qui n'est pas celui de la surface vue de dessus)."""
+    def bon(bords):
+        return bool(bords) and S.Zone(bords).aire() >= 0.6 * aire
+
+    try:
+        if isinstance(geo, rg.Surface):
+            geo = geo.ToBrep()
+        if isinstance(geo, rg.Brep) and geo.Faces.Count == 1:
+            bords = []
+            for boucle in geo.Faces[0].Loops:
+                if boucle.LoopType not in (rg.BrepLoopType.Outer, rg.BrepLoopType.Inner):
+                    continue
+                c = boucle.To3dCurve()
+                if c is None:
+                    bords = []
+                    break
+                ok, pl = c.TryGetPolyline()
+                if not ok:
+                    plc = c.ToPolyline(0.005 * k, math.radians(5.0), 0.0, 0.0)
+                    ok, pl = plc.TryGetPolyline() if plc is not None else (False, None)
+                b = _boucle([pl[i] for i in range(pl.Count)], k) if ok else None
+                if b is not None:
+                    bords.append(b)
+            if bon(bords):
+                return bords
+        if mesh is not None and mesh.Faces.Count <= 200000:
+            bords = [_boucle([pl[i] for i in range(pl.Count)], k) for pl in (mesh.GetOutlines(rg.Plane.WorldXY) or [])]
+            bords = [b for b in bords if b is not None]
+            if bon(bords):
+                return bords
+    except Exception as ex:
+        print("Végétation : contour de la surface illisible (%s) ; le rectangle englobant sert d'emprise." % ex)
+    return []
+
+
 def lire_supports(doc, ids):
-    """Objets Rhino -> (supports en mètres, refus expliqués)."""
+    """Objets Rhino -> (supports en mètres, refus expliqués). Un élément de ids : un identifiant, un
+    objet, ou (identifiant, face) pour une face seule d'une polysurface ou d'un volume."""
     k = core.unit_factor(doc)
     supports, refus, points = [], [], []
     for oid in ids:
-        obj = doc.Objects.FindId(oid) if not isinstance(oid, rdo.RhinoObject) else oid
+        oid, face = lien(oid)
+        obj = (doc.Objects.FindId(oid) if oid is not None else None) if not isinstance(oid, rdo.RhinoObject) else oid
         if obj is None:
             refus.append("objet introuvable dans le document : effacé, ou désigné dans un autre document ouvert")
             continue
@@ -474,13 +580,28 @@ def lire_supports(doc, ids):
             supports.append({"type": "ligne", "ferme": 1 if ferme else 0, "id": str(obj.Id),
                              "pts": [[round(p.X / k, 5), round(p.Y / k, 5), round(p.Z / k, 5)] for p in pts]})
         else:
+            if face is not None:
+                b = geo if isinstance(geo, rg.Brep) else (geo.ToBrep() if isinstance(geo, rg.Surface) else None)
+                if b is None or face < 0 or face >= b.Faces.Count:
+                    refus.append("la face désignée n'existe plus sur cet objet : la désigner de nouveau")
+                    continue
+                if b.Faces.Count > 1:
+                    geo = b.Faces[face].DuplicateFace(False)
+                else:
+                    face = None
             m = _mesh_de(geo)
             g = _grille(m, k) if m is not None else None
             if g is None:
-                refus.append("surface verticale ou vide : rien à planter vu de dessus"
+                refus.append(("face verticale ou vide : rien à planter vu de dessus (désigner une face tournée vers "
+                              "le haut)" if face is not None else "surface verticale ou vide : rien à planter vu de dessus")
                              if m is not None else "objet qui n'est ni un point, ni une courbe, ni une surface")
                 continue
             g["type"], g["id"] = "surface", str(obj.Id)
+            if face is not None:
+                g["face"] = int(face)
+            bords = _contours(geo, m, k, S.aire_grille(g))
+            if bords:
+                g["bords"] = bords
             supports.append(g)
     if points:
         supports.insert(0, {"type": "points", "pts": points})
@@ -503,6 +624,8 @@ def _deplacer(supports, o):
         if s["type"] == "surface":
             s["x0"], s["y0"] = round(s["x0"] - o[0], 5), round(s["y0"] - o[1], 5)
             s["z"] = [None if v is None else round(v - o[2], 4) for v in s["z"]]
+            if s.get("bords"):
+                s["bords"] = [[[round(q[0] - o[0], 4), round(q[1] - o[1], 4)] for q in b] for b in s["bords"]]
         else:
             s["pts"] = [[round(p[0] - o[0], 5), round(p[1] - o[1], 5), round(p[2] - o[2], 5)] for p in s["pts"]]
         out.append(s)
@@ -520,8 +643,10 @@ def _borne(param, x, lim):
     return x
 
 
-def positions(values):
-    """[(x, y, z, u, v)] des sujets (mètres, repère de la plantation), selon les supports."""
+def positions(values, rayons=None, parts=None):
+    """[(x, y, z, u, v, type, bord)] des sujets (mètres, repère de la plantation), selon les supports.
+    rayons, parts : rayon à tenir du bord et proportion de chaque essence du mélange (massifs) ;
+    type : essence tirée par le semis, bord : distance au bord de l'emprise (None hors massif)."""
     graine = int(values.get("graine") or 0) * 31 + 7
     loi = M.loi(values)
     lim = BORNES["densite"]
@@ -540,12 +665,12 @@ def positions(values):
         if s["type"] == "points":
             n = len(s["pts"])
             for i, p in enumerate(s["pts"]):
-                out.append((p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0))
+                out.append((p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0, None, None))
         elif s["type"] == "ligne":
             if s.get("ferme") and (values.get("ferme") or "massif") == "massif":
                 z = sum(p[2] for p in s["pts"]) / float(len(s["pts"]))
                 out.extend(S.massif(s["pts"], densite, dmin, graine + ns, facteur if module else None,
-                                    _f(values, "marge", 0.0), None, z))
+                                    _f(values, "marge", 0.0), None, z, rayons, parts))
             else:
                 pts = list(s["pts"]) + ([s["pts"][0]] if s.get("ferme") else [])
                 al = S.le_long(pts, entraxe, (lambda u, p: facteur(u, 0.0, p)) if module else None)
@@ -553,7 +678,8 @@ def positions(values):
                     al = al[:-1]   # contour fermé : le dernier sujet retomberait sur le premier
                 out.extend(al)
         else:
-            out.extend(S.sur_grille(s, densite, dmin, graine + ns, facteur if module else None))
+            out.extend(S.sur_grille(s, densite, dmin, graine + ns, facteur if module else None,
+                                    _f(values, "marge", 0.0), rayons, parts))
         if len(out) > MAX_SUJETS:
             print("Végétation : plus de %d sujets, plantation arrêtée là (baisser la densité)." % MAX_SUJETS)
             return out[:MAX_SUJETS]
@@ -587,8 +713,18 @@ def planter(doc, values):
     niveau0 = NIVEAUX.index(detail) + 1 if detail in NIVEAUX else 2
     avant = set(STATS)
     out = []
-    for i, (x, y, z, u, v) in enumerate(positions(values)):
-        ic = S.choisir([p for _c, p in melange], rnd)
+    # rien ne dépasse d'un massif : une touffe reste à son rayon réel du bord ; un arbre ou un
+    # arbuste y a son pied (rayon nul), sa couronne peut le déborder
+    proportions = [p for _c, p in melange]
+    rayons = []
+    for cle_m, _p in melange:
+        r = 0.0
+        if V.ESPECES[cle_m]["genre"] == "touffe":
+            r = max([rayon_bloc(d, k) for d in defs(cle_m, courbure0, NIVEAUX[niveau0 - 1])] or [0.0]) * rapport
+        rayons.append(r)
+    reduits = 0
+    for i, (x, y, z, u, v, tp, bord) in enumerate(positions(values, rayons, proportions)):
+        ic = tp if tp is not None else S.choisir(proportions, rnd)
         cle = melange[ic][0]
         nominal = V.ESPECES[cle]["hauteur"]
         h0 = nominal * rapport
@@ -618,6 +754,15 @@ def planter(doc, values):
         if not ds:
             continue
         d = ds[int(rnd.random() * len(ds)) % len(ds)]
+        if bord is not None and V.ESPECES[cle]["genre"] == "touffe":
+            # dernier garde-fou, quelles que soient la variante, la variation de taille et la modulation
+            r = rayon_bloc(d, k) * ech
+            if r > bord:
+                if bord < 0.2 * r:
+                    continue
+                if bord < 0.8 * r:
+                    reduits += 1
+                ech *= bord / r
         xf = core.xf_mul(rg.Transform.Translation(x * k, y * k, z * k),
                          rg.Transform.Rotation(rot, rg.Vector3d.ZAxis, rg.Point3d.Origin),
                          rg.Transform.Scale(rg.Point3d.Origin, ech))
@@ -627,7 +772,7 @@ def planter(doc, values):
     bilan = {"sujets": len(out), "blocs": len(noms), "essences": len(set(c[0] for c in blocs)),
              "faces_bloc": max([_faces(doc, n) for n in noms] or [0]),
              "generes": len(nouveaux), "temps_generation": sum(t for _f_, t in nouveaux),
-             "temps": time.time() - t0, "bornes": M.message_bornes()}
+             "temps": time.time() - t0, "bornes": M.message_bornes(), "reduits": reduits}
     return out, bilan
 
 
@@ -650,6 +795,9 @@ def annoncer(bilan):
              "s" if bilan["essences"] > 1 else "", bilan["blocs"], "s" if bilan["blocs"] > 1 else "",
              bilan["faces_bloc"], bilan["generes"], "s" if bilan["generes"] > 1 else "",
              "s" if bilan["generes"] > 1 else "", bilan["temps_generation"], bilan["temps"]))
+    if bilan.get("reduits"):
+        print("Végétation : emprise étroite pour cette essence, %d sujet%s réduit%s pour ne pas en dépasser."
+              % (bilan["reduits"], "s" if bilan["reduits"] > 1 else "", "s" if bilan["reduits"] > 1 else ""))
     if bilan["bornes"]:
         print(bilan["bornes"])
 
@@ -680,7 +828,7 @@ def poser(doc, spec_, values, origine, ids=()):
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
     if ids:
-        attr.SetUserString(SUPPORT, ",".join(str(i) for i in ids))
+        attr.SetUserString(SUPPORT, ",".join(ecrire_lien(i) for i in ids))
     oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k),
                                         attr)
     if bilan:
@@ -692,17 +840,58 @@ def poser(doc, spec_, values, origine, ids=()):
 FILTRE = None
 
 
-def _filtre():
-    f = rs.filter
-    return f.point | f.curve | f.surface | f.polysurface | f.mesh | getattr(f, "extrusion", 0)
+INVITE = ("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces (massif) ; "
+          "sur un volume, cliquez la face à planter")
+ADMIS = (rg.Point, rg.Curve, rg.Brep, rg.Surface, rg.Mesh)
+
+
+def designer(doc):
+    """Supports désignés par l'utilisateur : [(identifiant, face ou None)].
+    Des objets déjà sélectionnés sont pris entiers. Sinon on clique : sur un volume fermé, c'est la
+    face cliquée qui est prise (comme pour la disposition dans une emprise, gdl_disposer.designer) ;
+    une surface seule, un maillage ou une polysurface ouverte (terrain en plusieurs nappes) sont
+    pris entiers. Pour planter tout un volume vu de dessus, le sélectionner avant la commande."""
+    import Rhino.Input.Custom as ric
+    pre = [o for o in doc.Objects.GetSelectedObjects(False, False) if isinstance(o.Geometry, ADMIS)]
+    if pre:
+        return [(o.Id, None) for o in pre]
+    go = ric.GetObject()
+    go.SetCommandPrompt(INVITE)
+    go.GeometryFilter = rdo.ObjectType.Point | rdo.ObjectType.Curve | rdo.ObjectType.Surface | rdo.ObjectType.Mesh
+    go.SubObjectSelect = True
+    go.GroupSelect = True
+    go.EnablePreSelect(True, True)
+    go.DeselectAllBeforePostSelect = False
+    if go.GetMultiple(1, 0) != Rhino.Input.GetResult.Object:
+        return []
+    out = []
+    for i in range(go.ObjectCount):
+        ref = go.Object(i)
+        obj = doc.Objects.FindId(ref.ObjectId)
+        if obj is None:
+            continue
+        geo, face = obj.Geometry, None
+        try:
+            ci = ref.GeometryComponentIndex
+            if ci.ComponentIndexType == rg.ComponentIndexType.BrepFace and ci.Index >= 0:
+                face = int(ci.Index)
+        except Exception:
+            face = None
+        if face is not None:
+            b = geo if isinstance(geo, rg.Brep) else (geo.ToBrep() if isinstance(geo, rg.Surface) else None)
+            if b is None or b.Faces.Count < 2 or not b.IsSolid:
+                face = None
+        if (obj.Id, face) not in out:
+            out.append((obj.Id, face))
+    return out
 
 
 def creer(spec_, cid=None, values=None):
     """Nouvelle plantation : on choisit la géométrie existante (déjà sélectionnée, ou à désigner),
-    puis les réglages."""
+    puis les réglages. cid : support déjà désigné, ou leur liste — un identifiant, ou (identifiant,
+    face) pour une face seule d'un volume."""
     doc = sc.doc
-    ids = [cid] if cid else rs.GetObjects("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces "
-                        "(massif)", _filtre(), preselect=True)
+    ids = (cid if isinstance(cid, list) else [cid]) if cid else designer(doc)
     if not ids:
         print("Végétation : rien à planter. Tracez d'abord un point, une courbe ou une surface, puis relancez "
               "la commande et désignez-les.")
@@ -737,11 +926,11 @@ def modifier(oid, choisir_type=None):
     base.update(cur)
     k = core.unit_factor(doc)
     xf = obj.InstanceXform
-    ids = [i for i in (obj.Attributes.GetUserString(SUPPORT) or "").split(",") if i]
-    origines = [doc.Objects.FindId(rs.coerceguid(i)) for i in ids]
-    if origines and all(o is not None for o in origines):
+    ids = [lien(i) for i in (obj.Attributes.GetUserString(SUPPORT) or "").split(",") if i.strip()]
+    origines = [(doc.Objects.FindId(i) if i is not None else None, f) for i, f in ids]
+    if origines and all(o is not None for o, _f in origines):
         supports, _refus = lire_supports(doc, origines)
-        if supports:
+        if supports and len(_refus) == 0:
             o = _origine(supports)
             base["supports"] = _deplacer(supports, o)
             xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)

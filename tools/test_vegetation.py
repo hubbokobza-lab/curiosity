@@ -67,6 +67,85 @@ def controle():
     rel = S.sur_grille(g, 1.0, 0.3, 5)
     assert len(rel) > 60 and all(abs(p[2] - 0.1 * p[0]) < 1e-6 for p in rel), len(rel)
     assert not [p for p in rel if p[0] < 1 and p[1] < 1]
+    # rien ne dépasse de l'emprise : chaque sujet est à son rayon du bord au moins (buis et pelouse
+    # par défaut : 4,44 sujets par m², 0,27 m, rayons réels 0,32 et 0,38 m)
+    for r, W, H in ((0.32, 5.0, 3.0), (0.38, 6.0, 4.0)):
+        rect = [(0, 0, 0), (W, 0, 0), (W, H, 0), (0, H, 0)]
+        for graine in (38, 69, 100):
+            m = S.massif(rect, 4.44, 0.27, graine, None, 0.0, None, 0.0, [r])
+            assert abs(len(m) - 4.44 * W * H) <= 2, len(m)
+            for q in m:
+                d = min(q[0], q[1], W - q[0], H - q[1])
+                assert d >= r - 1e-6 and abs(q[6] - d) < 1e-6 and q[5] == 0, (q, d)
+            # le bord est garni : à 10 cm du contour, chacun des quatre côtés est couvert à 90 % au moins
+            # (l'ancien semis, tiré au hasard, en laissait jusqu'au tiers nu)
+            for cote in range(4):
+                vus = 0
+                for i in range(200):
+                    t = 0.1 + (i + 0.5) / 200.0 * ((W if cote % 2 == 0 else H) - 0.2)
+                    x, y = ((t, 0.1), (W - 0.1, t), (t, H - 0.1), (0.1, t))[cote]
+                    if [1 for q in m if (q[0] - x) ** 2 + (q[1] - y) ** 2 <= r * r]:
+                        vus += 1
+                assert vus >= 180, (r, graine, cote, vus)
+    # contour courbe (plus de 24 sommets : interrogé par cases) avec un trou : ni dehors, ni dans le
+    # trou, ni à moins de son rayon de l'un ou de l'autre
+    c = [(20 + 15 * math.cos(2 * math.pi * i / 240), 12 + 9 * math.sin(2 * math.pi * i / 240)) for i in range(240)]
+    trou = [(20 + 3 * math.cos(2 * math.pi * i / 48), 12 + 3 * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    zone = S.Zone([c, trou])
+    assert abs(zone.aire() - (math.pi * 15 * 9 - math.pi * 9)) < 1.0, zone.aire()
+    assert zone.dedans(10, 12) and not zone.dedans(20, 12) and not zone.dedans(0, 0)
+    m = S.semer([c, trou], 1.0, 0.3, 4, None, 0.0, None, 0.0, [0.38])
+    assert len(m) > 350, len(m)
+    for q in m:
+        assert zone.dedans(q[0], q[1]) and zone.bord(q[0], q[1]) >= 0.38 - 1e-6, q
+        assert q[6] <= zone.bord(q[0], q[1]) + 1e-6       # la distance rendue ne surestime jamais
+    assert len([q for q in m if 3.3 < math.hypot(q[0] - 20, q[1] - 12) < 3.5]) > 20   # le tour du trou est garni
+    # emprise trop étroite pour le rayon : des sujets quand même, à 35 % du rayon au moins (à réduire à la pose)
+    m = S.massif([(0, 0), (8, 0), (8, 0.5), (0, 0.5)], 4.44, 0.27, 5, None, 0.0, None, 0.0, [0.38])
+    assert len(m) >= 10 and min(q[6] for q in m) >= 0.35 * 0.38 - 1e-6, len(m)
+    # mélange : chaque essence à son rayon du bord, dans ses proportions ; un arbre (rayon nul) y a son
+    # pied seulement, et ne va pas dans le rang de bordure
+    m = S.massif(carre, 2.0, 0.3, 5, None, 0.0, None, 0.0, [0.3, 1.0, 0.0], [50, 20, 30])
+    assert [len([q for q in m if q[5] == t]) for t in (0, 1, 2)] == [100, 40, 60], len(m)
+    assert min(q[6] for q in m if q[5] == 0) >= 0.3 - 1e-6 and min(q[6] for q in m if q[5] == 1) >= 1.0 - 1e-6
+    assert len([q for q in m if q[5] == 2 and q[6] < 0.3]) < 30
+    # relief avec le contour de la surface : dans une maille à cheval sur le bord, l'altitude vient
+    # des coins relevés ; on plante jusqu'au contour, pas au-delà
+    g2 = dict(g, bords=[[(0.6, 0.6), (10, 0.6), (10, 10), (0.6, 10)]])
+    rel = S.sur_grille(g2, 1.0, 0.3, 5, None, 0.0, [0.2])
+    assert len(rel) >= 80 and all(q[0] >= 0.8 - 1e-6 and q[1] >= 0.8 - 1e-6 for q in rel), len(rel)
+    assert [q for q in rel if q[0] < 1 and q[1] < 1] and all(abs(q[2] - 0.1 * q[0]) < 0.06 for q in rel)
+    assert S.altitude_grille(g, 0.5, 0.5) is None and abs(S.altitude_grille(g, 0.5, 0.5, True) - 0.0667) < 0.01
+
+    # la pose rejouée sur les vrais maillages (ce que fait gdl_vegetation.planter : variante au hasard,
+    # rotation, taille variée de 15 %, puis sujet réduit s'il dépasserait) : aucun sommet hors du
+    # contour, alors que le rayon réel d'une touffe dépasse l'envergure déclarée
+    import random
+    for cle, W, H in (("buis", 5.0, 3.0), ("pelouse", 6.0, 4.0)):
+        formes = []
+        for i in range(4):
+            m = V.generer(cle, "intermediaire", 1, i)
+            m.mesurer()
+            formes.append(([q for mat in m.ordre for q in m.parts[mat][0]], m.rayon))
+        r = max(f[1] for f in formes)
+        assert r >= V.ESPECES[cle]["envergure"] / 2.0, (cle, r)
+        rnd = random.Random(7)
+        pire, sujets = 0.0, 0
+        for (x, y, _z, _u, _v, _t, bord) in S.massif([(0, 0), (W, 0), (W, H), (0, H)], 4.44, 0.27, 38, None, 0.0,
+                                                     None, 0.0, [r]):
+            ech, rot = 1.0 + 0.15 * (2 * rnd.random() - 1), 2 * math.pi * rnd.random()
+            som, rv = formes[int(rnd.random() * 4) % 4]
+            if rv * ech > bord:
+                ech = bord / rv
+            co, si = math.cos(rot), math.sin(rot)
+            sujets += 1
+            for q in som:
+                px, py = x + ech * (co * q[0] - si * q[1]), y + ech * (si * q[0] + co * q[1])
+                pire = max(pire, -px, -py, px - W, py - H)
+        assert sujets > 60 and pire <= 1e-6, (cle, sujets, pire)
+        print("%s en massif de %g x %g m : %d sujets, rayon réel %.2f m (déclaré %.2f), dépassement %.4f m"
+              % (cle, W, H, sujets, r, V.ESPECES[cle]["envergure"] / 2.0, max(0.0, pire)))
+
     # les six familles ont chacune des essences, et toute essence a sa famille
     for fam, _lab in V.FAMILLES:
         assert V.de_famille(fam), fam

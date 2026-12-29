@@ -190,13 +190,38 @@ commande.
 | courbe ouverte | un alignement, à l'écart réglé (ajusté pour tomber juste aux deux bouts) |
 | courbe fermée | un massif à l'intérieur (ou un alignement sur le contour, au choix) |
 | surface, polysurface, maillage | un massif qui suit le relief |
+| face d'un volume (on la clique) | un massif sur cette face seule |
 
 Plusieurs objets de natures différentes peuvent être sélectionnés ensemble : une seule plantation.
 Refus expliqués dans la ligne de commande : courbe de longueur nulle, surface verticale ou vide,
 objet d'une autre nature.
 
-Une surface est relevée vue de dessus en une grille d'altitudes (56 pas sur le grand côté) : les
-trous et les bords découpés sont respectés à un pas de grille près.
+Une surface est relevée vue de dessus en une grille d'altitudes (56 pas sur le grand côté), qui
+donne le relief. Son contour (le bord et les trous) est lu à part, exactement : les bords de la
+surface si elle est seule, la silhouette de son maillage pour une polysurface, un volume ou un
+maillage. C'est ce contour qui dit où planter. S'il ne se lit pas, le rectangle de la grille sert
+d'emprise, comme avant le 29/12.
+
+**Face d'un volume.** Quand la commande demande où planter, un clic sur un volume fermé prend la
+face cliquée, pas le volume : le dessus d'une dalle, d'une jardinière, d'un socle. C'est la
+convention de la disposition dans une emprise (`gdl_disposer.designer`), et le lien mémorisé a le
+même format (`identifiant|face`). Un volume sélectionné avant de lancer la commande est pris en
+entier, vu de dessus, comme avant. Une surface seule, un maillage ou une polysurface ouverte (un
+terrain en plusieurs nappes) sont toujours pris entiers. Une face verticale est refusée avec un
+message. Par script : `curiosity.poser("vegetation:pelouse", volume, face=n)`.
+
+**Rien ne dépasse d'un massif** (courbe fermée, surface ou face). Une touffe (herbes, vivaces, buis,
+hortensia) reste à son rayon du bord. Le rayon est mesuré sur les blocs des variantes, pas pris à
+l'envergure déclarée, que des brins retombants dépassent (pelouse : 0,38 m pour 0,30 déclaré). Un
+arbre ou un arbuste a son pied dans l'emprise, sa couronne peut la déborder. À la pose, un dernier
+contrôle réduit le sujet qui dépasserait malgré tout (variation de taille, essence ou échelle
+modulées). Dans une emprise plus étroite que la touffe, les sujets sont réduits et la ligne de
+commande le dit.
+
+**Le bord est garni.** Le semis pose d'abord un rang le long du contour et des trous, un sujet dans
+chaque angle, puis remplit l'intérieur en choisissant chaque fois, parmi quelques points tirés au
+hasard, le plus éloigné des sujets déjà posés. Le nombre de sujets reste celui de la densité réglée.
+Le « retrait depuis le bord » des réglages avancés s'applique aussi aux surfaces.
 
 **Mise à jour après coup.** La plantation garde ses réglages (texte utilisateur `GDL_PARAMS`, comme
 tous les objets Curiosity) et les identifiants de ses objets d'origine (`Curiosity Support`). Quand
@@ -314,6 +339,10 @@ courbure 0 à 2, échelle 0,2 à 3.
    la courbe, puis on génère »), et il sert aussi au garde-corps, qui désigne déjà sa courbe avec
    la présélection. À faire reprendre par les autres branches si le coordinateur le valide.
 
+`rhino/curiosity.py` (29/12) : `_poser_vegetation` passe les objets d'entrée à `creer` au lieu de
+répondre à une question de la commande (la désignation ne passe plus par `rs.GetObjects`), et
+l'outil `vegetation` accepte `face=n`, comme `emprise`.
+
 ## État au 08/12
 
 ### (a) Ce qui marche
@@ -365,6 +394,33 @@ Le rapport est de 8,6 sur le remplissage seul et de 3,6 sur une pose, où le cal
 aussi (1,5 s pour les 84 plantes de la première ligne). Avant la correction, la pose « en bloc »
 prenait 2,2 s comme la voie lente. Non essayé : Rhino 7 (IronPython), Rhino 8, Windows.
 
+### Bord des massifs, débord et face d'un volume (29/12)
+
+La campagne « comme un utilisateur » avait vu un massif de buis au bord nu et une pelouse qui
+débordait de sa surface de 20 à 40 cm. Les deux venaient du semis : des points tirés au hasard, sans
+égard pour le rayon des sujets, donc des centres jusque sur le contour et des plages vides là où le
+hasard n'avait rien tiré. Mesure hors Rhino, pose rejouée sur les vrais maillages (sommets des
+touffes), buis sur 5 × 3 m et pelouse sur 6 × 4 m, réglages par défaut, trois tirages :
+
+| | Avant | Après |
+|---|---|---|
+| Dépassement du contour | 0,33 à 0,40 m | 0 |
+| Bord garni, à 10 cm du contour | 85 à 93 % | 97 à 100 % |
+| Plus longue plage nue le long du bord | 0,45 à 1,50 m | 0,05 à 0,20 m |
+| Nombre de sujets | 67 et 107 | 67 et 107 |
+
+Temps du semis seul : 4 440 touffes sur 1 000 m² en 0,2 s, 17 760 sur 4 000 m² en 0,6 s, 1 758 dans
+une ellipse de 240 sommets avec un trou en 1,6 s (Python 3 du poste, hors Rhino).
+
+Une plantation posée avant garde son dessin tant qu'on ne rouvre pas ses réglages ; rouverte, elle
+est replantée avec le nouveau semis (le tirage change).
+
+**Vérifié par script hors Rhino seulement** (`tools/test_vegetation.py`). **Pas encore vu dans
+Rhino** : la lecture du contour d'une surface et d'une face, la mesure du rayon sur les blocs, le
+clic sur la face d'un volume. `tools/rhino_revue_vegetation_3.py` est prêt pour les trois premiers
+points (il mesure les sommets posés, écrit `journal3_<moteur>.txt` et quatre captures, puis retire
+ce qu'il a créé, par identifiants) ; le clic se vérifie à la main.
+
 ### (b) Défauts vus et ce qui reste
 
 - **Semis de l'outil commun, réglage « éléments sans contact » (coché par défaut)** : le plus grand
@@ -376,6 +432,12 @@ prenait 2,2 s comme la voie lente. Non essayé : Rhino 7 (IronPython), Rhino 8, 
   déclarée est la hauteur nominale de l'essence) : hosta 1,01 m pour 0,55 (hampes florales),
   miscanthus 2,39 pour 1,70, prairie 0,66 pour 0,45, chêne 15,6 pour 14. L'encombrement au sol sert seul
   au semis ; à recaler si l'outil commun se met à lire la hauteur.
+- **Envergure déclarée et rayon réel diffèrent** aussi (29/12) : chêne 8,8 m de rayon pour 6 déclarés,
+  laurier-tin 1,6 pour 0,9, miscanthus 1,4 pour 0,6, stipa 0,7 pour 0,25. Le massif du générateur
+  mesure maintenant le rayon réel des touffes ; `DISPOSABLES` déclare toujours l'envergure nominale à
+  l'outil commun, et les valeurs par défaut (densité, distance) en sont tirées.
+- Un arbuste bas (laurier-tin) est traité comme un arbre : son pied seul est tenu dans l'emprise.
+- Mur végétal : une face verticale est refusée, la plantation se fait vue de dessus.
 - Pots, jarres, jardinières (profil de révolution réutilisable) et plantes d'intérieur : **pas commencé**.
 - Lien avec l'Historique de Rhino, vignettes dans le sélecteur, matériaux de rendu.
 
