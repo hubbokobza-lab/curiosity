@@ -214,6 +214,27 @@ def _sweep(profile, path_pts):
     return [_cap(b) for b in res] if res else []
 
 
+def _tube_rond(sections):
+    """Tube rond coudé, calculé par garde_corps_pieces.coudes : une face par tronçon. None si Rhino ne le ferme pas."""
+    ronds = []
+    for c, u, v in sections:
+        t = rg.Transform.Identity
+        for i in range(3):
+            t[i, 0], t[i, 1], t[i, 3] = u[i], v[i], c[i]
+        n = rg.Vector3d.CrossProduct(rg.Vector3d(*u), rg.Vector3d(*v))
+        t[0, 2], t[1, 2], t[2, 2] = n.X, n.Y, n.Z
+        rond = rg.Circle(rg.Plane.WorldXY, 1.0).ToNurbsCurve()
+        if not rond.Transform(t):
+            return None
+        ronds.append(rond)
+    faces = [rg.NurbsSurface.CreateRuledSurface(a, b) for a, b in zip(ronds, ronds[1:])]
+    if any(f is None for f in faces):
+        return None
+    res = rg.Brep.JoinBreps([f.ToBrep() for f in faces], TOL)
+    b = _cap(res[0]) if res and len(res) == 1 else None
+    return b if b is not None and b.IsValid and b.IsSolid else None
+
+
 def _texte(p):
     """Texte 3D : contours des lettres (police du style), mis à la hauteur voulue et extrudés selon z."""
     import Rhino
@@ -310,8 +331,9 @@ def shape_to_geometry(s):
                     out.append(b)
     elif k == "tube":
         path = [rg.Point3d(x, y, z) for (x, y, z, _a) in p["path"]][1:-1]
+        rond = _tube_rond(p["sections"]) if p.get("sections") else None
         for c in s.contours:
-            out.extend(_sweep(c, path))
+            out.extend([rond] if rond is not None else _sweep(c, path))
     elif k == "sweep":
         crvs = []
         n = max(1, len(p["path"]) - 1)

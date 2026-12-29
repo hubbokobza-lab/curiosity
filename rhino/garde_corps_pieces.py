@@ -3,8 +3,8 @@
 
 GDL décrit un rond par un polygone de 36 côtés. Converti tel quel, un poteau rond devient 36 bandes planes très étroites,
 que le maillage de rendu recoupe en travers tous les deux à trois centimètres : plus de mille faces par barreau.
-    alleger(forme)   la même forme : tube rond droit -> cylindre, demi-cercle tourné -> sphère, contour d'un tube
-                     simplifié à TOLERANCE près
+    alleger(forme)   la même forme : tube rond droit -> cylindre, tube rond coudé -> ses sections (voir coudes),
+                     demi-cercle tourné -> sphère, contour d'un tube simplifié à TOLERANCE près
     cle(forme)       ce qui distingue une forme, sa position mise à part ; deux ornements identiques, même clé
 Les formes sont celles de gdl/scene.py ; aucune n'est modifiée, alleger() en rend une nouvelle ou la forme reçue."""
 from __future__ import division, print_function, absolute_import
@@ -161,10 +161,51 @@ def alleger(s, echelle=1.0, rigide=True):
             o = [ch[0][i] + c[0] * x[i] + c[1] * y[i] for i in range(3)]
             m = _mul(s.matrix, (x[0], y[0], t[0], o[0], x[1], y[1], t[1], o[1], x[2], y[2], t[2], o[2], 0.0, 0.0, 0.0, 1.0))
             return _copie(s, kind="cylind", matrix=m, params={"r": c[2], "h": L}, contours=[])
+        if c and len(ch) > 2 and rigide:
+            sections = coudes(ch, c)
+            if sections:
+                return _copie(s, params=dict(s.params, sections=sections))
         k = echelle * max(_echelles(s.matrix))
         if k > 0:
             return _copie(s, contours=[simplifier(s.contours[0], TOLERANCE / k)])
     return s
+
+
+def coudes(chemin, cercle):
+    """Sections d'un tube rond le long d'une ligne brisée : [(centre, u, v)], un point de la section étant
+    centre + cos(a) u + sin(a) v. À chaque sommet la section est dans le plan d'onglet ; entre deux, le tube est un
+    cylindre exact. None si ce n'est pas possible : ligne fermée, coude trop serré, tube qui changerait de place autour
+    de la ligne (elle monte et tourne à la fois)."""
+    if max(abs(a - b) for a, b in zip(chemin[0], chemin[-1])) < 1e-4:
+        return None
+    scal = lambda a, b: sum(x * y for x, y in zip(a, b))
+    cx, cy, r = cercle
+    reperes = [_repere_tube(p, q) for p, q in zip(chemin, chemin[1:])]
+    x, y, axe, _L = reperes[0]
+    centre = [chemin[0][i] + cx * x[i] + cy * y[i] for i in range(3)]
+    u, v = [r * c for c in x], [r * c for c in y]
+    out = [(tuple(centre), tuple(u), tuple(v))]
+    for k, (x, y, axe, _L) in enumerate(reperes):
+        p = chemin[k + 1]
+        suivant = reperes[k + 1][2] if k + 1 < len(reperes) else axe
+        n = [a + b for a, b in zip(axe, suivant)]                  # normale du plan d'onglet
+        d = scal(axe, n)
+        if d < 0.6:                                                 # angle de plus de 135 degrés
+            return None
+        # l'axe du tube doit rester à la même place par rapport à la ligne, tronçon après tronçon
+        w = [centre[i] - chemin[k][i] - cx * x[i] - cy * y[i] for i in range(3)]
+        a = scal(w, axe)
+        if math.sqrt(sum((w[i] - a * axe[i]) ** 2 for i in range(3))) > TOLERANCE:
+            return None
+        glisse = lambda q, o: [q[i] + axe[i] * scal([o[j] - q[j] for j in range(3)], n) / d for i in range(3)]
+        c2, u2, v2 = glisse(centre, p), glisse(u, (0, 0, 0)), glisse(v, (0, 0, 0))
+        # le tronçon doit avancer partout, même au creux du coude
+        if scal([c2[i] - centre[i] for i in range(3)], axe) <= math.hypot(
+                scal([u2[i] - u[i] for i in range(3)], axe), scal([v2[i] - v[i] for i in range(3)], axe)) + 1e-4:
+            return None
+        centre, u, v = c2, u2, v2
+        out.append((tuple(centre), tuple(u), tuple(v)))
+    return out
 
 
 def _arbre(t, echelle, rigide):

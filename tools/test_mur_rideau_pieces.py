@@ -271,5 +271,6 @@ controle(set(g for _r, g in c) == {"bloc"}, "boiseries : pose à facettes par d�
 
 base = MR._migrer(core.defaults_of(sp["tabs"], sp["general"]), {"largeurs": "150"})
 controle((base["mode"], base["forme"], base["trame"]) == (MR.MODE_FACETTE, MR.FORME_TRIANGLES, MR.TRAME_ARC), "mur posé avant : garde sa pose")
-print("%d faute(s)" % len(fautes))
-sys.exit(1 if fautes else 0)
+if __name__ == "__main__":
+    print("%d faute(s)" % len(fautes))
+    sys.exit(1 if fautes else 0)

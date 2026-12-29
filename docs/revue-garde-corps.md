@@ -341,3 +341,30 @@ Les essais de la section (f) sont à refaire, la main courante balayée partant 
      - « Par défaut » partout : le même garde-corps qu'avant ;
      - en avancé, « Gardé à sa taille » : le bloc garde sa hauteur dessinée, même s'il dépasse
         de la main courante.
+
+---
+
+# Hauteur changée dans les options : gel de 1,7 s (30 décembre 2026)
+
+Relevé de la passe 2 dans Rhino 9.2, cas 169 (panneaux, arc de 4 m de corde, facettes droites) : 1,69 et 1,80 s de gel quand la
+hauteur passe de 1,00 à 1,10 m, contre 0,18 s pour le même modèle en « Suivent la courbe » (cas 04, arc).
+
+**Cause.** En facettes, la main courante est un tube à 36 pans sur 25 tronçons : 900 faces étroites. Sa hauteur était écrite dans
+ses points, donc dans le nom de son bloc : chaque nouvelle hauteur la refaisait, la maillait et retraçait ses arêtes.
+
+**Corrigé** (générateur version 7)
+- Main courante et lisses faites une fois à la hauteur 0, puis montées. Même chose en « Suivent la courbe ». Les lisses
+  intermédiaires d'un garde-corps partagent une seule définition.
+- Tube rond coudé : un cylindre exact par tronçon, coupé d'onglet (`garde_corps_pieces.coudes`), au lieu de 36 pans. Si le calcul
+  ou Rhino refuse (ligne fermée, coude trop serré, ligne qui monte et tourne à la fois), le balayage d'origine sert.
+- Seuls le poteau, le barreau et les panneaux, qui changent vraiment de taille, sont refaits.
+
+| Cas 169, hauteur 1,00 -> 1,10 m | Avant | Après |
+|---|---|---|
+| Pièces refaites | 4, dont la main courante | 3 (poteau, deux largeurs de panneau) |
+| Faces de la main courante | 900 | 25 |
+| Gel dans Rhino | 1,69 et 1,80 s | à mesurer |
+
+Comptes par `tools/test_garde_corps_hauteur.py` (le vrai générateur, doublure de Rhino) et `tools/test_garde_corps.py <hsf>`.
+**Reste lent, à surveiller** : la main courante profilée de la fonte garde 49 pans par tronçon. Elle n'est plus refaite quand la
+hauteur change, mais elle l'est à l'ouverture. `tools/rhino_mesure_garde_corps_poids.py` mesure les quatre modèles en facettes.
