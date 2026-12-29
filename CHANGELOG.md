@@ -15,6 +15,20 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
 - Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
 
+### Modifié
+- Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
+
+### Garde-corps, ajouté
+- **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.
+- Réglage « Sur une courbe » (onglet Tracé) : « Suivre la courbe », par défaut, ou « Facettes droites », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
+
+### Garde-corps, modifié
+- Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
+- Pose plus rapide sur une courbe : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
+
+### Garde-corps, corrigé
+- Sur une courbe, les barreaux s'alignaient sur la corde entre deux poteaux et sortaient de l'aplomb de la main courante.
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé
