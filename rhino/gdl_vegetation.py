@@ -77,7 +77,9 @@ _RAPIDE = [True]   # passe à False si le remplissage en bloc échoue une fois (
 
 def _mesh_en_bloc(sommets, faces, k):
     """Maillage rempli en deux appels (tableaux copiés d'un bloc) au lieu d'un appel par sommet et
-    par face : quinze fois plus rapide sous Rhino 8 et 9, où chaque appel à Rhino coûte cher."""
+    par face, sous Rhino 8 et 9 où chaque appel à Rhino coûte cher. Les sommets sont des Point3d :
+    AddVertices a deux variantes (Point3d, Point3f) et le Python 3 de Rhino 9.2 refuse un tableau
+    de Point3f (« cannot be converted to IEnumerable[Point3d] »)."""
     import clr
     import System
     from System.Runtime.InteropServices import GCHandle, GCHandleType, Marshal
@@ -93,7 +95,7 @@ def _mesh_en_bloc(sommets, faces, k):
         idx.append(f[2])
         idx.append(f[3] if len(f) == 4 else f[2])
     me = rg.Mesh()
-    for source, typ, n, par in ((System.Array[System.Single](plat), rg.Point3f, len(sommets), 3),
+    for source, typ, n, par in ((System.Array[System.Double](plat), rg.Point3d, len(sommets), 3),
                                 (System.Array[System.Int32](idx), rg.MeshFace, len(faces), 4)):
         cible = System.Array.CreateInstance(clr.GetClrType(typ), n)
         prise = GCHandle.Alloc(cible, GCHandleType.Pinned)

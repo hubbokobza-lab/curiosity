@@ -347,6 +347,24 @@ Temps mesurés dans Rhino 9 le 08/12 :
 | Massif par `gdl_disposer`, 65 sujets | 0,09 s |
 | Bosquet par `gdl_disposer`, 36 arbres | 0,24 s |
 
+### Remplissage des maillages : panne sous Rhino 9.2 et correction (29/12)
+
+Le remplissage en bloc marchait sous Rhino 9.1 (08/12) et échouait sous Rhino 9.2 (Python 3.13) :
+`AddVertices` a deux variantes (`Point3d`, `Point3f`) et ce Python refuse désormais un tableau de
+`Point3f` (« cannot be converted to IEnumerable[Point3d] »). Curiosity retombait sans bruit sur le
+remplissage sommet par sommet. Les sommets sont maintenant copiés dans un tableau de `Point3d`.
+
+Mesuré dans Rhino 9.2 (`tools/rhino_mesure_maillage.py`, document neuf en centimètres) :
+
+| Mesure | Sommet par sommet | En bloc |
+|---|---|---|
+| 164 maillages (21 essences, niveau complet, 4 variantes, 376 537 faces), remplissage seul | 6,8 s | 0,8 s |
+| Plantation de 60 arbres (chêne, bouleau, amélanchier, niveau complet, 12 blocs créés) | 2,2 s | 0,6 s |
+
+Le rapport est de 8,6 sur le remplissage seul et de 3,6 sur une pose, où le calcul des formes compte
+aussi (1,5 s pour les 84 plantes de la première ligne). Avant la correction, la pose « en bloc »
+prenait 2,2 s comme la voie lente. Non essayé : Rhino 7 (IronPython), Rhino 8, Windows.
+
 ### (b) Défauts vus et ce qui reste
 
 - **Semis de l'outil commun, réglage « éléments sans contact » (coché par défaut)** : le plus grand
