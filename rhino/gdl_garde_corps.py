@@ -31,6 +31,7 @@ import gdl_repartition as R
 import gdl_modulation as M
 import gdl_garde_corps_courbe as GC
 import garde_corps_plan as GP
+import garde_corps_pieces as GF
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -43,7 +44,9 @@ CATEGORIE = "Garde-corps"
 # 3 : barreaux arrêtés sous la main courante (bosses du type Fonte).
 # 4 : bloc quelconque par rôle (gdl_ajuste_bloc) ; lisse en bloc cisaillée selon la pente.
 # 5 : panneaux, lisses, barreaux et blocs suivent la courbe (gdl_garde_corps_courbe).
-VERSION = "5"
+# 6 : ronds en vrais cylindres et sphères, petits ornements simplifiés (garde_corps_pieces), maillage de rendu
+#     propre aux pièces (maillage_leger).
+VERSION = "6"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -238,13 +241,80 @@ def _run(nom, ctx, parametres=None):
     # rien à convertir, ce n'est pas un échec.
     scene.shapes = [s for s in scene.shapes
                     if not (s.kind == "tube" and len(set(tuple(q[:3]) for q in s.params["path"][1:-1])) < 2)]
-    geos, failed = gdl_scene.scene_to_geometry(scene)
+    geos, failed = _convertir(scene.shapes)
     if failed or scene.report["errors"]:
         print("Garde-corps %s : %d formes, non converties %s, erreurs %d"
               % (nom, len(scene.shapes), failed, len(scene.report["errors"])))
     return [g for g in geos if g[2] != "guide"]
 
 
+class _Scene(object):
+    """Une seule forme, au format attendu par gdl_scene.scene_to_geometry."""
+    def __init__(self, forme):
+        self.shapes = [forme]
+
+
+_FORMES = {}      # clé d'une forme -> (pièces ramenées à l'origine, échecs), le temps de la commande
+
+
+def _convertir(formes):
+    """Formes GDL -> ([(géométrie, couleur, kind)], échecs). Chacune est d'abord allégée (garde_corps_pieces) ; une forme
+    déjà convertie, à une autre hauteur ou dans un autre poteau, est recopiée."""
+    out, echecs = [], {}
+    if len(_FORMES) > 400:
+        _FORMES.clear()
+    for s in formes:
+        cle, (x, y, z) = GF.cle(s), GF.position(s)
+        if cle not in _FORMES:
+            legere = GF.alleger(s)
+            geos, rate = gdl_scene.scene_to_geometry(_Scene(legere))
+            if legere is not s and (rate or not all(_ferme_ou_courbe(g[0]) for g in geos)):
+                geos, rate = gdl_scene.scene_to_geometry(_Scene(s))      # forme d'origine
+            for g in geos:
+                g[0].Translate(rg.Vector3d(-x, -y, -z))
+            _FORMES[cle] = geos, rate
+        geos, rate = _FORMES[cle]
+        for g, rgb, kind in geos:
+            g = g.Duplicate()
+            g.Translate(rg.Vector3d(x, y, z))
+            out.append((g, rgb, kind))
+        for k, n in rate.items():
+            echecs[k] = echecs.get(k, 0) + n
+    return out, echecs
+
+
+def _ferme_ou_courbe(g):
+    return g.IsValid and (not isinstance(g, rg.Brep) or g.IsSolid)
+
+
+def maillage_leger(doc, attr, rgb=None):
+    """Maillage de rendu propre à la pièce. Les réglages du document limitent l'allongement des mailles : ils découpent en
+    dizaines de morceaux une barre pourtant droite. Ici, une face plane reste une face, et un arrondi est suivi à 1 mm."""
+    try:
+        k = core.unit_factor(doc)
+        p = rg.MeshingParameters()
+        p.SimplePlanes = True
+        p.JaggedSeams = False
+        p.GridAspectRatio = 0.0                    # 0 : pas de limite
+        p.GridAngle = p.RefineAngle = math.radians(15.0)
+        p.RefineGrid = True
+        p.Tolerance = 1e-3 * k
+        p.MinimumEdgeLength = 5e-4 * k
+        attr.CustomMeshingParameters = p           # Rhino 7.6 et suivants
+        if hasattr(attr, "EnableCustomMeshingParameters"):   # Rhino 9
+            attr.EnableCustomMeshingParameters = True
+    except Exception as ex:
+        if "maillage" not in _dits:
+            _dits.add("maillage")
+            print("Garde-corps : maillage de rendu du document gardé (%s)" % ex)
+
+
+def _maillage_cintre(doc, attr, rgb=None):
+    maillage_leger(doc, attr, rgb)
+    GC.sans_isocurves(doc, attr, rgb)
+
+
+_dits = set()     # messages donnés une seule fois
 _EPAISSEUR = {}
 
 
@@ -345,13 +415,13 @@ class _Pose(object):
                 param.setdefault(n, v)
         if self.gdl(source):
             executer = lambda nom: _run(nom, ctx, param)
-            cle = [cle, sorted(param.items())] if param else cle
+            cle = [VERSION, cle, sorted(param.items())] if param else [VERSION, cle]
             if cintrage is not None:
                 droit = executer
                 executer = lambda nom: cintrage.pieces(droit(nom))
                 cle = [cle, cintrage.cle]
             d = R.definition(self.doc, source, executer, cle,
-                             GC.sans_isocurves if cintrage is not None else None)
+                             _maillage_cintre if cintrage is not None else maillage_leger)
             if d is not None:
                 if couleur:
                     d = M.teinter(self.doc, d, couleur)
@@ -546,8 +616,8 @@ def _build(values, pts, tr):
                 droite = hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], kind)
                 try:
                     d = R.definition(doc, source, lambda nom_: GC.balayer(_run(nom_, droite), tr.courbe, z),
-                                     [nom, "balayée", GC.VERSION, kind, round(z, 4), values.get("courbe_exacte") or
-                                      values.get("courbe")], GC.sans_isocurves)
+                                     [nom, "balayée", VERSION, GC.VERSION, kind, round(z, 4), values.get("courbe_exacte") or
+                                      values.get("courbe")], _maillage_cintre)
                     if d is not None:
                         out.append(R.reference(d, rg.Transform.Identity, pose.k))
                         return

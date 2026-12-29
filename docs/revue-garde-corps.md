@@ -180,11 +180,45 @@ Le nombre d'objets ne change pas. Le temps d'avant passait dans la main courante
 - Courbe remplacée après la pose : garde-corps refait en 0,7 s.
 - Fenêtres (Rhino 9, Python 3, boutons actionnés par script) : pose par le sélecteur, réouverture, passage aux facettes et
   retour, bloc du dessin en panneau ; 4 essais sur 4.
-- À repasser dans Rhino, écrits mais pas encore lancés : les mêmes essais sous IronPython, le pilotage par script
+- Sous IronPython (Rhino 9), lancés par la campagne d'essais du 29/12/2026 : géométrie et fenêtres, aucun raté.
+- À passer dans Rhino, écrits mais pas encore lancés : le pilotage par script
   (`sur_courbe` dans `curiosity.poser` et `modifier`), et les captures après avoir masqué les isocurves des surfaces
   cintrées (elles dessinaient une grille sur les vitrages).
 - Non vu : Rhino 7, Rhino 8, Windows, l'écoute automatique du plugin (le lien est appelé par le script), la fenêtre
   manipulée à la main.
+
+## (g) Poids et vitesse (29 décembre 2026)
+
+**D'où venaient les faces.** La campagne d'essais a relevé 1 278 096 faces de rendu pour une ligne de 4 m en fonte ornée, et
+56 141 pour la même en barreaux. Les pièces répétées étaient bien des occurrences d'un même bloc ; le poids venait de chaque
+pièce. GDL décrit un rond par 36 côtés : un poteau devenait 36 bandes planes larges de 3,5 mm, que Rhino recoupe en travers
+pour que ses mailles ne soient pas trop allongées, soit plus de 1 300 faces par barreau. Dans la fonte, chaque poteau porte en
+plus trois ornements de 2 cm à 61 côtés.
+
+**Ce qui change** (`rhino/garde_corps_pieces.py`, sans Rhino, et `gdl_garde_corps.maillage_leger`) :
+- un tube rond droit devient un vrai cylindre, une boule tournée une vraie sphère. Un poteau à huit pans reste à huit pans ;
+- le contour d'un petit ornement est simplifié à un dixième de millimètre près ; celui d'une main courante est presque inchangé (54 sommets, 49 après) ;
+- les pièces portent leur propre réglage de maillage : une face plane n'est pas recoupée, un arrondi est suivi à 1 mm ;
+- une forme déjà convertie est recopiée : la fonte en convertit 10 au lieu de 18 à l'ouverture ;
+- si une pièce allégée n'est pas un volume fermé, la forme d'origine est reprise.
+
+**Aperçu des fenêtres** (`gdl_apercu.py`, commun à tous les outils) : les arêtes entre les facettes d'un arrondi ne sont plus
+tracées, ni les traits de moins d'un demi-pixel, et les pièces d'un bloc sont réunies avant d'être recopiées. Auparavant,
+chaque arête de chaque barreau était recopiée une à une. Le calcul attendait déjà 0,35 s sans frappe (`gdl_core`).
+
+| Ligne de 4 m | Pièces | Faces mesurées avant | Faces prévues |
+|---|---|---|---|
+| Panneaux | 23 | non mesuré | 772 |
+| Lisses | 8 | non mesuré | 544 |
+| Barreaux | 42 | 56 141 | 2 856 |
+| Fonte | 330 | 1 278 096 | 46 213 |
+
+Les faces prévues sont **calculées hors Rhino** par `tools/test_garde_corps.py <dossier hsf>`, d'après les vrais composants.
+
+**Pas encore vu dans Rhino** : que Rhino suive bien ce réglage de maillage dans un bloc, les temps de la fenêtre et de
+l'aperçu, l'aspect des pièces. `tools/rhino_mesure_garde_corps_poids.py` mesure le tout et compare chaque pièce à celle
+d'origine (volume fermé, boîte, volume) ; `sc.sticky["gc_code"]` lui fait mesurer un autre dossier du code, pour l'avant.
+Les essais de la section (f) sont à refaire, la main courante balayée partant maintenant d'un vrai cercle.
 
 ## (b) Défauts trouvés et non corrigés
 
