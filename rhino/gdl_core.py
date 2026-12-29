@@ -413,6 +413,7 @@ def _call_constrain(fn, vals, changed):
 
 
 _LIGNES_BLOC = {}
+ARETES_VIGNETTE = 300     # par maillage : ces lignes ne servent qu'aux vignettes filaires de 84 points
 
 
 def _lignes_bloc(def_id, xf, col):
@@ -434,8 +435,9 @@ def _lignes_bloc(def_id, xf, col):
                         n = 1 if e.IsLinear() else 8
                         segs.append(([e.PointAt(e.Domain.ParameterAt(i / float(n))) for i in range(n + 1)], None))
                 elif isinstance(g, rg.Mesh):
-                    for i in range(min(g.TopologyEdges.Count, 2000)):
-                        ln = g.TopologyEdges.EdgeLine(i)
+                    te = g.TopologyEdges      # prises à intervalles réguliers : toute la pièce, sans ses milliers d'arêtes
+                    for i in range(0, te.Count, te.Count // ARETES_VIGNETTE + 1):
+                        ln = te.EdgeLine(i)
                         segs.append(([ln.From, ln.To], None))
         _LIGNES_BLOC[cle] = segs
     out = []
