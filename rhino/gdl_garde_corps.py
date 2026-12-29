@@ -32,6 +32,7 @@ import gdl_modulation as M
 import gdl_garde_corps_courbe as GC
 import garde_corps_plan as GP
 import garde_corps_pieces as GF
+from gdl_maillage_leger import maillage_leger
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -123,8 +124,8 @@ def _tabs():
             P("hauteur", "Hauteur du garde-corps", "length", 1.0, 0.3, 3.0),
             P("entraxe", "Écart maximal entre poteaux", "length", 1.5, 0.2, 10.0),
             P("poteaux_sommets", "Un poteau à chaque angle", "bool", 1),
-            P("sur_courbe", "Sur une courbe", "choice", SUIVRE,
-              options=[(SUIVRE, "Suivre la courbe"), (FACETTES, "Facettes droites")]),
+            P("sur_courbe", "Sur une courbe, panneaux et lisses", "choice", SUIVRE,
+              options=[(SUIVRE, "Suivent la courbe (cintrés)"), (FACETTES, "Facettes droites entre poteaux")]),
             P("aide_courbe", "Verre : un panneau cintré n'est pas le même produit qu'un panneau plan ; il se fabrique "
               "sur mesure.", "title"),
         ]),
@@ -287,34 +288,11 @@ def _ferme_ou_courbe(g):
     return g.IsValid and (not isinstance(g, rg.Brep) or g.IsSolid)
 
 
-def maillage_leger(doc, attr, rgb=None):
-    """Maillage de rendu propre à la pièce. Les réglages du document limitent l'allongement des mailles : ils découpent en
-    dizaines de morceaux une barre pourtant droite. Ici, une face plane reste une face, et un arrondi est suivi à 1 mm."""
-    try:
-        k = core.unit_factor(doc)
-        p = rg.MeshingParameters()
-        p.SimplePlanes = True
-        p.JaggedSeams = False
-        p.GridAspectRatio = 0.0                    # 0 : pas de limite
-        p.GridAngle = p.RefineAngle = math.radians(15.0)
-        p.RefineGrid = True
-        p.Tolerance = 1e-3 * k
-        p.MinimumEdgeLength = 5e-4 * k
-        attr.CustomMeshingParameters = p           # Rhino 7.6 et suivants
-        if hasattr(attr, "EnableCustomMeshingParameters"):   # Rhino 9
-            attr.EnableCustomMeshingParameters = True
-    except Exception as ex:
-        if "maillage" not in _dits:
-            _dits.add("maillage")
-            print("Garde-corps : maillage de rendu du document gardé (%s)" % ex)
-
-
 def _maillage_cintre(doc, attr, rgb=None):
     maillage_leger(doc, attr, rgb)
     GC.sans_isocurves(doc, attr, rgb)
 
 
-_dits = set()     # messages donnés une seule fois
 _EPAISSEUR = {}
 
 

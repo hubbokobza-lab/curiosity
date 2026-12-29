@@ -220,6 +220,9 @@ l'aperçu, l'aspect des pièces. `tools/rhino_mesure_garde_corps_poids.py` mesur
 d'origine (volume fermé, boîte, volume) ; `sc.sticky["gc_code"]` lui fait mesurer un autre dossier du code, pour l'avant.
 Les essais de la section (f) sont à refaire, la main courante balayée partant maintenant d'un vrai cercle.
 
+**Réglage renommé** (29 décembre, soir) : « Sur une courbe, panneaux et lisses », avec « Suivent la courbe (cintrés) » et
+« Facettes droites entre poteaux ». Il est dans l'onglet Tracé, hors des réglages avancés, pour les quatre types.
+
 ## (b) Défauts trouvés et non corrigés
 
 | Gravité | Défaut |

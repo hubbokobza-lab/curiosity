@@ -771,7 +771,7 @@ def ecrire_lien(oid, face=None):
     return "%s|%d" % (oid, face) if face is not None else str(oid)
 
 
-def designer(doc, invite):
+def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la face à remplir", courbes=True):
     """Désigne l'emprise : (id, face ou None), ou None si l'utilisateur renonce. Une courbe fermée ou une
     surface déjà sélectionnée est prise ; sur une polysurface ou un volume, on clique la face voulue
     (ou Ctrl+Maj+clic avant de lancer la commande)."""
@@ -780,7 +780,7 @@ def designer(doc, invite):
     def demander(texte, pre):
         go = ric.GetObject()
         go.SetCommandPrompt(texte)
-        go.GeometryFilter = rdo.ObjectType.Curve | rdo.ObjectType.Surface
+        go.GeometryFilter = rdo.ObjectType.Curve | rdo.ObjectType.Surface if courbes else rdo.ObjectType.Surface
         go.SubObjectSelect = True
         go.GroupSelect = False
         go.EnablePreSelect(pre, True)
@@ -808,7 +808,7 @@ def designer(doc, invite):
         if b is not None and b.Faces.Count > 1:   # volume pris en entier : quelle face ?
             doc.Objects.UnselectAll()
             doc.Views.Redraw()
-            r = demander("Cet objet a plusieurs faces : cliquez la face à remplir", False)
+            r = demander(plusieurs, False)
             if r is None:
                 return None
             oid, face = r

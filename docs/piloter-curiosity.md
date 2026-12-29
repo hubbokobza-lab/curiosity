@@ -82,6 +82,8 @@ ids = curiosity.poser("garde-corps:Panneaux", arc, sur_courbe="suivre")
 mur = rg.NurbsSurface.CreateFromCorners(pt(0, 10), pt(5, 10), pt(5, 10, 3), pt(0, 10, 3))
 ids = curiosity.poser("mur-rideau", mur)
 ids = curiosity.modifier(ids[0], decalage=2)
+# sur une surface courbe, par défaut, cadres et panneaux la suivent (mode=2, forme=2) ; mode=0 : cadres droits ;
+# forme=0 : facettes triangulées si besoin ; forme=1 : une facette plane par maille
 
 # Moulure (corniche, plinthe, cimaise) : une courbe
 ids = curiosity.poser("moulure:corniche_doucine", ligne((0, 15), (4, 15), (4, 18)))

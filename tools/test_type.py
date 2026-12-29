@@ -148,6 +148,14 @@ for lien, forme, outil, attendu, face in (("a", Courbe(), "EMPRISE", T.COURBE, N
     nature, _o = c._entree(a, core, MR)
     controle((nature, c.face) == (attendu, face), "lien %s : %s, face %s" % (lien, nature, c.face))
 
+# -- garde-corps : « Sur une courbe » visible et sur « suivre » pour chaque type ; un objet posé avant garde ses facettes
+GC = mod("gdl_garde_corps")
+for preset in sorted(GC.PRESETS) + [None]:
+    s = GC.spec(preset)
+    p = [q for q in s["tabs"][0][1] if q.name == "sur_courbe"]
+    controle(len(p) == 1 and not p[0].avance and p[0].default == (GC.SUIVRE if preset else GC.FACETTES),
+             "garde-corps %s : réglage « Sur une courbe » absent, replié ou mal réglé" % preset)
+
 print("%d essais, %d fautes" % (essais, len(fautes)))
 for f in fautes[:40]:
     print("  " + f)

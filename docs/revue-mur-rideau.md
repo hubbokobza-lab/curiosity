@@ -147,3 +147,56 @@ Ce qu'Hubert a demandé : « fais juste en sorte qu'on puisse mettre n'importe q
 2. Sélectionner la surface, lancer Curiosity, choisir Mur-rideau (ou Boiseries).
 3. Onglet Éléments : Panneau → choisir le bloc, ou « Bloc du dessin… » puis OK et désigner le bloc ou les objets. Même chose pour Montant et Traverse.
 4. Pour changer le bloc plus tard : le modifier dans Rhino (BlockEdit), puis sélectionner une pièce du mur-rideau, Curiosity, OK, pour recaler les tailles.
+
+---
+
+# Étape du 29 décembre 2026 : surfaces ondulées, dans un sens ou dans les deux
+
+Demande d'Hubert : « fais moi des murs rideaux sur surfaces ondulées u et uv ».
+
+Le générateur acceptait déjà une surface courbe ou une face de volume (lien « id|face »), mais posait des cadres droits et des
+panneaux plans. L'autre mode, « Épouser », déformait chaque composant d'Archicad, donc lourdement. Ces deux modes restent.
+
+## Fait
+
+- **Suivre la surface** (`mode` = 2, `forme` = 2), par défaut pour un mur-rideau neuf. Le calcul est dans
+  `rhino/mur_rideau_surface.py`, sans Rhino.
+  - Cadres : la section du Cadre 27 est un rectangle ; elle est balayée le long de la ligne de trame et tournée selon la
+    normale. Un montant est d'un seul tenant, les traverses s'arrêtent contre lui, les bords sont coupés d'onglet.
+  - Panneaux : morceau de la surface en retrait des cadres, épaissi de part et d'autre. C'est un seul volume, pas le détail du
+    double vitrage.
+  - Le nombre de points est le plus petit qui reste à 0,5 mm de la vraie surface.
+- **Trame** : isocourbes, pas en longueur réelle mesuré sur la ligne médiane, par défaut. En double courbure, une maille loin
+  de la médiane peut être un peu plus longue ou plus courte ; « Longueurs égales sur chaque ligne » les égalise, mais les
+  lignes dévient.
+- **Facettes** : la fenêtre donne l'écart de planéité maximal et propose la triangulation au-delà du seuil (5 mm, réglable).
+- **Blocs du dessin** : posés droits, sur le plan moyen de la maille. Ils ne sont plus coupés en deux par la triangulation.
+- **Autre composant qu'un Cadre 27 ou un Panneau MR 27, élément qui varie, panneau coupé par un bord détouré** : le composant
+  d'Archicad est déformé, comme en mode « Épouser ». Porte et fenêtres restent planes.
+- **Boiseries** : pose à facettes par défaut, leurs moulures seraient perdues sinon.
+
+## Vérifié hors Rhino
+
+`tools/test_mur_rideau_surface.py` (géométrie contre l'équation de la surface) et `tools/test_mur_rideau_pieces.py` (le vrai
+générateur, avec une doublure de Rhino). Mur de 6 x 3 m, travées de 1,20 m, rangs de 1,50 m, onde de 30 cm d'amplitude et de
+3 m de période :
+
+| Surface | Volumes | Faces de rendu prévues |
+|---|---|---|
+| Ondulée dans un sens (U) | 23 | 1 536 |
+| Ondulée dans les deux (UV) | 23 | 4 362 |
+
+Volumes fermés, panneaux à 0,4 mm de la surface au plus, section et onglets justes à 0,5 mm. Sur l'onde UV, une facette plane
+par maille s'écarterait de 139 mm : les mailles de 1,20 x 1,50 m y sont trop grandes pour un vitrage plan.
+
+## Limites
+
+- Une section plus profonde que le rayon de courbure se croiserait : ce cadre est posé droit, et un message le dit.
+- Cadres qui suivent la surface avec panneaux à facettes : le panneau plan s'écarte de ses cadres si la maille est grande.
+- Le mur ne se refait pas seul quand on modifie la surface : sélectionner une pièce, Curiosity, OK.
+
+## Pas vu dans Rhino
+
+Rien de cette étape n'a été lancé dans Rhino : assemblage des nappes en volumes, faces de rendu réelles, bords détourés,
+composants déformés, fenêtre d'options, désignation d'une face. `tools/rhino_revue_surfaces.py` pose 12 murs et 4
+garde-corps, mesure et photographie.
