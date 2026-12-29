@@ -112,6 +112,8 @@ except curiosity.Erreur as ex:   # bibliothèque FRA-SUI absente
 # Végétation : un point, une courbe (alignement), une surface (massif), ou une liste
 ids = curiosity.poser("vegetation:olivier", ligne((0, 45), (20, 45)), entraxe=5)
 ids = curiosity.modifier(ids[0], hauteur=4)
+curiosity.poser("vegetation:pelouse", rg.Box(rg.Plane.WorldXY, rg.Interval(0, 600), rg.Interval(50, 450), rg.Interval(0, 50)),
+                face=5)   # une seule face d'un volume (ici le dessus) ; sans face : tout l'objet vu de dessus
 
 # Cadre : un rectangle, ou un point au mur (direction : le côté pièce)
 ids = curiosity.poser("cadre:Baguette chêne", pt(0, 55, 1.5), direction=-90)

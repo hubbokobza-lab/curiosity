@@ -12,6 +12,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ### Ajouté
 - **Pieds de meuble : cadre sous le plateau.** Une ceinture relie les pieds sous le contour, en retrait du bord : « Cadre sous le plateau : aucun / ceinture », en tête des options. Elle est coupée d'onglet aux angles, s'arrête sur la face des pieds carrés, et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont dans les réglages avancés ; la ceinture est de la matière du pied. Elle est proposée d'office pour les pieds fuseau, compas, sabre, tourné, gaine, rond et bloc, pas pour l'épingle, les gradins et la boule.
+- **Végétation : planter sur une seule face d'un volume.** Quand Curiosity demande où planter, un clic sur un volume fermé prend la face cliquée (le dessus d'une dalle, d'un socle, d'une jardinière) au lieu du volume entier. Un volume sélectionné avant de lancer la commande est toujours pris en entier, vu de dessus. La plantation retient la face : après une modification du volume, rouvrir ses réglages la relit. Par script : `face=n`. Pas encore essayé dans Rhino.
 - **Pieds intermédiaires au choix** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. Pour une grande table, une **traverse centrale** relie les deux longs côtés au droit des pieds intermédiaires (automatique, aucune ou toujours).
 - Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre.
 
@@ -30,6 +31,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - « Changer de type… » d'un perron vers un escalier : l'escalier reprend une hauteur d'étage au lieu de garder celle du perron.
 - Mur-rideau et boiseries : plus de message « vignette : … Point3d » dans la ligne de commande ; l'aperçu du panneau par défaut, resté vide, doit s'afficher. Pas encore vérifié dans Rhino.
 - Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
+- **Végétation, massif dans une courbe fermée** : le bord du massif est garni. Un rang de plants suit le contour, avec un plant dans chaque angle, et l'intérieur est rempli régulièrement ; avant, les plants étaient tirés au hasard et laissaient des plages nues, parfois tout un côté. Le nombre de plants ne change pas. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
+- **Végétation sur une surface** : plus rien ne dépasse de la surface. Une touffe (pelouse, graminées, vivaces, buis, hortensia) reste à son rayon du bord et des trous ; avant, la pelouse débordait de 20 à 40 cm. Un arbre ou un arbuste a son pied dans l'emprise, sa couronne peut la dépasser. Dans une emprise plus étroite que la touffe, les plants sont réduits et la ligne de commande le dit. Même réserve : pas encore vu dans Rhino.
+- Végétation : le contour d'une surface découpée ou arrondie est suivi exactement, au lieu d'une grille qui laissait une bande vide le long des bords en biais. Le réglage avancé « retrait depuis le bord » s'applique aussi aux surfaces.
+- Une plantation déjà posée garde son dessin ; rouvrir ses réglages la replante avec la nouvelle répartition.
 - Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
 
 ### Modifié

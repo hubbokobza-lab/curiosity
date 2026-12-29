@@ -655,8 +655,10 @@ def _poser_vegetation(d):
     x = d.brut
     seul = _nombres(x) is not None or not isinstance(x, (tuple, list))
     ids = [d.objet(("point", "courbe", "surface", "maillage"), OUTILS[d.outil]["entree"], e) for e in ([x] if seul else x)]
+    # désignés ici : la végétation ne repose pas la question (face d'un volume : face=n, pour un seul objet)
+    face = d.extras.get("face") if len(ids) == 1 else None
     with d.avec(objets=ids):
-        return d.spec["creer"](d.spec)
+        return d.spec["creer"](d.spec, [(rs.coerceguid(i), None if face is None else int(face)) for i in ids])
 
 
 def _poser_cadre(d):
@@ -757,8 +759,10 @@ OUTILS = {
                      extras=[DIRECTION]),
     "fenetre": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
                     poser=_poser_fenetre, spec=_spec_fenetre, variantes=lambda: [("", "")]),
-    "vegetation": dict(module="gdl_vegetation", entree=u"un point, une courbe, une surface, ou une liste",
+    "vegetation": dict(module="gdl_vegetation", entree=u"un point, une courbe, une surface, un volume (avec face=n), ou une liste",
                        poser=_poser_vegetation,
+                       extras=[("face", u"nombre", u"Sur un volume ou une polysurface : numéro de la seule face à planter "
+                                u"(0 = la première) ; sans lui, tout l'objet vu de dessus", None)],
                        variantes=lambda: [("chene", _mod("gdl_vegetation").V.ESPECES["chene"]["nom"])] +
                        [e for e in _mod("gdl_vegetation").especes() if e[0] != "chene"]),
     "cadre": dict(module="gdl_cadre", entree=u"un rectangle (courbe) ou un point au mur", poser=_poser_cadre,
