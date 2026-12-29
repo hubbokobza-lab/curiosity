@@ -25,110 +25,15 @@ VERSION = "2"
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
-CHENE = (196, 160, 112)
-NOYER = (112, 76, 50)
-MACASSAR = (68, 44, 34)
-ORME = (150, 104, 68)
-LAQUE = (30, 30, 32)
-ACIER = (42, 42, 44)
-CHROME = (190, 192, 196)
-LAITON = (198, 162, 84)
-BLANC = (238, 238, 232)
-OCRE = (176, 108, 60)
-
-STYLES = [("annees30", "Années 30"), ("artdeco", "Art déco"), ("japandi", "Japandi"), ("boheme", "Bohème"),
-          ("annees50", "Années 50"), ("annees70", "Années 70")]
-
-# nom -> (libellé, genre, minimum, maximum, pas)
-REGLAGES = {
-    "hauteur": ("Hauteur du pied", "length", 0.03, 1.20, 0.005),
-    "haut": ("Section en tête", "length", 0.010, 0.40, 0.001),
-    "bas": ("Section au sol", "length", 0.005, 0.80, 0.001),
-    "inclinaison": ("Inclinaison (degrés)", "angle", 0.0, 25.0, 1.0),
-    "retrait": ("Retrait depuis le bord", "length", 0.0, 0.50, 0.005),
-    "portee": ("Portée maximale entre pieds", "length", 0.30, 3.00, 0.05),
-    "sabot": ("Hauteur du sabot", "length", 0.0, 0.20, 0.005),
-    "bagues": ("Nombre de bagues ou de gradins", "int", 1, 12, 1),
-}
-ORDRE_REGLAGES = ["hauteur", "haut", "bas", "inclinaison", "sabot", "bagues", "retrait", "portee"]
-GEOMETRIQUES = ("hauteur", "haut", "bas", "inclinaison", "sabot", "bagues")
-
-MODELES = ["fuseau", "compas", "sabre", "tourne", "gaine", "gradins", "epingle", "rond", "boule", "bloc",
-           "tulipe", "croix", "patin", "plinthe"]
-
-# aligne : la section (carrée) reste parallèle aux bords du meuble ; sinon le pied tourne vers sa
-# direction d'écartement. Réglages absents de « defauts » : sans effet sur le modèle.
-CATALOGUE = {
-    "fuseau": {"nom": "Fuseau conique à sabot", "style": ["annees50"], "genre": "ponctuel",
-               "reference": "pieds fuselés à sabot de laiton des meubles italiens des années 50 "
-                            "(Gio Ponti, Ico Parisi)",
-               "defauts": {"hauteur": 0.18, "haut": 0.040, "bas": 0.020, "inclinaison": 8.0, "sabot": 0.035,
-                           "retrait": 0.05, "portee": 1.20},
-               "couleurs": (NOYER, LAITON)},
-    "compas": {"nom": "Compas", "style": ["annees50"], "genre": "ponctuel",
-               "reference": "table Compas de Jean Prouvé (1953) : jambe en tôle d'acier pliée, large en tête",
-               "defauts": {"hauteur": 0.40, "haut": 0.090, "bas": 0.025, "inclinaison": 14.0,
-                           "retrait": 0.08, "portee": 1.60},
-               "couleurs": (ACIER, ACIER)},
-    "sabre": {"nom": "Sabre", "style": ["annees30"], "genre": "ponctuel", "aligne": True,
-              "reference": "pieds sabre d'André Arbus (années 30-40), d'après le klismos grec",
-              "defauts": {"hauteur": 0.30, "haut": 0.045, "bas": 0.022, "inclinaison": 12.0,
-                          "retrait": 0.045, "portee": 1.20},
-              "couleurs": (NOYER, NOYER)},
-    "tourne": {"nom": "Tourné à bagues", "style": ["boheme"], "genre": "ponctuel",
-               "reference": "tournage en chapelet (« bobbin ») du mobilier anglais du XVIIe siècle",
-               "defauts": {"hauteur": 0.20, "haut": 0.050, "bas": 0.036, "inclinaison": 0.0, "bagues": 4,
-                           "retrait": 0.04, "portee": 1.00},
-               "couleurs": (OCRE, OCRE)},
-    "gaine": {"nom": "Gaine à sabot", "style": ["artdeco"], "genre": "ponctuel", "aligne": True,
-              "reference": "pieds en gaine à sabot de bronze de Jules Leleu et d'É.-J. Ruhlmann (années 20-30)",
-              "defauts": {"hauteur": 0.22, "haut": 0.050, "bas": 0.028, "inclinaison": 0.0, "sabot": 0.040,
-                          "retrait": 0.02, "portee": 1.20},
-              "couleurs": (MACASSAR, LAITON)},
-    "gradins": {"nom": "Gradins", "style": ["artdeco"], "genre": "ponctuel", "aligne": True,
-                "reference": "meubles « Skyscraper » de Paul T. Frankl (1926) : socles à ressauts",
-                "defauts": {"hauteur": 0.12, "haut": 0.090, "bas": 0.050, "inclinaison": 0.0, "bagues": 3,
-                            "retrait": 0.02, "portee": 1.20},
-                "couleurs": (LAQUE, LAQUE)},
-    "epingle": {"nom": "Épingle en fil d'acier", "style": ["annees50"], "genre": "ponctuel",
-                "reference": "pied épingle (« hairpin leg ») de Henry P. Glass, 1941",
-                "defauts": {"hauteur": 0.35, "haut": 0.110, "bas": 0.010, "inclinaison": 6.0,
-                            "retrait": 0.07, "portee": 1.40},
-                "couleurs": (ACIER, ACIER)},
-    "rond": {"nom": "Rond droit", "style": ["japandi"], "genre": "ponctuel",
-             "reference": "pieds ronds en chêne des buffets de Børge Mogensen (années 50) et de la série "
-                          "Hiroshima de Naoto Fukasawa pour Maruni (2008)",
-             "defauts": {"hauteur": 0.25, "haut": 0.045, "bas": 0.036, "inclinaison": 4.0,
-                         "retrait": 0.05, "portee": 1.20},
-             "couleurs": (CHENE, CHENE)},
-    "boule": {"nom": "Boule", "style": ["annees30", "boheme"], "genre": "ponctuel",
-              "reference": "pieds boule de Jean Royère (canapé Ours polaire, 1947)",
-              "defauts": {"hauteur": 0.09, "haut": 0.100, "bas": 0.050, "inclinaison": 0.0,
-                          "retrait": 0.06, "portee": 1.00},
-              "couleurs": (CHENE, CHENE)},
-    "bloc": {"nom": "Bloc massif", "style": ["annees70"], "genre": "ponctuel", "aligne": True,
-             "reference": "piètements en orme massif de Pierre Chapo (années 60-70)",
-             "defauts": {"hauteur": 0.30, "haut": 0.100, "bas": 0.100, "inclinaison": 0.0,
-                         "retrait": 0.0, "portee": 1.80},
-             "couleurs": (ORME, ORME)},
-    "tulipe": {"nom": "Tulipe (pied central)", "style": ["annees50", "annees70"], "genre": "central",
-               "reference": "piètement Pedestal (« Tulip ») d'Eero Saarinen pour Knoll, 1957",
-               "defauts": {"hauteur": 0.70, "haut": 0.200, "bas": 0.500},
-               "couleurs": (BLANC, BLANC)},
-    "croix": {"nom": "Piètement en X", "style": ["annees30", "annees70"], "genre": "lineaire",
-              "reference": "piètement en X en fer plat du tabouret Barcelona de Mies van der Rohe (1929), "
-                           "repris par la Maison Jansen dans les années 70",
-              "defauts": {"hauteur": 0.40, "haut": 0.040, "bas": 0.012, "retrait": 0.05, "portee": 1.80},
-              "couleurs": (CHROME, CHROME)},
-    "patin": {"nom": "Patin (cadre en fer plat)", "style": ["annees70"], "genre": "lineaire",
-              "reference": "piètements en cadre de fer plat chromé de Milo Baughman pour Thayer Coggin (années 70)",
-              "defauts": {"hauteur": 0.25, "haut": 0.040, "bas": 0.010, "retrait": 0.04, "portee": 1.80},
-              "couleurs": (CHROME, CHROME)},
-    "plinthe": {"nom": "Plinthe en retrait", "style": ["artdeco", "annees70"], "genre": "contour",
-                "reference": "socles en retrait des meubles de Ruhlmann et des tables de Willy Rizzo (années 70)",
-                "defauts": {"hauteur": 0.08, "retrait": 0.04},
-                "couleurs": (LAQUE, LAQUE)},
-}
+import pieds_plan as PL
+try:
+    from importlib import reload as _recharger
+except ImportError:
+    _recharger = reload   # IronPython 2.7
+_recharger(PL)            # le sélecteur ne recharge que ce module-ci
+from pieds_plan import (CHENE, NOYER, MACASSAR, ORME, LAQUE, ACIER, CHROME, LAITON, BLANC, OCRE, STYLES, REGLAGES,
+                        ORDRE_REGLAGES, GEOMETRIQUES, MODELES, CATALOGUE, CADRES, CHOIX, ORDRE_CHOIX, SEUIL_ANGLE,
+                        modeles, reglages, borner, valeurs, choix, cadre_dans_l_axe, ceinture, _Contour)
 
 # Ce que la modulation peut faire varier pied par pied (la hauteur non : le meuble reste d'aplomb)
 MODULABLES = [("inclinaison", "Inclinaison (°)"), ("haut", "Section en tête (m)"), ("bas", "Section au sol (m)"),
@@ -153,50 +58,7 @@ def cibles(values=None):
     ])]
 
 
-# ----------------------------------------------------------------------------
-# Catalogue et réglages
-# ----------------------------------------------------------------------------
-def modeles(style=None):
-    """[(cle, nom)] des modèles, filtrés par style (annees30, artdeco, japandi, boheme, annees50, annees70)."""
-    return [(c, CATALOGUE[c]["nom"]) for c in MODELES if not style or style in CATALOGUE[c]["style"]]
 
-
-def reglages(modele):
-    """Réglages du modèle : [{"nom", "libelle", "genre", "defaut", "min", "max", "pas"}]."""
-    d = CATALOGUE[modele]["defauts"]
-    out = []
-    for n in ORDRE_REGLAGES:
-        if n in d:
-            lab, genre, lo, hi, pas = REGLAGES[n]
-            out.append({"nom": n, "libelle": lab, "genre": genre, "defaut": d[n], "min": lo, "max": hi, "pas": pas})
-    return out
-
-
-def borner(nom, v):
-    """Valeur ramenée dans les bornes du réglage et arrondie à son pas."""
-    _lab, genre, lo, hi, pas = REGLAGES[nom]
-    try:
-        v = float(v)
-    except (TypeError, ValueError):
-        v = lo
-    if v != v:
-        v = lo
-    v = max(lo, min(hi, v))
-    if pas:
-        v = round(v / pas) * pas
-    v = max(lo, min(hi, v))
-    return int(round(v)) if genre == "int" else round(v, 6)
-
-
-def valeurs(modele, **surcharges):
-    """Réglages complets du modèle : ses défauts, puis les surcharges ramenées dans les bornes."""
-    if modele not in CATALOGUE:
-        raise ValueError("Pied inconnu : %s" % modele)
-    v = dict(CATALOGUE[modele]["defauts"])
-    for n, x in surcharges.items():
-        if n in REGLAGES and x is not None and n in v:
-            v[n] = borner(n, x)
-    return v
 
 
 # ----------------------------------------------------------------------------
@@ -579,98 +441,12 @@ def pied(modele, hauteur=None, haut=None, bas=None, inclinaison=None, direction=
 # ----------------------------------------------------------------------------
 # Contour
 # ----------------------------------------------------------------------------
-class _Contour(object):
-    """Polygone (x, y) orienté dans le sens direct, sans point double. forme : polygone | ronde | libre."""
-    def __init__(self, pts, forme="polygone", z=0.0):
-        out = []
-        for p in pts:
-            q = (float(p[0]), float(p[1]))
-            if not out or math.hypot(q[0] - out[-1][0], q[1] - out[-1][1]) > 1e-7:
-                out.append(q)
-        if len(out) > 1 and math.hypot(out[0][0] - out[-1][0], out[0][1] - out[-1][1]) < 1e-7:
-            out.pop()
-        if self._aire(out) < 0:
-            out.reverse()
-        self.pts, self.forme, self.z = out, forme, z
-        self.n = len(out)
-
-    @staticmethod
-    def _aire(p):
-        return 0.5 * sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))
-
-    def aire(self):
-        return self._aire(self.pts)
-
-    def centre(self):
-        A = self.aire()
-        if abs(A) < 1e-12:
-            return (sum(p[0] for p in self.pts) / self.n, sum(p[1] for p in self.pts) / self.n)
-        cx = cy = 0.0
-        for i in range(self.n):
-            (x0, y0), (x1, y1) = self.pts[i], self.pts[(i + 1) % self.n]
-            k = x0 * y1 - x1 * y0
-            cx += (x0 + x1) * k
-            cy += (y0 + y1) * k
-        return (cx / (6 * A), cy / (6 * A))
-
-    def arete(self, i):
-        """Direction unitaire et longueur du côté qui part du sommet i."""
-        (x0, y0), (x1, y1) = self.pts[i % self.n], self.pts[(i + 1) % self.n]
-        L = math.hypot(x1 - x0, y1 - y0)
-        return ((x1 - x0) / L, (y1 - y0) / L), L
-
-    def virage(self, i):
-        """Angle (radians, signé) dont le contour tourne au sommet i."""
-        (ax, ay), _l = self.arete(i - 1)
-        (bx, by), _l = self.arete(i)
-        return math.atan2(ax * by - ay * bx, ax * bx + ay * by)
-
-    def rentre(self, i, d):
-        """Sommet i rentré de d par rapport à ses deux côtés, et direction vers l'extérieur (bissectrice)."""
-        (ax, ay), _l = self.arete(i - 1)
-        (bx, by), _l = self.arete(i)
-        n1, n2 = (-ay, ax), (-by, bx)                     # normales vers l'intérieur (sens direct)
-        k = 1.0 + n1[0] * n2[0] + n1[1] * n2[1]
-        k = max(k, 0.15)                                  # pointe très aiguë : onglet limité
-        mx, my = (n1[0] + n2[0]) / k, (n1[1] + n2[1]) / k
-        x, y = self.pts[i % self.n]
-        ext = math.atan2(-(n1[1] + n2[1]), -(n1[0] + n2[0])) if math.hypot(mx, my) > 1e-9 else math.atan2(-n1[1], -n1[0])
-        return (x + mx * d, y + my * d), ext
-
-    def decale(self, d):
-        """Polygone rentré de d (onglets)."""
-        return [self.rentre(i, d)[0] for i in range(self.n)]
-
-    def boite_orientee(self):
-        """(centre, ex, ey, Lx, Ly) du rectangle englobant aligné sur le plus long côté ; Lx >= Ly."""
-        i = max(range(self.n), key=lambda j: self.arete(j)[1])
-        if self.forme != "polygone":
-            ex = (1.0, 0.0)
-        else:
-            ex = self.arete(i)[0]
-        ey = (-ex[1], ex[0])
-        us = [p[0] * ex[0] + p[1] * ex[1] for p in self.pts]
-        vs = [p[0] * ey[0] + p[1] * ey[1] for p in self.pts]
-        Lx, Ly = max(us) - min(us), max(vs) - min(vs)
-        cu, cv = (max(us) + min(us)) / 2.0, (max(vs) + min(vs)) / 2.0
-        if Ly > Lx:
-            ex, ey, Lx, Ly, cu, cv = ey, (-ex[0], -ex[1]), Ly, Lx, cv, -cu
-        c = (cu * ex[0] + cv * ey[0], cu * ex[1] + cv * ey[1])
-        return c, ex, ey, Lx, Ly
-
-
 def contour(c):
     """Contour accepté par repartir et pietement -> _Contour. c : liste de points (x, y[, z]) en mètres,
     Rhino.Geometry.Curve fermée et plane en mètres, ou dictionnaire {"pts", "forme", "z"}."""
-    if isinstance(c, _Contour):
-        return c
-    if isinstance(c, dict):
-        return _Contour(c.get("pts") or [], c.get("forme") or "polygone", float(c.get("z") or 0.0))
     if isinstance(c, rg.Curve):
         return _Contour(**decrire(c, 1.0))
-    pts = list(c)
-    z = float(pts[0][2]) if pts and len(pts[0]) > 2 else 0.0
-    return _Contour(pts, "polygone", z)
+    return PL.contour(c)
 
 
 def decrire(crv, k=1.0):
@@ -695,110 +471,13 @@ def decrire(crv, k=1.0):
 
 
 # ----------------------------------------------------------------------------
-# Répartition
+# Répartition (calcul dans pieds_plan.py)
 # ----------------------------------------------------------------------------
-SEUIL_ANGLE = math.radians(12.0)
-
-
-def _pose(p, direction, role, aligne, longueur=None, u=0.0):
-    if role == "angle" and aligne:
-        angle, local = direction - math.pi / 4.0, math.pi / 4.0   # section parallèle aux deux bords
-    elif role == "intermediaire" and aligne:
-        angle, local = direction - math.pi / 2.0, math.pi / 2.0
-    elif role in ("cote", "contour", "centre"):
-        angle, local = direction, 0.0
-    else:
-        angle, local = direction, 0.0
-    return {"p": (round(p[0], 6), round(p[1], 6)), "direction": direction, "angle": angle, "local": local,
-            "role": role, "longueur": longueur, "u": u}
-
-
-def repartir(c, modele="fuseau", retrait=None, portee=None):
+def repartir(c, modele="fuseau", retrait=None, portee=None, intermediaires="auto", nombre=None):
     """Positions des pieds sous le contour : liste de poses
-    {"p": (x, y), "direction": rad (vers l'extérieur), "angle": rad (rotation du pied), "role", "longueur"}."""
-    c = contour(c)
-    info = CATALOGUE[modele]
-    d = info["defauts"]
-    retrait = borner("retrait", d.get("retrait", 0.0) if retrait is None else retrait)
-    portee = borner("portee", d.get("portee", 1.2) if portee is None else portee)
-    genre = info["genre"]
-    aligne = bool(info.get("aligne"))
-    if c.n < 3:
-        return []
-    if genre == "central":
-        return [_pose(c.centre(), 0.0, "centre", False)]
-    if genre == "contour":
-        return [_pose(c.centre(), 0.0, "contour", False)]
-    if genre == "lineaire":
-        ctr, ex, ey, Lx, Ly = c.boite_orientee()
-        ep = d.get("haut", 0.04) if modele == "patin" else 2 * d.get("bas", 0.012)
-        a = Lx / 2.0 - retrait - ep / 2.0
-        if a <= 0:
-            a = 0.0
-        n = 2 if a > 0 else 1
-        if a > 0 and 2 * a > portee:
-            n = int(math.ceil(2 * a / portee)) + 1
-        out = []
-        ang = math.atan2(ey[1], ey[0])
-        for i in range(n):
-            s = -a + 2 * a * i / (n - 1) if n > 1 else 0.0
-            out.append(_pose((ctr[0] + ex[0] * s, ctr[1] + ex[1] * s), ang, "cote", False,
-                             max(0.05, Ly - 2 * retrait), i / float(max(1, n - 1))))
-        return out
-    # ponctuel : angles, puis intermédiaires au-delà de la portée
-    if c.forme == "polygone":
-        coins = [i for i in range(c.n) if abs(c.virage(i)) > SEUIL_ANGLE]
-    elif c.forme == "ronde":
-        coins = []
-    else:  # courbe libre : les quatre points les plus proches des angles du rectangle englobant
-        ctr, ex, ey, Lx, Ly = c.boite_orientee()
-        coins = []
-        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            q = (ctr[0] + ex[0] * sx * Lx / 2 + ey[0] * sy * Ly / 2, ctr[1] + ex[1] * sx * Lx / 2 + ey[1] * sy * Ly / 2)
-            i = min(range(c.n), key=lambda j: math.hypot(c.pts[j][0] - q[0], c.pts[j][1] - q[1]))
-            if i not in coins:
-                coins.append(i)
-        coins.sort()
-    longs = [c.arete(i)[1] for i in range(c.n)]
-    perim = sum(longs)
-    cumul = [0.0]
-    for l in longs:
-        cumul.append(cumul[-1] + l)
-
-    def sur_le_bord(s):
-        """Point à l'abscisse s du contour, rentré de retrait, et direction vers l'extérieur."""
-        s = s % perim
-        i = 0
-        while i < c.n - 1 and cumul[i + 1] <= s:
-            i += 1
-        (ex_, ey_), _l = c.arete(i)
-        x, y = c.pts[i]
-        t = s - cumul[i]
-        return (x + ex_ * t - ey_ * retrait, y + ey_ * t + ex_ * retrait), math.atan2(-ex_, ey_)
-
-    out = []
-    if not coins:
-        n = 3 if perim < 2.0 else 4
-        n = max(n, int(math.ceil(perim / portee)))
-        for k in range(n):
-            p, ext = sur_le_bord(perim * k / n)
-            out.append(_pose(p, ext, "angle", False, None, k / float(n)))
-        return out
-    for a, i in enumerate(coins):
-        p, ext = c.rentre(i, retrait)
-        out.append(_pose(p, ext, "angle", aligne, None, cumul[i] / perim))
-        j = coins[(a + 1) % len(coins)]
-        s0, s1 = cumul[i], cumul[j] if j > i else cumul[j] + perim
-        if len(coins) == 1:
-            s1 = s0 + perim
-        utile = (s1 - s0) - 2 * retrait
-        if utile > portee:
-            m = int(math.ceil(utile / portee)) - 1
-            for q in range(1, m + 1):
-                s = s0 + retrait + utile * q / (m + 1)
-                p, ext = sur_le_bord(s)
-                out.append(_pose(p, ext, "intermediaire", aligne, None, (s % perim) / perim))
-    return out
+    {"p": (x, y), "direction": rad (vers l'extérieur), "angle": rad (rotation du pied), "role", "longueur"}.
+    intermediaires : "auto" (selon la portée), "aucun" ou "nombre" (nombre par grand côté)."""
+    return PL.repartir(contour(c), modele, retrait, portee, intermediaires, nombre)
 
 
 # ----------------------------------------------------------------------------
@@ -837,11 +516,46 @@ def definition(doc, modele, vals, local=0.0, longueur=None):
 
 
 class Pietement(object):
-    """geometrie, poses, boite, hauteur, pieces (nombre de pieds), messages."""
+    """geometrie, poses, boite, hauteur, pieces (nombre de pieds), cadre (nombre de traverses), messages."""
     def __init__(self):
         self.geometrie, self.poses, self.messages = [], [], []
         self.boite = rg.BoundingBox.Empty
-        self.hauteur, self.pieces = 0.0, 0
+        self.hauteur, self.pieces, self.cadre = 0.0, 0, 0
+
+
+def _anneau(dehors, dedans, z, h):
+    """Solide entre deux contours fermés (Point3d à la cote z), de hauteur h : ceinture d'un contour rond."""
+    try:
+        a = rg.PolylineCurve(list(dehors) + [dehors[0]])
+        b = rg.PolylineCurve(list(dedans) + [dedans[0]])
+        bas = rg.Brep.CreatePlanarBreps([a, b], TOL)
+        if bas is None or len(bas) != 1:
+            return None
+        haut = bas[0].DuplicateBrep()
+        haut.Translate(0, 0, h)
+        vec = rg.Vector3d(0, 0, h)
+        return _joindre([bas[0], haut, rg.Surface.CreateExtrusion(a, vec).ToBrep(),
+                         rg.Surface.CreateExtrusion(b, vec).ToBrep()])
+    except Exception:
+        return None
+
+
+def _cadre(c, modele, v, poses, traverse, couleur, z_haut, out):
+    """Ajoute la ceinture (et les traverses centrales) au piètement out ; dessus à la cote z_haut."""
+    cad = ceinture(c, modele, v, poses, traverse)
+    out.messages.extend(cad["messages"])
+    h = cad["hauteur"]
+    for piece in cad["pieces"]:
+        pts = [rg.Point3d(x, y, z_haut - h) for x, y in piece["pts"]]
+        if piece.get("trou"):
+            g = _anneau(pts, [rg.Point3d(x, y, z_haut - h) for x, y in piece["trou"]], z_haut - h, h)
+        else:
+            g = _prisme(pts, rg.Vector3d(0, 0, h))
+        if g is None:
+            continue
+        out.geometrie.append((g, couleur, "cadre"))
+        out.boite.Union(g.GetBoundingBox(True))
+        out.cadre += 1
 
 
 def _plinthe(c, vals, couleur, z):
@@ -853,7 +567,9 @@ def _plinthe(c, vals, couleur, z):
 
 
 def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
-    """Jeu de pieds sous le contour. vals : réglages (les absents prennent le défaut du modèle).
+    """Jeu de pieds sous le contour. vals : réglages (les absents prennent le défaut du modèle), et les
+    options cadre ("aucun" | "ceinture"), intermediaires ("auto" | "aucun" | "nombre") et traverse
+    ("auto" | "aucune" | "une") ; sans elles : pas de cadre, pieds intermédiaires selon la portée.
     doc : document Rhino, pour poser des instances de bloc (sinon solides copiés). z : cote du sol
     (défaut : celle du contour). loi : modulation f(role, i, j, u, v, vals, p), rôle « pied »."""
     c = contour(c)
@@ -876,7 +592,9 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         v["retrait"] = 0.0
     # section carrée : le retrait est compté jusqu'à la face du pied (retrait nul = à fleur du contour)
     r_axe = v.get("retrait", 0.0) + (v.get("haut", 0.0) / 2.0 if info.get("aligne") else 0.0)
-    out.poses = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"))
+    ch = choix(modele, vals, ancien=True)
+    out.poses = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), ch["intermediaires"],
+                         v.get("nombre"))
     if info["genre"] == "contour":
         g = _plinthe(c, v, info["couleurs"][0], z)
         if g is None:
@@ -929,6 +647,8 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
     if deborde > 0.002:
         out.messages.append("Le bas des pieds dépasse le contour de %.0f mm : augmenter le retrait ou réduire "
                             "l'inclinaison." % (deborde * 1000))
+    if ch["cadre"] == "ceinture":
+        _cadre(c, modele, v, out.poses, ch["traverse"], info["couleurs"][0], z + v["hauteur"], out)
     return out
 
 
@@ -936,46 +656,65 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
 # Réglages dans une fenêtre d'options (onglet « Pieds » d'un autre générateur, ou la commande Pieds)
 # ----------------------------------------------------------------------------
 def parametres(prefixe="pied_", modele="fuseau"):
-    """Liste de gdl_core.P : modèle puis réglages, aux défauts du modèle donné."""
+    """Liste de gdl_core.P : modèle, cadre, pieds intermédiaires, puis réglages, aux défauts du modèle donné."""
     from gdl_core import P, avance
     d = CATALOGUE[modele]["defauts"]
+    ch = CATALOGUE[modele]["choix"]
     ps = [P(prefixe + "modele", "Modèle", "choice", modele, options=modeles())]
+    for n in ("cadre", "intermediaires"):
+        ps.append(P(prefixe + n, CHOIX[n][0], "choice", ch[n], options=CHOIX[n][1]))
     for n in ORDRE_REGLAGES:
         lab, genre, lo, hi, _pas = REGLAGES[n]
         defaut = d.get(n, {"inclinaison": 0.0, "sabot": 0.0, "bagues": 3, "retrait": 0.04, "portee": 1.2,
-                           "haut": 0.04, "bas": 0.03, "hauteur": 0.15}[n])
+                           "haut": 0.04, "bas": 0.03, "hauteur": 0.15, "cadre_hauteur": 0.06,
+                           "cadre_epaisseur": 0.025, "cadre_retrait": 0.04, "nombre": 1}[n])
         p = P(prefixe + n, lab, {"angle": "real"}.get(genre, genre), defaut, lo, hi)
-        if n in ("sabot", "bagues", "portee"):
+        if n in ("sabot", "bagues", "portee") or n.startswith("cadre_") or n == "nombre":
             avance(p)
         ps.append(p)
+    ps.append(avance(P(prefixe + "traverse", CHOIX["traverse"][0], "choice", ch["traverse"],
+                       options=CHOIX["traverse"][1])))
     return ps
 
 
 def contraindre(values, changed="", prefixe="pied_"):
-    """À appeler dans constrain : au changement de modèle, les réglages reprennent ses défauts."""
-    if changed != prefixe + "modele":
-        return values
-    values = dict(values)
+    """À appeler dans constrain : au changement de modèle, les réglages reprennent ses défauts (cadre
+    compris) ; quand le retrait, la section des pieds ou l'épaisseur de la ceinture change, la ceinture
+    revient dans l'axe des pieds."""
     m = values.get(prefixe + "modele")
-    if m in CATALOGUE:
+    if m not in CATALOGUE:
+        return values
+    if changed == prefixe + "modele":
+        values = dict(values)
         for n, x in CATALOGUE[m]["defauts"].items():
             values[prefixe + n] = x
+        for n, x in CATALOGUE[m]["choix"].items():
+            values[prefixe + n] = x
+    elif changed in (prefixe + "retrait", prefixe + "haut", prefixe + "cadre_epaisseur") and m in CADRES:
+        values = dict(values)
+        values[prefixe + "cadre_retrait"] = cadre_dans_l_axe(m, lire(values, prefixe)[1])
     return values
 
 
 def lire(values, prefixe="pied_"):
-    """(modèle, réglages) depuis les valeurs d'une fenêtre d'options."""
+    """(modèle, réglages) depuis les valeurs d'une fenêtre d'options ; les réglages portent aussi les
+    options cadre, intermediaires et traverse quand elles y sont."""
     m = values.get(prefixe + "modele") or "fuseau"
     if m not in CATALOGUE:
         m = "fuseau"
-    return m, dict((n, values[prefixe + n]) for n in REGLAGES
-                   if n in CATALOGUE[m]["defauts"] and values.get(prefixe + n) is not None)
+    v = dict((n, values[prefixe + n]) for n in REGLAGES
+             if n in CATALOGUE[m]["defauts"] and values.get(prefixe + n) is not None)
+    for n in ORDRE_CHOIX:
+        if values.get(prefixe + n) is not None:
+            v[n] = values[prefixe + n]
+    return m, v
 
 
 # ----------------------------------------------------------------------------
 # Commande « Pieds » du sélecteur
 # ----------------------------------------------------------------------------
 _dernier_message = [""]
+ETAT = "pied_etat"   # valeur cachée : 3 = posé avec les réglages de cadre (absente : objet plus ancien)
 
 
 def build(values):
@@ -1002,10 +741,17 @@ def spec(modele=None):
     import gdl_lib
     modele = modele if modele in CATALOGUE else "fuseau"
     ps = parametres("pied_", modele)
-    tabs = [("Pieds", [p for p in ps if p.name not in ("pied_retrait", "pied_portee")]),
-            ("Répartition", [p for p in ps if p.name in ("pied_retrait", "pied_portee")])]
+    repartition = ("pied_intermediaires", "pied_retrait", "pied_portee", "pied_nombre")
+    tabs = [("Pieds", [p for p in ps if p.name not in repartition]),
+            ("Répartition", [p for p in ps if p.name in repartition])]
 
     def constrain(values, changed=""):
+        if values.get(ETAT) is None:      # objet posé avant le cadre : il garde son aspect à la réouverture
+            values = dict(values)
+            for n in ORDRE_CHOIX:
+                values["pied_" + n] = CHOIX[n][2]
+            values["pied_traverse"] = "auto"
+            values[ETAT] = 3
         values = contraindre(values, changed)
         mod = values.get("modulation")
         if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
@@ -1069,6 +815,7 @@ def creer(spec_, cid=None, values=None, demander=True):
     vals = core.defaults_of(spec_["tabs"], spec_["general"])
     vals.update(values or {})
     vals["contour"] = desc
+    vals[ETAT] = 3
     if demander:
         vals = core.ask_options(spec_, vals, doc)
         if vals is None or vals == core.SWAP:
