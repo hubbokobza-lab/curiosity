@@ -579,7 +579,7 @@ class DialogueModule(ef.Dialog[bool]):
         ok.Click += F._sans_plantage(lambda s, e: self._fermer(True))
         an = ef.Button()
         an.Text = "Annuler"
-        an.Click += lambda s, e: self.Close(False)
+        an.Click += F._sans_plantage(lambda s, e: self.Close(False))
         self.DefaultButton, self.AbortButton = ok, an
         lay.AddSeparateRow(partout, sup, None, an, ok)
         self.Content = lay
@@ -662,7 +662,7 @@ class PlanCuisine(ef.Drawable):
         self.signaler = None
         self.cases = []
         self.Size = ed.Size(self.LARGEUR, self.HAUTEUR)
-        self.Paint += F._sans_plantage(self._peindre)
+        self.Paint += F._sans_plantage(self._peindre, True)
         self.MouseDown += F._sans_plantage(self._clic)
         return self
 
@@ -909,11 +909,8 @@ def spec(preset=None):
 # Sélecteur et pose
 # ----------------------------------------------------------------------------
 def familles():
-    lib = gdl_lib.library()
-    part = lib.find("Meuble bas bloc 27")
-    if part is None:
-        return {}
-    fam = [(nom, PREFIX + nom, part.path, "Essentiel", gdl_lib.ARCHICAD) for nom in (u"Complète", u"Sans hauts")]
+    d = gdl_lib.dossier_piece("Meuble bas bloc 27")
+    fam = [(nom, PREFIX + nom, d, "Essentiel", "Curiosity") for nom in (u"Complète", u"Sans hauts")]
     return {CATEGORIE: {u"Cuisine sur un tracé": fam}}
 
 

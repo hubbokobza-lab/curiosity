@@ -98,6 +98,8 @@ En rouvrant ses options (objet sélectionné, commande Curiosity), on relit la c
 
 ## Mobilier de la bibliothèque (08/12)
 
+> **Depuis la 0.5**, les groupes et les préréglages placent le mobilier de Curiosity (`gdl_mobilier`, `gdl_mobilier_pieces`), mis à la taille de la place. Ce qui suit sur les objets d'Archicad ne vaut plus que sur un poste qui a la bibliothèque complète, avec `CURIOSITY_ARCHICAD=1`.
+
 Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier ? ». Commit `f12047b`.
 
 - **Tout objet de la bibliothèque est disposable.** Dans « Choisir un bloc… », on prend n'importe lequel des objets gardés au tri et on laisse « Tailles » vide : l'objet est exécuté à ses réglages par défaut et sa boîte donne son encombrement. Il est posé à sa taille (une seule définition, mise à l'échelle si la taille est modulée). Avec des tailles saisies, il est mis à la taille de sa place, comme avant.
@@ -129,7 +131,7 @@ Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier 
 | Des réglages modulés par élément | **En partie** : taille, rotation, écart et couleur, oui. Les réglages propres d'un élément de générateur (baguette, passe-partout) ne le sont pas : `objet(dims, reglages)` reçoit des réglages fixes. Il faudrait passer les valeurs modulées dans `reglages`. |
 | Le mode salon | **En partie** : il existe, mais tient le plus souvent sur une seule rangée. La composition sur plusieurs rangées autour d'une pièce maîtresse n'est pas faite. |
 
-### Vérifié hors Rhino seulement
+### Vérifié hors Rhino
 
 `tools/test_emprise.py` vérifie :
 
@@ -141,15 +143,90 @@ Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier 
 - **Choix modulé** : un séquenceur « 0 1 » donne bien A B A B…
 - **Pas modulé** : une rampe de 0,8 à 2 m donne 0,8 → 1,1 m le long du premier côté.
 
-**Pas vu dans Rhino.** Le 08/12 à 8 h 22, le verrou était libre, mais Rhino n'était pas ouvert : le pont Almond refusait la connexion et aucun Rhino ne tournait. Je n'en ai pas lancé. Le script d'essai est prêt (essais à x < −50 m, calque à soi, tout retiré ensuite) : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py`. Il pose :
+### Vu dans Rhino 9 (08/12, 13 h 24)
 
-- contour dans une pièce en L avec Canapé 27 et Fauteuil 1 27 ;
-- groupes de tables en grille ;
-- salons tassés ;
-- Vitrine 27 à sa taille ;
-- choix A/B modulé ;
-- une surface plane comme emprise ;
-- la végétation sans contact.
+Verrou pris de 13 h 24 à 13 h 26 ; pilotage par Almond, sans fenêtre (réglages passés par script). Le document ouvert était vide et sans nom (0 objet).
+
+Conditions :
+
+- courbes dans le calque `dispositions-mobilier`, à x < −50 m ;
+- tout a été retiré ensuite : calque, 18 objets, 21 définitions ;
+- script : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py` ;
+- captures : `travail/revue/dispositions/emprise_mobilier_contour.png`, `emprise_mobilier_groupes.png`, `emprise_mobilier_choix.png`.
+
+| Essai | Éléments | Blocs | Temps | Chevauchements / débords |
+|---|---|---|---|---|
+| Contour, pièce en L 8 × 7 m, Canapé 27 + Fauteuil 1 27 à leur taille | 15 | 2 | 0,8 s (1re exécution GDL) | 0 / 0 |
+| Contour, passage 1,5 m, retrait 0,1 m | 13 | 2 | < 0,1 s | 0 / 0 |
+| Groupes : table rectangulaire et chaises, en grille, 12 × 8 m | 6 | 1 | 0,3 s | 0 / 0 |
+| Groupes : salons (canapé, fauteuils, table basse) et tables rondes, tassés | 6 | 2 | 0,5 s | 0 / 0 |
+| Serré : Vitrine 27 à sa taille (tailles vides) | 9 | 1 | 0,6 s | 0 / 0 |
+| Contour, choix A/B modulé (séquenceur « 0 1 ») | 17 | 2 | < 0,1 s | 0 / 0 |
+| Contour, même choix avec une portée de u = 0 à 0,5 | 18 | 2 | < 0,1 s | 0 / 0 |
+| Surface plane 10 × 6 m comme emprise (groupes de tables) | 2 | 1 | < 0,1 s | 0 / 0 |
+| Végétation, « sans contact » (gabarits tournés) | 9 | 1 | < 0,1 s | — / 0 |
+
+Vu sur les captures :
+
+- **Contour** : canapés et fauteuils dos aux murs, tournés vers la pièce, y compris dans l'angle intérieur du L ; avec un passage de 1,5 m, il en reste moins.
+- **Groupes** : chaque table est entourée de ses chaises ; les salons sont posés face à face avec leur table basse ; les groupes ne se chevauchent pas.
+- **Choix modulé** : canapé et fauteuil alternent sur tout le tour. Avec la portée, l'alternance s'arrête à mi-périmètre et le tirage du mélange reprend.
+- **Sans contact** : les gabarits ne se touchent plus.
+
+Le temps de pose d'un groupe va de 0,3 à 0,5 s pour six groupes. Les objets de la bibliothèque sont alors déjà chargés par les essais précédents.
+
+**Défauts** : aucun vu dans ces essais.
+- Dans une pièce de 10 × 6 m, la grille ne pose que 2 groupes de tables : les groupes sont larges (table et chaises des quatre côtés), avec une marge de 0,9 m et un passage de 1 m. C'est conforme aux réglages, mais peu rempli ; la stratégie « tassé » en poserait davantage.
+
+## Cases à cocher, variantes, rayon par élément (08/12 au soir)
+
+Demande d'Hubert : « pour les dispositions, j'aimerais pouvoir choisir plusieurs types de végétation en les cochant dans une même emprise » ; « on se perd, il y a bcp bcp d'éléments ». Commits : `8949957` et le suivant (correctif des cochés de la variante Végétation).
+
+**Le geste par défaut est « je coche ».** L'onglet Éléments commence par une liste à cocher (`rhino/gdl_coches.py`) :
+
+- rangée par famille, dans cet ordre :
+  - les éléments des générateurs (Cadres, Arbres, Arbustes, Herbe, Graminées, Vivaces, Buissons) ;
+  - les groupes de mobilier ;
+  - le mobilier de la bibliothèque (Assises, Fauteuils et canapés, Tables, Bureaux, Chambre, Luminaires) ;
+- un champ « Filtrer » et un lien « tout / rien » par famille ;
+- une part par élément coché, 1 par défaut ;
+- autant d'éléments cochés qu'on veut, sans la limite A à E.
+
+Les emplacements A à E passent en réglages avancés. Ils servent pour un objet hors liste (autre objet de la bibliothèque, bloc du fichier) ou des tailles imposées, et s'ajoutent aux cochés. Le réglage modulé « choix » numérote les éléments dans cet ordre : cochés d'abord, puis A à E.
+
+Défauts relevés par la végétation :
+
+1. **Sans contact** : décoché par défaut dans la variante Végétation. Coché, chaque élément est maintenant tenu à son propre rayon (somme des deux rayons), et non plus à deux fois le rayon du plus grand. Un réglage « recouvrement admis » laisse les houppiers se chevaucher (0,3 : 30 %).
+2. **Rayon par élément** : il vient de l'`encombrement` déclaré.
+   - Chaque élément reste à son rayon du bord.
+   - Le semis aléatoire se fait par passes, du plus grand au plus petit ; sinon, les petits, plus nombreux, prenaient toute la place avant les arbres (1 arbre posé au lieu de 4 dans l'essai hors Rhino).
+3. **Variantes** :
+   - `"variantes": n` dans `DISPOSABLES`, ou le réglage « Variantes par élément » (4 dans la variante Végétation) ;
+   - chaque place tire une variante (graine × numéro, reproductible) ;
+   - la fonction la reçoit dans `reglages["variante"]` (la végétation la lit déjà) ;
+   - une définition de bloc par variante.
+4. **Vignettes des groupes** : la définition du groupe, la même que celle posée.
+
+### Vu dans Rhino 9 (08/12, 18 h 55 – 18 h 58)
+
+Verrou pris. Le document contenait la planche de végétation d'Hubert (3 061 objets) : je n'y ai pas touché. Essais à x < −200 m dans le calque `dispositions-coches`, tout retiré ensuite (calque, 8 objets, 59 définitions créées par l'essai).
+
+| Essai | Éléments | Blocs | Temps | Dépassement de la boîte |
+|---|---|---|---|---|
+| Végétation cochée par défaut (chêne, érable du Japon, pelouse, parts 1 / 2 / 4), sans contact décoché, 4 variantes, 12 × 8 m | 89 | 7 | 0,2 s | 0,11 m |
+| Même chose, sans contact, recouvrement 0,3 | 62 | 5 | < 0,1 s | 0 |
+| Deux sujets de chaque famille cochés | 107 | 44 | 0,5 s | **0,49 m** (14 sujets) |
+| Mobilier coché : chaise (part 3), table, groupe table et chaises, tassé | 33 | 3 | 1,3 s | 0 chevauchement |
+
+- **Vignettes** des groupes table et canapé : rendues.
+- **Liste à cocher** : ouverte dans une fenêtre non modale, puis fermée. Capture : `travail/revue/dispositions/coches_fenetre.png`. Elle rend `[[source, part], …]` des cochés.
+- **Disposition** : capture `emprise_coches_vegetation.png`. Les érables varient bien (4 variantes, plusieurs blocs). Aucun chêne ne tient dans 12 × 8 m : son encombrement est plus grand que la place laissée par la marge.
+
+Défauts :
+
+- **Débordement** : certains sujets dépassent l'emprise de 0,49 m. Leur géométrie est plus large que l'`encombrement` qu'ils déclarent, sans doute selon la variante. À corriger côté végétation (`_boite`), ou en mesurant la définition posée.
+- **Ordre des familles** : les Cadres viennent en tête de la liste, avant la végétation. Le premier essai a donc coché un cadre dans la variante Végétation ; c'est corrigé, ce sont maintenant les sujets de la branche végétation.
+- **Fenêtre d'options complète** : non vue. La liste a été vue seule, dans une fenêtre d'essai ; ni l'onglet Éléments ni le geste à la souris n'ont été vus.
 
 ## (a) Ce qui marche
 
@@ -212,7 +289,7 @@ Remplissage du mur 4 × 2,5 m :
 - **Une surface plane comme emprise** : non essayée (seulement des courbes).
 - **Un élément de générateur branché** (`gen:`) : aucune branche n'en fournit encore. Le chemin est écrit, mais pas exercé.
 
-- **Mobilier (08/12)** : le mode contour, les groupes, les objets à leur taille et le choix modulé n'ont pas été vus dans Rhino. Ni le temps d'exécution des groupes, ni leur boîte mesurée avec des chaises de part et d'autre, ne sont connus.
+- **Mobilier (08/12)** : vu dans Rhino 9 par script seulement. Restent à voir : la fenêtre (onglet Contour, choix « Groupe : … » dans « Choisir un bloc… », vignettes des groupes, qui sont vides), Rhino 7, et un document d'Hubert chargé (objets du tri à leur taille, autres que Canapé 27, Fauteuil 1 27 et Vitrine 27).
 
 ## (d) Tests pour Hubert
 

@@ -152,11 +152,12 @@ def _hash(obj):
     return hashlib.md5(json.dumps(obj, sort_keys=True, ensure_ascii=not core.IRONPYTHON).encode("utf-8")).hexdigest()[:10]
 
 
-def definition(doc, source, executer=None, cle=None):
+def definition(doc, source, executer=None, cle=None, habiller=None):
     """Définition de bloc de l'élément, ou None.
 
     bloc : la définition du modèle. gdl : executer(nom) -> [(géométrie en mètres, couleur, kind)],
-    une définition par (nom, cle) — cle décrit la taille demandée (contexte d'hôte)."""
+    une définition par (nom, cle) — cle décrit la taille demandée (contexte d'hôte).
+    habiller(doc, attributs, couleur) : matériau de rendu des pièces (mobilier de Curiosity)."""
     t, nom = nature(source)
     if t == "bloc":
         return doc.InstanceDefinitions.Find(nom)
@@ -177,11 +178,13 @@ def definition(doc, source, executer=None, cle=None):
         a = rdo.ObjectAttributes()
         a.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
         a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+        if habiller is not None:
+            habiller(doc, a, rgb)
         geoms.append(g)
         attrs.append(a)
     if not geoms:
         return None
-    idx = doc.InstanceDefinitions.Add(name, "Composant GDL %s" % nom, rg.Point3d.Origin, geoms, attrs)
+    idx = doc.InstanceDefinitions.Add(name, "Composant %s" % nom, rg.Point3d.Origin, geoms, attrs)
     return doc.InstanceDefinitions[idx] if idx >= 0 else None
 
 

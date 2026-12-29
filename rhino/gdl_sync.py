@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Synchronisation des objets avec la dernière Release GitHub (tools/release.py).
+"""Pièces d'Archicad dont la cuisine, le garde-corps et le mur-rideau ont besoin : archive réduite (tools/pieces.py),
+prise dans la dernière Release GitHub « pieces-… » la première fois qu'un de ces outils sert, jamais à l'ouverture
+du sélecteur. Un poste qui a déjà la bibliothèque complète (versions 0.4 et avant) continue de s'en servir, sans
+rien télécharger : les objets Archicad déjà posés y restent modifiables.
 
 Au plus une vérification par heure (CuriosityMiseAJour pour vérifier tout de suite). Hors ligne ou en cas d'erreur, la version déjà
-téléchargée reste utilisée. Les objets sont rangés dans :
+téléchargée reste utilisée. Les pièces sont rangées dans :
     macOS   ~/Library/Application Support/Curiosity/
     Windows %APPDATA%/Curiosity/
     (ou le dossier donné par la variable d'environnement CURIOSITY_DATA)
@@ -19,15 +22,16 @@ except ImportError:  # IronPython 2
 
 REPO = "hubbokobza-lab/curiosity"
 AGENT = "curiosity"
-PREFIXE = "objets-"
-ASSET = "objets.zip"
+PREFIXE = "pieces-"      # les versions 0.4 lisent « objets- » : les deux archives ne se mélangent pas
+ASSET = "pieces.zip"
+COMPLETE = "objets-"     # bibliothèque complète des versions précédentes, dans versions/
 INTERVALLE = 3600  # 1 h : l'API GitHub sans jeton autorise 60 requêtes par heure et par adresse IP
 
 
 def dossier():
     d = next((os.environ[v] for v in ("CURIOSITY_DATA", "RHINOTHEQUE_DATA", "GDL_RHINO_DATA") if os.environ.get(v)), None)
     if not d:
-        if sys.platform == "darwin":
+        if sys.platform == "darwin" or os.path.isdir("/System/Library/CoreServices"):   # IronPython sur Mac : « cli »
             base, nom, anciens = os.path.expanduser("~/Library/Application Support"), "Curiosity", ("Rhinotheque", "GDL-Rhino")
         elif os.name == "nt":
             base, nom, anciens = os.environ.get("APPDATA", os.path.expanduser("~")), "Curiosity", ("Rhinotheque", "GDL-Rhino")
@@ -95,7 +99,7 @@ def _fichier(url, dest):
 
 
 def derniere_release():
-    """(tag, url du zip) de la Release d'objets la plus récente, ou None."""
+    """(tag, url du zip) de la Release de pièces la plus récente, ou None."""
     data = json.loads(_texte("https://api.github.com/repos/%s/releases?per_page=20" % REPO))
     for r in data:
         if r.get("draft") or r.get("prerelease") or not r.get("tag_name", "").startswith(PREFIXE):
@@ -111,13 +115,13 @@ def _installer(tag, url, log):
     tmp = tempfile.mkdtemp(prefix="curiosity-", dir=base)
     try:
         zp = os.path.join(tmp, ASSET)
-        log("Curiosity : téléchargement des objets %s…" % tag)
+        log("Curiosity : téléchargement des pièces %s…" % tag)
         _fichier(url, zp)
         with zipfile.ZipFile(zp) as z:
             if z.testzip() is not None or "catalogue.json" not in z.namelist():
                 raise ValueError("archive incomplète")
             z.extractall(os.path.join(tmp, "x"))
-        dest = os.path.join(base, "versions", tag)
+        dest = os.path.join(base, "pieces", tag)
         if os.path.exists(dest):
             shutil.rmtree(dest)
         if not os.path.isdir(os.path.dirname(dest)):
@@ -129,34 +133,56 @@ def _installer(tag, url, log):
 
 
 def _nettoyer(garder):
-    vdir = os.path.join(dossier(), "versions")
+    """Retire les pièces des versions précédentes. La bibliothèque complète (versions/) n'est jamais touchée."""
+    vdir = os.path.join(dossier(), "pieces")
     for d in os.listdir(vdir) if os.path.isdir(vdir) else []:
         if d != garder:
             shutil.rmtree(os.path.join(vdir, d), ignore_errors=True)
 
 
+def complete():
+    """Dossier de la bibliothèque complète laissée par une version précédente, ou None."""
+    vdir = os.path.join(dossier(), "versions")
+    cur = etat().get("version")
+    noms = sorted(os.listdir(vdir), reverse=True) if os.path.isdir(vdir) else []
+    for n in ([cur] if cur in noms else []) + noms:
+        if n.startswith(COMPLETE) and os.path.isdir(os.path.join(vdir, n, "hsf")):
+            return os.path.join(vdir, n)
+    return None
+
+
+def installe():
+    """Dossier utilisable tel quel, sans réseau : bibliothèque complète, sinon pièces ; None si rien n'est là."""
+    d = complete()
+    if d:
+        return d
+    cur = etat().get("pieces")
+    d = os.path.join(dossier(), "pieces", cur) if cur else None
+    return d if d and os.path.isdir(d) else None
+
+
 def synchroniser(forcer=False, log=print):
-    """Met à jour si besoin ; renvoie le dossier de la version installée (ou None)."""
+    """Met à jour les pièces si besoin ; renvoie le dossier à lire (ou None)."""
+    if complete():
+        return complete()
     e = etat()
-    cur = e.get("version")
-    cur_dir = os.path.join(dossier(), "versions", cur) if cur else None
-    if cur_dir and not os.path.isdir(cur_dir):
-        cur, cur_dir = None, None
-    if cur and not forcer and time.time() - e.get("verifie", 0) < INTERVALLE:
+    cur_dir = installe()
+    cur = e.get("pieces") if cur_dir else None
+    if cur and not forcer and time.time() - e.get("pieces_verifie", 0) < INTERVALLE:
         return cur_dir
     try:
         rel = derniere_release()
-        e["verifie"] = time.time()
+        e["pieces_verifie"] = time.time()
         if not rel:
-            log("Curiosity : aucune Release d'objets trouvée sur github.com/%s." % REPO)
+            log("Curiosity : aucune archive de pièces trouvée sur github.com/%s." % REPO)
         elif rel[0] != cur:
             cur_dir = _installer(rel[0], rel[1], log)
-            cur = e["version"] = rel[0]
+            cur = e["pieces"] = rel[0]
             _nettoyer(cur)
-            log("Curiosity : objets à jour (%s)." % cur)
+            log("Curiosity : pièces à jour (%s)." % cur)
         _sauver(e)
     except Exception as ex:  # hors ligne, GitHub indisponible… on garde l'existant
-        log("Curiosity : mise à jour des objets impossible (%s)%s." % (
+        log("Curiosity : mise à jour des pièces impossible (%s)%s." % (
             ex, ", version %s conservée" % cur if cur else ""))
     return cur_dir
 

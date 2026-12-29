@@ -539,10 +539,14 @@ def _palme(part, pts, cote, largeur, segs):
     prec = None
     for i, p in enumerate(pts):
         t = i / float(n)
-        w = largeur * 0.5 * math.sin(math.pi * (0.1 + 0.9 * t)) ** 0.6 if i < n else 0.0
+        w = largeur * 0.5 * math.sin(math.pi * (0.1 + 0.9 * t)) ** 0.6
         bas = (0.0, 0.0, -0.35 * w)
         k = len(S)
         S.append(p)
+        if i == n:   # le bout est un seul point : des faces à quatre côtés y seraient de surface nulle, refusées par Rhino
+            F.append((prec, prec + 1, k))
+            F.append((prec, k, prec + 2))
+            break
         S.append(_add(_add(p, _mul(cote, w)), bas))
         S.append(_add(_add(p, _mul(cote, -w)), bas))
         if prec is not None:

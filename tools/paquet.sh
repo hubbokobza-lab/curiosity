@@ -9,12 +9,15 @@ VERSION="$(sed -n 's/^version: *//p' "$W/plugin/manifest.yml")"
 
 sed -i '' "s#<Version>.*</Version>#<Version>$VERSION</Version>#" "$W/plugin/Curiosity.csproj"
 python3 "$W/tools/verif_py27.py"
+python3 -B "$W/tools/test_gestionnaires.py"
+python3 -B "$W/tools/test_vignettes.py"
 "$DOTNET" build "$W/plugin/Curiosity.csproj" -c Release -o "$W/plugin/bin" --nologo -v q
 
 rm -rf "$OUT"; mkdir -p "$OUT/python/gdl" "$OUT/python/rhino"
 cp "$W/plugin/bin/Curiosity.rhp" "$W/plugin/manifest.yml" "$OUT/"
 cp "$W/gdl/"*.py "$OUT/python/gdl/"
 cp "$W/rhino/"*.py "$OUT/python/rhino/"
+cp -R "$W/rhino/vignettes" "$W/rhino/textures_mobilier" "$OUT/python/rhino/"   # images du sélecteur, matières du mobilier
 mkdir -p "$OUT/python/data/images"; cp "$W/data/images/sources.csv" "$OUT/python/data/images/"  # liste de la banque d'images des cadres
 cp "$W/NOTICE" "$OUT/"
 [ -f "$W/plugin/icon.png" ] && cp "$W/plugin/icon.png" "$OUT/" || true

@@ -20,6 +20,7 @@ Fabriques :
         composant GDL du rôle (noms français d'Archicad)
 """
 from __future__ import division, print_function, absolute_import
+import gdl_garde
 import math
 import Rhino
 import Rhino.Geometry as rg
@@ -40,16 +41,7 @@ def _p(nom, libelle, fabrique, defaut, pleine_ligne=False):
     return p
 
 
-def _sans_plantage(f):
-    """Gestionnaire d'événement Eto protégé : sous Python 3 (Rhino 8 et 9), une exception non
-    rattrapée dans un gestionnaire ferme Rhino ; on l'affiche dans la ligne de commande à la place."""
-    def g(*a):
-        try:
-            return f(*a)
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-    return g
+_sans_plantage = gdl_garde.protege   # nom historique
 
 
 def _lacher_saisie(controle):
@@ -159,7 +151,9 @@ class ChoixBloc(ef.Panel):
         e = []
         for n, lab in self.composants or []:
             e.append((None, coche(R.GDL + n, lab), (lambda s: lambda: self._choisir(s))(R.GDL + n)))
-        e.append((None, "Autre objet de la bibliothèque…", self._objet))
+        import gdl_lib
+        if gdl_lib.ARCHICAD_VISIBLE:
+            e.append((None, "Autre objet de la bibliothèque…", self._objet))
         for n in R._blocs_du_modele(sc.doc):
             e.append(("Bloc de ce fichier Rhino", coche(R.BLOC + n, n), (lambda s: lambda: self._choisir(s))(R.BLOC + n)))
         e.append((None, coche(R.SELECTION + self.role, "Géométrie à désigner dans le modèle (après OK)…"),
@@ -203,8 +197,8 @@ class ChoixBloc(ef.Panel):
             entrees[libelles.index(choix)][2]()
 
     def _objet(self):
-        import gdl_lib, gdl_picker
-        choix = gdl_picker.pick(gdl_lib.familles(), gdl_lib.vignette, None, "Choisir")
+        import gdl_catalogue, gdl_lib, gdl_picker
+        choix = gdl_picker.pick(gdl_catalogue.entrees(gdl_lib.familles()), gdl_lib.vignette, "Choisir")
         if choix and not choix.startswith(gdl_lib.MAILLAGE):
             self._choisir(R.GDL + choix)
 
@@ -212,7 +206,9 @@ class ChoixBloc(ef.Panel):
 def choix_bloc(nom, libelle, composants, vignette=None, aucun=None, defaut=""):
     """Paramètre « bloc d'un rôle ». composants : [(nom GDL, libellé)] proposés en premier ;
     vignette(nom GDL) -> [(géométrie en mètres, couleur, kind)] pour l'aperçu."""
-    return _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom), defaut)
+    p = _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom), defaut)
+    p.valeurs = ([("", aucun)] if aucun else []) + [(R.GDL + n, lab) for n, lab in composants]   # lu par curiosity.py
+    return p
 
 
 # ----------------------------------------------------------------------------
@@ -224,7 +220,7 @@ class GrapheLoi(ef.Drawable):
         self.loi = None
         self.signaler = None
         self.Size = ed.Size(300, 120)
-        self.Paint += self._paint
+        self.Paint += gdl_garde.protege(self._paint, muet=True)
         return self
 
     def valeur(self):
@@ -299,7 +295,7 @@ def parametres_numeriques(nom):
         out = []
         try:
             import gdl_lib
-            part = gdl_lib.library().find(nom)
+            part = None if nom.startswith("gen:") else gdl_lib.library().find(nom)   # « gen: » : élément de Curiosity
             if part is not None:
                 for typ, n, lab, flags in part.params.order:
                     if typ in _NUMERIQUES and "Hidden" not in flags and lab and not n.startswith("gs_ui"):

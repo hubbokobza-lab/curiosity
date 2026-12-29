@@ -12,7 +12,7 @@ IRONPYTHON = sys.platform == "cli"
 
 
 # Portes et fenêtres : la plupart n'ont qu'un script maître, la 3D vient de la macro générale appelée.
-PORTES_FENETRES = ("1.2 portes 27", "1.3 fenêtres 27", "doors and windows")
+PORTES_FENETRES = ("1.2 portes 27", "1.3 fenêtres 27", "doors and windows", "menuiseries 27")
 
 
 def norm(t):

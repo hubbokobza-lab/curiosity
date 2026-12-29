@@ -11,6 +11,7 @@ EditeurPatch.configurer(patch, cibles, change) : patch = dict de gdl_patch (modi
 cibles = liste [(rôle, libellé, [(param, libellé)])], change(reconstruire) appelé à chaque modification.
 """
 from __future__ import division, print_function, absolute_import
+import gdl_garde
 import math
 import Eto.Forms as ef
 import Eto.Drawing as ed
@@ -28,14 +29,7 @@ L_MOD, H_TITRE, H_SCOPE, H_RANG = 132, 18, 34, 15
 L_OBJET = 190
 
 
-def _sans_plantage(f):
-    def g(*a):
-        try:
-            return f(*a)
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-    return g
+_sans_plantage = gdl_garde.protege   # nom historique
 
 
 def _fmt(v):
@@ -136,9 +130,9 @@ class VuePatch(ef.Drawable):
         self.glisse = None     # ("cable", mid, port, (x, y)) | ("module", mid, dx, dy)
         self.souris = (0, 0)
         self.Size = ed.Size(1100, 380)
-        self.Paint += _sans_plantage(self._paint)
+        self.Paint += _sans_plantage(self._paint, True)
         self.MouseDown += _sans_plantage(self._down)
-        self.MouseMove += _sans_plantage(self._move)
+        self.MouseMove += _sans_plantage(self._move, True)
         self.MouseUp += _sans_plantage(self._up)
         return self
 

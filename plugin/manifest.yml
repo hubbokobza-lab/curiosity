@@ -1,28 +1,20 @@
 ---
 name: curiosity
-version: 0.3.0
+version: 0.5.1
 authors:
 - Bouchaud Architectes
 description: >
-  Curiosity : bibliothèque d'objets pour Rhino (sièges, tables, rangements, sanitaires,
-  éclairage, décoration, végétation). Objets paramétriques réglables après la pose,
-  et modèles 3D Poly Haven (CC0) téléchargés à la demande.
-  Commande Curiosity. Les objets se mettent à jour automatiquement depuis GitHub.
-  Objets Archicad (c) GRAPHISOFT, CC BY 4.0, interprétés depuis leur source GDL.
-  Inclut les lampes Rivage (édition Boîte à Part, design Bouchaud Architectes) ;
-  prescription et devis : manon@boiteapart.com.
+  Curiosity : outils de dessin paramétriques et mobilier pour Rhino. Garde-corps,
+  mur-rideau et boiseries, escalier, fenêtre dans un mur, moulure, banquette, cuisine,
+  pieds de meuble, cadres, végétation, dispositions de mobilier, import IFC,
+  et 38 pièces de mobilier modélisées, réglables après la pose. Commande Curiosity.
+  Cuisine, garde-corps et mur-rideau assemblent quelques pièces de la bibliothèque
+  d'Archicad (c) GRAPHISOFT, CC BY 4.0, interprétées depuis leur source GDL.
   Bouchaud Architectes, Hors-Piste. Contact : h.bokobza@bouchaudarchitectes.com
 url: https://github.com/hubbokobza-lab/curiosity
 keywords:
 - curiosity
-- rhinotheque
-- polyhaven
-- bibliotheque
-- library
-- objets
 - furniture
 - mobilier
 - gdl
-- archicad
-- rivage
 - lighting

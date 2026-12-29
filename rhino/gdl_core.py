@@ -8,12 +8,14 @@ et remplacer l'instance en gardant sa position.
 Conventions GDL conservées : noms de paramètres, longueurs en mètres en interne.
 """
 from __future__ import division, print_function, absolute_import
-import sys, json, hashlib, math
+import os, sys, json, hashlib, math
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
+from gdl_garde import protege
+import gdl_catalogue
 IRONPYTHON = sys.platform == "cli"  # Rhino 7 : json et accents, voir gdl/library.py
 import Eto.Forms as ef
 import Eto.Drawing as ed
@@ -73,7 +75,7 @@ SWAP = "__changer_de_type__"  # renvoyé par ask_options quand on demande un aut
 
 
 class OptionsDialog(ef.Dialog[bool]):
-    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None):
+    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None, vignette=None):
         ef.Dialog[bool].__init__(self)
         self.swap = False
         self.preview_fn = preview
@@ -104,24 +106,42 @@ class OptionsDialog(ef.Dialog[bool]):
             lab.VerticalAlignment = ef.VerticalAlignment.Center
             btn = ef.Button()
             btn.Text = "Changer de type…"
-            btn.Click += self._on_swap
+            btn.Click += protege(self._on_swap)
             layout.AddSeparateRow(lab, None, btn)
 
         # bloc dimensions, toujours visible (comme le panneau général d'Archicad)
-        layout.AddRow(self._section(general))
+        # aperçu en volume ; filaire si ce Rhino n'a pas le contrôle de vue, avec alors la vignette en tête
+        import gdl_apercu
+        self.view = gdl_apercu.creer(340) if preview is not None else None
+        tete, image = self._section(general), None
+        if self.view is None:
+            image = _vue_vignette(vignette)
+        if image is not None:
+            t = ef.TableLayout()
+            t.Spacing = ed.Size(12, 8)
+            t.Rows.Add(ef.TableRow(ef.TableCell(image, False), ef.TableCell(tete, True)))
+            fin = ef.TableRow()
+            fin.ScaleHeight = True      # la place en trop va dessous, pas autour de la vignette
+            t.Rows.Add(fin)
+            tete = t
 
-        tc = ef.TabControl()
-        for ttl, params in tabs:
-            page = ef.TabPage()
-            page.Text = ttl
-            page.Content = self._section(params)
-            tc.Pages.Add(page)
+        if tabs:
+            layout.AddRow(tete)
+            tc = ef.TabControl()
+            for ttl, params in tabs:
+                page = ef.TabPage()
+                page.Text = ttl
+                page.Content = self._section(params)
+                tc.Pages.Add(page)
+        else:      # pas d'onglet : les dimensions prennent la place, à gauche de l'aperçu
+            tc = tete
         self.timer = ef.UITimer()
         self.timer.Interval = 0.35
-        self.timer.Elapsed += self._refresh
+        self.timer.Elapsed += protege(self._refresh, muet=True)
         if preview is not None:
-            self.view = PreviewView()
-            self.view.Size = ed.Size(340, 340)
+            if self.view is None:
+                self.view = PreviewView()
+                self.view.Size = ed.Size(340, 340)
             # l'aperçu garde sa largeur : c'est l'onglet qui prend la place, et la fenêtre
             # s'agrandit quand un onglet s'élargit (voir _ajuster_taille)
             row = ef.TableLayout()
@@ -135,10 +155,10 @@ class OptionsDialog(ef.Dialog[bool]):
 
         ok = ef.Button()
         ok.Text = "OK"
-        ok.Click += self._on_ok
+        ok.Click += protege(self._on_ok)
         cancel = ef.Button()
         cancel.Text = "Annuler"
-        cancel.Click += self._on_cancel
+        cancel.Click += protege(self._on_cancel)
         self.DefaultButton = ok
         self.AbortButton = cancel
         layout.AddSeparateRow(None, cancel, ok)
@@ -149,13 +169,13 @@ class OptionsDialog(ef.Dialog[bool]):
         for name, c in self.ctrl.items():
             h = (lambda n: (lambda s, e: self._changed(n)))(name)
             if isinstance(c, ef.DropDown):
-                c.SelectedIndexChanged += h
+                c.SelectedIndexChanged += protege(h)
             elif isinstance(c, ef.CheckBox):
-                c.CheckedChanged += h
+                c.CheckedChanged += protege(h)
             elif isinstance(c, ef.NumericStepper):
-                c.ValueChanged += h
+                c.ValueChanged += protege(h)
             elif isinstance(c, ef.TextBox):
-                c.TextChanged += h
+                c.TextChanged += protege(h)
             elif hasattr(c, "signaler"):  # widget (gdl_fenetre) : appelle signaler(None, None)
                 c.signaler = h
 
@@ -378,6 +398,8 @@ def _same(a, b):
 
 
 def _call_constrain(fn, vals, changed):
+    if fn is None:      # objet sans contrainte entre ses réglages (mobilier modélisé)
+        return vals
     try:
         return fn(vals, changed)
     except TypeError:
@@ -421,16 +443,41 @@ def _lignes_bloc(def_id, xf, col):
     return out
 
 
+def _vue_vignette(chemin, cote=120):
+    """Vignette du sélecteur, ou None si l'objet n'en a pas."""
+    if not chemin or not os.path.exists(chemin):
+        return None
+    try:
+        v = ef.ImageView()
+        v.Image = ed.Bitmap(chemin)
+        v.Size = ed.Size(cote, cote)
+        return v
+    except Exception as ex:
+        print("vignette : %s" % ex)
+        return None
+
+
+def _aretes_maillage(m):
+    """[(ligne, vive)] : les arêtes d'un maillage lisse sont tracées en clair, sinon l'aperçu n'est qu'un nuage de triangles."""
+    m.FaceNormals.ComputeFaceNormals()
+    te, fn, out = m.TopologyEdges, m.FaceNormals, []
+    for i in range(te.Count):
+        f = te.GetConnectedFaces(i)
+        vive = len(f) != 2 or rg.Vector3d.Multiply(rg.Vector3d(fn[f[0]]), rg.Vector3d(fn[f[1]])) < 0.87
+        out.append((te.EdgeLine(i), vive))
+    return out
+
+
 class PreviewView(ef.Drawable):
     """Vue axonométrique filaire, tournable à la souris (glisser)."""
 
     def __init__(self):
         ef.Drawable.__init__(self)
         self.lines, self.yaw, self.pitch, self.drag = [], -35.0, 30.0, None
-        self.Paint += self._paint
-        self.MouseDown += self._down
-        self.MouseMove += self._move
-        self.MouseUp += self._up
+        self.Paint += protege(self._paint, muet=True)
+        self.MouseDown += protege(self._down, muet=True)
+        self.MouseMove += protege(self._move, muet=True)
+        self.MouseUp += protege(self._up, muet=True)
 
     def set_geometry(self, items):
         lines = []
@@ -445,9 +492,9 @@ class PreviewView(ef.Drawable):
                     pts = [e.PointAt(e.Domain.ParameterAt(i / float(n))) for i in range(n + 1)]
                     lines.append((pts, col))
             elif isinstance(geo, rg.Mesh):
-                for i in range(geo.TopologyEdges.Count):
-                    ln = geo.TopologyEdges.EdgeLine(i)
-                    lines.append(([ln.From, ln.To], col))
+                clair = ed.Color(col.R, col.G, col.B, 0.16)
+                for ln, vive in _aretes_maillage(geo):
+                    lines.append(([ln.From, ln.To], col if vive else clair))
             elif isinstance(geo, rg.InstanceReferenceGeometry):  # générateurs : blocs imbriqués
                 lines.extend(_lignes_bloc(geo.ParentIdefId, geo.Xform, col))
             elif isinstance(geo, rg.Curve):
@@ -481,6 +528,13 @@ class PreviewView(ef.Drawable):
             for a, b in zip(pts, pts[1:]):
                 g.DrawLine(pen, ox + f * a[0], oy - f * a[1], ox + f * b[0], oy - f * b[1])
 
+    def de_face(self):
+        self.yaw = self.pitch = 0.0
+        self.Invalidate()
+
+    def fermer(self):
+        pass
+
     def _down(self, sender, e):
         self.drag = (e.Location.X, e.Location.Y, self.yaw, self.pitch)
 
@@ -506,9 +560,15 @@ def ask_options(spec, values, doc, type_label=None):
     except Exception as ex:
         print("modulation : onglet indisponible (%s)" % ex)
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
-                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("build"),
-                        type_label)
-    ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
+                        unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("apercu") or spec.get("build"),
+                        type_label, gdl_catalogue.image(spec["id"]))
+    if spec.get("regard") and dlg.preview_fn is not None:
+        dlg.view.regard = spec["regard"]
+    try:
+        ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
+    finally:
+        if dlg.preview_fn is not None:
+            dlg.view.fermer()
     if dlg.swap:
         return SWAP
     return dlg.values if ok else None
@@ -661,6 +721,8 @@ def geometries(doc, spec, values):
         else:
             a.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
             a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+            if spec.get("habiller"):  # matériau de rendu posé par le module de l'objet (mobilier)
+                spec["habiller"](doc, a, rgb)
             if not values.get("gs_shadow", 1):
                 try:
                     a.CastsShadows = False
@@ -718,8 +780,9 @@ def create_object(spec):
                                rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin))
     attr = rdo.ObjectAttributes()
     _tag(attr, spec, values)
-    doc.Objects.AddInstanceObject(idx, xf, attr)
+    oid = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Views.Redraw()
+    return oid
 
 
 def remplacer_par(oid, spec):
@@ -750,7 +813,8 @@ def remplacer_par(oid, spec):
 
 def edit_object(spec, oid=None, choisir_type=None):
     """Modifie un objet posé. choisir_type(spec) -> (nouveau spec, garder_valeurs) ou None :
-    s'il est fourni, la fenêtre d'options propose « Changer de type… »."""
+    s'il est fourni, la fenêtre d'options propose « Changer de type… ». Rend l'identifiant de l'objet
+    (nouveau s'il a été refait), None si l'utilisateur annule."""
     doc = sc.doc
     if oid is None:
         oid = rs.GetObject("Objet à modifier", rs.filter.instance, preselect=True)
@@ -791,12 +855,13 @@ def edit_object(spec, oid=None, choisir_type=None):
             return
     if spec["id"] == id_initial and obj.Attributes.GetUserString(LIEN) \
             and modifier_sur_place(doc, obj, spec, values):   # escalier sur courbe : garde l'historique
-        return
+        return obj.Id
     new_id = remplacer_instance(obj, spec, values, spec["id"] != id_initial)
     if new_id is None:
-        return
+        return obj.Id   # réglages inchangés
     rs.SelectObject(new_id)
     doc.Views.Redraw()
+    return new_id
 
 
 def remplacer_instance(obj, spec, values, autre_type=False):

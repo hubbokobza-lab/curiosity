@@ -21,6 +21,7 @@ class Shape(object):
 class Scene(object):
     def __init__(self):
         self.shapes = []
+        self.trous = []     # WALLHOLE / WALLNICHE : voir ouvertures()
         self.hotspots = []  # HOTSPOT / HOTSPOT2 : voir gdl/poignees.py
         self.report = {"commands": {}, "functions": {}, "variables": {}, "macros": {}, "errors": []}
 
@@ -32,6 +33,48 @@ class Scene(object):
         for s in self.shapes:
             out[s.kind] = out.get(s.kind, 0) + 1
         return out
+
+
+def ouvertures(scene, epaisseur, retrait=0.0, marge=0.01, mini=1e-4):
+    """Volumes à retirer du mur (z de -retrait à epaisseur - retrait dans le repère de l'objet ; retrait =
+    WIDO_SILL, distance de la face extérieure du mur à l'origine de l'objet), d'après les commandes
+    WALLHOLE et WALLNICHE du script : liste sans doublon de (contour [(x, y)], z0, z1).
+    Un volume qui traverse une face du mur la dépasse de `marge`. Vide si l'objet n'en décrit pas."""
+    out, vus = [], set()
+    for t in scene.trous:
+        if not t["contours"]:
+            continue
+        m = t["matrix"]
+        pts = [M.apply(m, (x, y, 0.0)) for (x, y) in t["contours"][0]]
+        if len(pts) > 1 and max(abs(a - b) for a, b in zip(pts[0], pts[-1])) < mini:
+            pts = pts[:-1]
+        zs = [q[2] for q in pts]
+        if len(pts) < 3 or max(zs) - min(zs) > mini:
+            continue    # trou oblique : non traité
+        z0, z1 = -retrait - marge, epaisseur - retrait + marge
+        if t["dir"] is not None:
+            o, q = M.apply(m, (0.0, 0.0, 0.0)), M.apply(m, t["dir"])
+            dz = q[2] - o[2]
+            if abs(dz) < 1e-9:
+                continue
+            # Profondeur donnée : l'évidement suit le vecteur (galandage). Profondeur 0, sans fin : il part à
+            # l'opposé (vérifié sur les feuillures et les appuis de fenêtre FRA-SUI, posés dans leur évidement).
+            bout = zs[0] + (t["d"] if t["d"] > 0 else -1e6) * (1 if dz > 0 else -1)
+            z0, z1 = max(z0, min(zs[0], bout)), min(z1, max(zs[0], bout))
+        if min(z1, epaisseur - retrait) - max(z0, -retrait) < mini:
+            continue    # hors du mur
+        xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+        if (max(xs) - min(xs)) < mini or (max(ys) - min(ys)) < mini:
+            continue
+        propres = []
+        for q in pts:
+            if not propres or abs(q[0] - propres[-1][0]) + abs(q[1] - propres[-1][1]) > mini:
+                propres.append((q[0], q[1]))
+        cle = (round(z0, 4), round(z1, 4), tuple(sorted((round(x, 4), round(y, 4)) for x, y in propres)))
+        if cle not in vus:
+            vus.add(cle)
+            out.append((propres, z0, z1))
+    return out
 
 
 def local_points(s):

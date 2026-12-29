@@ -11,6 +11,7 @@ Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'e
 from __future__ import division, print_function, absolute_import
 import math, importlib
 import Rhino.Geometry as rg
+import gdl_catalogue
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
@@ -391,6 +392,7 @@ SPEC = {
     "meta": META,
     "id": "GDL_Escalier",
     "name": "Escalier",
+    "regard": gdl_catalogue.REGARD_ESCALIER,
     "dialog_title": "Options escalier",
     "general": GENERAL,
     "tabs": TABS,

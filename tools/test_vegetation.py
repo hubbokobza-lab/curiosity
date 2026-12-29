@@ -30,6 +30,8 @@ def controle():
                     assert nom in m.couleurs, (cle, nom)
                     for f in F_:
                         assert all(0 <= i < len(S_) for i in f), (cle, detail, nom)
+                        # deux sommets confondus : Rhino juge le maillage invalide et refuse de le copier
+                        assert len(set(tuple(round(v, 6) for v in S_[i]) for i in f)) == len(f), (cle, detail, nom, f)
                     for p in S_:
                         assert all(v == v and abs(v) < 1e4 for v in p), (cle, detail, nom)
                         assert p[2] > -0.05, (cle, detail, nom, p)
