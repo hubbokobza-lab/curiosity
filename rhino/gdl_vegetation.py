@@ -447,6 +447,7 @@ def lire_supports(doc, ids):
     for oid in ids:
         obj = doc.Objects.FindId(oid) if not isinstance(oid, rdo.RhinoObject) else oid
         if obj is None:
+            refus.append("objet introuvable dans le document : effacé, ou désigné dans un autre document ouvert")
             continue
         geo = obj.Geometry
         if isinstance(geo, rg.Point):

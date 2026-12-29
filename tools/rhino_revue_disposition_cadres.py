@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 u"""Disposition « Cadres au mur » par le chemin de l'utilisateur (Rhino 8 ou 9) : commande Curiosity, sélecteur,
-fenêtre d'options, OK. Cas : rectangle présélectionné, surface plane présélectionnée, mur en volume présélectionné,
-face d'un mur en volume présélectionnée, rectangle désigné après coup (réponse tapée à la ligne de commande).
+fenêtre d'options, OK. Cas : rectangle présélectionné, surface plane, surface plane découpée, face d'un mur en volume,
+dessus d'une dalle, surface non plane (refus), rectangle désigné après coup (réponse tapée à la ligne de commande).
+Un volume présélectionné en entier fait demander la face au clic : à essayer à la main.
 
 Les fenêtres sont les vraies ; une minuterie y actionne les boutons. Les boîtes de message sont notées, pas montrées.
 Tout est posé à 120 m sous le sol sur le calque « revue cadres », effacé à la fin (CURIOSITY_GARDER=1 pour garder).
@@ -153,8 +154,11 @@ def main():
     cas.append((u"rectangle debout présélectionné", doc.Objects.AddCurve(rect(0.0), attr), None, None))
     srf = rg.Brep.CreatePlanarBreps(rect(6.0), 0.001 * k)[0]
     cas.append((u"surface plane debout présélectionnée", doc.Objects.AddBrep(srf, attr), None, None))
-    mur = rg.Box(rg.BoundingBox(P(12.0, 0.0, 0.0), P(16.0, 0.2, 2.8))).ToBrep()
-    cas.append((u"mur en volume présélectionné (entier)", doc.Objects.AddBrep(mur, attr), None, None))
+    # surface plane découpée (un trou rond) : rien ne doit être posé dans le trou
+    ext = rect(12.0)
+    rond = rg.Circle(rg.Plane(P(14.0, 0.0, 1.55), rg.Vector3d.XAxis, rg.Vector3d.ZAxis), 0.6 * k).ToNurbsCurve()
+    troue = rg.Brep.CreatePlanarBreps([ext, rond], 0.001 * k)[0]
+    cas.append((u"surface plane découpée (un trou rond) présélectionnée", doc.Objects.AddBrep(troue, attr), None, None))
     mur2 = rg.Box(rg.BoundingBox(P(18.0, 0.0, 0.0), P(22.0, 0.2, 2.8))).ToBrep()
     idm = doc.Objects.AddBrep(mur2, attr)
     face = [i for i in range(mur2.Faces.Count) if abs(mur2.Faces[i].GetBoundingBox(True).Max.Y
@@ -163,6 +167,14 @@ def main():
     cas.append((u"face d'un mur en volume présélectionnée", idm, face, None))
     idr = doc.Objects.AddCurve(rect(24.0), attr)
     cas.append((u"rien de sélectionné, rectangle désigné ensuite", idr, None, "_SelID %s _Enter _Enter" % idr))
+    dalle = rg.Box(rg.BoundingBox(P(36.0, 0.0, 0.0), P(40.0, 3.0, 0.25))).ToBrep()
+    idd = doc.Objects.AddBrep(dalle, attr)
+    dessus = [i for i in range(dalle.Faces.Count)
+              if abs(dalle.Faces[i].GetBoundingBox(True).Max.Z - dalle.Faces[i].GetBoundingBox(True).Min.Z) < 1e-6
+              and dalle.Faces[i].GetBoundingBox(True).Min.Z > (Z0 + 0.1) * k][0]
+    cas.append((u"dessus d'une dalle en volume (face présélectionnée)", idd, dessus, None))
+    bosse = rg.NurbsSurface.CreateFromCorners(P(42, 0, 0.3), P(46, 0, 0.3), P(46, 1.5, 2.8), P(42, 0, 2.8))
+    cas.append((u"surface non plane présélectionnée (refus attendu)", doc.Objects.AddSurface(bosse, attr), None, None))
     sol = rg.PolylineCurve([P(30, 0, 0), P(34, 0, 0), P(34, 3, 0), P(30, 3, 0), P(30, 0, 0)])
     cas.append((u"rectangle à plat présélectionné", doc.Objects.AddCurve(sol, attr), None, None))
     doc.Views.Redraw()
