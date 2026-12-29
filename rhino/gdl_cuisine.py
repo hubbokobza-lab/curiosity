@@ -15,6 +15,7 @@ d'insertion).
 """
 from __future__ import division, print_function, absolute_import
 import copy
+import os
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
@@ -79,9 +80,36 @@ def _angle(nom):
 # ----------------------------------------------------------------------------
 # Composants GDL
 # ----------------------------------------------------------------------------
+def _empreinte():
+    try:
+        return [gdl_lib._EMPREINTE, os.path.getmtime(os.path.abspath(__file__))]
+    except OSError:
+        return None
+
+
+# Géométrie des meubles déjà calculés, gardée d'une commande à l'autre tant que le code et la bibliothèque ne changent pas :
+# rouvrir la fenêtre d'options redessine dix meubles, régénérer une cuisine en refait neuf. Copiée par qui la modifie.
+_AVANT = globals().get("_EMPREINTE")
+_EMPREINTE = _empreinte()
+_CALCULES = globals().get("_CALCULES", {}) if _EMPREINTE is not None and _AVANT == _EMPREINTE else {}
+GARDES = 80
+
+
 def _run(nom, parametres=None):
-    """Exécute un objet de la bibliothèque -> [(géométrie, couleur, kind)] en mètres."""
+    """Exécute un objet de la bibliothèque -> [(géométrie, couleur, kind)] en mètres. Ne pas modifier ces géométries."""
     lib = gdl_lib.library()
+    cle = (lib, nom, repr(sorted((parametres or {}).items())))
+    if cle not in _CALCULES:
+        geos = _calculer(lib, nom, parametres)
+        if not geos:
+            return geos
+        if len(_CALCULES) >= GARDES:
+            _CALCULES.clear()
+        _CALCULES[cle] = geos
+    return list(_CALCULES[cle])
+
+
+def _calculer(lib, nom, parametres):
     part = lib.find(nom)
     if part is None:
         print(u"Cuisine : objet « %s » introuvable dans la bibliothèque." % nom)

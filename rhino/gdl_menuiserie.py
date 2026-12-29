@@ -46,7 +46,7 @@ _LIB = None
 def dossiers():
     """Dossiers où chercher la bibliothèque convertie (HSF), dans l'ordre."""
     out = [os.environ.get("CURIOSITY_FRASUI") or ""]
-    for base in (os.path.join(gdl_lib.ROOT, "hsf"), gdl_sync.dossier()):
+    for base in (os.path.join(gdl_lib.racine_source(), "hsf"), gdl_sync.dossier()):
         out.extend(d for d in sorted(glob.glob(os.path.join(base, "*")))
                    if "FRA-SUI" in unicodedata.normalize("NFC", u"%s" % os.path.basename(d)).upper())
     return [d for d in out if d and os.path.isdir(d)]

@@ -69,7 +69,7 @@ namespace Curiosity
             var dev = DossierDev;
             if (dev.Length > 0)
             {
-                var p = Path.Combine(dev, "rhino", script);
+                var p = Path.Combine(Miroir.De(dev), "rhino", script);   // serveur : copie locale tenue à jour
                 if (File.Exists(p)) return p;
                 RhinoApp.WriteLine("Curiosity : dossier de développement sans {0} ({1}), code du paquet utilisé.", script, dev);
             }
@@ -107,7 +107,7 @@ namespace Curiosity
                 return Result.Failure;
             }
             if (!path.StartsWith(PythonDir))
-                RhinoApp.WriteLine("Curiosity (développement) : code lu dans {0}", Path.GetDirectoryName(Path.GetDirectoryName(path)));
+                RhinoApp.WriteLine("Curiosity (développement) : code lu dans {0}", DossierDev.Length > 0 ? DossierDev : Path.GetDirectoryName(Path.GetDirectoryName(path)));
             return RhinoApp.RunScript("_-RunPythonScript \"" + path + "\"", false) ? Result.Success : Result.Failure;
         }
     }

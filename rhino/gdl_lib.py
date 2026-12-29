@@ -64,6 +64,7 @@ _LIB = globals().get("_LIB") if _GARDER else None
 _LOCALE = globals().get("_LOCALE") if _GARDER and _LIB is not None else None
 _VDIR = globals().get("_VDIR") if _GARDER else None
 _MOTEUR = globals().get("_MOTEUR") if _GARDER else None
+_DEV = None                # mode_dev(), demandé une fois par commande
 
 
 def version_moteur():
@@ -81,9 +82,45 @@ def version_moteur():
     return _MOTEUR
 
 
+def racine_source():
+    """Dossier du projet qui contient hsf/ et editeurs/. Le plugin de développement lance une copie locale du code
+    (plugin/Miroir.cs) : source.txt y donne le dossier d'origine."""
+    if not os.path.isdir(os.path.join(ROOT, "hsf")):
+        try:
+            d = gdl.library.lire_texte(os.path.join(ROOT, "source.txt")).strip()
+            if os.path.isdir(os.path.join(d, "hsf")):
+                return d
+        except (OSError, IOError):
+            pass
+    return ROOT
+
+
+def _reseau(chemin):
+    """Ce dossier est-il sur un partage réseau ? (Mac : tout volume monté ; Windows : \\\\serveur ou lecteur réseau)"""
+    p = os.path.realpath(chemin)
+    if p.startswith(("/Volumes/", "\\\\", "//")):
+        return True
+    if os.name == "nt" or sys.platform == "cli" and p[1:2] == ":":
+        try:
+            import System
+            return System.IO.DriveInfo(p[:1]).DriveType == System.IO.DriveType.Network
+        except Exception:
+            return False
+    return False
+
+
 def mode_dev():
-    """Poste de développement : on lit hsf/ et editeurs/ du projet (CURIOSITY_MODE=sync pour tester la Release)."""
-    return os.path.isdir(os.path.join(ROOT, "hsf")) and "sync" not in [os.environ.get(v) for v in ("CURIOSITY_MODE", "RHINOTHEQUE_MODE", "GDL_RHINO_MODE")]
+    """Poste de développement : on lit hsf/ et editeurs/ du projet. CURIOSITY_MODE=sync : pièces installées, comme chez
+    un utilisateur ; CURIOSITY_MODE=dev : toujours hsf/.
+    hsf/ sur un partage réseau (CuriosityDev, Recette) : les pièces installées sur le poste passent avant hsf/. Chaque
+    script y coûte 80 ms, et une cuisine en lit 180 : c'étaient les 15 à 20 s de gel à la pose et à la réouverture."""
+    global _DEV
+    if _DEV is None:
+        modes = [os.environ.get(v) for v in ("CURIOSITY_MODE", "RHINOTHEQUE_MODE", "GDL_RHINO_MODE")]
+        hsf = os.path.join(racine_source(), "hsf")
+        _DEV = "sync" not in modes and os.path.isdir(hsf) and (
+            "dev" in modes or not _reseau(hsf) or not gdl_sync.installe())
+    return _DEV
 
 
 def library():
@@ -92,7 +129,8 @@ def library():
         _LIB = None    # pièces remplacées entre-temps (autre fenêtre de Rhino)
     if _LIB is None:
         if mode_dev():
-            _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))),
+            d = racine_source()
+            _LIB = Library([os.path.join(d, "hsf")] + sorted(glob.glob(os.path.join(d, "editeurs", "*", "hsf"))),
                            cache_file=os.path.join(ROOT, "cache", "index_rhino.json"))
         else:
             vdir = _VDIR = gdl_sync.synchroniser()
@@ -371,7 +409,7 @@ def vignette(path):
 def racine_maillages():
     """Dossier des fiches de modèles figés : maillages/<source>/<catégorie>/<nom>/meta.json."""
     if mode_dev():
-        return os.path.join(ROOT, "maillages")
+        return os.path.join(racine_source(), "maillages")
     library()
     return os.path.join(_VDIR, "maillages") if _VDIR else None
 
@@ -390,4 +428,4 @@ def maillages():
 
 def root_dev():
     """Racine du projet sur le poste de développement (pour les .3dm déjà convertis), sinon None."""
-    return ROOT if mode_dev() else None
+    return racine_source() if mode_dev() else None

@@ -276,7 +276,8 @@ def generer(cur, nom, fois):
             dire(u"%s : ÉCHEC\n%s" % (titre, traceback.format_exc()))
             return
         finally:
-            sc.doc = avant
+            # Python 3 : None rend sc.doc au document actif ; y remettre un document l'y laisserait pour toute la session
+            sc.doc = None if MOTEUR == "python3" else avant
             doc.Dispose()
 
 
