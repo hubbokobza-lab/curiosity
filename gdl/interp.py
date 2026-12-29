@@ -357,7 +357,11 @@ def _aplatir(v, cible):
 class Interpreter(object):
     def __init__(self, library):
         self.lib = library
-        self.scripts = {}
+        # Scripts découpés : gardés par la bibliothèque, donc communs à tous ses interpréteurs. Chaque pièce posée crée
+        # le sien, et relire puis redécouper les macros prenait la moitié du temps d'une cuisine.
+        self.scripts = getattr(library, "scripts", None)
+        if self.scripts is None:
+            self.scripts = {}
         self.hote = {}
 
     # -- API ---------------------------------------------------------------
@@ -935,6 +939,30 @@ class Interpreter(object):
                 out.append(v)
         return out
 
+    def _expr(self, s, start=1):
+        """Expression de l'instruction, analysée une seule fois."""
+        if s.cache is None:
+            s.cache = Parser(s.toks, start).expr()
+        return s.cache
+
+    @staticmethod
+    def _si_en_ligne(s):
+        """IF condition THEN instruction [ELSE instruction], sur une ligne -> (condition, si vrai, si faux) ;
+        chaque partie : None, ("saut", étiquette) ou ("faire", instruction)."""
+        p = Parser(s.toks, 1)
+        cond = p.expr()
+        p.accept("ID", "then")
+        reste = s.toks[p.i:]
+        k = next((i for i, t in enumerate(reste) if t.type == "ID" and t.value == "else"), None)
+
+        def partie(toks):
+            if not toks:
+                return None
+            if len(toks) == 1 and toks[0].type == "NUM":
+                return ("saut", Script.label_key(toks[0].value))
+            return ("faire", Stmt(toks))
+        return cond, partie(reste if k is None else reste[:k]), partie([] if k is None else reste[k + 1:])
+
     # -- exécution d'une instruction ------------------------------------------
     def _exec(self, s, fr):
         env, k = fr.env, s.kind
@@ -943,38 +971,23 @@ class Interpreter(object):
         if k == "assign":
             return self._assign(s, env)
         if k == "if_block":
-            p = Parser(s.toks, 1)
-            cond = self.ev(p.expr(), env)
-            if not cond:
+            if not self.ev(self._expr(s), env):
                 fr.pc = (s.jump + 1) if s.jump is not None else len(fr.script.stmts)
             return
         if k == "else":
             fr.pc = (s.jump + 1) if s.jump is not None else len(fr.script.stmts)
             return
         if k == "if_single":
-            p = Parser(s.toks, 1)
-            cond = self.ev(p.expr(), env)
-            p.accept("ID", "then")
-            rest = s.toks[p.i:]
-            if not cond:
-                # partie « else » éventuelle sur la même ligne
-                for i, t in enumerate(rest):
-                    if t.type == "ID" and t.value == "else":
-                        rest = rest[i + 1:]
-                        break
-                else:
-                    return
-            else:
-                for i, t in enumerate(rest):
-                    if t.type == "ID" and t.value == "else":
-                        rest = rest[:i]
-                        break
-            if not rest:
+            if s.cache is None:
+                s.cache = self._si_en_ligne(s)
+            cond, vrai, faux = s.cache
+            suite = vrai if self.ev(cond, env) else faux
+            if suite is None:
                 return
-            if len(rest) == 1 and rest[0].type == "NUM":
-                fr.pc = fr.script.labels.get(Script.label_key(rest[0].value), len(fr.script.stmts))
+            if suite[0] == "saut":
+                fr.pc = fr.script.labels.get(suite[1], len(fr.script.stmts))
                 return
-            return self._exec(Stmt(rest), fr)
+            return self._exec(suite[1], fr)
         if k == "for":
             return self._for(s, fr)
         if k == "next":
@@ -988,8 +1001,7 @@ class Interpreter(object):
                 fr.loops.pop()
             return
         if k == "while":
-            p = Parser(s.toks, 1)
-            if not self.ev(p.expr(), env):
+            if not self.ev(self._expr(s), env):
                 fr.pc = (s.jump + 1) if s.jump is not None else len(fr.script.stmts)
             return
         if k == "endwhile":
@@ -997,16 +1009,15 @@ class Interpreter(object):
                 fr.pc = s.jump
             return
         if k == "dowhile":
-            if self.ev(Parser(s.toks, 1).expr(), env) and s.jump is not None:
+            if self.ev(self._expr(s), env) and s.jump is not None:
                 fr.pc = s.jump + 1
             return
         if k == "until":
-            p = Parser(s.toks, 1)
-            if not self.ev(p.expr(), env) and s.jump is not None:
+            if not self.ev(self._expr(s), env) and s.jump is not None:
                 fr.pc = s.jump + 1
             return
         if k in ("gosub", "goto"):
-            target = self.ev(Parser(s.toks, 1).expr(), env)
+            target = self.ev(self._expr(s), env)
             key = Script.label_key(target)
             if key not in fr.script.labels:
                 self.scene.report["errors"].append("%s : étiquette absente %s" % (fr.part, key))
@@ -1128,13 +1139,14 @@ class Interpreter(object):
         self.lists[name] = entry
 
     def _assign(self, s, env):
-        toks = s.toks
-        name = toks[0].value
-        p = Parser(toks, 1)
-        ops = [("i", [self.ev(i, env) for i in o[1]]) if o[0] == "i" else o for o in p.suffixes()]
-        p.accept("OP", "=")
-        value = self.ev(p.expr(), env)
-        self._path_set(name, ops, value, env)
+        if s.cache is None:
+            p = Parser(s.toks, 1)
+            chemin = p.suffixes()
+            p.accept("OP", "=")
+            s.cache = (chemin, p.expr())
+        chemin, expr = s.cache
+        ops = [("i", [self.ev(i, env) for i in o[1]]) if o[0] == "i" else o for o in chemin]
+        self._path_set(s.toks[0].value, ops, self.ev(expr, env), env)
 
     def _dim(self, s, env):
         p = Parser(s.toks, 1)

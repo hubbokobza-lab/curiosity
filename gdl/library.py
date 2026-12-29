@@ -62,6 +62,7 @@ class Library(object):
         self.cache_file = cache_file
         self.index = {}
         self.duplicates = {}
+        self.scripts = {}      # scripts déjà découpés (gdl/interp.py)
         self._load()
 
     def _scan(self):

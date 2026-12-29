@@ -26,6 +26,8 @@ PREFIXE = "pieces-"      # les versions 0.4 lisent « objets- » : les deux arch
 ASSET = "pieces.zip"
 COMPLETE = "objets-"     # bibliothèque complète des versions précédentes, dans versions/
 INTERVALLE = 3600  # 1 h : l'API GitHub sans jeton autorise 60 requêtes par heure et par adresse IP
+DELAI = 10         # secondes d'attente d'une réponse de GitHub...
+DELAI_COURT = 3    # ... et quand des pièces sont déjà là : la vérification bloque Rhino, elle ne doit pas se sentir
 
 
 def dossier():
@@ -70,20 +72,24 @@ def _sauver(e):
 IRONPYTHON = sys.platform == "cli"  # Rhino 7 : IronPython 2.7, on passe par .NET pour HTTPS
 
 
-def _get(url, timeout=10):
+def _get(url, timeout=DELAI):
     req = Request(url, headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json"})
     return urlopen(req, timeout=timeout)
 
 
-def _texte(url):
+def _texte(url, delai=DELAI):
     if IRONPYTHON:
         import System
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
-        wc = System.Net.WebClient()
-        wc.Headers.Add("User-Agent", AGENT)
-        wc.Encoding = System.Text.Encoding.UTF8
-        return wc.DownloadString(url)
-    return _get(url).read().decode("utf-8")
+        req = System.Net.WebRequest.Create(url)      # WebClient n'a pas de délai réglable (100 s)
+        req.UserAgent = AGENT
+        req.Timeout = int(delai * 1000)
+        rep = req.GetResponse()
+        try:
+            return System.IO.StreamReader(rep.GetResponseStream(), System.Text.Encoding.UTF8).ReadToEnd()
+        finally:
+            rep.Close()
+    return _get(url, delai).read().decode("utf-8")
 
 
 def _fichier(url, dest):
@@ -98,9 +104,9 @@ def _fichier(url, dest):
         shutil.copyfileobj(_get(url, timeout=120), f, 1 << 20)
 
 
-def derniere_release():
+def derniere_release(delai=DELAI):
     """(tag, url du zip) de la Release de pièces la plus récente, ou None."""
-    data = json.loads(_texte("https://api.github.com/repos/%s/releases?per_page=20" % REPO))
+    data = json.loads(_texte("https://api.github.com/repos/%s/releases?per_page=20" % REPO, delai))
     for r in data:
         if r.get("draft") or r.get("prerelease") or not r.get("tag_name", "").startswith(PREFIXE):
             continue
@@ -171,7 +177,7 @@ def synchroniser(forcer=False, log=print):
     if cur and not forcer and time.time() - e.get("pieces_verifie", 0) < INTERVALLE:
         return cur_dir
     try:
-        rel = derniere_release()
+        rel = derniere_release(DELAI_COURT if cur and not forcer else DELAI)
         e["pieces_verifie"] = time.time()
         if not rel:
             log("Curiosity : aucune archive de pièces trouvée sur github.com/%s." % REPO)
@@ -184,6 +190,12 @@ def synchroniser(forcer=False, log=print):
     except Exception as ex:  # hors ligne, GitHub indisponible… on garde l'existant
         log("Curiosity : mise à jour des pièces impossible (%s)%s." % (
             ex, ", version %s conservée" % cur if cur else ""))
+        if cur:      # hors ligne : ne pas réessayer (et attendre) à chaque pose, mais dans une heure
+            e["pieces_verifie"] = time.time()
+            try:
+                _sauver(e)
+            except (OSError, IOError):
+                pass
     return cur_dir
 
 

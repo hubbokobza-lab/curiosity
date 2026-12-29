@@ -16,8 +16,27 @@ if "gdl" in sys.modules and not hasattr(sys.modules["gdl"], "__path__"):
 import importlib
 _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 import gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.matrix, gdl.hote, gdl.interp, gdl.library, gdl.niveau
-for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote, gdl.interp, gdl.library, gdl.niveau):
-    _reload(_m)
+
+
+def _empreinte():
+    """Dates des fichiers dont dépend la bibliothèque ouverte, et module de l'interpréteur en mémoire."""
+    ici = os.path.join(ROOT, "rhino")
+    fichiers = sorted(glob.glob(os.path.join(ROOT, "gdl", "*.py"))) + [
+        os.path.join(ici, n) for n in ("gdl_lib.py", "gdl_scene.py", "gdl_sync.py")]
+    try:
+        return [(f, os.path.getmtime(f)) for f in fichiers] + [id(gdl.interp)]
+    except OSError:
+        return None
+
+
+# La commande recharge ce module à chaque lancement. Tant que le code n'a pas changé sur le disque, l'interpréteur n'est pas
+# rechargé et la bibliothèque ouverte (index, paramètres, scripts découpés) est gardée d'une commande à l'autre.
+_AVANT = globals().get("_EMPREINTE")
+_EMPREINTE = _empreinte()
+_GARDER = _EMPREINTE is not None and _AVANT == _EMPREINTE
+if not _GARDER:
+    for _m in (gdl.matrix, gdl.lexer, gdl.polyline, gdl.params, gdl.scene, gdl.hote, gdl.interp, gdl.library, gdl.niveau):
+        _reload(_m)
 from gdl.library import Library
 from gdl.interp import Interpreter
 from gdl.params import ui_layout
@@ -41,10 +60,10 @@ PREFIX = "LIB:"
 # mobilier de Curiosity. CURIOSITY_ARCHICAD=1 les remontre sur un poste qui a encore la bibliothèque complète.
 ARCHICAD_VISIBLE = os.environ.get("CURIOSITY_ARCHICAD") == "1"
 MAILLAGE = "MAILLAGE:"  # modèles figés (gdl_maillage.py)
-_LIB = None
-_LOCALE = None
-_VDIR = None
-_MOTEUR = None
+_LIB = globals().get("_LIB") if _GARDER else None
+_LOCALE = globals().get("_LOCALE") if _GARDER and _LIB is not None else None
+_VDIR = globals().get("_VDIR") if _GARDER else None
+_MOTEUR = globals().get("_MOTEUR") if _GARDER else None
 
 
 def version_moteur():
@@ -69,6 +88,8 @@ def mode_dev():
 
 def library():
     global _LIB, _VDIR
+    if _LIB is not None and _VDIR and not os.path.isdir(_VDIR):
+        _LIB = None    # pièces remplacées entre-temps (autre fenêtre de Rhino)
     if _LIB is None:
         if mode_dev():
             _LIB = Library([os.path.join(ROOT, "hsf")] + sorted(glob.glob(os.path.join(ROOT, "editeurs", "*", "hsf"))),
@@ -112,14 +133,14 @@ def dossier_piece(nom):
 
 def mettre_a_jour():
     """Force la vérification de la dernière archive de pièces et recharge la bibliothèque."""
-    global _LIB
+    global _LIB, _LOCALE
     if mode_dev():
         print("Curiosity : poste de développement, objets lus dans %s." % ROOT)
         return
     if gdl_sync.complete():
         print("Curiosity : la bibliothèque complète déjà installée est utilisée, rien à télécharger.")
     gdl_sync.synchroniser(forcer=True)
-    _LIB = None
+    _LIB = _LOCALE = None
     library()
 
 
