@@ -140,6 +140,7 @@ Les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écrivent un rapp
 - **Booléens** : calculés par Rhino ; quand l'un échoue, la pièce est gardée entière. Un solide ouvert vient souvent de là.
 - **Portes et fenêtres** : leur repère GDL a x le long du mur, y vers le haut, z dans l'épaisseur ; `gdl_mur.py` fait la pose et le perçage. Pour une porte ou une fenêtre de la bibliothèque, le trou n'est pas recalculé quand on change la largeur d'un objet posé ; l'outil « Fenêtre dans un mur » (§3.3), lui, le refait.
 - **Luminaires suspendus** : leur origine est au plafond (`gdl_plafond.py`).
+- **Vue d'un `ViewportControl`** : ne jamais la fermer par `Viewport.ParentView.Close()`. Rhino la détruit une seconde fois en libérant la fenêtre et se ferme (29/12/2026, Rhino 9, Mac). Un seul aperçu en volume par fenêtre, dans une zone toujours visible ; ailleurs, `PreviewView`.
 - **Annulation** : ne jamais lancer `_Undo` par script dans le document d'un utilisateur.
 
 ## 9. Essais dans le Rhino de quelqu'un d'autre

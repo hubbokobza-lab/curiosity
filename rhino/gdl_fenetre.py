@@ -81,11 +81,10 @@ class ChoixBloc(ef.Panel):
         self.source, self.composants, self.vignette = source or "", composants, vignette
         self.aucun, self.role = aucun, role
         self.signaler = None
-        import gdl_apercu
-        self.vue = gdl_apercu.creer(84)
-        if self.vue is None:
-            self.vue = core.PreviewView()
-            self.vue.Size = ed.Size(84, 84)
+        # Filaire, et non gdl_apercu : dans un onglet jamais ouvert, la vue Rhino d'un aperçu en volume n'est pas
+        # rendue à la fermeture, et la fermer par script (ParentView.Close) fait planter Rhino.
+        self.vue = core.PreviewView()
+        self.vue.Size = ed.Size(84, 84)
         self.nom = ef.Label()
         self.nom.VerticalAlignment = ef.VerticalAlignment.Center
         self.nom.Width = 190
