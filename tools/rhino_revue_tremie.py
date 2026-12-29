@@ -75,7 +75,7 @@ def image(doc, bb, nom, plan=False):
     """Capture par la vue active, remise comme elle était. Pas de vue flottante : sur Mac, elle laisse une fenêtre vide."""
     v = doc.Views.ActiveView
     vp = v.ActiveViewport
-    cadre, cible = rdo.ViewportInfo(vp), vp.CameraTarget
+    cadre, cible, titre = rdo.ViewportInfo(vp), vp.CameraTarget, vp.Name      # SetProjection renomme la vue
     try:
         c, d = bb.Center, bb.Diagonal.Length
         if plan:
@@ -93,6 +93,7 @@ def image(doc, bb, nom, plan=False):
     finally:
         vp.SetViewProjection(cadre, True)
         vp.SetCameraTarget(cible, False)
+        vp.Name = titre
 
 
 def suivi_de_fumee():
