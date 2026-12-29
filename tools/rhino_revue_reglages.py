@@ -81,6 +81,9 @@ def montrer(core, garde, s, doc):
         w.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     finally:
         m.Stop()
+        m.Dispose()
+        w.timer.Stop()
+        w.Dispose()     # une fenêtre non libérée reste en mémoire dans Rhino
 
 
 def revue():
@@ -96,7 +99,7 @@ def revue():
         s = G["_spec_du_choix"](e["choix"])
         fiches.append((e["choix"], s if "tabs" in s else MR.options_spec(vides, None, doc, e["choix"].split(":")[1])))
     fiches += [("DISPOSITIONS:" + t, gdl_dispositions.spec(t)) for t in gdl_dispositions.TYPES]
-    vus = set()
+    vus, ouvertes = set(), []
     for choix, s in fiches:
         try:
             cle = (choix.split(":")[0], tuple((t, len(ps)) for t, ps in s["tabs"]), len(s["general"]))
@@ -104,15 +107,20 @@ def revue():
                 continue            # même fenêtre qu'un autre type du même outil
             vus.add(cle)
             w = fenetre(core, s, doc)
+            ouvertes.append(w)
             attendus = sum(1 for _t, ps in [("", s["general"])] + list(s["tabs"]) if core.groupes(ps)[1])
             r = replis(w)
             h = w.Content.GetPreferredSize(ed.SizeF(10000, 10000)).Height + 24
             lignes.append(u"%s : %d repli(s), %d de haut%s" % (choix, len(r), h, u"  PLUS HAUT QUE L'ÉCRAN" if h > ecran else u""))
             if len(r) != attendus or not all(x.Expanded for x in r):
                 fautes.append(u"%s : %d replis, %d attendus, dépliés %s" % (choix, len(r), attendus, [bool(x.Expanded) for x in r]))
-            w.Dispose()
         except Exception:
             fautes.append(u"%s : %s" % (choix, traceback.format_exc()))
+        finally:
+            while ouvertes:
+                w = ouvertes.pop()
+                w.timer.Stop()
+                w.Dispose()
     for debut in MONTRER:
         choix, s = next(((c, s) for c, s in fiches if c.startswith(debut)), (None, None))
         if s is None:
