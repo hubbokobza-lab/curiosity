@@ -61,7 +61,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 |---|---|---|---|
 | Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py` | courbe | `docs/revue-garde-corps.md` |
 | Mur-rideau, boiseries | `gdl_mur_rideau.py` | surface ou mur | `docs/revue-mur-rideau.md` |
-| Escalier | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
+| Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py`, `escalier_construction.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
 | Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
@@ -134,7 +134,7 @@ python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
-python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_cuisine, test_banquette (160 s)
+python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_construction, test_cuisine, test_banquette (160 s)
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 

@@ -94,6 +94,9 @@ ids = curiosity.modifier(ids[0], largeur_motif=0.15)
 # Escalier : un point et une direction, ou une ligne de foulée tracée du bas vers le haut
 ids = curiosity.poser("escalier:quart", pt(0, 25), direction=0, hauteur=2.7)
 ids = curiosity.poser("escalier:courbe", ligne((8, 25), (11, 25), (11, 28)))
+# construction : beton, cremaillere, limons, pierre, massif, sarrasine, algerienne, catalane, berceau ; limon et rampe : aucun, jour, deux
+ids = curiosity.poser("escalier:quart_balance", pt(0, 60), structure="sarrasine", rampe="jour")
+ids = curiosity.poser("escalier:droit", pt(8, 60), forme="perron", montees="trois", hauteur=0.75, largeur=2.4)
 # ou un rectangle : la trémie. type_tremie="auto" garde le type le plus simple qui tient
 ids = curiosity.poser("escalier:tremie", ligne((14, 25), (16.6, 25), (16.6, 27), (14, 27), (14, 25)), hauteur=2.8, reglement="individuel")
 ids = curiosity.modifier(ids[0], largeur=1.0)

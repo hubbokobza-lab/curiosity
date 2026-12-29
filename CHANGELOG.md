@@ -47,6 +47,18 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Sélecteur mieux rangé** : la catégorie « Dispositions » disparaît. Chaque disposition est avec ce qu'elle pose, après les objets seuls : semis de plantes avec la végétation, accrochage avec les cadres, tables avec leurs chaises avec les tables, salons et assises le long des murs avec les canapés, bibliothèques en rangées avec les rangements, luminaires sur trame avec les luminaires.
 - Boiseries avec les moulures, pieds de meuble avec le mobilier, chevet avec les lits, console avec les tables et bureaux.
 
+### Ajouté
+- **Escalier : neuf constructions**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre (dessous délardé, à ressauts, ou en porte-à-faux), massif plein, voûtes sarrasine, algérienne et catalane en brique, vis sur voûte rampante. Quand une forme ne permet pas la construction choisie, la fenêtre dit pourquoi. D'après La maçonnerie et la taille de pierre, tome 8 (Compagnons du Devoir).
+- **Escalier** : limon en pierre ou en béton, rampe d'appui maçonnée avec chaperon et pilier de départ, mur d'échiffre.
+- **Perron** : une forme de plus dans la fenêtre de l'escalier, avec six dispositions de montées.
+
+### Modifié
+- Escalier : le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.
+- Escalier : les réglages sans effet sur la construction ou la forme choisie sont grisés.
+
+### Corrigé
+- Escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé

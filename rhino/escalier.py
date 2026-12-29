@@ -5,8 +5,8 @@ Escalier : objet paramétrique de Curiosity (catégorie Escaliers du sélecteur)
 La bibliothèque Archicad n'a pas d'escalier complet : l'outil Escalier assemble des composants
 (marche, contremarche, limon...) en leur passant sa géométrie. Ici, le plan des marches est calculé
 par escalier_plan.py (hauteur à monter, largeur, giron, Blondel, forme) ou escalier_tremie.py (dans un
-rectangle) et la géométrie est construite directement avec RhinoCommon : paillasse béton, ou limons,
-marches et contremarches. Règles, sources et limites : docs/generateur-escalier.md.
+rectangle), ce qui le porte par escalier_construction.py (paillasse, pierre, massif, voûtes, limon, rampe, perron), et la
+géométrie est construite ici avec RhinoCommon. Règles, sources et limites : docs/generateur-escalier.md.
 Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'escalier).
 """
 from __future__ import division, print_function, absolute_import
@@ -16,21 +16,23 @@ import gdl_catalogue
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
+import escalier_construction as ec
 import escalier_tremie as et
-for _m in (ep, et):
+for _m in (ep, ec, et):
     (getattr(importlib, "reload", None) or reload)(_m)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
 pt = rg.Point3d
-BETON, LIMONS = "beton", "limons"
+BETON, LIMONS = ec.BETON, ec.LIMONS
 
-FORMES_TYPES = [f for f in ep.FORMES if f[0] not in (ep.COURBE, ep.TREMIE)]   # la courbe et la trémie ont leur fenêtre
+FORMES_TYPES = [f for f in ep.FORMES if f[0] not in (ep.COURBE, ep.TREMIE)] + [(ep.PERRON, "Perron")]   # la courbe et la trémie ont leur fenêtre
 LIMITES = ("Non traités : palier au milieu d'une ligne de foulée (les tournants sont balancés), forme du plancher "
            "d'arrivée, calcul de structure")
 
 
-def _texte(nom, libelle, lignes):
-    """Texte calculé, sur toute la largeur de la fenêtre et sur plusieurs lignes ; ne se saisit pas."""
-    def fabrique(_dlg, _p, v):
+def _texte(nom, libelle, lignes, suite=None):
+    """Texte calculé, sur toute la largeur de la fenêtre et sur plusieurs lignes ; ne se saisit pas.
+    suite(champs de la fenêtre, valeurs) : appelé après chaque recalcul."""
+    def fabrique(dlg, _p, v):
         import Eto.Forms as ef
         import Eto.Drawing as ed
 
@@ -41,6 +43,10 @@ def _texte(nom, libelle, lignes):
 
             def valeur(self):
                 return None        # affichage seul
+
+            def actualiser(self, vals):
+                if suite is not None:
+                    suite(dlg.ctrl, vals)
 
         c = Texte()
         c.zone = ef.TextArea()
@@ -59,11 +65,96 @@ VERIF = _texte("verif", "Résultat (calculé)", 6)
 DALLE = P("dalle", "Épaisseur du plancher d'arrivée", "length", 0.20, 0.0, 1.0)
 MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.MESURE_DEFAUT, options=ep.MESURES))
 
+# Réglages qui n'ont d'effet que pour certaines constructions : grisés pour les autres.
+_BRUT = (ec.BETON, ec.CREMAILLERE)
+_PIERRE = (ec.PIERRE, ec.MASSIF)
+SERT_A = {
+    "ep_paillasse": _BRUT, "ep_marche": ec.RAPPORTEES, "nez": ec.AVEC_NEZ, "contremarches": ec.RAPPORTEES, "ep_contremarche": ec.RAPPORTEES,
+    "h_limon": (LIMONS,), "ep_limon": (LIMONS,), "nb_cremailleres": (ec.CREMAILLERE,), "l_cremaillere": (ec.CREMAILLERE,),
+    "sous_face": (ec.PIERRE,), "recouvrement": _PIERRE, "ep_talon": (ec.PIERRE,), "ep_dalle": (ec.PIERRE,), "encastrement": _PIERRE, "deux_murs": _PIERRE,
+    "ep_voute": ec.VOUTES, "retrait_voute": ec.VOUTES, "fleche_mur": (ec.ALGERIENNE,), "fleche_angle": (ec.ALGERIENNE,), "fleche_berceau": (ec.BERCEAU,),
+}
+DECRIT = {
+    ec.BETON: "Dalle pliée. L'épaisseur se mesure d'équerre à la pente, sous l'angle rentrant des marches : 10 cm au moins, 12 à 15 courants. Sous les marches tournantes, la sous-face est lissée entre le côté jour et le mur.",
+    ec.CREMAILLERE: "Une ou deux nervures en béton découpées au profil des marches ; les marches débordent de part et d'autre.",
+    ec.LIMONS: "Deux limons droits, marches et contremarches minces.",
+    ec.PIERRE: "Un bloc par marche, posé sur le précédent. Dessous délardé (suit la pente), à ressauts, ou dalles en porte-à-faux.",
+    ec.MASSIF: "Marches en pierre sur une maçonnerie pleine jusqu'au sol. Surtout dehors.",
+    ec.SARRASINE: "Voûte mince en brique, continue, qui tourne avec l'escalier. Sous-face droite en travers.",
+    ec.ALGERIENNE: "Voûte mince en brique, continue. Haute côté jour, elle retombe vers le mur, davantage dans les angles.",
+    ec.CATALANE: "Un demi-berceau en brique par volée : cintré dans la longueur, droit en travers ; le palier est pris dans la voûte.",
+    ec.BERCEAU: "Berceau rampant entre le noyau et le mur, comme une vis de Saint-Gilles. Demande un appui des deux côtés.",
+}
+
+
+def _griser(champs, v):
+    s, perron, sans = v.get("retenue") or v.get("structure"), v.get("forme") == ep.PERRON, []
+    for nom, pour in SERT_A.items():
+        if s not in pour or (perron and nom != "recouvrement"):
+            sans.append(nom)
+    f = v.get("sous_face")
+    if s == ec.PIERRE:
+        sans += {ec.DALLES: ["recouvrement", "ep_talon", "deux_murs"], ec.RESSAUTS: ["ep_talon", "ep_dalle"]}.get(f, ["ep_dalle"])
+    if not v.get("contremarches"):
+        sans.append("ep_contremarche")
+    if s == LIMONS or perron:
+        sans += ["limon", "rampe"]
+    if s == LIMONS or perron or v.get("limon") == ec.AUCUN:
+        sans += ["l_limon", "retombee"]
+    if s != LIMONS and (perron or v.get("limon") == ec.AUCUN):
+        sans.append("d_limon")
+    if s == LIMONS or perron or v.get("rampe") == ec.AUCUN:
+        sans += ["ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre"]
+    if not perron:
+        sans.append("montees")
+    else:
+        sans += ["structure", "nb_avant", "jour", "cote_jour"] + (["long_palier"] if v.get("montees") in (ec.PANS, ec.COURBE) else [])
+    if v.get("forme") in (ep.DROIT, ep.PERRON):
+        sans += ["nb_avant", "sens"]
+    if v.get("forme") not in (ep.PALIER, ep.DEMI, ep.PERRON):
+        sans.append("long_palier")
+    if v.get("forme") != ep.DEMI:
+        sans.append("jour")
+    if v.get("forme") != ep.QUART_BALANCE:
+        sans += ["trace_quart", "nb_balancees"]
+    elif v.get("trace_quart") == ep.BALANCE:
+        sans.append("nb_balancees")
+    if v.get("forme") == ep.TREMIE and "sens" in sans:
+        sans.remove("sens")
+    for nom in set(list(SERT_A) + ["limon", "rampe", "l_limon", "retombee", "d_limon", "ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre", "montees", "structure",
+                                    "nb_avant", "jour", "cote_jour", "sens", "long_palier", "trace_quart", "nb_balancees"]):
+        c = champs.get(nom)
+        if c is not None:
+            try:
+                c.Enabled = nom not in sans
+            except Exception:
+                pass
+
+
+def _noter_construction(v, res):
+    """Note de l'onglet Construction, et phrase à ajouter au résultat quand la construction choisie est impossible ici."""
+    v["retenue"] = ec.MASSIF if res.get("perron") else ec.retenue(v, res)
+    if res.get("perron"):
+        v["note_construction"] = "Un perron est fait de marches en pierre qui se recouvrent, sur un massif plein."
+        return []
+    s = v.get("structure", BETON)
+    note, r = DECRIT[v["retenue"]], ec.raison(s, res)
+    for k, _lab in ec.CONSTRUCTIONS:
+        if k != s and ec.raison(k, res):
+            note += "\nIndisponible ici : %s (%s)." % (ec.NOM[k][0].lower() + ec.NOM[k][1:], ec.raison(k, res))
+    v["note_construction"] = note
+    return ["%s impossible ici : %s. Dessiné : %s." % (ec.NOM[s], r, ec.NOM[v["retenue"]].lower())] if r else []
+
+
+NOTE = _texte("note_construction", "La construction choisie", 5, _griser)
+D = ec.DEFAUTS
+
 GENERAL = [
     P("forme", "Forme", "choice", ep.DROIT, options=FORMES_TYPES),
     P("sens", "Sens du tournant", "choice", ep.GAUCHE, options=[(ep.GAUCHE, "À gauche"), (ep.DROITE, "À droite")]),
     P("hauteur", "Hauteur à franchir (sol fini à sol fini)", "length", 2.80, 0.3, 12.0),
     P("largeur", "Largeur entre murs (emmarchement)", "length", 1.20, 0.5, 4.0),
+    P("structure", "Construction", "choice", BETON, options=ec.CONSTRUCTIONS),
     P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
     P("h_marche", "Hauteur de marche", "length", 0.165, 0.10, 0.25),
     P("giron", "Giron", "length", 0.28, 0.15, 0.45),
@@ -75,27 +166,55 @@ GENERAL = [
 TABS = [
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
+        P("trace_quart", "Quart tournant", "choice", ep.BALANCE, options=ep.TRACES),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
         P("jour", "Jour (demi-tournant)", "length", 0.10, 0.0, 2.0),
-        P("nb_balancees", "Marches balancées (quart tournant)", "int", 3, 2, 8),
+        P("nb_balancees", "Marches rayonnantes (quart tournant)", "int", 3, 2, 8),
+        P("montees", "Perron", "choice", ec.UNE, options=ec.MONTEES),
         DALLE,
         MESURE,
     ]),
-    ("Structure", [
-        P("structure", "Structure", "choice", BETON,
-          options=[(BETON, "Paillasse béton"), (LIMONS, "Limons, marches et contremarches")]),
-        P("ep_paillasse", "Épaisseur de paillasse et de palier", "length", 0.18, 0.08, 0.5),
-        P("t_limons", "Limons", "title"),
-        P("ep_marche", "Épaisseur de marche", "length", 0.04, 0.01, 0.12),
-        P("nez", "Débord du nez de marche", "length", 0.01, 0.0, 0.08),
-        P("contremarches", "Contremarches", "bool", 1),
-        P("ep_contremarche", "Épaisseur de contremarche", "length", 0.02, 0.005, 0.06),
-        P("h_limon", "Hauteur de limon (perpendiculaire)", "length", 0.30, 0.1, 0.6),
-        P("ep_limon", "Épaisseur de limon", "length", 0.05, 0.01, 0.2),
-        P("d_limon", "Limon au-dessus des nez de marche", "length", 0.05, 0.0, 0.3),
+    ("Construction", [
+        NOTE,
+        P("sous_face", "Marches en pierre", "choice", ec.DELARDEE,
+          options=[(ec.DELARDEE, "Dessous délardé, suivant la pente"), (ec.RESSAUTS, "Section rectangulaire, dessous à ressauts"),
+                   (ec.DALLES, "Dalles en porte-à-faux")]),
+        P("ep_paillasse", "Paillasse et palier : épaisseur (d'équerre à la pente)", "length", D["ep_paillasse"], 0.08, 0.5),
+        P("ep_voute", "Voûte : épaisseur (briques et plâtre)", "length", D["ep_voute"], 0.04, 0.30),
+        core.avance(P("ep_marche", "Marche rapportée : épaisseur", "length", D["ep_marche"], 0.01, 0.12)),
+        core.avance(P("nez", "Débord du nez de marche", "length", D["nez"], 0.0, 0.08)),
+        core.avance(P("contremarches", "Contremarches", "bool", 1)),
+        core.avance(P("ep_contremarche", "Contremarche : épaisseur", "length", D["ep_contremarche"], 0.005, 0.06)),
+        core.avance(P("recouvrement", "Pierre : recouvrement d'une marche sur l'autre", "length", D["recouvrement"], 0.01, 0.10)),
+        core.avance(P("ep_talon", "Pierre délardée : épaisseur sous l'angle rentrant", "length", D["ep_talon"], 0.04, 0.30)),
+        core.avance(P("ep_dalle", "Dalle en porte-à-faux : épaisseur", "length", D["ep_dalle"], 0.05, 0.20)),
+        core.avance(P("encastrement", "Pierre : prise dans le mur (0 = au nu ; 15 à 20 cm en général)", "length", D["encastrement"], 0.0, 0.30)),
+        core.avance(P("deux_murs", "Pierre : prise dans les deux murs", "bool", 0)),
+        core.avance(P("fleche_mur", "Voûte algérienne : retombée vers le mur", "length", D["fleche_mur"], 0.0, 0.40)),
+        core.avance(P("fleche_angle", "Voûte algérienne : retombée dans les angles", "length", D["fleche_angle"], 0.0, 0.60)),
+        core.avance(P("fleche_berceau", "Vis sur voûte : cintre (1 = plein cintre)", "real", D["fleche_berceau"], 0.1, 1.0)),
+        core.avance(P("retrait_voute", "Voûte : débord des marches côté jour", "length", D["retrait_voute"], 0.0, 0.10)),
+        core.avance(P("nb_cremailleres", "Crémaillères", "int", 1, 1, 2)),
+        core.avance(P("l_cremaillere", "Crémaillère : largeur", "length", D["l_cremaillere"], 0.10, 0.60)),
+        core.avance(P("h_limon", "Limons : hauteur (perpendiculaire)", "length", 0.30, 0.1, 0.6)),
+        core.avance(P("ep_limon", "Limons : épaisseur", "length", 0.05, 0.01, 0.2)),
+        core.avance(P("cote_jour", "Côté jour", "choice", "auto", options=[("auto", "Le plus court (à gauche d'une volée droite)"), ("gauche", "À gauche en montant"), ("droite", "À droite en montant")])),
+    ]),
+    ("Limon et rampe", [
+        P("limon", "Limon en pierre ou en béton", "choice", ec.AUCUN, options=[(ec.AUCUN, "Sans"), (ec.JOUR, "Côté jour"), (ec.DEUX, "Des deux côtés")]),
+        P("rampe", "Rampe d'appui maçonnée", "choice", ec.AUCUN, options=[(ec.AUCUN, "Sans"), (ec.JOUR, "Côté jour"), (ec.DEUX, "Des deux côtés")]),
+        P("chaperon", "Chaperon de la rampe", "choice", ec.RAMPANT, options=[(ec.RAMPANT, "Rampant, plat"), (ec.ARRONDI, "Rampant, arrondi"), (ec.REDANS, "À redans")]),
+        P("echiffre", "Mur d'échiffre jusqu'au sol, sous la rampe", "bool", 0),
+        core.avance(P("l_limon", "Limon : épaisseur", "length", D["l_limon"], 0.08, 0.40)),
+        core.avance(P("d_limon", "Limon au-dessus des nez de marche", "length", D["d_limon"], 0.0, 0.3)),
+        core.avance(P("retombee", "Limon : retombée sous la sous-face", "length", D["retombee"], 0.0, 0.4)),
+        core.avance(P("ep_rampe", "Rampe : épaisseur", "length", D["ep_rampe"], 0.08, 0.40)),
+        core.avance(P("h_rampe", "Rampe : hauteur au-dessus des nez (10 cm de plus sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
+        core.avance(P("pilier", "Pilier de départ", "bool", 1)),
     ]),
     ("Représentation", [
         P("foulee", "Ligne de foulée (calque GDL Encombrement)", "bool", 1),
+        P("matiere", "Pierre, brique, enduit : teintes de la construction", "bool", 1),
         P("c_marches", "Marches et paliers", "color", [196, 160, 112]),
         P("c_structure", "Structure (béton, limons)", "color", [182, 180, 175]),
     ]),
@@ -110,6 +229,12 @@ def constrain(v, changed=""):
     """Hauteur de marche et nombre de hauteurs se répondent ; giron de Blondel ; valeurs calculées."""
     if v.get("forme") == ep.TREMIE:
         return _constrain_tremie(v, changed)
+    garde = ("hauteur", "h_marche", "giron", "largeur", "long_palier")
+    if changed == "forme" and v.get("forme") != ep.PERRON and v.get("_etage"):      # retour du perron à l'escalier
+        v.update(v.pop("_etage"))
+    if v.get("forme") == ep.PERRON and changed == "forme" and v["hauteur"] > 1.5:   # d'un étage à un perron
+        v["_etage"] = dict((k, v[k]) for k in garde)
+        v.update(hauteur=0.75, h_marche=0.15, giron=0.33, largeur=max(1.60, v["largeur"]), long_palier=max(1.40, v["long_palier"]))
     H = max(float(v["hauteur"]), 0.3)
     v["hauteur"] = H
     r = ep.regle(v.get("reglement", "libre"))
@@ -147,7 +272,7 @@ def constrain(v, changed=""):
     if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
         v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
         return v
-    if v.get("forme") != ep.DROIT and not courbe:
+    if v.get("forme") not in (ep.DROIT, ep.PERRON) and not courbe:
         reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
         k = int(v["nb_avant"])
         if k and v.get("forme") != ep.QUART_BALANCE and reste >= 2 * ep.VOLEE_MINI:   # 3 marches de suite de chaque côté du palier
@@ -156,10 +281,10 @@ def constrain(v, changed=""):
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    plus = ["Foulée de %s." % ep._m(L)] if courbe else []
+    plus = _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)
-    if a > 0:
+    if a > 0 and not res.get("perron"):
         plus.append("Trémie à prévoir : %s x %s pour garder 2,00 m sous le plancher (marches qui passent dessous : %d)." % (ep._m(a), ep._m(b), k))
     ecarts = ep.alertes(v, res)
     if courbe:
@@ -174,7 +299,7 @@ def constrain(v, changed=""):
 def _resultat(v, res, ecarts, plus=()):
     """Texte de la fenêtre : les chiffres, puis conforme ou la règle en cause et sa source, puis les conseils."""
     out = ["%d hauteurs de %s, giron %s, 2h + g = %s, passage %s."
-           % (res["n"], ep._cm(res["h"]), ep._cm(res["giron"]), ep._cm(2 * res["h"] + res["giron"]), ep._cm(res["largeur"]))]
+           % (res["n"], ep._cm(res["h"]), ep._cm(res["giron"]), ep._cm(2 * res["h"] + res["giron"]), ep._cm(res["largeur"] - ec.emprise(v)))]
     dur = [x for x in ecarts if x["nature"] in ep.BLOQUANTES]
     doux = [x for x in ecarts if x["nature"] not in ep.BLOQUANTES]
     lab = [l for k, l, x in ep.REGLES if k == v.get("reglement") and x]
@@ -220,7 +345,7 @@ def _constrain_tremie(v, changed=""):
         v["_bloque"] = "%s : %s" % (et.NOM[res["type_tremie"]].lower(), dehors[0])
         v["verif"] = "%s\nIMPOSSIBLE : %s. %s." % (taille, v["_bloque"], et.phrase_cage(res["type_tremie"], v))
         return v
-    plus = [] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."]
+    plus = _noter_construction(v, res) + ([] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."])
     v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, res["alertes"], plus))
     return v
 
@@ -269,17 +394,6 @@ def _unit(a, b):
     return (dx / l, dy / l), l
 
 
-def _vers_interieur(mc, a, b):
-    """Normale du bord a-b dirigée vers l'intérieur de la marche."""
-    d, _l = _unit(a, b)
-    nx, ny = -d[1], d[0]
-    c = ep.centre(ep.contour(mc))
-    m = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
-    if (c[0] - m[0]) * nx + (c[1] - m[1]) * ny < 0:
-        nx, ny = -nx, -ny
-    return (nx, ny)
-
-
 def _volees(marches):
     """Groupes de marches droites consécutives de même direction."""
     out, cur = [], []
@@ -297,15 +411,68 @@ def _volees(marches):
     return out
 
 
+def _corps(faces):
+    """Solide fait des faces d'escalier_construction : surfaces à points de contrôle, qui ont les mêmes points sur leurs bords
+    communs, assemblées ; les faces planes voisines d'un même plan sont réunies."""
+    import System
+    L = []
+    for G, du, dv in faces:
+        P = System.Array[rg.Point3d]([pt(*p) for ligne in G for p in ligne])
+        n = rg.NurbsSurface.CreateFromPoints(P, len(G), len(G[0]), du, dv)
+        b = n.ToBrep() if n is not None else None
+        if b is not None:
+            L.append(b)
+    J = rg.Brep.JoinBreps(System.Array[rg.Brep](L), core.TOL)
+    if J is None or len(J) == 0:
+        return None
+    b = max(J, key=lambda x: x.Faces.Count)
+    try:
+        c = b.DuplicateBrep()
+        if c.MergeCoplanarFaces(core.TOL) and c.IsSolid:
+            b = c
+    except Exception:
+        pass
+    return core._solid(b)
+
+
+PIERRE_, ENDUIT, BRIQUE, MOELLONS = [214, 203, 178], [226, 220, 206], [170, 104, 80], [176, 164, 142]
+
+
+def _teintes(v, s):
+    """Teinte de chaque rôle : celles des réglages, ou pierre, brique et enduit pour les constructions maçonnées."""
+    cm, cs = v["c_marches"], v["c_structure"]
+    t = {"marches": cm, "structure": cs, "remplissage": cs, "appui": cs, "chaperon": cs}
+    if v.get("matiere", 1):
+        t.update(chaperon=PIERRE_)
+        if s in ec.VOUTES:
+            t.update(marches=PIERRE_, structure=ENDUIT, remplissage=BRIQUE, appui=ENDUIT)
+        elif s in _PIERRE:
+            t.update(marches=PIERRE_, structure=PIERRE_, remplissage=MOELLONS, appui=PIERRE_)
+    return t
+
+
+def _solides(volumes, teintes):
+    out = []
+    for x in volumes:
+        g = _prisme(x["prisme"], x["z0"], x["z1"]) if "prisme" in x else _corps(x["faces"])
+        out.append((g, teintes[x["role"]], "solid"))
+    return out
+
+
 def _beton(r, v, col):
-    """Paillasse : une dalle pliée par volée (profil extrudé), les paliers et balancées en blocs."""
+    """Paillasse des volées droites : une dalle pliée par volée (profil extrudé), les paliers en dalle. La sous-face d'une volée
+    file sous le palier où elle arrive jusqu'à rejoindre la sienne, et part du palier précédent à la même épaisseur."""
     h, g = r["h"], r["giron"]
     e = v["ep_paillasse"]
     a = math.atan2(h, g)
     E = e / math.cos(a)
     out = []
-    for vol in _volees(r["marches"]):
+    M = r["marches"]
+    for vol in _volees(M):
         m = len(vol)
+        i = M.index(vol[0])
+        avant = M[i - 1] if i > 0 else None
+        apres = M[i + m] if i + m < len(M) else None
         d, _l = _unit(vol[0]["av_g"], vol[0]["ar_g"])
         w, W = _unit(vol[0]["av_g"], vol[0]["av_d"])
         zb = (vol[0]["niveau"] - 1) * h
@@ -313,8 +480,16 @@ def _beton(r, v, col):
         prof = [(0.0, zb)]
         for k in range(m):
             prof += [(k * g, zb + (k + 1) * h), ((k + 1) * g, zb + (k + 1) * h)]
-        prof.append((m * g, top - E if top - E > 0 else 0.0))
-        if zb - E >= 0:
+        bout = m * g
+        if apres is not None and apres["type"] == "palier" and top + h - e > 0:
+            z = top + h - e                                # sous-face du palier
+            bout = min((z - zb + E) * g / h, m * g + ep.mesure_palier(apres)[0])
+            prof += [(m * g, z), (bout, z)]
+        fin = zb - E + bout * h / g
+        prof.append((bout, max(0.0, fin)))
+        if avant is not None and avant["type"] == "palier" and zb - e >= 0:
+            prof += [((E - e) * g / h, zb - e), (0.0, zb - e)]
+        elif zb - E >= 0:
             prof.append((0.0, zb - E))
         else:
             u0 = (E - zb) * g / h
@@ -328,12 +503,10 @@ def _beton(r, v, col):
         if abs(clean[0][0] - clean[-1][0]) < 1e-9 and abs(clean[0][1] - clean[-1][1]) < 1e-9:
             clean.pop()
         out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "solid"))
-    for mc in r["marches"]:
-        if mc["type"] == "marche":
-            continue
-        z = mc["niveau"] * h
-        bas = z - e if mc["type"] == "palier" else z - h - e
-        out.append((_prisme(ep.contour(mc), max(0.0, bas), z), col, "solid"))
+    for mc in M:
+        if mc["type"] == "palier":
+            z = mc["niveau"] * h
+            out.append((_prisme(ep.contour(mc), max(0.0, z - e), z), col, "solid"))
     return out
 
 
@@ -416,30 +589,7 @@ def _limon(pts, cote, v, col):
 
 
 def _limons(r, v, cm, cs):
-    h = r["h"]
-    em, nez, ec = v["ep_marche"], v["nez"], v["ep_contremarche"]
-    out = []
-    marches = r["marches"]
-    for mc in marches:
-        z = mc["niveau"] * h
-        n = _vers_interieur(mc, mc["av_g"], mc["av_d"])
-        ring = ep.contour(mc)
-        # nez de marche : on avance le bord avant
-        ag = (mc["av_g"][0] - n[0] * nez, mc["av_g"][1] - n[1] * nez)
-        ad = (mc["av_d"][0] - n[0] * nez, mc["av_d"][1] - n[1] * nez)
-        dalle = [ag, ad] + ring[2:]
-        if ep._dist(mc["av_g"], mc["ar_g"]) < 1e-9:   # balancée ou palier d'angle : pivot repris à l'arrière
-            dalle = dalle + [mc["av_g"]]
-        out.append((_prisme(dalle, z - em, z), cm, "solid"))
-        if v["contremarches"]:
-            a, b = mc["av_g"], mc["av_d"]
-            cmq = [a, b, (b[0] + n[0] * ec, b[1] + n[1] * ec), (a[0] + n[0] * ec, a[1] + n[1] * ec)]
-            out.append((_prisme(cmq, z - h, z - em), cm, "solid"))
-    if v["contremarches"] and marches:
-        a, b = r["arrivee"]
-        n = _vers_interieur(marches[-1], a, b)
-        cmq = [a, b, (b[0] - n[0] * ec, b[1] - n[1] * ec), (a[0] - n[0] * ec, a[1] - n[1] * ec)]
-        out.append((_prisme(cmq, r["n"] * h - h, r["n"] * h), cm, "solid"))
+    out = _solides(ec.marches_rapportees(r, v, v["contremarches"]), {"marches": cm})
     # limons : à l'intérieur de l'emmarchement, les marches viennent s'y encastrer
     for cote in ("gauche", "droite"):
         pts = _cote(r, cote, v["nez"] + 0.02)
@@ -484,11 +634,13 @@ def build(v):
 
 
 def _pieces(v, r):
-    cm, cs = v["c_marches"], v["c_structure"]
-    if v.get("structure") == LIMONS:
-        out = _limons(r, v, cm, cs)
-    else:
-        out = _beton(r, v, cs)
+    s = ec.MASSIF if r.get("perron") else ec.retenue(v, r)
+    teintes = _teintes(v, s)
+    out = _solides(ec.volumes(r, v), teintes)
+    if s == LIMONS:
+        out += _limons(r, v, v["c_marches"], v["c_structure"])
+    elif s == BETON and not any(m["type"] == "balancee" for m in r["marches"]):
+        out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, v["c_structure"])
     if v.get("foulee", 1):
         out += _fleche(r)
     return out
@@ -525,13 +677,19 @@ def _build_tremie(v, apercu=False):
 META = {
     "author": "Curiosity (Bouchaud Architectes)",
     "licence": "Voir LICENCE.md",
-    "keywords": "escalier, volée, palier, Blondel, trémie, hélicoïdal",
+    "keywords": "escalier, pierre, voûte sarrasine, voûte catalane, massif, perron, volée, palier, Blondel, trémie, hélicoïdal",
     "comment": "Escalier calculé : hauteur à monter, giron, Blondel. Garde-corps à poser à part.",
     "source": "Générateur Curiosity (composants de l'outil Escalier d'Archicad non utilisés)",
 }
 
+def reprise(v):
+    """Un quart tournant posé avant la 0.5.2 garde son tracé rayonnant quand on rouvre ses réglages."""
+    return v if "trace_quart" in v else dict(v, trace_quart=ep.RAYONNANT)
+
+
 SPEC = {
     "meta": META,
+    "reprise": reprise,
     "id": "GDL_Escalier",
     "name": "Escalier",
     "regard": gdl_catalogue.REGARD_ESCALIER,
@@ -565,7 +723,7 @@ SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du docum
 
 
 # Fenêtre de l'escalier sur courbe : seulement ce qui agit (la forme et le giron viennent de la courbe).
-GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "nb_hauteurs", "h_marche", "reglement", "verif")]
+GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "structure", "nb_hauteurs", "h_marche", "reglement", "verif")]
 TAB_FOULEE = ("Ligne de foulée", [
         P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
         P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
@@ -656,7 +814,7 @@ def poser_sur_courbe(doc, curve_id):
 
 # -- Escalier dans une trémie (rectangle dessiné dans Rhino) ---------------------------------------
 BAS, HAUT = "bas", "haut"
-GENERAL_TREMIE = [p for p in GENERAL if p.name in ("hauteur", "reglement")] + [
+GENERAL_TREMIE = [p for p in GENERAL if p.name in ("hauteur", "reglement", "structure")] + [
     P("type_tremie", "Type d'escalier", "choice", et.AUTO, options=[(et.AUTO, "Le plus simple qui tient")] + et.TYPES),
     VERIF,
 ]

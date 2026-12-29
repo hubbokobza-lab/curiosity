@@ -849,7 +849,7 @@ def edit_object(spec, oid=None, choisir_type=None):
     id_initial = spec["id"]
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
-    base.update(cur)
+    base.update(spec["reprise"](cur) if spec.get("reprise") else cur)   # reprise : réglages d'un objet posé par une version antérieure
     spec, values, remplace = options_ou_type(spec, base, doc, choisir_type)
     if values is None:
         return remplace
