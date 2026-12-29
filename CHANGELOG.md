@@ -8,6 +8,20 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+### Ajouté
+- **Escalier dans une trémie** : désigner un rectangle, donner la hauteur et l'usage. Curiosity propose parmi dix types ceux qui tiennent et, pour les autres, dit quelle règle bloque et la cage qu'il faudrait. L'escalier suit son rectangle.
+- **Escalier, trémie à prévoir** : pour les autres poses, la taille du trou à laisser dans le plancher pour garder 2,00 m sous plafond.
+
+### Modifié
+- **Escalier, règles revues** sur les arrêtés, le code du travail et le règlement ERP. Le résultat nomme la règle en cause et sa source, et sépare ce qui est exigé de ce qui est conseillé. Jamais moins de 3 marches de suite, paliers compris, dans tous les usages. Nouveaux contrôles : paliers, volées trop longues, giron contre le mur, échappée. Le plancher d'arrivée ne compte plus comme une marche dans une volée. Détail : `docs/generateur-escalier.md`.
+
+### Corrigé
+- **Escalier à limons qui tourne** : le limon des volées suivantes se plaçait à l'extérieur des marches.
+
+Vérifié par script dans Rhino 9 sur Mac. Fenêtre non essayée à la main.
+
 ## Plugin 0.5.0 (2026-12-28)
 
 Version légère : Curiosity n'est plus une copie de la bibliothèque d'Archicad, mais ses outils de dessin et son propre mobilier.

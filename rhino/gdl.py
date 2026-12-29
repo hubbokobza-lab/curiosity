@@ -209,6 +209,10 @@ def choisir_type(spec):
         rs.MessageBox("Un garde-corps, une cuisine, une banquette, une disposition dans une emprise, des pieds ou une "
                       "moulure se posent sur une courbe : sélectionnez la courbe puis lancez Curiosity.")
         return None
+    if choix.endswith(("|courbe", "|tremie")) and choix.startswith("MAIN:"):
+        rs.MessageBox("Un escalier sur une ligne de foulée ou dans une trémie se pose sur une courbe : sélectionnez-la, puis "
+                      "lancez Curiosity.")
+        return None
     if new.get("id") == gdl_vegetation.ID:
         rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
                       "sélectionnez-les, puis lancez Curiosity.")

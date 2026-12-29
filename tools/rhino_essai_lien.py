@@ -18,7 +18,7 @@ for p in (os.path.join(RACINE, "rhino"), RACINE):
     sys.path.insert(0, p)
 for n, m in list(sys.modules.items()):
     f = getattr(m, "__file__", None) or ""
-    if n.split(".")[0] in ("gdl_core", "gdl_lien", "escalier", "escalier_plan", "gdl_garde_corps") \
+    if n.split(".")[0] in ("gdl_core", "gdl_lien", "escalier", "escalier_plan", "escalier_tremie", "gdl_garde_corps") \
             and not os.path.abspath(f).startswith(RACINE):
         del sys.modules[n]
 

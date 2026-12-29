@@ -37,7 +37,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
 
-CALCULES = ("verif", "convention")   # champs d'affichage, sans effet
+CALCULES = ("verif", "convention", "bilan")   # champs d'affichage, sans effet
 VIDE = "00000000-0000-0000-0000-000000000000"
 
 
@@ -573,6 +573,10 @@ def _poser_point(d):
 
 
 def _poser_escalier(d):
+    if d.variante == "tremie":
+        cid = d.objet(("courbe",), u"un rectangle (la trémie), courbe fermée")
+        with d.avec():
+            return _mod("escalier").poser_dans_tremie(d.doc, cid)
     if d.variante != "courbe":
         return _poser_point(d)
     cid = d.objet(("courbe",), u"une courbe ouverte (ligne de foulée, du bas vers le haut)")
@@ -745,7 +749,8 @@ OUTILS = {
                             ("accroche", u"point", u"Forme « dessine » : point du profil posé sur la courbe", None)]),
     "banquette": dict(module="gdl_banquette", entree=u"une courbe horizontale (le fond, côté mur)", poser=_poser_banquette,
                       variantes=lambda: [(n, n) for n in _mod("gdl_banquette").MODELES]),
-    "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut",
+    "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut ; "
+                                                u"variante « tremie » : un rectangle",
                      poser=_poser_escalier, spec=_spec_escalier, variantes=lambda: _mod("escalier_plan").FORMES,
                      extras=[DIRECTION]),
     "fenetre": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",

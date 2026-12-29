@@ -15,6 +15,8 @@ import gdl_core
 _reload(gdl_core)
 import escalier_plan
 _reload(escalier_plan)
+import escalier_tremie
+_reload(escalier_tremie)
 import escalier
 _reload(escalier)
 
