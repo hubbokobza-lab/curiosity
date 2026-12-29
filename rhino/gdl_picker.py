@@ -13,6 +13,7 @@ import scriptcontext as sc
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_catalogue as cat
+import gdl_garde
 from gdl_garde import protege
 import System
 
@@ -530,6 +531,7 @@ class Picker(ef.Dialog[bool]):
 
 def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, titre=None):
     """Ouvre le sélecteur sur ces entrées (gdl_catalogue.entrees) ; rend le choix, ou None."""
+    repere = gdl_garde.marque()
     d = Picker(liste, vignette, bouton, categorie, choix)
     if titre:
         d.Title = titre
@@ -537,3 +539,4 @@ def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, titr
         return d.result if d.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
     finally:
         d.grille.minuterie.Stop()
+        gdl_garde.liberer(repere, d, d.grille.minuterie)

@@ -6,6 +6,8 @@ import ast
 import glob
 import os
 import sys
+import gc
+import weakref
 
 PROTECTIONS = ("protege", "_sans_plantage")
 # gestionnaires qui se protègent eux-mêmes : (fichier, fonction locale), à relire si on en ajoute
@@ -65,6 +67,20 @@ def _protection():
     try:
         assert gdl_garde.protege(lambda a: a + 1)(2) == 3
         assert gdl_garde.protege(lambda s, e: s())(1, 2) is None
+
+        class Fenetre(object):          # fermée : ses gestionnaires ne la tiennent plus, ceux de la fenêtre d'avant marchent
+            Children = ()
+        exterieure, avant = gdl_garde.marque(), gdl_garde.protege(lambda: 1)
+        repere, d = gdl_garde.marque(), Fenetre()
+        d.g, vue = gdl_garde.protege(lambda: d), weakref.ref(d)
+        g = d.g
+        assert g() is d and hash(g) != hash(avant)
+        gdl_garde.liberer(repere, d)
+        assert g() is None and avant() == 1 and hash(gdl_garde.protege(len)) == hash(avant)
+        del d
+        gc.collect()
+        assert vue() is None
+        gdl_garde.liberer(exterieure)
     finally:
         sys.stdout.close()
         sys.stdout = sortie

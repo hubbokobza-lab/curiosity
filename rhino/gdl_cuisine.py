@@ -24,6 +24,7 @@ import Eto.Forms as ef
 import Eto.Drawing as ed
 import System
 import gdl_core as core
+import gdl_garde
 from gdl_core import P
 import gdl_lib
 import gdl_scene
@@ -804,6 +805,7 @@ class PlanCuisine(ef.Drawable):
         return dict((r, v.get(r) or DEFAUT.get(r, "")) for r in ROLES)
 
     def _ouvrir(self, quoi, i, k):
+        repere = gdl_garde.marque()
         if quoi == "module":
             m = self.disp["troncons"][i][k]
             titre = u"Module %d du tronçon %d : %s" % (k + 1, i + 1, C.LIBELLE.get(m["type"], m["type"]))
@@ -811,19 +813,23 @@ class PlanCuisine(ef.Drawable):
         else:
             m = self.disp["coins"][i]
             dlg = DialogueModule().configurer(u"Coin %d" % (i + 1), m, self._defauts(), coin=True)
-        if not dlg.ShowModal(self):
+        try:
+            valide, action, m = dlg.ShowModal(self), dlg.action, dlg.m
+        finally:
+            gdl_garde.liberer(repere, dlg)
+        if not valide:
             return
-        if dlg.action == "partout":
-            self._partout(quoi, dlg.m)
+        if action == "partout":
+            self._partout(quoi, m)
         elif quoi == "module":
             t = self.disp["troncons"][i]
-            if dlg.action == "supprimer":
+            if action == "supprimer":
                 del t[k]
             else:
-                t[k] = dlg.m
+                t[k] = m
             self._recalculer(i)
         else:
-            self.disp["coins"][i] = dlg.m
+            self.disp["coins"][i] = m
         self.Invalidate()
         if self.signaler is not None:
             self.signaler(None, None)

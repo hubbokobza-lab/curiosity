@@ -11,6 +11,7 @@ Compatible Rhino 7 (IronPython 2.7), 8 et 9."""
 from __future__ import division, print_function, absolute_import
 import io
 import os
+import sys
 import time
 import traceback
 
@@ -73,11 +74,100 @@ def signaler_erreur(muet=False):
         pass
 
 
+# Fenêtres fermées et mémoire. Le Python de Rhino 8 et 9 ne rend jamais deux choses (mesuré le 29/12/2026, Rhino 9) :
+# un contrôle auquel on a fait « Evenement += f » sans le « -= » correspondant, et tout objet d'une classe Python
+# dérivée d'un contrôle Eto. Chaque fenêtre fermée restait donc entière en mémoire, vue 3D comprise, jusqu'à la
+# fermeture de Rhino. liberer() débranche tout et vide les objets dérivés : il n'en reste que des coquilles.
+# Ne pas appeler Dispose() sur la fenêtre : sur Mac, cela en recrée une, vide.
+_series = [0]           # fenêtres en cours de construction ou ouvertes, la dernière au bout
+_compte = [0]
+_poses = []             # gestionnaires posés, dans l'ordre
+_EVENEMENTS = {}        # classe -> noms de ses événements
+
+
+class _Gestionnaire(object):
+    """Ceux d'une même fenêtre ont le même hash, et c'est par lui que Python.NET compare : « x.Click -= l'un d'eux »
+    en retire un de cette fenêtre, sans avoir à retenir lequel est branché où."""
+
+    def __init__(self, f, muet):
+        self.f, self.muet, self.serie = f, muet, _series[-1]
+
+    def __hash__(self):
+        return self.serie
+
+    def __call__(self, *a):
+        if self.f is None:      # fenêtre fermée
+            return None
+        try:
+            return self.f(*a)
+        except Exception:
+            signaler_erreur(self.muet)
+
+
 def protege(f, muet=False):
     """f, dont aucune exception ne sort."""
-    def g(*a):
+    g = _Gestionnaire(f, muet)
+    if len(_series) > 1:
+        _poses.append(g)
+    if sys.version_info[0] >= 3:
+        return g
+    return lambda *a: g(*a)     # IronPython (Rhino 7) : une vraie fonction
+
+
+def marque():
+    """À appeler avant de construire une fenêtre ; rendre le résultat à liberer() quand elle est fermée."""
+    _compte[0] += 1
+    _series.append(_compte[0])
+    return len(_series) - 1, len(_poses)
+
+
+def _evenements(x):
+    c = type(x)
+    if c not in _EVENEMENTS:
+        _EVENEMENTS[c] = sorted(set(n for k in c.__mro__ for n, v in vars(k).items() if type(v).__name__ == "EventObject"))
+    return _EVENEMENTS[c]
+
+
+def _debrancher(x, g):
+    for n in _evenements(x):
         try:
-            return f(*a)
-        except Exception:
-            signaler_erreur(muet)
-    return g
+            while True:
+                getattr(x, n).__isub__(g)
+        except Exception:       # plus aucun gestionnaire de cette fenêtre sur cet événement
+            pass
+
+
+def liberer(repere, fenetre=None, *autres):
+    """Fenêtre fermée : rend sa mémoire. « autres » : ses minuteries, qui ne sont pas dans l'arbre des contrôles.
+    Lire avant tout ce dont on a besoin (valeurs choisies…) : les attributs Python de la fenêtre sont effacés."""
+    rang, debut = repere
+    serie = _series[rang]
+    del _series[rang:]
+    poses, _poses[debut:] = _poses[debut:], []
+    try:
+        if sys.version_info[0] >= 3 and fenetre is not None:
+            import Eto.Drawing as ed
+            import Eto.Forms as ef
+            temoin = _Gestionnaire(None, True)
+            temoin.serie = serie
+            controles = [fenetre] + list(fenetre.Children)
+            for x in controles + list(autres):
+                _debrancher(x, temoin)
+            fenetre.DefaultButton = fenetre.AbortButton = None
+            derives = [x for x in controles if getattr(x, "__dict__", None) is not None]
+            for x in derives:                 # d'une classe Python dérivée d'un contrôle Eto : à vider
+                if hasattr(x, "Content"):
+                    x.Content = None
+                if x is not fenetre:
+                    x.Detach()                # sinon elle retient son parent, donc tout le reste
+            for x in derives:
+                if isinstance(x, ef.Drawable):
+                    x.Dispose()               # surface de dessin : son image (7 Mo pour la grille du sélecteur)
+                x.__dict__.clear()
+            petit = ed.Size(1, 1)
+            fenetre.MinimumSize = petit
+            fenetre.ClientSize = petit
+    except Exception:
+        signaler_erreur(True)
+    for g in poses:
+        g.f = None

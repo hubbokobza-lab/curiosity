@@ -17,6 +17,7 @@ import scriptcontext as sc
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_core as core
+import gdl_garde
 import gdl_fenetre
 import gdl_lib
 import gdl_mur
@@ -275,11 +276,14 @@ def dialogue(vals):
 
 
 def demander(vals):
+    repere = gdl_garde.marque()
     dlg = dialogue(vals)
     try:
         return dlg.values if dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
     finally:
+        dlg.timer.Stop()
         dlg.view.fermer()
+        gdl_garde.liberer(repere, dlg, dlg.timer)
 
 
 # ----------------------------------------------------------------------------

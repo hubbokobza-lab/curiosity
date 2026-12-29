@@ -14,6 +14,7 @@ import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
+import gdl_garde
 from gdl_garde import protege
 import gdl_catalogue
 IRONPYTHON = sys.platform == "cli"  # Rhino 7 : json et accents, voir gdl/library.py
@@ -564,6 +565,7 @@ def ask_options(spec, values, doc, type_label=None):
             tabs.append(t)
     except Exception as ex:
         print("modulation : onglet indisponible (%s)" % ex)
+    repere = gdl_garde.marque()
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
                         unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("apercu") or spec.get("build"),
                         type_label, gdl_catalogue.image(spec["id"]))
@@ -572,11 +574,14 @@ def ask_options(spec, values, doc, type_label=None):
     try:
         ok = dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     finally:
+        dlg.timer.Stop()
         if dlg.preview_fn is not None:
             dlg.view.fermer()
-    if dlg.swap:
+        swap, valeurs = dlg.swap, dlg.values
+        gdl_garde.liberer(repere, dlg, dlg.timer)
+    if swap:
         return SWAP
-    return dlg.values if ok else None
+    return valeurs if ok else None
 
 
 # ----------------------------------------------------------------------------
