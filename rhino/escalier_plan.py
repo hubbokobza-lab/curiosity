@@ -661,6 +661,9 @@ def tremie_a_prevoir(res, dalle, echappee=ECHAPPEE):
 # tournants, les contremarches sont balancées : du côté où elles se resserreraient, leur pied est
 # reporté sur les marches voisines pour garder un giron minimal (giron_min) côté jour.
 COURBE = "courbe"
+CONTINU, VOISINES = "continu", "voisines"
+BALANCEMENTS = [(CONTINU, "Balancement continu : girons égaux, la foulée s'arrondit à l'angle"),
+                (VOISINES, "Report sur les marches voisines (réglages ci-dessous)")]
 TREMIE = "tremie"
 
 
@@ -816,6 +819,61 @@ def nombre_blondel(H, L, hmax, cible=0.63, gmin=0.0, gmax=1.0):
     return best[1] if best else 2
 
 
+def _bord_foulee(v):
+    W = float(v["largeur"])
+    return max(0.05, min(W - 0.05, v.get("foulee_g", 0.0) or W / 2.0))
+
+
+def _ligne_brisee(v, N):
+    """Marches balancées et foulée arrondie d'une ligne à angles vifs ; None : courbe lisse, place insuffisante, ou ancien tracé."""
+    if v.get("balancement", VOISINES) != CONTINU:
+        return None
+    import escalier_tremie as et
+    try:
+        return et.sur_ligne(_nettoie(v["_foulee"]), float(v["largeur"]), _bord_foulee(v), N)
+    except et.Impossible:
+        return None
+
+
+def longueur_utile(v):
+    """Longueur de la foulée réellement parcourue : la ligne dessinée, moins ce que coupent les arrondis aux angles."""
+    P = _nettoie(v["_foulee"])
+    L = _cumul(P)[-1]
+    if len(P) > 2 and v.get("balancement", VOISINES) == CONTINU:
+        x = _ligne_brisee(v, max(2, int(round(L / 0.29))))
+        if x:
+            return _cumul(x[1])[-1]
+    return L
+
+
+def remede_ligne(v):
+    """Ce qu'il faut changer à la ligne pour que l'escalier devienne conforme."""
+    r = regle(v.get("reglement", "libre"))
+    P, W = _nettoie(v["_foulee"]), v["largeur"]
+    if r is None:
+        return ""
+    import escalier_construction as ec
+    larg = max(W, r["lmin"] + ec.emprise(v)) if W < r["lmin"] + ec.emprise(v) - TOL else W
+    phrase = "passer à %s de large" % _cm(larg) if larg > W else ""
+    for i in range(0, 31):
+        x = 0.1 * i
+        Q = list(P)
+        for k, j, part in ((0, 1, x / 2), (-1, -2, x / 2)):       # moitié à chaque bout
+            d = _dist(Q[j], Q[k])
+            Q[k] = (Q[k][0] + (Q[k][0] - Q[j][0]) * part / d, Q[k][1] + (Q[k][1] - Q[j][1]) * part / d)
+        w = dict(v, _foulee=Q, largeur=larg)
+        if v.get("nb_auto", 1):
+            w["nb_hauteurs"] = nombre_blondel(v["hauteur"], longueur_utile(w), r["hmax"], gmin=r["gmin"], gmax=r["gmax"] or 1.0)
+        if bloquants(w) or controle(w):
+            continue
+        if x:
+            phrase += (" et " if phrase else "") + "allonger la ligne de %s environ" % _m(x)
+        return "Pour être conforme : %s." % phrase if phrase else ""
+    if any(m["type"] == "balancee" for m in plan(v)["marches"]):
+        return "Pour être conforme : élargir ou supprimer les tournants, ou choisir un escalier avec palier (en un point ou dans une trémie)."
+    return ""
+
+
 def calcul_courbe(v):
     """Comme calcul(), mais le long de la ligne de foulée v["_foulee"] [(x, y)] (repère du bloc)."""
     H, W = v["hauteur"], v["largeur"]
@@ -826,8 +884,15 @@ def calcul_courbe(v):
     L = cum[-1]
     n = max(2, int(v["nb_hauteurs"]))
     h, g = H / n, L / (n - 1)
-    fg = v.get("foulee_g", 0.0) or W / 2.0          # distance de la foulée au bord gauche
-    fg = max(0.05, min(W - 0.05, fg))
+    fg = _bord_foulee(v)                            # distance de la foulée au bord gauche
+    brisee = _ligne_brisee(v, n - 1) if len(pts) > 2 else None
+    if brisee:
+        marches, ligne = brisee
+        c = _cumul(ligne)
+        g = c[-1] / (n - 1)
+        M = marches[-1]
+        return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": marches, "arrivee": (M["ar_g"], M["ar_d"]),
+                "foulee": [(p[0], p[1], h * (1.0 + s / g)) for p, s in zip(ligne, c)], "longueur": c[-1]}
     gpts, dpts = decale(pts, fg), decale(pts, -(W - fg))
     gcum, dcum = _cumul(gpts), _cumul(dpts)
     ns = _normales(pts)

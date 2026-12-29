@@ -25,10 +25,10 @@ TYPES = [
     (QUART_P, "Quart tournant avec palier"),
     (DEMI_P, "Demi-tour avec palier"),
     (TROIS, "Deux quarts tournants avec paliers"),
-    (QUATRE, "Paliers d'angle autour d'un noyau"),
+    (QUATRE, "Paliers d'angle autour d'un jour"),
     (QUART_B, "Quart tournant balancé"),
-    (DEMI_FUT, "Demi-tour balancé autour d'un fût"),
     (DEMI_JOUR, "Demi-tour balancé autour d'un jour"),
+    (DEMI_FUT, "Demi-tour balancé autour d'un mur d'échiffre"),     # même tracé que le précédent, avec le mur
     (HELICE, "Hélicoïdal à noyau"),
     (HELICE_J, "Hélicoïdal à jour central"),
 ]
@@ -130,7 +130,7 @@ class _Chemin(object):
 
 
 def _arrondi(C, f):
-    """Ligne de foulée à la distance f du jour C : droites, et quarts de rond aux angles. C tourne à gauche."""
+    """Ligne de foulée à la distance f du jour C : droites, et arcs aux angles. C tourne à gauche."""
     P, n = [], len(C)
     for i in range(n):
         ds = []
@@ -142,7 +142,8 @@ def _arrondi(C, f):
             P.append((C[i][0] + f * ds[0][1], C[i][1] - f * ds[0][0]))
         else:
             t0 = math.atan2(-ds[0][0], ds[0][1])
-            P += [(C[i][0] + f * math.cos(t0 + k * math.pi / 60), C[i][1] + f * math.sin(t0 + k * math.pi / 60)) for k in range(31)]
+            t = math.atan2(ds[0][0] * ds[1][1] - ds[0][1] * ds[1][0], ds[0][0] * ds[1][0] + ds[0][1] * ds[1][1]) / 30.0
+            P += [(C[i][0] + f * math.cos(t0 + k * t), C[i][1] + f * math.sin(t0 + k * t)) for k in range(31)]
     return P
 
 
@@ -196,7 +197,7 @@ def _tr_retour(v, r, a, b, n, g, W, c, ks):
 
 
 def _tr_quatre(v, r, a, b, n, g, W, c, ka, kb):
-    """Volées droites sur les quatre côtés d'un noyau rectangulaire, palier à chaque angle."""
+    """Volées droites sur les quatre côtés d'un jour rectangulaire, palier à chaque angle."""
     N, m, i, cote = n - 1, [], 1, 0
     coins = [((W, W), (1.0, 0.0), a, ka), ((a - W, W), (0.0, 1.0), b, kb), ((a - W, b - W), (-1.0, 0.0), a, ka), ((W, b - W), (0.0, -1.0), b, kb)]
     while i <= N:
@@ -256,6 +257,95 @@ def balancer(C, X, f, N, niveau0=1):
     return m, mieux[0]
 
 
+def _morceau(C, X, f, s0, g, N):
+    """Nez de marche autour d'un seul angle : [(k, place sur C, place sur X)] pour les abscisses k g comprises entre s0 et la fin."""
+    cn, cf, xo = _Chemin(C), _Chemin(_arrondi(C, f)), _Chemin(X)
+    S = cf.S[-1]
+    perte = S - cn.S[-1]
+    c = cn.S[1] + perte / 2.0
+    rangs = [k for k in range(N + 1) if s0 - 1e-9 <= k * g <= s0 + S + 1e-9]
+    essais = []
+    for p in (1, 2, 3, 4, 6, 9, 14, 25):
+        t = [_au_collet(min(S, max(0.0, k * g - s0)), [(c, min(c, S - c), perte, p)]) for k in rangs]
+        essais.append((min([y - x for x, y in zip(t, t[1:])] or [g]), -p, t))
+    bons = [e for e in essais if e[0] >= ep.COLLET_BON - EPS]
+    mieux = max(bons, key=lambda e: e[1]) if bons else max(essais, key=lambda e: e[0])
+    out = []
+    for k, t in zip(rangs, mieux[2]):
+        s = min(S, max(0.0, k * g - s0))
+        x = 0.0 if s < 1e-6 else xo.S[-1] if s > S - 1e-6 else xo.coupe(cn.en(t), cf.en(s))
+        out.append((k, t, x))
+    return out, S, cn.S[-1], xo.S[-1]
+
+
+def sur_ligne(P, W, fg, N):
+    """Marches balancées le long d'une ligne de foulée brisée P (la foulée à fg du bord gauche), girons égaux sur la foulée, qui
+    s'arrondit aux angles. Rend (marches, foulée arrondie), ou None si un sommet n'est pas un angle franc."""
+    T = []
+    for a, b, c in zip(P, P[1:], P[2:]):
+        u, w = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        T.append(math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1]))
+    if not T or min(abs(x) for x in T) < math.radians(20) or max(abs(x) for x in T) > math.radians(150):
+        return None
+    G, D = ep.decale(P, fg), ep.decale(P, fg - W)
+    mir = lambda L: [(x, -y) for x, y in L]
+    if max(T) - min(T) < 1e-3:                          # angles égaux, du même côté : un seul jour
+        droite = T[0] < 0
+        C, X, f = (mir(D), mir(G), W - fg) if droite else (G, D, fg)
+        E = {"marches": balancer(C, X, f, N)[0]}
+        ligne = _arrondi(C, f)
+        if droite:
+            _bouger(E, lambda p: (p[0], -p[1]), True)
+            ligne = mir(ligne)
+        return E["marches"], ligne
+    # angles de sens ou d'ouverture différents : un morceau par angle, de milieu à milieu des volées
+    pg, pd, H = [G[0]], [D[0]], ep._normales(P)
+    for i in range(1, len(P) - 2):
+        c, n = ep._mil(P[i], P[i + 1]), H[i]
+        pg.append((c[0] + n[0] * fg, c[1] + n[1] * fg))
+        pd.append((c[0] - n[0] * (W - fg), c[1] - n[1] * (W - fg)))
+        for q, L in ((pg[-1], G), (pd[-1], D)):        # le milieu de la volée doit être entre les deux angles, des deux côtés
+            d = ep._dist(L[i], L[i + 1])
+            if abs(ep._dist(L[i], q) + ep._dist(q, L[i + 1]) - d) > 1e-6:
+                raise Impossible("la volée entre deux tournants est trop courte")
+    pg, pd = pg + [G[-1]], pd + [D[-1]]
+    R = []
+    for i, t in enumerate(T):
+        g_, d_ = [pg[i], G[i + 1], pg[i + 1]], [pd[i], D[i + 1], pd[i + 1]]
+        R.append((mir(d_), mir(g_), W - fg, True) if t < 0 else (g_, d_, fg, False))
+    S = sum(ep._cumul(_arrondi(C, f))[-1] for C, _x, f, _d in R)
+    g, s0, a0, b0, ligne = S / N, 0.0, 0.0, 0.0, []
+    nez = {}
+    for C, X, f, droite in R:
+        L, dS, dc, dx = _morceau(C, X, f, s0, g, N)
+        for k, t, x in L:
+            nez[k] = (a0 + x, b0 + t) if droite else (a0 + t, b0 + x)
+        a0, b0 = (a0 + dx, b0 + dc) if droite else (a0 + dc, b0 + dx)
+        ligne += mir(_arrondi(C, f)) if droite else _arrondi(C, f)
+        s0 += dS
+    cg, cd = _Chemin(G), _Chemin(D)
+    n = [nez[k] for k in range(N + 1)]
+    n[0], n[-1] = (0.0, 0.0), (cg.S[-1], cd.S[-1])
+    if any(y[i] - x[i] < 0.02 for x, y in zip(n, n[1:]) for i in (0, 1)):
+        raise Impossible("les marches se resserrent trop dans un tournant")
+    m = []
+    for i in range(N):
+        ga, dr = cg.entre(n[i][0], n[i + 1][0]), cd.entre(n[i][1], n[i + 1][1])
+        m.append(ep._marche(1 + i, "balancee", ga[0], dr[0], ga[-1], dr[-1], ga, dr))
+    return m, ep._nettoie(ligne)
+
+
+def murs_du_jour(C, e):
+    """Mur d'échiffre d'épaisseur e autour du jour rectangulaire C, à l'intérieur : quatre murs, ou un seul quand le jour est étroit."""
+    a, b = ep._dist(C[0], C[1]), ep._dist(C[1], C[2])
+    if min(a, b) <= 2 * e + 0.05:
+        return [list(C)]
+    O, u, w = C[0], ((C[1][0] - C[0][0]) / a, (C[1][1] - C[0][1]) / a), ((C[2][0] - C[1][0]) / b, (C[2][1] - C[1][1]) / b)
+    p = lambda x, y: (O[0] + u[0] * x + w[0] * y, O[1] + u[1] * x + w[1] * y)
+    return [[p(*q) for q in L] for L in (((0, 0), (a, 0), (a, e), (0, e)), ((0, b - e), (a, b - e), (a, b), (0, b)),
+                                         ((0, e), (e, e), (e, b - e), (0, b - e)), ((a - e, e), (a, e), (a, b - e), (a - e, b - e)))]
+
+
 def _tr_balance(typ, v, r, a, b, n, W, c, gvise):
     """Quart tournant ou demi-tour balancé. La place en trop recule le départ (et l'arrivée)."""
     N, f = n - 1, _lignes(r, W, v)
@@ -275,7 +365,7 @@ def _tr_balance(typ, v, r, a, b, n, W, c, gvise):
         X = [(ra, c), (a - c, c), (a - c, b - c), (ra, b - c)]
     m, collet = balancer(C, X, f, N)
     g = (_Chemin(_arrondi(C, f)).S[-1]) / N
-    return dict(marches=m, giron=g, collet=collet, noyau=C if typ == DEMI_FUT else None)
+    return dict(marches=m, giron=g, collet=collet, noyau=None if typ == QUART_B else C)
 
 
 def _tr_helice(v, r, a, b, n, g, W, c, r0, plein):

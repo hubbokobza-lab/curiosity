@@ -40,16 +40,22 @@ Les marches des voûtes et des crémaillères sont rapportées (marche, contrema
 
 Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Types possibles » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
 
-Dix types : droit ; quart tournant, demi-tour, deux quarts tournants avec paliers ; paliers d'angle autour d'un noyau ; quart tournant et demi-tour balancés (autour d'un fût ou d'un jour) ; hélicoïdal à noyau ou à jour.
+Dix types : droit ; quart tournant, demi-tour, deux quarts tournants avec paliers ; paliers d'angle autour d'un jour ; quart tournant et demi-tour balancés (autour d'un jour, ou d'un mur d'échiffre) ; hélicoïdal à noyau ou à jour.
 
 Réglages de l'onglet « Trémie » : sens du tournant, départ à l'opposé, côté de la première volée, nombre de marches et passage (proposés tant qu'on ne les change pas), rectangle dessiné en bas ou au niveau du plancher d'arrivée.
+
+**Le jour est vide.** Un mur d'échiffre (15 cm d'épaisseur, réglable) se demande : case « Mur d'échiffre autour du jour », ou type « Demi-tour balancé autour d'un mur d'échiffre », jamais proposé d'office. Quand le jour est trop étroit pour deux murs, il n'y en a qu'un. L'hélice « à noyau » garde son fût rond de 40 cm au plus ; l'hélice « à jour » est vide.
+
+## Sur une ligne de foulée
+
+Aux angles vifs, l'escalier est balancé en continu : la foulée s'arrondit autour du jour, ses girons sont égaux, les collets se resserrent peu à peu (10 cm si possible). La foulée réelle est donc plus courte que la ligne dessinée, et le nombre de marches en tient compte. Vaut pour un L, un U, un Z et des angles autres que droits. Si un tournant n'a pas la place, ou si la ligne est une courbe lisse, l'ancien tracé (report sur les marches voisines) est repris. Quand l'escalier n'est pas conforme, le résultat dit quoi changer : la largeur à prendre, la longueur à ajouter à la ligne.
 
 **Cage minimale**, avec *p* le passage, du mur au noyau :
 
 | Type | Cage |
 |---|---|
 | Tournant autour d'un noyau rond | carré de 2 × (rayon du noyau + *p*) |
-| Demi-tour balancé | largeur 2 *p* + fût ; profondeur : longueur du fût + *p* |
+| Demi-tour balancé | largeur 2 *p* + jour ; profondeur : longueur du jour + *p* |
 | Droit | (nombre de hauteurs − 1) × giron, sur *p* |
 
 La formule donne le départ ; le tracé est ensuite contrôlé en entier, et la cage agrandie de 2 cm en 2 cm s'il le faut (échappée, volée trop courte). Quand on peut échanger longueur contre largeur, la cage donnée est celle qui agrandit le moins la trémie dessinée. Si l'escalier tient dans une cage plus petite que la trémie, il est calé dans un coin et un conseil signale le vide à protéger.
@@ -94,4 +100,4 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
-Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (43 cas, captures de dessus et de dessous).
+Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (49 cas, captures de dessus et de dessous).
