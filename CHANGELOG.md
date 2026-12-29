@@ -13,6 +13,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Corrigé
 - **Rhino se fermait à la pose d'un meuble**, au clic sur OK dans la fenêtre d'options, pour les 38 pièces. L'aperçu de ces fenêtres était vide pour la même raison.
 - Une erreur dans une fenêtre de Curiosity ne ferme plus Rhino : elle s'affiche en un message court, dans la ligne de commande et dans `erreurs.log` (dossier de données de Curiosity).
+- Palmier : le bout des palmes était fait de faces de surface nulle, et Rhino refusait de copier le maillage.
 
 ### Modifié
 - **Nouveau sélecteur** : catégories avec leur nombre d'objets à gauche, vignettes au centre, fiche de l'objet à droite (grande image, façon de poser, dimensions). Plus de sous-menus ni de variantes cachées dans une liste : chaque variante a sa vignette. La recherche porte sur toutes les catégories. Double-clic ou Entrée pose. La dernière catégorie et le dernier objet sont retenus.
