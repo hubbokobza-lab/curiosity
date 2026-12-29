@@ -35,7 +35,6 @@ import gdl_emprise as E
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
-CATEGORIE = "Dispositions mobilier"
 FAMILLE = "Disposition dans une emprise"
 ROLE = "disposition"            # rôle des réglages du générateur dans la modulation
 GEN = "gen:"
@@ -826,10 +825,16 @@ def apres_options(values, doc):
     return values
 
 
-def creer(spec_, emprise=None):
-    """emprise : (id, face ou None) déjà désignée (pilotage sans fenêtre) ; sinon on la demande."""
+def creer(spec_, cid=None, values=None):
+    """cid : emprise déjà désignée — (id, face ou None) pour le pilotage sans fenêtre, ou l'identifiant ou le
+    lien « id|face » d'un objet déjà posé (« Changer de type… ») ; sinon on la demande. values : réglages repris."""
     doc = sc.doc
-    choix = emprise or designer(doc, "Emprise : courbe fermée, surface plane ou face d'un volume à remplir")
+    if cid is None:
+        choix = designer(doc, "Emprise : courbe fermée, surface plane ou face d'un volume à remplir")
+    elif isinstance(cid, (tuple, list)):
+        choix = (cid[0], cid[1])
+    else:
+        choix = lire_lien(str(cid))
     if not choix:
         return None
     oid, face = choix
@@ -840,7 +845,7 @@ def creer(spec_, emprise=None):
     except E.Refus as ex:
         rs.MessageBox("Disposition impossible : %s" % ex, 0, "Disposition dans une emprise")
         return None
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["emprise"] = _relatif(pts, o)
     values["origine"] = [round(c, 6) for c in o]
     values["trous"] = [_relatif(t, o) for t in trous]
@@ -910,5 +915,10 @@ def spec(preset=None):
 
 
 def familles():
-    """Entrée du sélecteur (catégorie Dispositions mobilier), une variante par usage."""
-    return {CATEGORIE: {FAMILLE: [(lab, PREFIX + v, None, "Essentiel", "Curiosity") for v, lab in VARIANTES]}}
+    """Entrées du sélecteur, une par usage, chacune dans la catégorie de ce qu'elle pose (gdl_catalogue.DISPOSITIONS)."""
+    import gdl_catalogue
+    out = {}
+    for v, lab in VARIANTES:
+        out.setdefault(gdl_catalogue.DISPOSITIONS[v], {}).setdefault(FAMILLE, []).append(
+            (lab, PREFIX + v, None, "Essentiel", "Curiosity"))
+    return out

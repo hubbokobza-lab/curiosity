@@ -118,6 +118,10 @@ if __name__ == "__main__":
         double = noms.setdefault((e["categorie"], e["nom"]), e["choix"])
         if double != e["choix"]:
             fautes.append("%s et %s : même nom « %s »" % (double, e["choix"], e["nom"]))
+    for c in connues:                     # une disposition vient après les objets seuls, jamais dans une catégorie à elle
+        titres = [t for t, _e in cat.grille(liste, c)]
+        if cat.ENSEMBLES in titres and (len(titres) < 2 or titres[-1] != cat.ENSEMBLES):
+            fautes.append("%s : les dispositions ne sont pas à la fin" % c)
     voulues = set(os.path.basename(e["image"]) for e in liste)
     fautes += ["%s : vignette sans entrée" % f for f in sorted(os.listdir(cat.VIGNETTES)) if f not in voulues]
     for c in connues:                     # une catégorie ne cache jamais un sous-menu à un seul enfant

@@ -787,10 +787,11 @@ def _ranger_courbe(values, crv, pts, k):
     values["courbe_exacte"] = GC.decrire(crv, k, o)
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
+    """cid, values : courbe et réglages déjà connus (« Changer de type… »)."""
     doc = sc.doc
-    cid = rs.GetObject("Courbe du garde-corps (le garde-corps est posé sur la courbe)", rs.filter.curve,
-                       preselect=True)
+    cid = cid or rs.GetObject("Courbe du garde-corps (le garde-corps est posé sur la courbe)", rs.filter.curve,
+                              preselect=True)
     if not cid:
         return None
     crv = rs.coercecurve(cid)
@@ -799,7 +800,7 @@ def creer(spec_):
         rs.MessageBox("Courbe inutilisable pour un garde-corps.")
         return None
     o = pts[0]
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     _ranger_courbe(values, crv, pts, core.unit_factor(doc))
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:

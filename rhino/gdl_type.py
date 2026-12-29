@@ -1,0 +1,447 @@
+# -*- coding: utf-8 -*-
+"""
+« Changer de type… » : ce qui peut prendre la place d'un objet posé, et le remplacement.
+
+Règle : un objet se change en tout ce qui se pose sur la même géométrie d'entrée.
+  - même outil (cadre -> autre cadre, garde-corps -> autre garde-corps) : toujours, même si la courbe d'origine
+    a été effacée ; l'objet garde son entrée, sa place et les réglages que l'utilisateur a changés ;
+  - autre outil : le nouvel outil est essayé sur la courbe, la surface ou le point d'origine. S'il la refuse, il
+    n'est pas montré dans le sélecteur.
+Un remplacement d'outil à outil pose d'abord le nouvel objet sur la même entrée, puis efface l'ancien : annuler
+la fenêtre ne change rien. L'annulation (Ctrl+Z) est celle de la commande, en un seul pas.
+
+Un générateur nouveau ajoute son préfixe à OUTILS (identifiant posé -> préfixe de ses choix) et, dans refus(),
+la question « cette courbe te convient-elle ? ». Son creer(spec, cid=None, values=None) accepte l'entrée toute prête.
+
+Python 2.7 (Rhino 7) et 3 (Rhino 8 et 9).
+"""
+from __future__ import division, print_function, absolute_import
+import importlib
+import json
+
+# identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
+OUTILS = {
+    "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
+    "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
+}
+MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
+# réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
+TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset"}
+FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
+# réglages de même sens d'un outil à l'autre
+COMMUNS = {("EMPRISE", "VEGETATION"): ("marge", "distance"), ("VEGETATION", "EMPRISE"): ("marge", "distance")}
+COURBE, SURFACE, POINT, PERDUE = "courbe", "surface", "point", "perdue"
+TITRES = {COURBE: u"ce qui se pose sur la même courbe", SURFACE: u"ce qui se pose sur la même surface",
+          POINT: u"ce qui se pose en un point", PERDUE: u"les types du même outil (sa géométrie d'origine n'existe plus)"}
+
+
+def prefixe(choix):
+    return choix.partition(":")[0]
+
+
+# ----------------------------------------------------------------------------
+# Réglages repris d'un type à l'autre (sans Rhino : tools/test_type.py)
+# ----------------------------------------------------------------------------
+def _pareil(a, b):
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return a == b
+
+
+def parametres(spec):
+    """{nom: réglage} de la fiche d'un objet."""
+    out = {}
+    for p in list(spec.get("general") or []) + [q for _t, ps in spec.get("tabs") or [] for q in ps]:
+        if p.kind != "title":
+            out[p.name] = p
+    return out
+
+
+def _convient(p, v):
+    """La valeur v est-elle possible pour le réglage p ? Une valeur hors bornes n'est pas ramenée : elle n'a plus le même sens."""
+    if p.kind == "choice":
+        return v in [o[0] for o in p.options]
+    if p.kind in ("length", "real", "int"):
+        try:
+            return (p.lo is None or float(v) >= p.lo - 1e-9) and (p.hi is None or float(v) <= p.hi + 1e-9)
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
+def reprendre(ancien, valeurs, nouveau, meme_outil):
+    """Réglages du nouveau type : ses défauts, l'entrée de l'objet (même outil), et les réglages changés par
+    l'utilisateur qui ont le même sens (même nom, même libellé, valeur possible). Une dimension changée est toujours
+    reprise ; un autre réglage ne l'est que si les deux types ont le même défaut, sinon il fait partie du type."""
+    pa, pn = parametres(ancien), parametres(nouveau)
+    out = dict((n, p.default) for n, p in pn.items())
+    if meme_outil:
+        cachees = set(ancien.get("valeurs_initiales") or {})
+        out.update((n, v) for n, v in valeurs.items() if n not in pa and n not in pn and n not in cachees)
+        out.update(nouveau.get("valeurs_initiales") or {})
+    for n, p in pn.items():
+        a = pa.get(n)
+        if a is None or n not in valeurs or a.kind != p.kind or a.label != p.label or _pareil(valeurs[n], a.default):
+            continue
+        if (p.kind == "length" or _pareil(a.default, p.default)) and _convient(p, valeurs[n]):
+            out[n] = valeurs[n]
+    return out
+
+
+def type_actuel(outil, valeurs, fiches):
+    """Choix du sélecteur qui correspond à ces réglages. fiches : [(choix, fiche)] des types de l'outil."""
+    cle = TYPE.get(outil)
+    if outil == "MAIN" and valeurs.get("forme"):     # la forme est dans le choix ; sur une courbe, ce n'est pas un réglage
+        return next((c for c, _s in fiches if c.endswith("|" + valeurs["forme"])), None)
+    if cle:
+        for choix, s in fiches:
+            p = parametres(s).get(cle)
+            if p is not None and cle in valeurs and _pareil(p.default, valeurs[cle]):
+                return choix
+
+    mod = valeurs.get("modulation")
+    module = isinstance(mod, dict) and bool(mod.get("actif"))
+
+    def ecarts(f):
+        n = len([1 for n, p in parametres(f[1]).items() if n in valeurs and not _pareil(valeurs[n], p.default)])
+        return n + (1 if module != bool(f[1].get("valeurs_initiales")) else 0)
+    return min(fiches, key=ecarts)[0] if fiches else None
+
+
+# ----------------------------------------------------------------------------
+# L'objet posé et sa géométrie d'entrée
+# ----------------------------------------------------------------------------
+def _mod(nom):
+    return importlib.import_module(nom)
+
+
+class Changeur(object):
+    """« Changer de type… » d'un objet posé. S'appelle avec (fiche actuelle, réglages) et rend None (annulé),
+    {"spec", "valeurs"} (même place, options à montrer) ou {"fait": identifiant} (déjà remplacé)."""
+
+    def __init__(self, doc, oid, entrees, spec_du_choix):
+        """entrees : fonction qui rend les fiches du sélecteur ; spec_du_choix : choix -> fiche de l'objet."""
+        import gdl_core as core
+        self.doc, self.entrees, self.spec_du_choix = doc, entrees, spec_du_choix
+        self.obj = doc.Objects.FindId(oid)
+        self.k = core.unit_factor(doc)
+        a = self.obj.Attributes
+        ident = a.GetUserString(core.USER_ID) or ""
+        MR = _mod("gdl_mur_rideau")
+        self.mur = a.GetUserString(MR.MR_ID)
+        self.outil = MUR if self.mur else OUTILS.get(ident, POINT)
+        self.choix = ident if self.outil == POINT else None
+        try:
+            self.valeurs = json.loads(a.GetUserString(MR.MR_PARAMS if self.mur else core.USER_PARAMS) or "{}")
+        except ValueError:
+            self.valeurs = {}
+        self.nature, self.entree = self._entree(a, core, MR)
+        self.ecart = self._ecart()
+        self._vus = {}
+
+    def _entree(self, a, core, MR):
+        """(nature, objet d'entrée ou None) d'après les liens écrits sur l'objet."""
+        import Rhino.Geometry as rg
+        import gdl_lien
+        if self.outil == POINT:
+            return POINT, None
+        if self.mur:
+            liens = [(a.GetUserString(MR.MR_SOURCE) or "").partition("|")[0]]
+        else:
+            liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
+                "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN, "Curiosity Support")) if t), [])
+        if not liens:
+            if self.outil in ("MAIN", "CADRE"):
+                return POINT, None
+            s = self.valeurs.get("supports") or []
+            seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1
+            return (POINT if seul else PERDUE), None
+        g = gdl_lien._guid(liens[0])
+        o = self.doc.Objects.FindId(g) if g is not None and len(liens) == 1 else None   # plusieurs supports : végétation
+        if o is None:
+            return PERDUE, None
+        if isinstance(o.Geometry, rg.Curve):
+            return COURBE, o
+        if isinstance(o.Geometry, rg.Point):
+            return POINT, o
+        return SURFACE, o
+
+    def _origine(self):
+        """Point où l'outil actuel pose son objet sur l'entrée (unités du document), ou None."""
+        import Rhino.Geometry as rg
+        k, doc, v = self.k, self.doc, self.valeurs
+        g = self.entree.Geometry
+        o = None
+        if self.outil == "GARDE-CORPS":
+            return _mod("gdl_garde_corps").relire_courbe(doc, g, v)[1]
+        if self.outil == "MAIN":
+            E = _mod("escalier")
+            return E.lire_tremie(doc, g)[0] if v.get("forme") == "tremie" else E.lire_foulee(doc, g)[0]
+        if self.outil == "PIEDS":
+            return g.GetBoundingBox(True).Min
+        if self.outil == "CADRE":
+            return _mod("gdl_cadre").rectangle(g, doc)[0].Origin
+        if self.outil in ("MOULURE", "CORNICHE"):
+            o = _mod("gdl_corniches").decrire(g, k)[0]["travees"][0]["pts"][0]
+        elif self.outil in ("BANQUETTE", "EMPRISE"):
+            o = v.get("origine")
+        elif self.outil == "VEGETATION":
+            V = _mod("gdl_vegetation")
+            o = V._origine(V.lire_supports(doc, [self.entree])[0])
+        return rg.Point3d(o[0] * k, o[1] * k, o[2] * k) if o else None
+
+    def _ecart(self):
+        """Déplacement de l'objet depuis son entrée (copie, objet déplacé à la main) ; None s'il a été tourné."""
+        import Rhino.Geometry as rg
+        zero = rg.Vector3d(0, 0, 0)
+        if self.entree is None or self.outil in (MUR, "CUISINE"):
+            return zero
+        xf = self.obj.InstanceXform
+        if self.outil != "CADRE":
+            for i in range(3):
+                for j in range(3):
+                    if abs(xf[i, j] - (1.0 if i == j else 0.0)) > 1e-6:
+                        return None
+        try:
+            o = self._origine()
+        except Exception:      # la courbe ne convient plus à l'outil actuel : rien à comparer
+            o = None
+        if o is None:
+            return zero
+        d = rg.Vector3d(xf[0, 3] - o.X, xf[1, 3] - o.Y, xf[2, 3] - o.Z)
+        return d if d.Length > max(self.doc.ModelAbsoluteTolerance, 0.001 * self.k) else zero
+
+    # -- ce qui est possible
+    def refus(self, choix):
+        """Raison pour laquelle ce type ne peut pas prendre la place de l'objet, ou None."""
+        o = prefixe(choix)
+        variante = choix.partition("|")[2] if o == "MAIN" else choix.partition(":")[2]
+        meme = o == self.outil
+        if o == "FENETRE":
+            return None if meme else u"se pose dans un mur"
+        if o == "MOULURE" and meme and variante in ("dessine", "element") and self.entree is None:
+            if not self.valeurs.get("profil_libre" if variante == "dessine" else "element"):
+                return u"la courbe d'origine n'existe plus"
+        if meme and o != "MAIN":
+            return None
+        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", MUR) \
+            or variante in ("courbe", "tremie")
+        if self.nature == POINT:
+            if o == "CADRE" or self.outil == "CADRE":
+                return u"un cadre est accroché à un mur"
+            return u"se pose sur une courbe ou une surface" if sur_courbe else None
+        if meme and variante == self.valeurs.get("forme"):
+            return None
+        if self.nature == PERDUE:
+            return u"la géométrie d'origine n'existe plus"
+        if self.ecart is None:
+            return u"l'objet a été tourné à part de sa géométrie d'origine"
+        if not sur_courbe and o not in ("VEGETATION", "CADRE"):
+            return u"se pose en un point"
+        cle = choix if o == "MAIN" else o
+        if cle not in self._vus:
+            try:
+                self._vus[cle] = self._essai(o, variante)
+            except Exception as ex:      # Refus d'un outil, ou géométrie qu'il ne sait pas lire
+                self._vus[cle] = u"%s" % ex or u"géométrie refusée"
+        return self._vus[cle]
+
+    def _essai(self, o, variante):
+        """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
+        doc, g, oid = self.doc, self.entree.Geometry, self.entree.Id
+        if o == "VEGETATION":
+            s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
+            return None if s else u" ; ".join(refus) or u"rien à planter"
+        if o == "EMPRISE":
+            D = _mod("gdl_disposer")
+            _mod("gdl_emprise").plan_local(D.emprise_de(doc, oid))
+            return None
+        if o == MUR:
+            if self.nature != SURFACE:
+                return u"se pose sur une surface"
+            return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
+        if self.nature != COURBE:
+            return u"se pose sur une courbe"
+        if o == "GARDE-CORPS":
+            _mod("gdl_garde_corps").relire_courbe(doc, g, {})
+            return None
+        if o == "MOULURE":
+            return _mod("gdl_corniches").decrire(g, self.k)[1]
+        if o == "BANQUETTE":
+            return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
+        if o == "CUISINE":
+            return _mod("gdl_cuisine").refus_courbe(g, doc)
+        if o == "PIEDS":
+            return _mod("gdl_pieds").refus_contour(g, doc)
+        if o == "CADRE":
+            plan, raison = _mod("gdl_cadre").rectangle(g, doc)
+            return raison if plan is None else None
+        E = _mod("escalier")
+        if variante == "tremie":
+            E.lire_tremie(doc, g)
+            return None
+        return E.refus_courbe(g)
+
+    def possibles(self):
+        """Entrées du sélecteur qui peuvent prendre la place de l'objet, type actuel compris."""
+        return [e for e in self.entrees() if self.refus(e["choix"]) is None]
+
+    def actuel(self, liste):
+        """Choix du sélecteur qui correspond à l'objet posé."""
+        if self.choix:
+            return self.choix
+        choix = [e["choix"] for e in liste if prefixe(e["choix"]) == self.outil]
+        if self.outil == MUR:
+            return MUR + ":" + (self.valeurs.get("preset") or "Mur-rideau")
+        return type_actuel(self.outil, self.valeurs, [(c, self.spec_du_choix(c)) for c in choix])
+
+    # -- le remplacement
+    def __call__(self, spec, valeurs):
+        import gdl_lib
+        import gdl_picker
+        liste = self.possibles()
+        actuel = spec.get("choix") or self.actuel(liste)
+        cat = next((e["categorie"] for e in liste if e["choix"] == actuel), None)
+        choix = gdl_picker.pick(liste, gdl_lib.vignette, u"Remplacer", cat, actuel,
+                                u"Changer de type : %s" % TITRES[self.nature])
+        if not choix or choix == actuel:
+            return None
+        o = prefixe(choix)
+        if o in ("GARDE-CORPS", "CUISINE", MUR) and o != self.outil:   # outils qui assemblent des pièces d'Archicad
+            absentes = gdl_lib.pieces_absentes()
+            if absentes:
+                import rhinoscriptsyntax as rs
+                rs.MessageBox(absentes, 0, "Curiosity")
+                return None
+        nouveau = self.spec_du_choix(choix)
+        if nouveau is None:
+            return None
+        if "maillage" in nouveau:
+            return self._fait(_mod("gdl_maillage").remplacer(self.obj.Id, nouveau["maillage"], nouveau.get("root_dev")))
+        a_designer = o == "MOULURE" and any(choix.endswith(":" + f) and not valeurs.get(c)
+                                            for f, c in (("dessine", "profil_libre"), ("element", "element")))
+        if o == self.outil and not a_designer:
+            nouveau = dict(nouveau, choix=choix)
+            if o == MUR:
+                return {"spec": nouveau, "valeurs": dict(valeurs, preset=choix.partition(":")[2])}
+            meme = bool(actuel) and prefixe(actuel) == o     # non après un détour par un meuble
+            ancien = self.spec_du_choix(actuel) if meme else spec
+            v = reprendre(ancien, valeurs, nouveau, meme)
+            if o == "CADRE":
+                v.pop("image", None)      # l'image est tirée d'après le motif du nouveau cadre
+                pa = parametres(ancien)
+                if self.entree is not None or any(n in valeurs and not _pareil(valeurs[n], pa[n].default) for n in FORMAT_CADRE):
+                    v.update((n, valeurs[n]) for n in FORMAT_CADRE if n in valeurs)
+            return {"spec": nouveau, "valeurs": v}
+        if self.nature == POINT and self.outil in (POINT, "MAIN") and o != "VEGETATION":
+            return {"spec": dict(nouveau, choix=choix), "valeurs": reprendre(spec, valeurs, nouveau, False)}
+        return self._fait(self.reposer(choix, nouveau, valeurs))
+
+    def _fait(self, oid):
+        return {"fait": oid} if oid else None
+
+    def reposer(self, choix, spec, valeurs):
+        """Pose le nouveau type sur l'entrée de l'objet, puis efface l'objet. Rend l'identifiant, None si annulé."""
+        import gdl_core as core
+        import rhinoscriptsyntax as rs
+        o, doc = prefixe(choix), self.doc
+        variante = choix.partition("|")[2] if o == "MAIN" else choix.partition(":")[2]
+        cid = self.entree.Id if self.entree is not None else None
+        if self.nature == POINT and o == "VEGETATION":
+            t = self.obj.InstanceXform
+            v = core.defaults_of(spec["tabs"], spec["general"])
+            v["supports"] = [{"type": "points", "pts": [[0.0, 0.0, 0.0]]}]
+            v = core.ask_options(spec, v, doc)
+            r = None if v is None else _mod("gdl_vegetation").poser(
+                doc, spec, v, (t[0, 3] / self.k, t[1, 3] / self.k, t[2, 3] / self.k))
+        elif self.nature == POINT:
+            return core.remplacer_par(self.obj.Id, spec)
+        elif variante == "courbe" and o == "MAIN":
+            r = _mod("escalier").poser_sur_courbe(doc, cid)
+        elif variante == "tremie" and o == "MAIN":
+            r = _mod("escalier").poser_dans_tremie(doc, cid)
+        elif o == MUR:
+            r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
+        else:
+            communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
+            r = spec["creer"](spec, cid, communs)
+        if not r:
+            return None
+        neufs = self._neufs(o, r)
+        if not any(n.Geometry.GetBoundingBox(True).IsValid for n in neufs):   # ex. emprise trop petite pour ses éléments
+            for n in neufs:
+                doc.Objects.Delete(n, True)
+            rs.MessageBox(u"Rien ne tient sur cette géométrie avec ces réglages : l'objet d'origine est gardé.", 0, "Curiosity")
+            return None
+        self._habiller(o, neufs)
+        self._effacer()
+        rs.UnselectAllObjects()
+        rs.SelectObject(neufs[0].Id)
+        doc.Views.Redraw()
+        return neufs[0].Id
+
+    def _neufs(self, o, r):
+        """Objets posés par le nouvel outil : un bloc, ou les pièces d'une cuisine ou d'un mur-rideau."""
+        find = self.doc.Objects.FindId
+        if o == MUR:
+            return [x for x in (find(i) for i in r) if x is not None]
+        if o == "CUISINE":
+            C = _mod("gdl_cuisine")
+            plan = find(r)
+            ps = C.pieces_de(self.doc, plan.Attributes.GetUserString(C.T_CUISINE))
+            return [plan] + [p for p in ps if p.Id != plan.Id]
+        return [find(r)]
+
+    def _habiller(self, o, neufs):
+        """Le nouvel objet prend le calque, les groupes et la couleur d'affichage de l'ancien, et sa place s'il avait été
+        déplacé à part de sa courbe. Un mur-rideau garde ses propres calques, dans un sens comme dans l'autre."""
+        import Rhino.Geometry as rg
+        import System
+        d = self.ecart
+        xf = rg.Transform.Translation(d) if d is not None and d.Length > 0 else None
+        avant = self.obj.Attributes
+        for i, n in enumerate(neufs):
+            oid = n.Id
+            if xf is not None:
+                self.doc.Objects.Transform(oid, xf, True)
+                n = self.doc.Objects.FindId(oid)
+                neufs[i] = n
+            if MUR in (o, self.outil):
+                continue
+            a = n.Attributes.Duplicate()
+            a.LayerIndex = avant.LayerIndex
+            a.ColorSource, a.ObjectColor = avant.ColorSource, avant.ObjectColor
+            for g in avant.GetGroupList() or []:
+                a.AddToGroup(g)
+            if o == "CUISINE" and xf is not None:
+                C = _mod("gdl_cuisine")
+                p = [float(x) for x in a.GetUserString(C.T_ORIGINE).split(",")]
+                a.SetUserString(C.T_ORIGINE, "%r,%r,%r" % (p[0] + d.X, p[1] + d.Y, p[2] + d.Z))
+            self.doc.Objects.ModifyAttributes(oid, a, True)
+            neufs[i] = self.doc.Objects.FindId(oid)
+
+    def _effacer(self):
+        """Retire l'ancien objet (toutes les pièces d'une cuisine ou d'un mur-rideau) et ses blocs devenus inutiles."""
+        doc = self.doc
+        if self.mur:
+            _mod("gdl_mur_rideau").supprimer(doc, self.mur)
+            return
+        objets = [self.obj]
+        if self.outil == "CUISINE":
+            C = _mod("gdl_cuisine")
+            objets = C.pieces_de(doc, self.obj.Attributes.GetUserString(C.T_CUISINE)) or objets
+        defs = set()
+        for x in objets:
+            defs.add(x.InstanceDefinition.Index)
+            doc.Objects.Delete(x, True)
+        for i in defs:
+            try:
+                d = doc.InstanceDefinitions[i]
+                if d is not None and not d.IsDeleted and not d.InUse(0):
+                    doc.InstanceDefinitions.Delete(i, True, True)
+            except Exception:
+                pass
+        if self.outil == "VEGETATION":
+            _mod("gdl_vegetation").purger(doc)

@@ -31,6 +31,7 @@ from System.Drawing import Color
 import gdl_core as core
 import gdl_lib
 import gdl_repartition as R
+import gdl_type
 
 IRONPYTHON = sys.platform == "cli"
 MR_ID = "Curiosity Mur-rideau"           # identifiant du mur (commun à toutes ses pièces)
@@ -1748,7 +1749,7 @@ def _face_preselection(doc, objets):
     return None, None
 
 
-def commande(loi=None, preset=None, objets=None):
+def commande(loi=None, preset=None, objets=None, choisir_type=None):
     doc = sc.doc
     comp = composants()
     if not comp["Cadre"] or not comp["Panneau"]:
@@ -1805,8 +1806,18 @@ def commande(loi=None, preset=None, objets=None):
         srf0 = orienter(face, base.get("inverser"), base.get("permuter"))
         spec = options_spec(comp, _apercu(srf0, k), doc, preset)
         while True:
-            vals = core.ask_options(spec, base, doc)
-            if vals is None or vals == core.SWAP:
+            vals = core.ask_options(spec, base, doc, preset or "Mur-rideau" if choisir_type and mur_id else None)
+            if vals == core.SWAP:
+                r = choisir_type(spec, base)
+                if r and "fait" in r:
+                    return [r["fait"]]
+                if r:   # mur-rideau <-> boiseries : défauts du nouveau type, mêmes réglages changés
+                    preset = r["valeurs"]["preset"]
+                    nouveau = options_spec(comp, _apercu(srf0, k), doc, preset)
+                    base = dict(gdl_type.reprendre(sp0, base, nouveau, True), preset=preset)
+                    sp0 = spec = nouveau
+                continue
+            if vals is None:
                 return
             sources(vals)
             for role in SOURCES:
