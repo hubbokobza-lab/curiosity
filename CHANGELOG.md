@@ -19,7 +19,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ### Modifié
 - **Nouveau sélecteur** : catégories avec leur nombre d'objets à gauche, vignettes au centre, fiche de l'objet à droite (grande image, façon de poser, dimensions). Plus de sous-menus ni de variantes cachées dans une liste : chaque variante a sa vignette. La recherche porte sur toutes les catégories. Double-clic ou Entrée pose. La dernière catégorie et le dernier objet sont retenus.
-- **Vignettes** : une par entrée (127), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
+- **Vignettes** : une par entrée (128), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
 - **Aperçu en volume** dans les fenêtres d'options, à la place du filaire. On tourne autour avec la souris.
 - **Couleurs** : cuisine, garde-corps, mur-rideau et fenêtre prennent des teintes sobres (métal, façades claires, vitrage) au lieu de couleurs arbitraires. Un objet déjà posé change de teinte quand on le modifie.
 - **Mobilier rangé par catégories** : chaises et tabourets, fauteuils, canapés, tables, rangements, lits, luminaires, extérieur. Les 35 pièces modelées d'après photo sont signalées comme une sélection de Boîte à Part (manon@boiteapart.com).
