@@ -64,6 +64,90 @@ for outil in sorted(MODULES) + ["CUISINE", "MAIN"]:
                 r.setdefault("forme", v["forme"])
             if T.type_actuel(outil, r, fiches) != c2:
                 fautes.append("%s -> %s donne %s" % (c, c2, T.type_actuel(outil, r, fiches)))
+
+
+def controle(ok, quoi):
+    global essais
+    essais += 1
+    if not ok:
+        fautes.append(quoi)
+
+
+# -- pieds : cadre sous le plateau
+G = mod("gdl_pieds")
+for a in G.MODELES:
+    fa = G.spec(a)
+    for b in G.MODELES:
+        if a == b:
+            continue
+        fb = G.spec(b)
+        neuf = dict(defauts(fa), **{G.ETAT: 3})
+        r = T.reprendre(fa, neuf, fb, True)
+        controle(r["pied_cadre"] == G.CATALOGUE[b]["choix"]["cadre"] and r[G.ETAT] == 3, "pieds %s -> %s : cadre du modele" % (a, b))
+        # retrait changé : la ceinture suit les pieds dans l'ancien modèle, elle doit aussi les suivre dans le nouveau
+        v = fa["constrain"](dict(neuf, pied_retrait=0.12), "pied_retrait")
+        r = fb["constrain"](T.reprendre(fa, v, fb, True), "")
+        controle(r["pied_retrait"] == 0.12, "pieds %s -> %s : retrait perdu" % (a, b))
+        if b in G.CADRES:
+            controle(abs(r["pied_cadre_retrait"] - G.cadre_dans_l_axe(b, G.lire(r)[1])) < 1e-6, "pieds %s -> %s : ceinture hors de l'axe" % (a, b))
+        if a in G.CADRES and b in G.CADRES:
+            v = dict(neuf, pied_cadre_retrait=0.25)          # retrait de ceinture voulu par l'utilisateur
+            controle(T.reprendre(fa, v, fb, True)["pied_cadre_retrait"] == 0.25, "pieds %s -> %s : retrait de ceinture voulu, perdu" % (a, b))
+            if G.CATALOGUE[a]["choix"]["cadre"] == G.CATALOGUE[b]["choix"]["cadre"] == "ceinture":
+                controle(T.reprendre(fa, dict(neuf, pied_cadre="aucun"), fb, True)["pied_cadre"] == "aucun", "pieds %s -> %s : cadre refuse, revenu" % (a, b))
+        # objet posé avant le cadre : réglages lus comme gdl_core.edit_object, sur les défauts du fuseau
+        cur = dict((n, x) for n, x in defauts(fa).items() if n[5:] not in G.ORDRE_CADRE + G.ORDRE_CHOIX)
+        r = fb["constrain"](T.reprendre(fa, dict(defauts(G.spec()), **cur), fb, True), "")
+        controle(r["pied_cadre"] == G.CATALOGUE[b]["choix"]["cadre"] and r["pied_modele"] == b, "pieds anciens %s -> %s : cadre" % (a, b))
+
+# -- escalier : construction gardée, perron quitté
+E = mod("escalier")
+formes = [v for _l, v in E.SPEC["variantes"] if v not in ("courbe", "tremie")]
+for s, _l in E.ec.CONSTRUCTIONS:
+    for f1 in formes:
+        for f2 in formes:
+            fa, fb = E.spec_variante(f1), E.spec_variante(f2)
+            v = E.constrain(dict(defauts(fa), structure=s, ep_voute=0.12, limon=E.ec.JOUR, hauteur=2.95), "structure")
+            r = E.constrain(T.reprendre(fa, v, fb, True), "")
+            controle(r["forme"] == f2 and r["structure"] == s and r["ep_voute"] == 0.12 and r["limon"] == E.ec.JOUR and r["hauteur"] == 2.95,
+                     "escalier %s -> %s : construction %s perdue" % (f1, f2, s))
+for depart in (2.95, 0.60):      # perron tiré d'un étage, ou réglé bas dès le départ
+    fa = E.spec_variante(formes[0])
+    v = E.constrain(dict(defauts(fa), hauteur=depart), "hauteur")
+    v = E.constrain(dict(v, forme=E.ep.PERRON), "forme")
+    controle(T.type_actuel("MAIN", v, [("MAIN:GDL_Escalier|" + f, E.spec_variante(f)) for f in formes]) is None, "perron reconnu comme un autre type")
+    for f2 in formes:
+        r = E.constrain(T.reprendre(E.spec_variante(E.ep.PERRON), v, E.spec_variante(f2), True), "")
+        controle(r["forme"] == f2 and r["hauteur"] == (2.95 if depart > 1.5 else 2.80) and "_etage" not in r, "perron -> %s : hauteur %s" % (f2, r["hauteur"]))
+
+# -- entrée relue sur l'objet : « id » ou « id|face » d'un volume
+import Rhino.Geometry as rg
+import gdl_lien
+import gdl_mur_rideau as MR
+
+
+class Forme(object):
+    def __init__(self, faces=0):
+        self.Faces = type("F", (), {"Count": faces})()
+
+
+Courbe, Point, Brep, Extrusion = (type(n, (Forme,), {}) for n in ("Curve", "Point", "Brep", "Extrusion"))
+Extrusion.ToBrep = lambda self: Brep(self.Faces.Count)
+rg.Curve, rg.Point, rg.Brep, rg.Extrusion = Courbe, Point, Brep, Extrusion
+gdl_lien._guid = lambda t: t
+for lien, forme, outil, attendu, face in (("a", Courbe(), "EMPRISE", T.COURBE, None), ("a", Brep(1), "EMPRISE", T.SURFACE, None),
+                                          ("a|5", Brep(6), "EMPRISE", T.SURFACE, 5), ("a|2", Extrusion(6), "EMPRISE", T.SURFACE, 2),
+                                          ("a|0", Brep(1), T.MUR, T.SURFACE, None), ("a|3", Brep(6), T.MUR, T.SURFACE, 3),
+                                          ("b|3", Brep(6), "EMPRISE", T.PERDUE, None)):
+    c = T.Changeur.__new__(T.Changeur)
+    objet = type("O", (), {"Geometry": forme})()
+    c.doc = type("D", (), {"Objects": type("T", (), {"FindId": staticmethod(lambda g: objet if g == "a" else None)})})()
+    c.outil, c.mur, c.valeurs, c.face = outil, outil == T.MUR, {}, None
+    cle = MR.MR_SOURCE if c.mur else "Curiosity Emprise"
+    a = type("A", (), {"GetUserString": staticmethod(lambda n: lien if n == cle else None)})()
+    nature, _o = c._entree(a, core, MR)
+    controle((nature, c.face) == (attendu, face), "lien %s : %s, face %s" % (lien, nature, c.face))
+
 print("%d essais, %d fautes" % (essais, len(fautes)))
 for f in fautes[:40]:
     print("  " + f)

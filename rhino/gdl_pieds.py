@@ -32,7 +32,7 @@ except ImportError:
     _recharger = reload   # IronPython 2.7
 _recharger(PL)            # le sélecteur ne recharge que ce module-ci
 from pieds_plan import (CHENE, NOYER, MACASSAR, ORME, LAQUE, ACIER, CHROME, LAITON, BLANC, OCRE, STYLES, REGLAGES,
-                        ORDRE_REGLAGES, GEOMETRIQUES, MODELES, CATALOGUE, CADRES, CHOIX, ORDRE_CHOIX, SEUIL_ANGLE,
+                        ORDRE_REGLAGES, GEOMETRIQUES, MODELES, CATALOGUE, CADRES, CHOIX, ORDRE_CHOIX, ORDRE_CADRE, SEUIL_ANGLE,
                         modeles, reglages, borner, valeurs, choix, cadre_dans_l_axe, ceinture, _Contour)
 
 # Ce que la modulation peut faire varier pied par pied (la hauteur non : le meuble reste d'aplomb)
@@ -737,6 +737,28 @@ def build(values):
     return pt.geometrie
 
 
+def changer_type(avant, apres):
+    """« Changer de type… » : réglages du nouveau modèle, remis d'accord. La ceinture reste dans l'axe des pieds si
+    elle y était ; un objet posé avant le cadre prend celui du nouveau modèle, comme au changement de modèle."""
+    apres = dict(apres)
+    m, v = lire(apres)
+    if avant.get(ETAT) is None:
+        d = CATALOGUE[m]
+        for n in ORDRE_CADRE:
+            if n in d["defauts"]:
+                apres["pied_" + n] = d["defauts"][n]
+        for n in ORDRE_CHOIX:
+            apres["pied_" + n] = d["choix"][n]
+        dans_l_axe = True
+    else:
+        m0, v0 = lire(avant)
+        dans_l_axe = m0 not in CADRES or abs(v0.get("cadre_retrait", 0.0) - cadre_dans_l_axe(m0, v0)) < 6e-4
+    if dans_l_axe and m in CADRES:
+        apres["pied_cadre_retrait"] = cadre_dans_l_axe(m, lire(apres)[1])
+    apres[ETAT] = 3
+    return apres
+
+
 def spec(modele=None):
     import gdl_lib
     modele = modele if modele in CATALOGUE else "fuseau"
@@ -764,7 +786,7 @@ def spec(modele=None):
         "id": ID, "name": "Pieds", "dialog_title": "Options des pieds", "general": [], "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
-        "modulation": cibles,
+        "modulation": cibles, "changer_type": changer_type,
         "meta": {"source": "Générateur de pieds de Curiosity",
                  "comment": "Modèle d'après : " + CATALOGUE[modele]["reference"]},
     }

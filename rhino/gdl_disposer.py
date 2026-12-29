@@ -25,6 +25,7 @@ import math, json, time, random
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
+import System
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
 import gdl_core as core
@@ -838,6 +839,8 @@ def creer(spec_, cid=None, values=None):
     if not choix:
         return None
     oid, face = choix
+    if not isinstance(oid, System.Guid):    # lien relu : texte
+        oid = System.Guid(str(oid))
     try:
         pts, trous, face = lire_emprise(doc, oid, face)
         o = tuple(sum(p[c] for p in pts) / len(pts) for c in range(3))

@@ -87,6 +87,8 @@ def reprendre(ancien, valeurs, nouveau, meme_outil):
             continue
         if (p.kind == "length" or _pareil(a.default, p.default)) and _convient(p, valeurs[n]):
             out[n] = valeurs[n]
+    if meme_outil and nouveau.get("changer_type"):     # réglages qui dépendent d'autres réglages : l'outil les remet d'accord
+        out = nouveau["changer_type"](valeurs, out)
     return out
 
 
@@ -137,6 +139,7 @@ class Changeur(object):
             self.valeurs = json.loads(a.GetUserString(MR.MR_PARAMS if self.mur else core.USER_PARAMS) or "{}")
         except ValueError:
             self.valeurs = {}
+        self.face = None            # numéro de la face d'un volume (disposition, mur-rideau) ; None : l'objet entier
         self.nature, self.entree = self._entree(a, core, MR)
         self.ecart = self._ecart()
         self._vus = {}
@@ -148,7 +151,7 @@ class Changeur(object):
         if self.outil == POINT:
             return POINT, None
         if self.mur:
-            liens = [(a.GetUserString(MR.MR_SOURCE) or "").partition("|")[0]]
+            liens = [a.GetUserString(MR.MR_SOURCE) or ""]
         else:
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
                 "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN, "Curiosity Support")) if t), [])
@@ -158,7 +161,8 @@ class Changeur(object):
             s = self.valeurs.get("supports") or []
             seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1
             return (POINT if seul else PERDUE), None
-        g = gdl_lien._guid(liens[0])
+        ident, _s, face = liens[0].partition("|")     # « id » ou « id|face »
+        g = gdl_lien._guid(ident)
         o = self.doc.Objects.FindId(g) if g is not None and len(liens) == 1 else None   # plusieurs supports : végétation
         if o is None:
             return PERDUE, None
@@ -166,6 +170,9 @@ class Changeur(object):
             return COURBE, o
         if isinstance(o.Geometry, rg.Point):
             return POINT, o
+        b = o.Geometry if isinstance(o.Geometry, rg.Brep) else o.Geometry.ToBrep() if isinstance(o.Geometry, rg.Extrusion) else None
+        if face.isdigit() and b is not None and b.Faces.Count > 1:
+            self.face = int(face)
         return SURFACE, o
 
     def _origine(self):
@@ -252,11 +259,13 @@ class Changeur(object):
         """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
         doc, g, oid = self.doc, self.entree.Geometry, self.entree.Id
         if o == "VEGETATION":
+            if self.face is not None:
+                return u"se pose sur l'objet entier, pas sur une de ses faces"
             s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
             return None if s else u" ; ".join(refus) or u"rien à planter"
         if o == "EMPRISE":
             D = _mod("gdl_disposer")
-            _mod("gdl_emprise").plan_local(D.emprise_de(doc, oid))
+            _mod("gdl_emprise").plan_local(D.emprise_de(doc, oid, self.face))
             return None
         if o == MUR:
             if self.nature != SURFACE:
@@ -326,8 +335,8 @@ class Changeur(object):
             nouveau = dict(nouveau, choix=choix)
             if o == MUR:
                 return {"spec": nouveau, "valeurs": dict(valeurs, preset=choix.partition(":")[2])}
-            meme = bool(actuel) and prefixe(actuel) == o     # non après un détour par un meuble
-            ancien = self.spec_du_choix(actuel) if meme else spec
+            meme = not actuel or prefixe(actuel) == o     # non après un détour par un meuble ; sans choix : perron
+            ancien = self.spec_du_choix(actuel) if meme and actuel else spec
             v = reprendre(ancien, valeurs, nouveau, meme)
             if o == "CADRE":
                 v.pop("image", None)      # l'image est tirée d'après le motif du nouveau cadre
@@ -366,7 +375,7 @@ class Changeur(object):
             r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
         else:
             communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
-            r = spec["creer"](spec, cid, communs)
+            r = spec["creer"](spec, (cid, self.face) if o == "EMPRISE" else cid, communs)
         if not r:
             return None
         neufs = self._neufs(o, r)
