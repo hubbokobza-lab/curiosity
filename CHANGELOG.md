@@ -8,6 +8,13 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.2 (à venir)
+
+### Corrigé
+- **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code, pas encore vérifiée dans Rhino.
+- Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
+- Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé

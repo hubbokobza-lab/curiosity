@@ -1044,7 +1044,10 @@ def creer(spec_, cid=None, values=None, demander=True):
         return None
     crv = rs.coercecurve(cid)
     refus = None
-    if crv is None or not crv.IsClosed:
+    if crv is None:
+        refus = ("la courbe désignée est introuvable dans le document (effacée, ou désignée dans un autre "
+                 "document ouvert). Cliquez dans la fenêtre du bon document, puis relancez Curiosity.")
+    elif not crv.IsClosed:
         refus = "la courbe doit être fermée (c'est l'emprise du dessous du meuble)."
     else:
         ok, plan = crv.TryGetPlane(doc.ModelAbsoluteTolerance)

@@ -21,6 +21,8 @@ for _n, _m in list(sys.modules.items()):
     _f = getattr(_m, "__file__", None)
     if _f and _n.split(".")[0] in _noms and not os.path.abspath(_f).startswith(_racine + os.sep):
         del sys.modules[_n]
+import gdl_document
+gdl_document.actif()   # le document où travaille l'utilisateur (Mac : plusieurs documents ouverts)
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo

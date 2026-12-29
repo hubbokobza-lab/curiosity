@@ -634,7 +634,9 @@ def emprise_de(doc, oid):
     k = core.unit_factor(doc)
     obj = doc.Objects.FindId(oid) if oid else None
     if obj is None:
-        raise E.Refus("L'emprise n'existe plus dans le modèle.")
+        raise E.Refus("L'emprise est introuvable dans le document (courbe ou surface effacée, ou désignée dans "
+                      "un autre document ouvert). Tracez-la de nouveau ou cliquez dans la fenêtre du bon "
+                      "document, puis relancez Curiosity.")
     g = obj.Geometry
     crv = None
     if isinstance(g, rg.Curve):
