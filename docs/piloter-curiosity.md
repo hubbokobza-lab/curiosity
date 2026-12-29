@@ -136,7 +136,19 @@ if os.path.isfile(fichier):
     ids = curiosity.poser("ifc", fichier, par_etage=True)
 ```
 
-Autres outils : `pieds` et `corniche` (contour ou courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
+Pieds de meuble, avec le cadre sous le plateau et les pieds intermédiaires (longueurs en mètres) :
+
+```python
+table = ligne((0, 85), (3, 85), (3, 86), (0, 86), (0, 85))
+ids = curiosity.poser("pieds:rond", table, pied_hauteur=0.72, pied_cadre="ceinture", pied_cadre_hauteur=0.08)
+ids = curiosity.modifier(ids[0], pied_intermediaires="nombre", pied_nombre=2, pied_traverse="aucune")
+```
+
+`pied_cadre` : `aucun` ou `ceinture` ; `pied_intermediaires` : `auto`, `aucun` ou `nombre` (avec `pied_nombre`,
+entier) ; `pied_traverse` : `auto`, `aucune` ou `une` ; `pied_cadre_hauteur`, `pied_cadre_epaisseur`,
+`pied_cadre_retrait` et `pied_portee` en mètres. `curiosity.reglages("pieds")` les liste avec leur unité.
+
+Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
 
 ## 4. Pièges
 
