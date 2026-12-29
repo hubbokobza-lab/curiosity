@@ -222,6 +222,43 @@ o, ex, ey, n, poly, debout = E.plan_local([(0, 0, 3), (0, 4, 3), (5, 4, 3), (5, 
 print("  plafond tracé à l'envers : normale =", n, " debout =", debout)
 verifier(not debout and n[2] > 0.99, "sol : normale vers le bas")
 
+print("Remplissage par défaut des groupes de mobilier (tailles estimées : table et chaises 2,9 × 1,9 m, "
+      "salon 3,5 × 3,2 m, table ronde 2,3 × 2,3 m, bibliothèques 1,5 et 0,9 × 0,37 m)")
+PIECES = {"8 × 6": [(0, 0), (8, 0), (8, 6), (0, 6)], "4 × 3": [(0, 0), (4, 0), (4, 3), (0, 3)],
+          "L de 8 × 6": [(0, 0), (8, 0), (8, 3), (4, 3), (4, 6), (0, 6)]}
+DEFAUTS = {"tables": ("grille", 0.9, 0.5, [(2.9, 1.9)]), "salons": ("tasse", 0.9, 0.5, [(3.5, 3.2), (2.3, 2.3)]),
+           "bibliothèques": ("tasse", 0.9, 0.6, [(1.5, 0.37), (0.9, 0.37)])}
+ATTENDU = {("tables", "8 × 6"): (4, 4), ("tables", "4 × 3"): (1, 1), ("tables", "L de 8 × 6"): (2, 3),
+           ("salons", "8 × 6"): (2, 3), ("salons", "4 × 3"): (0, 0), ("salons", "L de 8 × 6"): (1, 3),
+           ("bibliothèques", "8 × 6"): (10, 14), ("bibliothèques", "4 × 3"): (2, 4),
+           ("bibliothèques", "L de 8 × 6"): (6, 11)}
+for usage in ("tables", "salons", "bibliothèques"):
+    strat, ecart, marge, tailles = DEFAUTS[usage]
+    for piece in ("8 × 6", "4 × 3", "L de 8 × 6"):
+        poly = PIECES[piece]
+
+        def tirer_g(rng, i, tailles=tailles):
+            d = tailles[rng.randrange(len(tailles))]
+            return d, d[0], d[1]
+        r = E.serre(poly, tirer_g, strat, ecart, marge, 1)
+        lo, hi = ATTENDU[(usage, piece)]
+        print("  %-14s %-11s -> %d groupe(s) (attendu %d à %d)" % (usage, piece, len(r), lo, hi))
+        verifier(lo <= len(r) <= hi, "%s dans %s : %d groupes, attendu %d à %d" % (usage, piece, len(r), lo, hi))
+        for (_t, cx, cy, w, h) in r:
+            verifier(E.rect_dedans(poly, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, marge - 1e-6),
+                     "%s dans %s : un groupe déborde ou ne laisse pas la marge" % (usage, piece))
+        for a_ in range(len(r)):
+            for b_ in range(a_ + 1, len(r)):
+                A, B = r[a_], r[b_]
+                verifier(abs(A[1] - B[1]) >= (A[3] + B[3]) / 2 + ecart - 1e-6 or abs(A[2] - B[2]) >= (A[4] + B[4]) / 2 + ecart - 1e-6,
+                         "%s dans %s : passage de %.2f m non tenu" % (usage, piece, ecart))
+        if r and strat == "tasse" and piece != "L de 8 × 6":   # recentré : pas tout dans un coin
+            gx = (min(q[1] - q[3] / 2 for q in r) + max(q[1] + q[3] / 2 for q in r)) / 2
+            gy = (min(q[2] - q[4] / 2 for q in r) + max(q[2] + q[4] / 2 for q in r)) / 2
+            mx = (min(p[0] for p in poly) + max(p[0] for p in poly)) / 2
+            my = (min(p[1] for p in poly) + max(p[1] for p in poly)) / 2
+            verifier(abs(gx - mx) < 0.01 and abs(gy - my) < 0.01, "%s dans %s : ensemble non centré" % (usage, piece))
+
 print("Trous d'une surface découpée")
 trou = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
 cas = [("dans le trou", (1.5, 1.5, 0.4, 0.4, 0), True), ("à cheval sur le bord", (0.9, 1.5, 0.4, 0.4, 0), True),

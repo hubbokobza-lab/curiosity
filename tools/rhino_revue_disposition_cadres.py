@@ -76,7 +76,7 @@ def commande(ouvertes):
     ns["main"]()
 
 
-def derouler(touches=None):
+def derouler(touches=None, choix=CHOIX, nom=NOM):
     """Lance la commande ; rend (étapes, erreurs, messages)."""
     etapes, erreurs, messages = [], [], []
     vues, ouvertes = [], []
@@ -88,9 +88,9 @@ def derouler(touches=None):
                     continue
                 vues.append(w)
                 if genre == "Picker":
-                    w.recherche.Text = NOM
-                    if w.entree is None or w.entree["choix"] != CHOIX:
-                        autres = [c[2] for c in w.grille.cases if c[2]["choix"] == CHOIX]
+                    w.recherche.Text = nom
+                    if w.entree is None or w.entree["choix"] != choix:
+                        autres = [c[2] for c in w.grille.cases if c[2]["choix"] == choix]
                         if not autres:
                             erreurs.append(u"introuvable par la recherche")
                             w.Close(False)
@@ -177,10 +177,23 @@ def main():
     cas.append((u"surface non plane présélectionnée (refus attendu)", doc.Objects.AddSurface(bosse, attr), None, None))
     sol = rg.PolylineCurve([P(30, 0, 0), P(34, 0, 0), P(34, 3, 0), P(30, 3, 0), P(30, 0, 0)])
     cas.append((u"rectangle à plat présélectionné", doc.Objects.AddCurve(sol, attr), None, None))
+    # remplissage par défaut des groupes de mobilier : pièces de 8 × 6 m, 4 × 3 m et en L, à plat
+    def piece(x, pts):
+        return doc.Objects.AddCurve(rg.PolylineCurve([P(x + a, b, 0) for a, b in pts + pts[:1]]), attr)
+    formes = [(u"8 × 6 m", [(0, 0), (8, 0), (8, 6), (0, 6)]), (u"4 × 3 m", [(0, 0), (4, 0), (4, 3), (0, 3)]),
+              (u"L de 8 × 6 m", [(0, 0), (8, 0), (8, 3), (4, 3), (4, 6), (0, 6)])]
+    x = 50.0
+    for ch, nm, lib in (("EMPRISE:tables", u"Tables et chaises", u"tables"), ("EMPRISE:salons", u"Salons", u"salons"),
+                        ("EMPRISE:vitrines", u"Bibliothèques dans une pièce", u"bibliothèques")):
+        for fl, pts in formes:
+            cas.append((u"%s dans une pièce de %s" % (lib, fl), piece(x, pts), None, None, ch, nm))
+            x += 10.0
     doc.Views.Redraw()
 
     poses = []
-    for titre, oid, face, touches in cas:
+    for un in cas:
+        titre, oid, face, touches = un[:4]
+        choix, nom = (un[4], un[5]) if len(un) > 4 else (CHOIX, NOM)
         note(u"")
         note(u"Cas : " + titre)
         doc.Objects.UnselectAll()
@@ -192,7 +205,7 @@ def main():
                 obj.SelectSubObject(rg.ComponentIndex(rg.ComponentIndexType.BrepFace, face), True, True)
         la = vivants(doc)
         t = time.time()
-        etapes, erreurs, messages = derouler(touches)
+        etapes, erreurs, messages = derouler(touches, choix, nom)
         nouveaux = vivants(doc) - la
         note(u"  étapes : %s ; %d objet posé ; %.1f s" % (u" > ".join(etapes) or u"aucune", len(nouveaux), time.time() - t))
         for m in messages:
@@ -225,7 +238,7 @@ def main():
                         if (A.Min.X < B.Max.X - tol and B.Min.X < A.Max.X - tol and A.Min.Y < B.Max.Y - tol
                                 and B.Min.Y < A.Max.Y - tol and A.Min.Z < B.Max.Z - tol and B.Min.Z < A.Max.Z - tol):
                             choc += 1
-                note(u"  %d cadres ; %d chevauchement(s)" % (len(boites), choc))
+                note(u"  %d éléments ; %d chevauchement(s)" % (len(boites), choc))
             poses.append(i)
     doc.Objects.UnselectAll()
 
@@ -240,7 +253,9 @@ def main():
             vp.DisplayMode = mode
         for nom, c, e in (("d1-rectangle", (2.0, 0, 1.55), (2.0, -6.5, 1.6)), ("d2-surface", (8.0, 0, 1.55), (8.0, -6.5, 1.6)),
                           ("d3-face-de-mur", (20.0, 0, 1.4), (17.0, -6.0, 2.2)), ("d4-designe", (26.0, 0, 1.55), (23.0, -5.5, 2.0)),
-                          ("d5-a-plat", (32.0, 1.5, 0.0), (32.0, -3.0, 5.0))):
+                          ("d5-a-plat", (32.0, 1.5, 0.0), (32.0, -3.0, 5.0)),
+                          ("d6-tables", (64.0, 3.0, 0.0), (64.0, -12.0, 30.0)), ("d7-salons", (94.0, 3.0, 0.0), (94.0, -12.0, 30.0)),
+                          ("d8-bibliotheques", (124.0, 3.0, 0.0), (124.0, -12.0, 30.0))):
             vp.SetCameraLocations(P(*c), P(*e))
             for _k in range(3):
                 vue.Redraw()

@@ -273,6 +273,12 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
                 if essai(cx - w / 2, cy - h / 2, w, h, 0.0):
                     poser(t, cx - w / 2, cy - h / 2, w, h)
                 i += 1
+        if len(places) < min(nc * nl, maximum):
+            # emprise qui n'est pas un rectangle (L, biais…) : des cases de la grille tombent sur le bord.
+            # Des rangées calées sur le contour en posent souvent plus : on garde le mieux rempli.
+            autre = serre(poly, tirer, "rangees", ecart, marge, graine, maximum, "bas", axe, reglage)
+            if len(autre) > len(places):
+                return autre
     elif strategie == "salon":
         # colonnes centrées sur un axe horizontal, posées du milieu vers les bords (gauche, droite…)
         ya = by0 + H * max(0.0, min(1.0, axe))
@@ -352,6 +358,17 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
             echecs = 0
             poser(t, best[0], best[1], w, h)
             i += 1
+        # le tassement range tout en bas à gauche : on recentre l'ensemble dans l'emprise quand il y tient
+        # encore (sinon dans un seul sens), pour ne pas laisser un groupe seul dans un coin
+        if places:
+            dx = ((bx0 + bx1) - (min(q[0] for q in places) + max(q[2] for q in places))) / 2.0
+            dy = ((by0 + by1) - (min(q[1] for q in places) + max(q[3] for q in places))) / 2.0
+            for (ddx, ddy) in ((dx, dy), (dx, 0.0), (0.0, dy)):
+                if abs(ddx) + abs(ddy) < 1e-9:
+                    continue
+                if all(rect_dedans(poly, q[0] + ddx, q[1] + ddy, q[2] + ddx, q[3] + ddy, marge) for q in places):
+                    places = [(q[0] + ddx, q[1] + ddy, q[2] + ddx, q[3] + ddy, q[4]) for q in places]
+                    break
     else:  # rangées : bandes horizontales de la hauteur du plus grand élément, remplies de gauche à droite
         echant = [tirer(random.Random(k), k) for k in range(40)]
         hb = max(e[2] for e in echant) * max(1.0, borner("taille", _lire(reglage, "taille", bx0, by0, 0, 1.0)))

@@ -252,16 +252,18 @@ PRESETS = {
                    "var_taille": 0.3, "var_rotation": 180.0, "tailles_a": "0.5x0.5", "epaisseur_a": 0.8,
                    "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0,
                    "sans_contact": 0, "variantes": 4},
-    # mobilier de Curiosity, à sa propre taille (tailles vides)
-    "tables": {"mode": "serre", "strategie": "grille", "ecart": 1.0, "marge": 0.9, "element_a": GROUPE + "table_rect"},
-    "salons": {"mode": "serre", "strategie": "tasse", "ecart": 1.2, "marge": 0.6, "element_a": GROUPE + "canape",
+    # mobilier de Curiosity, à sa propre taille (tailles vides). Le groupe compte déjà ses chaises : la marge
+    # est le recul derrière elles (0,5 m), l'écart le passage entre deux groupes (0,9 m). Avec 0,9 et 1,0 m,
+    # une pièce de 8 × 6 m ne recevait qu'une table.
+    "tables": {"mode": "serre", "strategie": "grille", "ecart": 0.9, "marge": 0.5, "element_a": GROUPE + "table_rect"},
+    "salons": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.5, "element_a": GROUPE + "canape",
                "element_b": GROUPE + "table_ronde", "proportion_b": 1.0},
     "contour": {"mode": "contour", "marge": 0.3, "ecart": 0.4, "passage": 0.9, "element_a": GEN + "Canapé droit",
                 "element_b": GEN + "Fauteuil club", "proportion_b": 1.0},
 }
 VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines", "Bibliothèques dans une pièce (serré, tassé)"),
              ("luminaires", "Luminaires sur une trame (semis)"), ("vegetation", "Végétation (semis aléatoire)"),
-             ("tables", "Tables et chaises en groupes (passage de 1 m)"),
+             ("tables", "Tables et chaises en groupes (passage de 0,9 m)"),
              ("salons", "Salons : canapé et fauteuils face à face, tables rondes"),
              ("contour", "Mobilier le long des murs (canapés, fauteuils)")]
 
@@ -573,6 +575,11 @@ def build(values):
                 ke = c
             tl = elems[ke][1]
             places.append((ke, tl[0], x, y, rot, s))
+    if not places:
+        _dernier.update({"n": 0, "t": time.time() - t0, "defs": 0,
+                         "msg": "rien ne tient dans l'emprise avec ces passages (marge de %.2f m au bord, écart de "
+                                "%.2f m entre éléments) : réduisez-les, ou agrandissez l'emprise." % (marge, _f(values, "ecart", 0.05))})
+        return []
     # surface découpée : rien dans les trous ni à cheval sur leur bord
     trous = []
     for t in values.get("trous") or []:
@@ -686,6 +693,12 @@ def lire_emprise(doc, oid, face=None):
     (trous relevés), extrusion, ou face d'une polysurface ou d'un volume (face : son indice ; sans
     indice, un objet d'une seule face est pris tel quel). Lève E.Refus, avec ce qu'il faut faire."""
     k = core.unit_factor(doc)
+    import System
+    if oid and not isinstance(oid, System.Guid):   # lien mémorisé : identifiant en texte
+        try:
+            oid = System.Guid(str(oid))
+        except Exception:
+            oid = None
     obj = doc.Objects.FindId(oid) if oid else None
     if obj is None:
         raise E.Refus("L'emprise est introuvable dans le document (courbe ou surface effacée, ou désignée dans "
