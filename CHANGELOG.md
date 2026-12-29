@@ -25,6 +25,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Surface plane découpée : rien n'est posé dans ses trous ni à cheval sur leur bord, et Curiosity dit combien d'éléments il a retirés.
 - Surface non plane : le message dit que l'emprise doit être une courbe fermée plane ou une surface plane. Tous les refus de l'emprise parlent maintenant de « courbe fermée ou surface plane ».
 - L'objet posé retient la face désignée : après une modification du volume, rouvrir ses options relit la face ; si elle a disparu, le contour d'origine est gardé.
+- « Changer de type… » d'une disposition posée sur la face d'un volume : la face est gardée. Elle était perdue, et l'outil disait que la géométrie d'origine n'existait plus. Pas encore vérifié dans Rhino.
+- « Changer de type… » d'un jeu de pieds : la ceinture reste dans l'axe des pieds du nouveau modèle, et un jeu posé avant l'arrivée du cadre prend celui du nouveau modèle.
+- « Changer de type… » d'un perron vers un escalier : l'escalier reprend une hauteur d'étage au lieu de garder celle du perron.
+- Mur-rideau et boiseries : plus de message « vignette : … Point3d » dans la ligne de commande ; l'aperçu du panneau par défaut, resté vide, doit s'afficher. Pas encore vérifié dans Rhino.
 - Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
 - Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
 

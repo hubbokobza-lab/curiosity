@@ -108,6 +108,7 @@ Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégo
 
 - `creer(spec, cid=None, values=None)` accepte l'entrée et des réglages déjà connus, au lieu de les demander ;
 - `gdl_type.OUTILS` reçoit son identifiant et son préfixe, `Changeur._essai` la question « cette entrée te convient-elle ? » (une fonction de refus du module, sans boîte de message), `Changeur._origine` le point où il pose son objet ;
+- au besoin, la fiche porte `"changer_type"` : `f(réglages d'avant, réglages d'après)` remet d'accord ceux qui dépendent les uns des autres (pieds : ceinture dans l'axe ; escalier : perron quitté) ;
 - s'il a son propre `modifier(oid, choisir_type=None)`, il ouvre ses options par `gdl_core.options_ou_type`.
 
 Il se branche dans `rhino/gdl.py` à **quatre endroits** : l'import, `_spec_du_choix`, la boucle de `_familles`, et la branche « objet sélectionné » de `main()`. Ce fichier est commun à toutes les branches : y regrouper ses lignes et n'y toucher qu'au minimum, c'est la première source de conflits à la fusion.

@@ -216,6 +216,20 @@ def main():
         essai(u"rectangle : trémie > pieds > emprise > trémie", r, lambda: C.poser("escalier:tremie", r),
               [(["type", "PIEDS:fuseau", "ok"], "PIEDS", {}), (["type", "EMPRISE:tables", "ok"], "CURIOSITY-Emprise", {}),
                (["type", "MAIN:GDL_Escalier|tremie", "ok"], "GDL_Escalier", {"forme": "tremie"})])
+        r = ligne(rect(1.8, 0.9))
+        essai(u"pieds : ceinture dans l'axe des nouveaux pieds, puis sans cadre", r, lambda: C.poser("pieds:fuseau", r, pied_retrait=0.10),
+              [(["type", "PIEDS:gaine", "ok"], "PIEDS", {"pied_modele": "gaine", "pied_cadre": "ceinture", "pied_retrait": 0.10}),
+               (["type", "PIEDS:epingle", "ok"], "PIEDS", {"pied_modele": "epingle", "pied_cadre": "aucun"})])
+        p3 = point()
+        essai(u"escalier en pierre > quart tournant", None, lambda: C.poser("escalier:droit", p3, structure="pierre"),
+              [(["type", "MAIN:GDL_Escalier|quart", "ok"], "GDL_Escalier", {"forme": "quart", "structure": "pierre"})])
+        n[0] += 8
+        dalle = rg.Box(rg.Plane(rg.Point3d(X * K, n[0] * K, 0), rg.Vector3d.ZAxis), rg.Interval(0, 6 * K), rg.Interval(0, 5 * K),
+                       rg.Interval(0, 0.2 * K)).ToBrep()
+        dessus = max(range(dalle.Faces.Count), key=lambda i: dalle.Faces[i].GetBoundingBox(True).Center.Z)
+        s = doc.Objects.AddBrep(dalle)
+        essai(u"dessus d'une dalle : tables > salons", s, lambda: C.poser("emprise:tables", s, face=dessus),
+              [(["type", "EMPRISE:salons", "ok"], "CURIOSITY-Emprise", {"courbe_id": "%s|%d" % (s, dessus)})])
         r = ligne(rect(1.0, 0.9))
         o = list(C.poser("pieds:fuseau", r))[0]
         rs.UnselectAllObjects()
@@ -231,7 +245,7 @@ def main():
         s = doc.Objects.AddSurface(rg.PlaneSurface(rg.Plane(rg.Point3d(X * K, n[0] * K, 0), rg.Vector3d.XAxis, rg.Vector3d.ZAxis),
                                                    rg.Interval(0, 4 * K), rg.Interval(0, 3 * K)))
         essai(u"mur-rideau > boiseries", s, lambda: C.poser("mur-rideau:Mur-rideau", s),
-              [(["type", "MUR-RIDEAU:Boiseries", "ok"], "MUR-RIDEAU", {})])
+              [(["type", "MUR-RIDEAU:Boiseries", "ok"], "MUR-RIDEAU", {}), (["type", "EMPRISE:cadres", "ok"], "CURIOSITY-Emprise", {})])
         # copie déplacée : le nouvel objet reste à la place de la copie
         g = [i for i, o in vivants().items() if o.Attributes.GetUserString("GDL_ID") == "GARDE-CORPS"]
         if g:

@@ -687,9 +687,22 @@ def reprise(v):
     return v if "trace_quart" in v else dict(v, trace_quart=ep.RAYONNANT)
 
 
+def changer_type(avant, apres):
+    """« Changer de type… » depuis un perron : l'escalier reprend les dimensions d'étage que le perron avait remplacées
+    (constrain le fait quand on change la forme dans la fenêtre). Sans elles, les défauts de l'escalier."""
+    if avant.get("forme") != ep.PERRON or apres.get("forme") == ep.PERRON:
+        return apres
+    apres = dict(apres)
+    etage = apres.pop("_etage", None) or dict((p.name, p.default) for p in GENERAL + TABS[0][1]
+                                              if p.name in ("hauteur", "h_marche", "giron", "largeur", "long_palier"))
+    apres.update(etage)
+    return apres
+
+
 SPEC = {
     "meta": META,
     "reprise": reprise,
+    "changer_type": changer_type,
     "id": "GDL_Escalier",
     "name": "Escalier",
     "regard": gdl_catalogue.REGARD_ESCALIER,
