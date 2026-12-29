@@ -104,7 +104,7 @@ def _vignette(role):
         else:
             coins = [rg.Point3d(0, 0, 0), rg.Point3d(1, 0, 0), rg.Point3d(1, 0, 1), rg.Point3d(0, 0, 1)]
             n = rg.Vector3d(0, -1, 0)
-            vals = _panneau(nom, coins, [n, n, n, n], {"largeur": 0.06, "epaisseur": 0.028}, 1.0, "",
+            vals = _panneau(nom, coins, n, {"largeur": 0.06, "epaisseur": 0.028}, 1.0, "",
                             4 if role == "panneau" else 1)[2]
         geos, _f = gdl_scene.scene_to_geometry(Interpreter(lib).run_part(part, overrides=vals))
         return geos

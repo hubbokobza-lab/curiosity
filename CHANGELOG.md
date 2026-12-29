@@ -25,7 +25,11 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
 - Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
 
+- Mur-rideau et boiseries : l'aperçu du panneau par défaut s'affiche dans les options (message « vignette : 'list' value cannot be converted… »). Pas encore vérifié dans Rhino.
+
 ### Modifié
+- Cuisine : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus. Pas encore mesuré dans Rhino.
+- `CuriosityDev` : le code lu sur un serveur est copié sur le poste, et les pièces d'Archicad installées sur le poste sont préférées à celles du serveur. La cuisine y gelait 15 à 20 s.
 - Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
 
 ### Garde-corps, ajouté
