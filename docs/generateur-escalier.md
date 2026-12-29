@@ -28,6 +28,8 @@ Réglage « Construction », en tête de la fenêtre, pour toutes les formes. So
 
 Les marches des voûtes et des crémaillères sont rapportées (marche, contremarche, nez) ; le vide entre elles et la voûte est rempli marche par marche. En bas, un socle plein descend au sol jusqu'à la naissance de la voûte.
 
+**Voûtes en brique : sous-face enduite au plâtre** (sarrasine, algérienne, catalane, vis sur voûte rampante). Réglage « Sous-face des voûtes en brique », en tête de la fenêtre : « Enduite au plâtre » par défaut, ou « Brique apparente ». L'enduit (1,5 cm, réglable) est une seule couche lisse du départ à l'arrivée, paliers et ressauts entre volées compris ; il couvre aussi le bout du socle et la rive côté jour, sous les marches. Rien côté mur, ni là où un limon ou une rampe cache la rive. L'épaisseur de la voûte est celle de la brique seule ; l'enduit s'ajoute dessous et compte dans l'échappée. Le débord des marches côté jour se mesure à la face finie. Le massif est en moellons, sans sous-face : il n'est pas concerné.
+
 **Limon et rampe** (p. 241, 266-269, 314). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
 
 **Perron** (forme ; p. 244-245, 353-354) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
@@ -100,4 +102,4 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
-Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (49 cas, captures de dessus et de dessous).
+Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (55 cas, captures de dessus et de dessous).

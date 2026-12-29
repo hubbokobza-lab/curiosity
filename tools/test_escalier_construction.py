@@ -67,8 +67,8 @@ def triangle_plan(P):
     return out
 
 
-def maille(V):
-    """Triangles [(p, q, r)] d'un volume, normales vers l'extérieur."""
+def maille(V, fin=False):
+    """Triangles [(p, q, r)] d'un volume, normales vers l'extérieur. fin : pas adapté à la longueur des faces (arêtes non jointives)."""
     T = []
     if "prisme" in V:
         z0, z1 = V["z0"], V["z1"]
@@ -87,7 +87,7 @@ def maille(V):
             T += [(a + (z0,), b + (z0,), b + (z1,)), (a + (z0,), b + (z1,), a + (z1,))]
         return T
     for P, du, dv in V["faces"]:
-        nu = nv = FIN
+        nu, nv = [1 if d == 1 else max(FIN, q * (n - d)) for d, n, q in ((du, len(P), 5), (dv, len(P[0]), 3))] if fin else (FIN, FIN)
         Q = [[boor(L, dv, j / float(nv)) for j in range(nv + 1)] for L in P]
         G = [[boor([L[j] for L in Q], du, i / float(nu)) for i in range(nu + 1)] for j in range(nv + 1)]
         for i in range(nu):
@@ -166,6 +166,8 @@ def toutes():
             plus = [dict(structure=s)]
             if s == ec.PIERRE:
                 plus += [dict(structure=s, sous_face=ec.RESSAUTS), dict(structure=s, sous_face=ec.DALLES), dict(structure=s, encastrement=0.15, nez=0.0)]
+            if s in ec.VOUTES:
+                plus += [dict(structure=s, enduit=ec.APPARENTE), dict(structure=s, ep_enduit=0.04, retrait_voute=0.0, contremarches=0)]
             if s in (ec.BETON, ec.SARRASINE):
                 plus += [dict(structure=s, limon=ec.DEUX, retombee=0.05), dict(structure=s, rampe=ec.JOUR), dict(structure=s, rampe=ec.JOUR, chaperon=ec.ARRONDI, echiffre=1, pilier=0),
                          dict(structure=s, rampe=ec.JOUR, chaperon=ec.REDANS)]
@@ -228,6 +230,101 @@ def profondeurs():
                 dire(pire < 0.05, "%s, %s %s : descend %.3f plus bas que prévu pour l'échappée" % (nom, s, f, pire))
 
 
+def perce(T, o, d):
+    """Distance de o au premier triangle de T dans la direction d, ou None."""
+    croix = lambda a, b: (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    sc = lambda a, b: a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    mieux = None
+    for a, b, c in T:
+        u, w = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+        p = croix(d, w)
+        det = sc(u, p)
+        if abs(det) < 1e-14:
+            continue
+        s = [o[i] - a[i] for i in range(3)]
+        x, q = sc(s, p) / det, croix(s, u)
+        y, t = sc(d, q) / det, sc(w, q) / det
+        if x >= -1e-9 and y >= -1e-9 and x + y <= 1 + 1e-9 and t > 1e-6 and (mieux is None or t < mieux):
+            mieux = t
+    return mieux
+
+
+PAS = 0.15             # taille des cases
+
+
+def cases(T):
+    """Triangles rangés par case du plan, pour ne tester que ceux que le rayon peut toucher."""
+    C = {}
+    for t in T:
+        x0, x1, y0, y1 = [int(math.floor(f(p[i] for p in t) / PAS + e)) for i in (0, 1) for f, e in ((min, -1e-6), (max, 1e-6))]
+        for i in range(x0, x1 + 1):
+            for j in range(y0, y1 + 1):
+                C.setdefault((i, j), []).append(t)
+    return C
+
+
+def rayon(C, o, d, l=0.35):
+    """perce() dans les cases que traverse le rayon : une seule s'il est vertical, celles des l premiers mètres sinon."""
+    n = 1 if d[2] else 12
+    K = set((int(math.floor((o[0] + d[0] * l * i / 11.0) / PAS)), int(math.floor((o[1] + d[1] * l * i / 11.0) / PAS))) for i in range(n))
+    return perce([t for k in K for t in C.get(k, ())], o, d)
+
+
+def enduits():
+    """Voûtes en brique : enduites d'office. Vu du dessous et du jour, on ne touche jamais la brique en premier ; l'enduit a son
+    épaisseur, d'équerre ; la brique garde la sienne ; l'échappée en tient compte."""
+    for nom, k in FORMES:
+        for s in ec.VOUTES:
+            v, r = cas(nom, k, structure=s)
+            if ec.retenue(v, r) != s:
+                continue
+            qui = "%s, %s" % (nom, s)
+            L = ec.volumes(r, v)
+            E = [x for x in L if x["role"] == "enduit"]
+            dire(len(E) == 2, "%s : %d pièces d'enduit au lieu de la sous-face et de la rive" % (qui, len(E)))
+            T = dict((role, cases([t for x in L if x["role"] == role for t in maille(x, True)])) for role in ("enduit", "structure", "remplissage", "marches"))
+            jour, mini, maxi, nu, total = ec.cote_jour(r, v), 9.0, 0.0, 0, 0
+            for m in r["marches"]:
+                for a in (0.15, 0.5, 0.85):
+                    g, d = ep._a_mi(m["gauche"], a), ep._a_mi(m["droite"], a)
+                    if ep._dist(g, d) < 0.3:
+                        continue
+                    for w in (0.12, 0.35, 0.6, 0.88):
+                        o = ec._entre(g, d, w) + (-1.0,)
+                        z = dict((role, rayon(T[role], o, (0, 0, 1))) for role in T)
+                        brique = min([q for q in (z["structure"], z["remplissage"]) if q is not None] or [99.0])
+                        if brique < 1.001:                   # le socle, plein jusqu'au sol
+                            continue
+                        total += 1
+                        nu += z["enduit"] is None or z["enduit"] > brique - 1e-3
+                        if z["enduit"] is not None and brique < 99 and z["enduit"] > 1.001:      # sauf l'enduit debout, au bout du socle
+                            mini, maxi = min(mini, brique - z["enduit"]), max(maxi, brique - z["enduit"])
+                    # du jour : à mi-hauteur de l'enduit de rive
+                    if a == 0.5:
+                        A, B = (g, d) if jour == "gauche" else (d, g)
+                        n = ec._vers(A, B)
+                        if ep._cumul(m[jour])[-1] < 0.05:
+                            continue
+                        for z0 in (m["niveau"] * r["h"] - 0.06, m["niveau"] * r["h"] - 0.12, m["niveau"] * r["h"] - 0.20):
+                            o = ec._plus(A, n, -0.05) + (z0,)
+                            if z0 < 0.01:
+                                continue
+                            z = dict((role, rayon(T[role], o, (n[0], n[1], 0))) for role in T)
+                            brique = min([q for q in (z["structure"], z["remplissage"]) if q is not None] or [99.0])
+                            dire(brique > 0.3 or (z["enduit"] or 99) < brique + 1e-6, "%s : brique visible du jour, marche %d" % (qui, m["niveau"]))
+            dire(total > 20 and not nu, "%s : brique visible du dessous, %d points sur %d" % (qui, nu, total))
+            dire(mini > 0.014 and maxi < 0.05, "%s : enduit de %.4f à %.4f à la verticale" % (qui, mini, maxi))
+            # brique apparente : pas d'enduit, même voûte, moins d'épaisseur sous les marches
+            v2 = dict(v, enduit=ec.APPARENTE)
+            dire(not [x for x in ec.volumes(r, v2) if x["role"] == "enduit"], qui + " : enduit sur brique apparente")
+            ecart = [a - b for a, b in zip(ec.fonds(v, r), ec.fonds(v2, r))]
+            dire(min(ecart) >= 0.015 - 1e-9 and max(ecart) < 0.06, "%s : l'échappée ne compte pas l'enduit (%s)" % (qui, ecart[:3]))
+    for s, _lab in ec.CONSTRUCTIONS:
+        if s not in ec.VOUTES:
+            v, r = cas("droit", dict(FORMES)["droit"], structure=s)
+            dire(not [x for x in ec.volumes(r, v) if x["role"] == "enduit"] and not ec.ep_enduit(v), s + " : enduit sans brique")
+
+
 def replis():
     v, r = cas("quart balancé", dict(FORMES)["quart balancé"], structure=ec.CATALANE)
     dire(ec.retenue(v, r) == ec.SARRASINE and "271" in ec.raison(ec.CATALANE, r), "catalane sur marches tournantes : pas refusée")
@@ -247,6 +344,7 @@ if __name__ == "__main__":
     toutes()
     perrons()
     profondeurs()
+    enduits()
     replis()
     print("%s en %.0f s" % ("%d ÉCHEC(S)" % len(fautes) if fautes else "TOUT EST BON", time.time() - t))
     sys.exit(1 if fautes else 0)
