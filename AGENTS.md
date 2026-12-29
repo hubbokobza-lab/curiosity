@@ -12,12 +12,12 @@ Le dépôt a trois étages. **Regarder la bonne branche avant de conclure qu'une
 
 | Branche | Contenu | Règle |
 |---|---|---|
-| `main` | Ce qui est publié ou en cours de publication : interpréteur, bibliothèque, sélecteur, plugin, et depuis le 28/12/2026 tous les générateurs de `recette` (plugin 0.4.0). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
-| `recette` | `main` plus les branches de travail réunies, pour tout essayer d'un coup avant de fusionner dans `main`. | Reconstruite par fusion des branches ; ne pas y développer directement. |
-| `light` | Version légère (0.5.0) : `main` et `catalogue`, sans la bibliothèque Archicad dans le sélecteur. | Destinée à `main` (accord de l'éditeur du 28/12/2026). |
-| une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `ifc`, `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche, puis est fusionné dans `recette`. |
+| `main` | Ce qui est publié ou en cours de publication : interpréteur, sélecteur, plugin, tous les générateurs et le mobilier (plugin 0.5.1 au 29/12/2026). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
+| `recette` | Copie de `main`, pour tout essayer d'un coup. | Avancée avec `main` ; ne pas y développer directement. |
+| `integration` | Branche de passage : les branches de travail réunies avant d'entrer dans `main`. | Tenue par la session qui coordonne ; ne pas y développer. |
+| une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `interface` (sélecteur, fenêtres, vignettes), `pilotage`, `ifc`, `light`, `modulation`, `poignees`, `tables`, `armoire` | Chaque sujet se développe sur sa branche. Avant de reprendre une branche, y fusionner `origin/main` : plusieurs sont en retard. |
 
-État au 28/12/2026 : `recette` et `ifc` sont fusionnées dans `main` ; le plugin 0.4.0 est sur le serveur de test du Gestionnaire de paquets, pas encore public ; presque rien n'a été essayé à la main (voir `diag.html`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; le lien « l'objet suit sa courbe » n'existe que sur `escaliers` ; `tables` et `armoire` ne sont pas commencées ; le mobilier de `catalogue` n'est pas dans `recette`.
+État au 29/12/2026 : `light` (version légère), `interface` (nouveau sélecteur, vignettes, aperçu en volume, protection des fenêtres) et `escaliers` (règles revues, escalier en trémie, lien courbe → objet) sont fusionnées dans `main`. Le plugin 0.5.1 est sur le serveur de test du Gestionnaire de paquets ; la version publique reste la 0.3.0. Presque rien n'a été essayé à la main, ni dans Rhino 7 et 8, ni sous Windows (voir `diag.html`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; `tables` et `armoire` ne sont pas commencées.
 
 ## 3. Architecture
 
@@ -50,6 +50,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
+- `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
 
 **Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation. `tools/pieces.py` en fait l'inventaire par générateur : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.
 
@@ -69,7 +70,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
-| Mobilier (38 pièces) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` | point | |
+| Mobilier (38 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` | point | 35 pièces sont la sélection de Boîte à Part : mention et adresse affichées par le sélecteur |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
@@ -107,7 +108,8 @@ Il se branche dans `rhino/gdl.py` à **quatre endroits** : l'import, `_spec_du_c
 - **Python 3 et IronPython 2.7 à la fois** (Rhino 7 exécute IronPython). Donc : pas de f-string, pas d'annotation de type, pas de `pathlib`, pas de module `csv` sur du texte accentué. Tout fichier contenant un caractère non ASCII déclare son encodage en tête. Contrôle : `python3 tools/verif_py27.py`.
 - **Mètres en interne**, conversion vers l'unité du document à la pose (`gdl_core.unit_factor`).
 - **Noms de paramètres GDL conservés** quand on porte un objet Archicad.
-- **Aucun nom de marque, d'éditeur ni de créateur** dans le code et les libellés du mobilier.
+- **Aucun nom de marque, d'éditeur ni de créateur** dans le code et les libellés du mobilier. Seule exception, voulue par l'éditeur : la mention « Une sélection de Boîte à Part » et son adresse. La source « Modelé d'après photo » reste affichée.
+- **Escalier** : chaque valeur réglementaire porte sa source (arrêté, code du travail, règlement ERP) en commentaire ; ce qui est exigé par un texte et ce qui est un usage professionnel ne sortent pas au même niveau. Aucune donnée de catalogue de fabricant dans le dépôt.
 - **Ne jamais versionner** `hsf/`, `gsm/` (bibliothèques Graphisoft), `travail/`, `cache/`, `maillages/` : voir `.gitignore`.
 - Lancer Python avec `-B` pour ne pas créer de `__pycache__`.
 - Messages de commit en français, à l'impératif descriptif (« Moulure : motif d'angle facultatif »).
@@ -122,7 +124,7 @@ python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
-python3 tools/test_emprise.py                    # et test_vegetation, test_modulation, test_cuisine, test_banquette (branche recette)
+python3 tools/test_emprise.py                    # et test_vegetation, test_modulation, test_escalier, test_cuisine, test_banquette (160 s)
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
@@ -164,5 +166,5 @@ La fusion dans `main`, la publication du paquet Rhino et des objets ([PUBLIER.md
 - [README.md](README.md) : ce que voit l'utilisateur.
 - `diag.html` : l'état de chaque objet et le journal daté des décisions.
 - [docs/piloter-curiosity.md](docs/piloter-curiosity.md) : poser, lire et modifier tout objet par script, sans fenêtre (`rhino/curiosity.py`), et l'essai de tous les outils (`tools/rhino_fumee.py`).
-- `docs/` sur la branche `recette` : une note par générateur (`generateur-*.md`), les revues (`revue-*.md`) et les interfaces communes (`disposition-interface.md`, `pieds-corniches-interface.md`, `moulure.md`).
+- `docs/` : une note par générateur (`generateur-*.md`), les revues (`revue-*.md`) et les interfaces communes (`disposition-interface.md`, `pieds-corniches-interface.md`, `moulure.md`).
 - [CHANGELOG.md](CHANGELOG.md) : ce qui a changé d'une version à l'autre.
