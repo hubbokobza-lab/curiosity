@@ -8,7 +8,7 @@
    case, les meubles Archicad sont exécutés par l'interpréteur pour connaître leur boîte.
 """
 from __future__ import print_function
-import sys, os, types, math
+import sys, os, types, math, glob
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(RACINE, "rhino"))
 sys.path.insert(0, RACINE)
@@ -149,7 +149,16 @@ import gdl_repartition as R
 import gdl_cuisine as K
 from gdl import Library, Interpreter, bbox_of
 
-lib = Library(["hsf"], cache_file="cache/index.json")
+# La bibliothèque n'est pas dans git : celle du projet, sinon celle que le plugin a déjà téléchargée sur ce poste
+if os.path.isdir("hsf"):
+    lib = Library(["hsf"], cache_file="cache/index.json")
+else:
+    import gdl_sync
+    _objets = gdl_sync.installe()
+    if _objets is None:
+        print("SAUTÉ : pas de bibliothèque d'objets sur ce poste, la construction n'est pas testée.")
+        sys.exit(1 if ERREURS else 0)
+    lib = Library(sorted(glob.glob(os.path.join(_objets, "hsf", "*"))))
 _BOITES = {}
 POSES = []
 

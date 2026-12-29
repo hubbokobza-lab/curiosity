@@ -37,7 +37,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
 
-CALCULES = ("verif", "convention")   # champs d'affichage, sans effet
+CALCULES = ("verif", "convention", "bilan")   # champs d'affichage, sans effet
 VIDE = "00000000-0000-0000-0000-000000000000"
 
 
@@ -527,6 +527,8 @@ def _poser_courbe(d):
     admis = ("courbe", "surface") if d.outil == "emprise" else ("courbe",)
     cid = d.objet(admis, OUTILS[d.outil]["entree"])
     with d.avec(objets=[cid]):
+        if d.outil == "emprise":   # désignée ici : la disposition ne repose pas la question (face d'un volume : face=n)
+            return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face")))
         return d.spec["creer"](d.spec)
 
 
@@ -573,6 +575,10 @@ def _poser_point(d):
 
 
 def _poser_escalier(d):
+    if d.variante == "tremie":
+        cid = d.objet(("courbe",), u"un rectangle (la trémie), courbe fermée")
+        with d.avec():
+            return _mod("escalier").poser_dans_tremie(d.doc, cid)
     if d.variante != "courbe":
         return _poser_point(d)
     cid = d.objet(("courbe",), u"une courbe ouverte (ligne de foulée, du bas vers le haut)")
@@ -745,7 +751,8 @@ OUTILS = {
                             ("accroche", u"point", u"Forme « dessine » : point du profil posé sur la courbe", None)]),
     "banquette": dict(module="gdl_banquette", entree=u"une courbe horizontale (le fond, côté mur)", poser=_poser_banquette,
                       variantes=lambda: [(n, n) for n in _mod("gdl_banquette").MODELES]),
-    "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut",
+    "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut ; "
+                                                u"variante « tremie » : un rectangle",
                      poser=_poser_escalier, spec=_spec_escalier, variantes=lambda: _mod("escalier_plan").FORMES,
                      extras=[DIRECTION]),
     "fenetre": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
@@ -760,7 +767,10 @@ OUTILS = {
                            u"degrés (défaut : -90, vers le sud)", None)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
-    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée ou une surface plane", poser=_poser_courbe,
+    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n)",
+                    poser=_poser_courbe,
+                    extras=[("face", u"nombre", u"Emprise sur un volume ou une polysurface : numéro de la face à remplir "
+                             u"(0 = la première)", None)],
                     variantes=lambda: _mod("gdl_disposer").VARIANTES),
     "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),
@@ -978,7 +988,7 @@ def lire(objet):
     nom, var, s, vals = _outil_de(obj)
     noms = [p.name for p in _champs(s)]
     base = core.defaults_of(s["tabs"], s["general"])
-    base.update(vals)
+    base.update(s["reprise"](vals) if s.get("reprise") else vals)
     sup = []
     for c in SUPPORTS:
         t = obj.Attributes.GetUserString(c)

@@ -702,11 +702,11 @@ def _dire(texte, fenetre=True):
 # ----------------------------------------------------------------------------
 # Pose, modification, régénération
 # ----------------------------------------------------------------------------
-def creer(spec_):
-    cid = rs.GetObject("Courbe déjà tracée : le fond de la banquette, côté mur", rs.filter.curve, preselect=True)
+def creer(spec_, cid=None, values=None):
+    cid = cid or rs.GetObject("Courbe déjà tracée : le fond de la banquette, côté mur", rs.filter.curve, preselect=True)
     if not cid:
         return None
-    return poser(sc.doc, cid, spec_)
+    return poser(sc.doc, cid, spec_, values)
 
 
 def poser(doc, cid, spec_, reglages=None, demander=True):
@@ -789,7 +789,7 @@ def _regenerer(doc, obj, spec_, v):
     return oid
 
 
-def modifier(oid):
+def modifier(oid, choisir_type=None):
     """Options d'une banquette posée (commande Curiosity, banquette sélectionnée) : la courbe est relue."""
     doc = sc.doc
     obj = doc.Objects.FindId(oid)
@@ -801,9 +801,9 @@ def modifier(oid):
         print("Banquette : sa courbe n'existe plus ; elle garde le tracé relevé à la pose.")
     elif refus:
         print("Banquette : courbe actuelle inutilisable (" + refus + ") ; elle garde le tracé précédent.")
-    v = core.ask_options(sp, constrain(v), doc)
-    if v is None or v == core.SWAP:
-        return None
+    sp, v, remplacee = core.options_ou_type(sp, constrain(v), doc, choisir_type)
+    if v is None:
+        return remplacee
     v = R.resoudre_selections(doc, v, ROLES_BLOCS)
     if v is None:
         return None

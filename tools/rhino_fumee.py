@@ -191,6 +191,7 @@ ESSAIS = [
     ("banquette", L4, {}, {"largeur_motif": 0.2}, False),
     ("escalier:droit", POINT, {"direction": 90}, {"largeur": 1.0}, False),
     ("escalier:courbe", lambda l: l.ligne((0, 0), (3, 0), (3, 3)), {}, {"largeur": 1.0}, False),
+    ("escalier:tremie", lambda l: l.rect(2.6, 2.0), {}, {"type_tremie": "demi_palier"}, True),
     ("fenetre", lambda l: (l.mur(4, 0.3, 2.8), l.p(2, 0, 1.5)), {}, {"l": 1.0}, False),
     ("vegetation:chene", POINT, {}, {"hauteur": 8.0}, False),
     ("vegetation:chene", lambda l: l.ligne((0, 0), (20, 0)), {}, {"entraxe": 7.0}, False),

@@ -78,6 +78,8 @@ def scene(choix):
         if forme == "courbe":
             arc = rg.Arc(pt(0, 0), pt(1.9, 0.75), pt(2.7, 2.6)).ToNurbsCurve()
             return "escalier:courbe", arc, {}, ESCALIER, False
+        if forme == "tremie":
+            return "escalier:tremie", rectangle(2.6, 2.4), {"retourner": 1}, ESCALIER, True
         return "escalier:" + forme, pt(0, 0), {}, ESCALIER, False
     if outil == "MUR-RIDEAU":
         l = 3.0

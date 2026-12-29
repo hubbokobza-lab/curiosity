@@ -8,20 +8,86 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.2 (à venir)
+
+### Ajouté
+- **Pieds de meuble : cadre sous le plateau.** Une ceinture relie les pieds sous le contour, en retrait du bord : « Cadre sous le plateau : aucun / ceinture », en tête des options. Elle est coupée d'onglet aux angles, s'arrête sur la face des pieds carrés, et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont dans les réglages avancés ; la ceinture est de la matière du pied. Elle est proposée d'office pour les pieds fuseau, compas, sabre, tourné, gaine, rond et bloc, pas pour l'épingle, les gradins et la boule.
+- **Pieds intermédiaires au choix** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. Pour une grande table, une **traverse centrale** relie les deux longs côtés au droit des pieds intermédiaires (automatique, aucune ou toujours).
+- Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre.
+
+### Corrigé
+- **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code, pas encore vérifiée dans Rhino.
+- Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
+- **Dispositions dans une emprise** (cadres au mur, bibliothèques, luminaires, végétation, tables, salons, mobilier le long des murs) : l'emprise peut être la **face d'un volume ou d'une polysurface**, par exemple le dessus d'une dalle ou la face d'un mur. On clique la face quand Curiosity demande l'emprise, ou on la sélectionne avant par Ctrl+Maj+clic. Avant, tout volume était refusé. Sur la face d'un mur, les cadres regardent vers l'extérieur du volume. Pas encore vérifié dans Rhino.
+- Surface plane découpée : rien n'est posé dans ses trous ni à cheval sur leur bord, et Curiosity dit combien d'éléments il a retirés.
+- Surface non plane : le message dit que l'emprise doit être une courbe fermée plane ou une surface plane. Tous les refus de l'emprise parlent maintenant de « courbe fermée ou surface plane ».
+- L'objet posé retient la face désignée : après une modification du volume, rouvrir ses options relit la face ; si elle a disparu, le contour d'origine est gardé.
+- Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
+- Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
+
+### Modifié
+- Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
+
+### Garde-corps, ajouté
+- **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.
+- Réglage « Sur une courbe » (onglet Tracé) : « Suivre la courbe », par défaut, ou « Facettes droites », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
+
+### Garde-corps, modifié
+- Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
+- Pose plus rapide sur une courbe : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
+
+### Garde-corps, corrigé
+- Sur une courbe, les barreaux s'alignaient sur la corde entre deux poteaux et sortaient de l'aplomb de la main courante.
+
+### Ajouté
+- **Changer de type** : le bouton « Changer de type… » est dans les options de tous les objets posés, sauf la fenêtre dans un mur (un seul type, dont la forme se règle dans ses options). Un objet se change en tout ce qui se pose sur la même géométrie : un garde-corps en moulure, en banquette ou en cuisine sur sa courbe, un cadre en un autre cadre sur son rectangle, un escalier droit en quart tournant, un meuble en un autre meuble ou en une plante. Le sélecteur ne montre que ce qui est possible.
+- Le nouvel objet garde la place, le calque et le lien à la courbe ; les dimensions changées à la main sont reprises quand elles existent dans le nouveau type. Annuler la fenêtre ne change rien.
+
+### Modifié
+- **Sélecteur mieux rangé** : la catégorie « Dispositions » disparaît. Chaque disposition est avec ce qu'elle pose, après les objets seuls : semis de plantes avec la végétation, accrochage avec les cadres, tables avec leurs chaises avec les tables, salons et assises le long des murs avec les canapés, bibliothèques en rangées avec les rangements, luminaires sur trame avec les luminaires.
+- Boiseries avec les moulures, pieds de meuble avec le mobilier, chevet avec les lits, console avec les tables et bureaux.
+
+### Ajouté
+- **Escalier : neuf constructions**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre (dessous délardé, à ressauts, ou en porte-à-faux), massif plein, voûtes sarrasine, algérienne et catalane en brique, vis sur voûte rampante. Quand une forme ne permet pas la construction choisie, la fenêtre dit pourquoi. D'après La maçonnerie et la taille de pierre, tome 8 (Compagnons du Devoir).
+- **Escalier** : limon en pierre ou en béton, rampe d'appui maçonnée avec chaperon et pilier de départ, mur d'échiffre.
+- **Perron** : une forme de plus dans la fenêtre de l'escalier, avec six dispositions de montées.
+
+### Modifié
+- Escalier : le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.
+- Escalier : les réglages sans effet sur la construction ou la forme choisie sont grisés.
+
+### Corrigé
+- Escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé
 - **Rhino se fermait à la pose d'un meuble**, au clic sur OK dans la fenêtre d'options, pour les 38 pièces. L'aperçu de ces fenêtres était vide pour la même raison.
 - Une erreur dans une fenêtre de Curiosity ne ferme plus Rhino : elle s'affiche en un message court, dans la ligne de commande et dans `erreurs.log` (dossier de données de Curiosity).
 - Palmier : le bout des palmes était fait de faces de surface nulle, et Rhino refusait de copier le maillage.
+- Végétation : la pose des arbres est plus rapide dans Rhino 9. Le remplissage rapide des maillages y échouait sans le dire et passait par la voie lente, neuf fois plus longue.
+- Une phrase d'aide n'élargit plus la fenêtre d'options (celle du garde-corps faisait 1 660 points de large).
 
 ### Modifié
 - **Nouveau sélecteur** : catégories avec leur nombre d'objets à gauche, vignettes au centre, fiche de l'objet à droite (grande image, façon de poser, dimensions). Plus de sous-menus ni de variantes cachées dans une liste : chaque variante a sa vignette. La recherche porte sur toutes les catégories. Double-clic ou Entrée pose. La dernière catégorie et le dernier objet sont retenus.
-- **Vignettes** : une par entrée (127), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
+- **Vignettes** : une par entrée (128), toutes tirées de la géométrie que l'outil pose vraiment, en axonométrie, verticales droites.
 - **Aperçu en volume** dans les fenêtres d'options, à la place du filaire. On tourne autour avec la souris.
+- **Couleurs** : cuisine, garde-corps, mur-rideau et fenêtre prennent des teintes sobres (métal, façades claires, vitrage) au lieu de couleurs arbitraires. Un objet déjà posé change de teinte quand on le modifie.
 - **Mobilier rangé par catégories** : chaises et tabourets, fauteuils, canapés, tables, rangements, lits, luminaires, extérieur. Les 35 pièces modelées d'après photo sont signalées comme une sélection de Boîte à Part (manon@boiteapart.com).
 
 Vérifié dans Rhino 9 sur Mac : une commode posée à la main par le sélecteur, puis les 38 meubles par les vraies fenêtres, boutons actionnés par script, en Python 3 et en IronPython. Non essayé dans Rhino 7 et 8, ni sous Windows.
+
+### Escalier, ajouté
+- **Escalier dans une trémie** : désigner un rectangle, donner la hauteur et l'usage. Curiosity propose parmi dix types ceux qui tiennent et, pour les autres, dit quelle règle bloque et la cage qu'il faudrait. L'escalier suit son rectangle.
+- **Escalier, trémie à prévoir** : pour les autres poses, la taille du trou à laisser dans le plancher pour garder 2,00 m sous plafond.
+
+### Escalier, modifié
+- **Escalier, règles revues** sur les arrêtés, le code du travail et le règlement ERP. Le résultat nomme la règle en cause et sa source, et sépare ce qui est exigé de ce qui est conseillé. Jamais moins de 3 marches de suite, paliers compris, dans tous les usages. Choisir un programme (logement, parties communes, travail, ERP) met les réglages en accord avec lui. Dans les parties communes, le giron d'un tournant se mesure à 50 cm du mur. Nouveaux contrôles : paliers, volées trop longues, giron contre le mur, échappée. Le plancher d'arrivée ne compte plus comme une marche dans une volée. Détail : `docs/generateur-escalier.md`.
+
+### Escalier, corrigé
+- **Escalier à limons qui tourne** : le limon des volées suivantes se plaçait à l'extérieur des marches.
+
+Escalier : vérifié par script dans Rhino 9 sur Mac, fenêtre non essayée à la main.
 
 ## Plugin 0.5.0 (2026-12-28)
 

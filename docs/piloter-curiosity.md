@@ -74,6 +74,9 @@ print(curiosity.lire(ids[0])["reglages"]["A"])
 # Garde-corps : une courbe
 ids = curiosity.poser("garde-corps:Barreaux", ligne((0, 5), (4, 5), (4, 8)), hauteur=1.1)
 ids = curiosity.modifier(ids[0], espacement=0.12)
+# sur un arc ou une courbe libre : panneaux et blocs cintrés (sur_courbe="suivre", par défaut) ou droits ("facettes")
+arc = rg.ArcCurve(rg.Arc(pt(8, 5), pt(10, 7), pt(12, 5)))
+ids = curiosity.poser("garde-corps:Panneaux", arc, sur_courbe="suivre")
 
 # Mur-rideau : une surface, ou (volume, numéro de face). Rend toutes les pièces
 mur = rg.NurbsSurface.CreateFromCorners(pt(0, 10), pt(5, 10), pt(5, 10, 3), pt(0, 10, 3))
@@ -91,6 +94,11 @@ ids = curiosity.modifier(ids[0], largeur_motif=0.15)
 # Escalier : un point et une direction, ou une ligne de foulée tracée du bas vers le haut
 ids = curiosity.poser("escalier:quart", pt(0, 25), direction=0, hauteur=2.7)
 ids = curiosity.poser("escalier:courbe", ligne((8, 25), (11, 25), (11, 28)))
+# construction : beton, cremaillere, limons, pierre, massif, sarrasine, algerienne, catalane, berceau ; limon et rampe : aucun, jour, deux
+ids = curiosity.poser("escalier:quart_balance", pt(0, 60), structure="sarrasine", rampe="jour")
+ids = curiosity.poser("escalier:droit", pt(8, 60), forme="perron", montees="trois", hauteur=0.75, largeur=2.4)
+# ou un rectangle : la trémie. type_tremie="auto" garde le type le plus simple qui tient
+ids = curiosity.poser("escalier:tremie", ligne((14, 25), (16.6, 25), (16.6, 27), (14, 27), (14, 25)), hauteur=2.8, reglement="individuel")
 ids = curiosity.modifier(ids[0], largeur=1.0)
 
 # Fenêtre dans un mur : (mur en volume fermé, point sur sa face extérieure). Le mur est percé
@@ -131,13 +139,26 @@ if os.path.isfile(fichier):
     ids = curiosity.poser("ifc", fichier, par_etage=True)
 ```
 
-Autres outils : `pieds` et `corniche` (contour ou courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
+Pieds de meuble, avec le cadre sous le plateau et les pieds intermédiaires (longueurs en mètres) :
+
+```python
+table = ligne((0, 85), (3, 85), (3, 86), (0, 86), (0, 85))
+ids = curiosity.poser("pieds:rond", table, pied_hauteur=0.72, pied_cadre="ceinture", pied_cadre_hauteur=0.08)
+ids = curiosity.modifier(ids[0], pied_intermediaires="nombre", pied_nombre=2, pied_traverse="aucune")
+```
+
+`pied_cadre` : `aucun` ou `ceinture` ; `pied_intermediaires` : `auto`, `aucun` ou `nombre` (avec `pied_nombre`,
+entier) ; `pied_traverse` : `auto`, `aucune` ou `une` ; `pied_cadre_hauteur`, `pied_cadre_epaisseur`,
+`pied_cadre_retrait` et `pied_portee` en mètres. `curiosity.reglages("pieds")` les liste avec leur unité.
+
+Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
 
 ## 4. Pièges
 
 - **L'identifiant peut changer** à chaque modification : toujours reprendre celui que rend `modifier`.
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
 - **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
+- **Garde-corps posé avant la 0.5.2** : il est lu avec `sur_courbe="facettes"` et garde son aspect ; `modifier(objet, sur_courbe="suivre")` le cintre.
 - **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
 - **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
 - **IFC.** Python 3 seulement, donc ni Rhino 7 ni IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.

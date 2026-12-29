@@ -5,7 +5,7 @@ Les coupes (cutplane, cutpoly...) sont lues par l'interpréteur mais pas encore
 appliquées ici.
 """
 from __future__ import division, print_function, absolute_import
-import math, colorsys, zlib
+import math, colorsys, unicodedata, zlib
 import Rhino.Geometry as rg
 
 TOL = 1e-4
@@ -19,10 +19,44 @@ def xform(m):
     return t
 
 
-def material_rgb(mat):
-    """Couleur stable par matériau (en attendant la table des matériaux Archicad)."""
-    h = zlib.crc32(str(mat).encode("utf-8")) % 360
-    r, g, b = colorsys.hls_to_rgb(h / 360.0, 0.62, 0.30)
+# Teintes sobres par numéro de matériau GDL, pour les pièces d'Archicad que gardent les générateurs. Choisies d'après
+# ce que ces pièces habillent (poignée, caisson, plan de travail...), et non lues dans la table d'Archicad.
+METAL, INOX, VERRE = (138, 142, 146), (190, 194, 197), (184, 203, 208)
+TEINTES = {
+    0: METAL,                 # matériau de construction non résolu : poteaux, lisses, cadres
+    10: (96, 98, 100),        # socle
+    11: METAL,                # poignées, cadres, mécanismes
+    13: INOX, 44: INOX, 47: (158, 162, 165),
+    15: (236, 234, 229), 60: (236, 234, 229),    # façades
+    18: (216, 212, 204),      # caissons
+    16: (150, 146, 140), 23: (150, 146, 140),    # plans de travail
+    19: (52, 53, 55), 40: (52, 53, 55),          # plaques, joints noirs
+    24: VERRE, 29: VERRE, 34: (244, 238, 214),              # vitrage ; éclairage de la hotte
+    45: (112, 115, 118), 130: (74, 76, 78),      # rupteur, joint
+}
+# Pièces dont le matériau reste à 0 alors qu'elles ne sont pas en métal : {objet ou macro : teinte}
+TEINTES_PIECE = {"Panneau MR 27": VERRE, "Panneau angle MR 27": VERRE, "CWPanelComposite": (205, 208, 209),
+                 u"Panneau Bo\u00eete MR 27": (205, 208, 209), "Panel 3D_m": (205, 208, 209)}
+
+
+def _numero(mat):
+    try:
+        return int(float(mat))
+    except (TypeError, ValueError):
+        return None
+
+
+def material_rgb(mat, source=None):
+    """Couleur d'une forme : teinte de sa pièce ou de son matériau ; à défaut, un gris stable par matériau."""
+    n = _numero(mat)
+    if n == 0 and source:
+        source = unicodedata.normalize("NFC", u"%s" % source)
+        if source in TEINTES_PIECE:
+            return TEINTES_PIECE[source]
+    if n in TEINTES:
+        return TEINTES[n]
+    c = zlib.crc32(("%s" % mat).encode("utf-8")) & 0xffffffff     # signé sous Python 2
+    r, g, b = colorsys.hls_to_rgb((c % 360) / 360.0, 0.60 + (c // 360 % 5) * 0.05, 0.06)
     return (int(r * 255), int(g * 255), int(b * 255))
 
 
@@ -413,6 +447,8 @@ def _csg(t):
             for g in shape_to_geometry(sh):
                 b = _as_brep(g)
                 if b is not None:
+                    if not b.GetUserString(_TEINTE) and _numero(sh.material):
+                        b.SetUserString(_TEINTE, "%d,%d,%d" % material_rgb(sh.material, sh.source))
                     out.append(b)
         return out
     a, b = _csg(t[1]), _csg(t[2])
@@ -437,7 +473,7 @@ def _csg(t):
                 res = None
             ok = _within(list(res), x) if res else []
             if ok:
-                out.extend(ok)
+                out.extend(_teindre(ok, x))
             elif res or res is None or not _inside(x, b) or not enleve.Contains(x.GetBoundingBox(True), False):
                 # échec (RhinoCommon rend souvent une liste vide) : on garde la pièce, sauf si elle tient
                 # tout entière dans le volume enlevé (le centre d'une cuve creuse est dans son creux)
@@ -451,7 +487,22 @@ def _csg(t):
     except Exception:
         res = None
     ok = [r for r in (res or []) if any(_within([r], x) for x in a)]
-    return ok if ok else a
+    if not ok:
+        return a
+    for r in ok:
+        _teindre([r], next(x for x in a if _within([r], x)))
+    return ok
+
+
+_TEINTE = "Curiosity teinte"     # couleur de la pièce d'un assemblage (vitrage d'un vantail), le temps des booléens
+
+
+def _teindre(pieces, origine):
+    t = origine.GetUserString(_TEINTE)
+    if t:
+        for q in pieces:
+            q.SetUserString(_TEINTE, t)
+    return pieces
 
 
 def scene_to_geometry(scene):
@@ -464,8 +515,13 @@ def scene_to_geometry(scene):
             geos = []
         if not geos:
             failed[s.kind] = failed.get(s.kind, 0) + 1
-        rgb = material_rgb(s.material)
+        rgb = material_rgb(s.material, s.source)
         for g in geos:
+            t = g.GetUserString(_TEINTE) if s.kind == "csg" else None
+            if t:
+                g.DeleteUserString(_TEINTE)
+                out.append((g, tuple(int(v) for v in t.split(",")), "solid"))
+                continue
             out.append((g, rgb, "line" if isinstance(g, rg.Curve) else "solid"))
     return out, failed
 

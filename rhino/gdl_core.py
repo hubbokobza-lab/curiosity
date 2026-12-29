@@ -35,12 +35,12 @@ class P(object):
         self.name, self.label, self.kind = name, label, kind
         self.default, self.lo, self.hi = default, lo, hi
         self.options = options or []   # kind "choice" : [(valeur, libellé)] ; kind "widget" : fabrique
-        self.avance = False            # True : rangé dans « Réglages avancés » (replié)
+        self.avance = False            # True : rangé dans « Réglages avancés » (dépliés par défaut)
         self.pleine_ligne = False      # widget sur toute la largeur, libellé au-dessus
 
 
 def avance(p):
-    """Marque un paramètre comme réglage avancé (replié dans son onglet)."""
+    """Marque un paramètre comme réglage avancé (groupe « Réglages avancés » de son onglet, déplié par défaut)."""
     p.avance = True
     return p
 
@@ -275,7 +275,7 @@ class OptionsDialog(ef.Dialog[bool]):
             entete = ef.Label()  # Header est un Control, pas un texte
             entete.Text = "Réglages avancés"
             ex.Header = entete
-            ex.Expanded = False
+            ex.Expanded = True   # dépliés par défaut : on voit tout, on replie si on veut
             ex.Content = self._rangs(plus)
             t.AddRow(ex)
         t.Add(None)
@@ -289,7 +289,12 @@ class OptionsDialog(ef.Dialog[bool]):
             if p.kind == "title":
                 lbl = ef.Label()
                 lbl.Text = p.label
-                lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
+                if len(p.label) > 60:      # une phrase, pas un titre : sur plusieurs lignes, sinon elle élargit la fenêtre
+                    lbl.Font = ed.Fonts.Sans(10)
+                    lbl.Wrap = ef.WrapMode.Word
+                    lbl.Width = 300
+                else:
+                    lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
                 t.AddRow(lbl)
                 continue
             lab = ef.Label()
@@ -792,6 +797,8 @@ def remplacer_par(oid, spec):
     if obj is None:
         return None
     values = ask_options(spec, defaults_of(spec["tabs"], spec["general"]), doc)
+    if values is not None and spec.get("apres_options"):
+        values = spec["apres_options"](values, doc)
     if values is None:
         return None
     idx, _name = ensure_definition(doc, spec, values)
@@ -811,10 +818,25 @@ def remplacer_par(oid, spec):
     return new_id
 
 
+def options_ou_type(spec, base, doc, choisir_type=None):
+    """Fenêtre d'options d'un objet posé, avec « Changer de type… » si choisir_type est donné (gdl_type.Changeur).
+    -> (fiche, réglages, None) à refaire à la même place ; (fiche, None, identifiant) si l'objet a déjà été remplacé
+    par un autre outil ; (fiche, None, None) si l'utilisateur annule."""
+    while True:
+        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
+        if values != SWAP:
+            return spec, values, None
+        r = choisir_type(spec, base)
+        if not r:
+            continue  # sélecteur ou nouvel outil annulé : on revient aux options du type actuel
+        if "fait" in r:
+            return spec, None, r["fait"]
+        spec, base = r["spec"], r["valeurs"]
+
+
 def edit_object(spec, oid=None, choisir_type=None):
-    """Modifie un objet posé. choisir_type(spec) -> (nouveau spec, garder_valeurs) ou None :
-    s'il est fourni, la fenêtre d'options propose « Changer de type… ». Rend l'identifiant de l'objet
-    (nouveau s'il a été refait), None si l'utilisateur annule."""
+    """Modifie un objet posé. choisir_type : voir options_ou_type. Rend l'identifiant de l'objet (nouveau s'il a
+    été refait), None si l'utilisateur annule."""
     doc = sc.doc
     if oid is None:
         oid = rs.GetObject("Objet à modifier", rs.filter.instance, preselect=True)
@@ -827,28 +849,10 @@ def edit_object(spec, oid=None, choisir_type=None):
     id_initial = spec["id"]
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
-    base.update(cur)
-    while True:
-        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
-        if values != SWAP:
-            break
-        choix = choisir_type(spec)
-        if not choix:
-            continue  # sélecteur annulé : on revient aux options du type actuel
-        new_spec, garder = choix
-        if "maillage" in new_spec:  # modèle figé : remplacement direct, sans options
-            import gdl_maillage
-            gdl_maillage.remplacer(obj.Id, new_spec["maillage"], new_spec.get("root_dev"))
-            return
-        nb = defaults_of(new_spec["tabs"], new_spec["general"])
-        if garder:  # variante de la même famille : on reprend les réglages modifiés par l'utilisateur
-            old_def = defaults_of(spec["tabs"], spec["general"])
-            for key in nb:
-                if key in base and not _same(base[key], old_def.get(key)):
-                    nb[key] = base[key]
-        spec, base = new_spec, nb
+    base.update(spec["reprise"](cur) if spec.get("reprise") else cur)   # reprise : réglages d'un objet posé par une version antérieure
+    spec, values, remplace = options_ou_type(spec, base, doc, choisir_type)
     if values is None:
-        return
+        return remplace
     if spec.get("apres_options"):  # ex. répartition : « Géométrie sélectionnée… » -> bloc
         values = spec["apres_options"](values, doc)
         if values is None:

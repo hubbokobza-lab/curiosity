@@ -21,20 +21,26 @@ MAISON = u"Dessinés par Curiosity"
 
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
-    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Pieds de meuble", u"Cadres et tableaux", u"Dispositions"]),
-    (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables", u"Rangements", u"Lits",
-                  u"Luminaires", u"Extérieur"]),
+    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
+    (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
+                  u"Rangements", u"Lits et chevets", u"Luminaires", u"Extérieur", u"Pieds de meuble"]),
     (u"Planter", [u"Végétation"]),
 ]
-MEUBLES = [c for c in RANGEMENT[2][1] if c != SELECTION]
+MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]
 # famille d'une pièce de mobilier -> catégorie
-FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables basses": u"Tables"}
-AILLEURS = {"MOBILIER2:chevet": u"Rangements"}
+FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables": u"Tables et bureaux",
+            u"Tables basses": u"Tables et bureaux", u"Lits": u"Lits et chevets"}
+# pièce rangée ailleurs que sa famille : là où on la cherche
+AILLEURS = {"MOBILIER2:chevet": u"Lits et chevets", "MOBILIER2:console": u"Tables et bureaux"}
+# une disposition est rangée avec ce qu'elle pose, après les objets seuls, sous ce titre ; jamais de catégorie à part
+ENSEMBLES = u"Dispositions, pour remplir un contour"
+DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires",
+                "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés"}
 
-COURBE, FERMEE, SURFACE, MUR, POINT, PLANTER, CADRE = (
-    u"le long d'une courbe", u"dans une courbe fermée", u"sur une surface", u"dans un mur en volume",
-    u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
+COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
+    u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
+    u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
 
 # préfixe du choix -> (catégorie, façon de poser, phrase)
 OUTILS = {
@@ -42,12 +48,13 @@ OUTILS = {
     "MAIN": (u"Escaliers", POINT, u"Escalier calculé d'après la hauteur à monter, avec contrôle du confort de marche."),
     "MUR-RIDEAU": (u"Murs-rideaux et fenêtres", SURFACE, u"Trame de montants, de traverses et de panneaux."),
     "FENETRE": (u"Murs-rideaux et fenêtres", MUR, u"Fenêtre dont la forme et l'ouvrant se règlent ; le trou du mur la suit."),
-    "MOULURE": (u"Moulures", COURBE, u"Profil continu, coupé d'onglet aux angles."),
+    "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
     "PIEDS": (u"Pieds de meuble", FERMEE, u"Pieds répartis sous le contour d'un meuble."),
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
-    "EMPRISE": (u"Dispositions", FERMEE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
+    # catégorie d'une disposition : voir DISPOSITIONS
+    "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
     "VEGETATION": (u"Végétation", PLANTER, u"Plante générée, toutes un peu différentes."),
 }
 # choix -> (nom, phrase) quand la variante déclarée est trop longue ou ne dit pas assez
@@ -60,25 +67,27 @@ PRECISIONS = {
     u"MAIN:GDL_Escalier|quart_balance": (u"Quart tournant balancé", u"Deux volées à angle droit, marches balancées."),
     u"MAIN:GDL_Escalier|demi": (u"Demi-tournant à palier", u"Deux volées parallèles et un palier."),
     u"MAIN:GDL_Escalier|courbe": (u"Sur une courbe", u"L'escalier suit la ligne de foulée tracée du bas vers le haut."),
-    u"MUR-RIDEAU:Boiseries": (u"Boiseries", u"Panneaux moulurés sur une surface, en lambris."),
+    u"MAIN:GDL_Escalier|tremie": (u"Dans une trémie", u"Le rectangle est la trémie, à plat ; l'outil propose l'escalier le plus simple qui y tient."),
+    u"MUR-RIDEAU:Boiseries": (u"Boiseries", u"Panneaux moulurés sur une surface, en lambris."),   # rangées avec les moulures
     u"FENETRE:": (u"Fenêtre dans un mur", None),
     u"MOULURE:dessine": (u"Profil dessiné", u"Votre profil, dessiné dans Rhino, le long de la courbe."),
     u"MOULURE:element": (u"Élément répété", u"Un bloc ou un objet du dessin, répété le long de la courbe."),
     u"CUISINE:Complète": (u"Cuisine complète", None),
-    u"CUISINE:Sans hauts": (u"Sans meubles hauts", None),
+    u"CUISINE:Sans hauts": (u"Cuisine sans meubles hauts", None),
     u"BANQUETTE:Vague (modulée)": (u"Vague", None),
     u"CADRE:Toile sans cadre": (None, u"Toile tendue sur châssis, sans cadre."),
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),
-    u"EMPRISE:cadres": (u"Accrochage de cadres", u"Cadres serrés sur un mur, comme dans un salon."),
-    u"EMPRISE:vitrines": (u"Bibliothèques", u"Bibliothèques rangées serré dans une pièce."),
+    u"EMPRISE:cadres": (u"Accrochage de cadres", u"Plusieurs cadres serrés sur un mur. Le contour se dessine sur le mur."),
+    u"EMPRISE:vitrines": (u"Bibliothèques en rangées", u"Bibliothèques serrées dans une pièce, avec le passage entre elles."),
     u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires répartis sur une trame régulière."),
     u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
-    u"EMPRISE:tables": (u"Tables et chaises", u"Tables avec leurs chaises, passage d'un mètre."),
-    u"EMPRISE:salons": (u"Salons", u"Canapé et fauteuils face à face, tables rondes."),
-    u"EMPRISE:contour": (u"Assises le long des murs", u"Canapés et fauteuils contre les murs."),
+    u"EMPRISE:tables": (u"Tables avec leurs chaises", u"Plusieurs tables et leurs chaises dans une salle, passage d'un mètre."),
+    u"EMPRISE:salons": (u"Salons", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
+    u"EMPRISE:contour": (u"Assises le long des murs", u"Canapés et fauteuils contre les murs d'une pièce."),
 }
 # rubriques dans une catégorie : (début du choix après le préfixe, rubrique)
 RUBRIQUES_MOULURE = [("corniche", u"Corniches"), ("plinthe", u"Plinthes"), ("cimaise", u"Cimaises"), ("", u"À partir de votre dessin")]
+BOISERIES = u"Panneaux"
 
 
 def sans_accents(t):
@@ -142,10 +151,16 @@ def entrees(fams, pieces=None, extra=None):
                     e["section"] = u""
                     if prefixe == u"VEGETATION":
                         e["section"] = _u(fam)
+                    elif prefixe == u"EMPRISE":
+                        e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
+                    elif choix == u"MUR-RIDEAU:Boiseries":
+                        e["categorie"], e["section"] = OUTILS["MOULURE"][0], BOISERIES
                     elif prefixe == u"MOULURE":
                         e["section"] = next(r for d, r in RUBRIQUES_MOULURE if choix.partition(u":")[2].startswith(d))
                     if choix.endswith(u"|courbe"):
                         e["pose"] = COURBE
+                    elif choix.endswith(u"|tremie"):
+                        e["pose"] = RECTANGLE
                 else:                                  # bibliothèque d'Archicad (CURIOSITY_ARCHICAD=1)
                     e["archicad"], e["image"] = True, None
                     e["nom"] = _u(fam) + (u" " + _u(t[0]) if t[0] else u"")
@@ -156,9 +171,10 @@ def entrees(fams, pieces=None, extra=None):
         out.append({"choix": extra[nom], "nom": _u(nom), "categorie": u"Portés à la main", "section": u"", "phrase": u"",
                     "pose": POINT, "dims": u"", "selection": False, "image": None, "dossier": None, "rang": 0, "archicad": True})
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
-    sections = [MENTION, MAISON, u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE]
+    sections = [MENTION, MAISON, u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
-                            sections.index(e["section"]) if e["section"] in sections else 99, e["section"],
+                            99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
+                            e["section"],
                             sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e["archicad"] else e["rang"]))
     for e in out:
         e["cherche"] = sans_accents(u" ".join((e["nom"], e["categorie"], e["section"], e["pose"], e["phrase"])))
@@ -198,7 +214,7 @@ def colonnes(liste):
 
 def grille(liste, categorie):
     """[(titre de rubrique, [entrées])] à montrer pour une catégorie. Une rubrique seule n'a pas de titre,
-    sauf la sélection de Boîte à Part, toujours nommée."""
+    sauf la sélection de Boîte à Part et les dispositions, toujours nommées."""
     if categorie == TOUT:
         cle, choisies = "categorie", liste
     elif categorie == SELECTION:
@@ -210,6 +226,6 @@ def grille(liste, categorie):
         if not out or out[-1][0] != e[cle]:
             out.append((e[cle], []))
         out[-1][1].append(e)
-    if len(out) == 1 and out[0][0] != MENTION:
+    if len(out) == 1 and out[0][0] not in (MENTION, ENSEMBLES):
         out = [(u"", out[0][1])]
     return out

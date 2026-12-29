@@ -528,9 +528,11 @@ class Picker(ef.Dialog[bool]):
         self.Close(True)
 
 
-def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None):
+def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, titre=None):
     """Ouvre le sélecteur sur ces entrées (gdl_catalogue.entrees) ; rend le choix, ou None."""
     d = Picker(liste, vignette, bouton, categorie, choix)
+    if titre:
+        d.Title = titre
     try:
         return d.result if d.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
     finally:

@@ -117,11 +117,80 @@ de mur-rideau ou garde-corps et ça ira ». Commit `6d4db94`.
   revoir). Les tests 4 et 6 ne le citent plus. Une ancienne loi posée reste lue et convertie. La
   règle commune de grisage (`d936286`) ne vaut plus que pour dispositions et mur-rideau.
 
+## (f) Le garde-corps suit la courbe (29 décembre 2026)
+
+Demande d'Hubert : « permet de faire en sorte que les panneaux et les motifs suivent la courbe dessinée ».
+
+Réglage « Sur une courbe » (`sur_courbe`), onglet Tracé : « Suivre la courbe » par défaut, « Facettes droites » pour
+le comportement d'avant.
+
+| Rôle | Avant, et « Facettes droites » | « Suivre la courbe » |
+|---|---|---|
+| Main courante, lisses (composant) | Balayées sur la polyligne : facettes | Section du composant balayée sur la courbe, onglets aux angles vifs |
+| Main courante, lisse en bloc | Un bloc écrasé par segment du découpage | Un bloc par portion entre deux angles vifs, étiré puis déformé |
+| Panneau (composant ou bloc) | Plan, sur la corde entre deux poteaux | Large comme la portion de courbe est longue, déformé sur elle |
+| Barreaux | Alignés sur la corde, hors de l'aplomb de la main courante | Sur la courbe, tournés selon la tangente ; droits et verticaux |
+| Poteaux | Sur la polyligne | Sur la courbe ; droits et verticaux |
+
+Un tronçon qui s'écarte de moins de 0,5 mm de sa corde est droit : il est posé comme avant.
+
+**Comment.**
+- La courbe exacte (NURBS) est rangée dans les réglages, `courbe_exacte`, à côté de la polyligne `courbe`.
+- `gdl_garde_corps_courbe.Cintrage` plaque l'élément droit sur la surface verticale élevée sur la courbe
+  (`SporphSpaceMorph`). `gdl_moulure` emploie `FlowSpaceMorph`, qui incline les verticales dès que la courbe monte et
+  refuse une courbe en pente ; il n'a pas été repris pour cette raison.
+- Des travées superposables (un arc) partagent un seul bloc cintré.
+- Si Rhino ne sait pas déformer une pièce, l'élément est posé droit et un message le dit.
+- `garde_corps_plan.py` : la répartition, sans Rhino (`tools/test_garde_corps.py`).
+
+**Garde-corps déjà posé.** Il n'a pas le réglage : il s'ouvre sur « Facettes droites » et garde son aspect, aussi quand
+on modifie sa courbe. Passé à « Suivre », il relit sa courbe dans le dessin ; si elle a disparu, une courbe est tracée
+par les sommets du découpage (écart de 4 mm sur la courbe d'essai).
+
+**Temps** (Rhino 9, Python 3, à froid : aucun bloc d'élément dans le document ; à chaud, de 0 à 0,06 s partout).
+
+| Garde-corps | Tracé | Facettes | Suivre la courbe | Faces, facettes puis suivre | Objets dans le bloc |
+|---|---|---|---|---|---|
+| Panneaux | arc de 20 m | 0,99 s | 0,13 s | 3 884, 1 616 | 30 |
+| Panneaux | courbe libre de 24 m | 3,30 s | 0,92 s | 5 436, 1 836 | 34 |
+| Lisses | arc de 20 m | 3,56 s | 0,21 s | 9 794, 722 | 19 |
+| Lisses | courbe libre de 24 m | 11,52 s | 0,25 s | 15 198, 798 | 21 |
+| Barreaux | arc de 20 m | 1,93 s | 0,18 s | 11 566, 7 030 | 185 |
+| Barreaux | courbe libre de 24 m | 6,07 s | 0,22 s | 15 826, 8 626 | 227 |
+| Bloc en panneau (9 pièces) | arc de 20 m | 0,96 s | 0,10 s | 3 632, 1 364 | 30 |
+| Bloc en panneau (9 pièces) | courbe libre de 24 m | 2,99 s | 0,28 s | 5 148, 1 548 | 34 |
+
+Le nombre d'objets ne change pas. Le temps d'avant passait dans la main courante, balayée segment par segment.
+
+**Limites.**
+- Un bloc fait d'un maillage n'est déformé qu'à ses sommets : un maillage grossier reste facetté. Textes, cotes et
+  hachures d'un bloc sont laissés de côté.
+- Un bloc cintré est une copie : après une modification du bloc d'origine (BlockEdit), rouvrir le garde-corps ou
+  toucher à sa courbe pour le refaire. Les éléments droits, eux, suivent tout de suite.
+- Un bloc de main courante ou de lisse est étiré sur toute sa portion, comme sur une droite : un ornement s'allonge.
+- La hauteur modulée (réglage caché) repasse en facettes.
+- « Suivre la courbe » cintre aussi un vitrage ; il n'y a pas de réglage « main courante courbe, verres plans ».
+
+**Essais** : `tools/rhino_essai_garde_corps_courbe.py` (géométrie, lien, captures),
+`tools/rhino_essai_garde_corps_fenetre.py` (sélecteur et fenêtre d'options), `tools/rhino_mesure_garde_corps.py`.
+- 6 garde-corps × 9 tracés (droite, angle, arc, S, droite-arc-droite avec angle vif, cercle, pente droite, rampant
+  tournant, S en pente) : pièces valides et fermées, écart à la courbe égal à celui de la droite, hauteurs et volume
+  par mètre gardés.
+- Tracés droits : mêmes éléments aux mêmes places dans les deux réglages.
+- Courbe remplacée après la pose : garde-corps refait en 0,7 s.
+- Fenêtres (Rhino 9, Python 3, boutons actionnés par script) : pose par le sélecteur, réouverture, passage aux facettes et
+  retour, bloc du dessin en panneau ; 4 essais sur 4.
+- À repasser dans Rhino, écrits mais pas encore lancés : les mêmes essais sous IronPython, le pilotage par script
+  (`sur_courbe` dans `curiosity.poser` et `modifier`), et les captures après avoir masqué les isocurves des surfaces
+  cintrées (elles dessinaient une grille sur les vitrages).
+- Non vu : Rhino 7, Rhino 8, Windows, l'écoute automatique du plugin (le lien est appelé par le script), la fenêtre
+  manipulée à la main.
+
 ## (b) Défauts trouvés et non corrigés
 
 | Gravité | Défaut |
 |---|---|
-| Faible | **Panneaux sur une courbe libre.** Chaque panneau est plan, tendu entre deux poteaux, donc légèrement en retrait de la main courante, qui suit la courbe (`panneaux_libre.png`). Comportement attendu pour des panneaux plans. |
+| Corrigé en (f) | **Panneaux sur une courbe libre.** Chaque panneau était plan, tendu entre deux poteaux, donc en retrait de la main courante. |
 | Faible | **Pose lente du type Fonte sur une droite : 29 s.** Le temps passe dans la première exécution du poteau fer coulé (REVOLVE et CSG). Les poses suivantes réutilisent le bloc et prennent 1 à 3 s. |
 | Faible (fenêtre) | **« Écart entre barreaux » affiché même quand il n'y a pas de barreau.** Le champ est alors sans effet. |
 

@@ -17,6 +17,8 @@ for _p in (d, _racine):
 for _n in list(sys.modules):  # code relu à chaque lancement, comme gdl.py
     if _n == "gdl" or _n.startswith("gdl.") or _n.startswith("gdl_"):
         del sys.modules[_n]
+import gdl_document
+gdl_document.actif()   # le document où travaille l'utilisateur (Mac : plusieurs documents ouverts)
 import rhinoscriptsyntax as rs
 import gdl_menuiserie
 

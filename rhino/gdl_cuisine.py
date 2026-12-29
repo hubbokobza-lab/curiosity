@@ -1117,13 +1117,13 @@ def triangle(values):
     return cotes, (sum(cotes) if None not in cotes else None)
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
     """Cuisine posée d'après une courbe, sans question : la courbe sélectionnée (ou désignée) est le
     pied du mur ; le générateur compose la cuisine et la pose en pièces. La fenêtre de réglages
     s'ouvre ensuite en sélectionnant le plan de travail puis Curiosity."""
     import time, uuid
     doc = sc.doc
-    cid = _courbe_choisie(doc)
+    cid = cid or _courbe_choisie(doc)
     if not cid:
         return None
     obj = doc.Objects.FindId(cid)
@@ -1140,7 +1140,7 @@ def creer(spec_):
         pl = [crv.PointAtStart, crv.PointAtEnd]
     pts = [(p.X / k, p.Y / k, p.Z / k) for p in pl]
     o = pts[0]
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
     values = constrain(values)
     cuisine_id = uuid.uuid4()
@@ -1265,7 +1265,7 @@ def cle_choisie(values, defaut):
     return defaut
 
 
-def changer(oid):
+def changer(oid, choisir_type=None):
     """Commande Curiosity sur une pièce de cuisine sélectionnée : remplaçants du module (même place),
     ou réglages de toute la cuisine pour le plan de travail. Un seul Ctrl+Z (la commande ouvre
     l'enregistrement d'annulation)."""
@@ -1285,9 +1285,9 @@ def changer(oid):
         return None
     if rep == REGLAGES:
         spec_ = spec()
-        v = core.ask_options(spec_, values, doc)
-        if v is None or v == core.SWAP:
-            return None
+        spec_, v, remplacee = core.options_ou_type(spec_, values, doc, choisir_type)
+        if v is None:
+            return remplacee
         v = spec_["apres_options"](v, doc)
         if v is None:
             return None

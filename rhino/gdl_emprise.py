@@ -85,7 +85,7 @@ def plan_local(points, retourner=False, tol=0.005):
     if len(pts) > 2 and math.sqrt(_dot(_sub(pts[0], pts[-1]), _sub(pts[0], pts[-1]))) < 1e-9:
         pts = pts[:-1]
     if len(pts) < 3:
-        raise Refus("La courbe n'a pas assez de points pour entourer une surface.")
+        raise Refus("L'emprise n'a pas assez de points pour entourer une surface : il faut une courbe fermée ou une surface plane.")
     # normale de Newell (robuste pour un polygone non convexe)
     nx = ny = nz = 0.0
     for a, b in zip(pts, pts[1:] + pts[:1]):
@@ -94,12 +94,12 @@ def plan_local(points, retourner=False, tol=0.005):
         nz += (a[0] - b[0]) * (a[1] + b[1])
     n = _unit((nx, ny, nz))
     if n is None:
-        raise Refus("La courbe n'entoure aucune surface (points alignés ou aller-retour).")
+        raise Refus("L'emprise n'entoure aucune surface (points alignés ou aller-retour) : il faut une courbe fermée ou une surface plane.")
     o = tuple(sum(p[k] for p in pts) / len(pts) for k in range(3))
     taille = max(math.sqrt(_dot(_sub(p, o), _sub(p, o))) for p in pts)
     ecart = max(abs(_dot(_sub(p, o), n)) for p in pts)
     if ecart > max(tol, 0.002 * taille):
-        raise Refus("La courbe n'est pas plane (écart au plan : %.0f mm). Tracez-la dans un plan : "
+        raise Refus("L'emprise (courbe fermée ou surface) n'est pas plane (écart au plan : %.0f mm). Tracez-la dans un plan : "
                     "le sol, un mur, un plafond." % (ecart * 1000))
     debout = abs(n[2]) < 0.7
     if not debout and n[2] < 0:
@@ -154,7 +154,7 @@ def controler(poly):
                 if i == 0 and j == n - 1:
                     continue
                 if _croise(a, b, poly[j], poly[(j + 1) % n]):
-                    raise Refus("La courbe se recoupe (en %.2f, %.2f dans son plan) : une emprise doit être "
+                    raise Refus("Le contour de l'emprise se recoupe (en %.2f, %.2f dans son plan) : une emprise doit être "
                                 "un contour simple." % (a[0], a[1]))
 
 
@@ -540,6 +540,25 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
 # ----------------------------------------------------------------------------
 # Mode contour : adossé au bord, face vers l'intérieur
 # ----------------------------------------------------------------------------
+def touche_trou(quad, trous):
+    """Le quadrilatère (convexe) recouvre ou touche l'intérieur d'un des trous (contours 2D)."""
+    cx = sum(q[0] for q in quad) / len(quad)
+    cy = sum(q[1] for q in quad) / len(quad)
+    quad = [(cx + (x - cx) * (1.0 - 1e-6), cy + (y - cy) * (1.0 - 1e-6)) for x, y in quad]  # bord à bord : pas un contact
+    for t in trous:
+        if len(t) < 3:
+            continue
+        if dedans(t, cx, cy) or any(dedans(t, x, y) for x, y in quad):
+            return True
+        if any(dedans(quad, x, y) for x, y in t):
+            return True
+        for a, b in zip(quad, quad[1:] + quad[:1]):
+            for c, d in zip(t, t[1:] + t[:1]):
+                if _croise(a, b, c, d):
+                    return True
+    return False
+
+
 def aire_signee(poly):
     return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2.0
 

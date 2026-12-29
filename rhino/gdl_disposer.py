@@ -35,7 +35,6 @@ import gdl_emprise as E
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
-CATEGORIE = "Dispositions mobilier"
 FAMILLE = "Disposition dans une emprise"
 ROLE = "disposition"            # rôle des réglages du générateur dans la modulation
 GEN = "gen:"
@@ -574,6 +573,29 @@ def build(values):
                 ke = c
             tl = elems[ke][1]
             places.append((ke, tl[0], x, y, rot, s))
+    # surface découpée : rien dans les trous ni à cheval sur leur bord
+    trous = []
+    for t in values.get("trous") or []:
+        try:
+            q = [(E._dot(E._sub(tuple(p), o), ex), E._dot(E._sub(tuple(p), o), ey)) for p in t]
+        except Exception:
+            q = []
+        if len(q) >= 3:
+            trous.append(q)
+    otes = 0
+    if trous:
+        gardees = []
+        for pl_ in places:
+            ke, dims, x, y, rot, s = pl_
+            try:
+                w, h = _empreinte(dims if len(dims) == 3 else _encombrement(elems[ke]), debout)
+            except Exception:
+                w, h = _empreinte(_encombrement(elems[ke]), debout)
+            if E.touche_trou(E.rectangle(x, y, max(w * s, 0.01), max(h * s, 0.01), rot), trous):
+                otes += 1
+            else:
+                gardees.append(pl_)
+        places = gardees
     out = []
     defs = {}
     ajuster = bool(values.get("ajuster", 0))
@@ -622,38 +644,24 @@ def build(values):
         tourne = rg.Transform.Rotation(math.radians(rot), rg.Vector3d(n[0], n[1], n[2]), rg.Point3d(p[0], p[1], p[2]))
         xf = core.xf_mul(tourne, axes, ech, cal)
         out.append(R.reference(d, xf, k))
-    _dernier.update({"n": len(out), "t": time.time() - t0, "msg": "", "defs": len(set(id(v) for v in defs.values()))})
+    _dernier.update({"n": len(out), "t": time.time() - t0,
+                     "msg": ("%d élément(s) retiré(s) des trous de la surface" % otes) if otes else "", "defs": len(set(id(v) for v in defs.values()))})
     return out
 
 
 # ----------------------------------------------------------------------------
 # Emprise : courbe ou surface sélectionnée
 # ----------------------------------------------------------------------------
-def emprise_de(doc, oid):
-    """Points (mètres) du contour de la courbe fermée ou de la surface plane oid. Lève E.Refus."""
-    k = core.unit_factor(doc)
-    obj = doc.Objects.FindId(oid) if oid else None
-    if obj is None:
-        raise E.Refus("L'emprise n'existe plus dans le modèle.")
-    g = obj.Geometry
-    crv = None
-    if isinstance(g, rg.Curve):
-        crv = g
-        if not crv.IsClosed:
-            raise E.Refus("La courbe n'est pas fermée : fermez-la (commande Fermer ou JoindreCourbes), "
-                          "ou tracez un contour.")
-    elif isinstance(g, (rg.Brep, rg.Extrusion, rg.Surface)):
-        brep = g if isinstance(g, rg.Brep) else g.ToBrep()
-        if brep is None or brep.Faces.Count != 1:
-            raise E.Refus("Prenez une surface plane d'une seule face (pas une polysurface ni un volume).")
-        crv = brep.Faces[0].OuterLoop.To3dCurve()
-    else:
-        raise E.Refus("Sélectionnez une courbe fermée ou une surface plane.")
+PLANE = "L'emprise doit être une courbe fermée plane ou une surface plane (sol, mur, plafond, face d'un volume)."
+
+
+def _points(crv, k):
+    """Sommets (mètres) d'une courbe fermée, sans répéter le premier ; 600 au plus."""
     ok, pl = crv.TryGetPolyline()
     if not ok:
         plc = crv.ToPolyline(0.005 * k, math.radians(5.0), 0.0, 0.0)
         if plc is None:
-            raise E.Refus("Courbe impossible à découper en segments.")
+            raise E.Refus("Contour impossible à découper en segments. " + PLANE)
         ok, pl = plc.TryGetPolyline()
     pts = [(p.X / k, p.Y / k, p.Z / k) for p in pl]
     if len(pts) > 1 and pl.IsClosed:
@@ -662,6 +670,135 @@ def emprise_de(doc, oid):
         pas = int(math.ceil(len(pts) / 600.0))
         pts = pts[::pas]
     return pts
+
+
+def _newell(pts):
+    nx = ny = nz = 0.0
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        nx += (a[1] - b[1]) * (a[2] + b[2])
+        ny += (a[2] - b[2]) * (a[0] + b[0])
+        nz += (a[0] - b[0]) * (a[1] + b[1])
+    return (nx, ny, nz)
+
+
+def lire_emprise(doc, oid, face=None):
+    """Emprise lue sur l'objet oid : (contour, trous, face) en mètres. Courbe fermée, surface plane
+    (trous relevés), extrusion, ou face d'une polysurface ou d'un volume (face : son indice ; sans
+    indice, un objet d'une seule face est pris tel quel). Lève E.Refus, avec ce qu'il faut faire."""
+    k = core.unit_factor(doc)
+    obj = doc.Objects.FindId(oid) if oid else None
+    if obj is None:
+        raise E.Refus("L'emprise est introuvable dans le document (courbe ou surface effacée, ou désignée dans "
+                      "un autre document ouvert). Tracez-la de nouveau ou cliquez dans la fenêtre du bon "
+                      "document, puis relancez Curiosity.")
+    g = obj.Geometry
+    if isinstance(g, rg.Curve):
+        if not g.IsClosed:
+            raise E.Refus("La courbe n'est pas fermée : fermez-la (commande Fermer ou JoindreCourbes), "
+                          "ou désignez une surface plane.")
+        return _points(g, k), [], None
+    if not isinstance(g, (rg.Brep, rg.Extrusion, rg.Surface)):
+        raise E.Refus("Cet objet ne convient pas. " + PLANE)
+    brep = g if isinstance(g, rg.Brep) else g.ToBrep()
+    if brep is None or brep.Faces.Count < 1:
+        raise E.Refus("Surface illisible. " + PLANE)
+    nf = brep.Faces.Count
+    if face is None:
+        if nf > 1:
+            raise E.Refus("Cet objet a %d faces : cliquez la face à remplir (le dessus d'une dalle, la face "
+                          "d'un mur). %s" % (nf, PLANE))
+        face = 0
+    face = int(face)
+    if face < 0 or face >= nf:
+        raise E.Refus("La face désignée n'existe plus sur cet objet. Désignez-la de nouveau.")
+    f = brep.Faces[face]
+    if not f.IsPlanar(max(doc.ModelAbsoluteTolerance, 0.001 * k)):
+        raise E.Refus("Cette surface n'est pas plane. " + PLANE)
+    ext = f.OuterLoop.To3dCurve() if f.OuterLoop is not None else None
+    if ext is None:
+        raise E.Refus("Le bord de cette surface est illisible. " + PLANE)
+    pts = _points(ext, k)
+    trous = []
+    for boucle in f.Loops:
+        if boucle.LoopType == rg.BrepLoopType.Inner:
+            c = boucle.To3dCurve()
+            if c is not None:
+                trous.append(_points(c, k))
+    if nf > 1:
+        # face d'un volume : la normale sortante donne le côté de la pose (cadres vers la pièce)
+        u, v = f.Domain(0).Mid, f.Domain(1).Mid
+        nrm = f.NormalAt(u, v)
+        if f.OrientationIsReversed:
+            nrm = -nrm
+        nw = _newell(pts)
+        if nw[0] * nrm.X + nw[1] * nrm.Y + nw[2] * nrm.Z < 0:
+            pts = pts[::-1]
+    return pts, trous, (face if nf > 1 else None)
+
+
+def emprise_de(doc, oid, face=None):
+    """Points (mètres) du contour de la courbe fermée, de la surface plane ou de la face oid. Lève E.Refus."""
+    return lire_emprise(doc, oid, face)[0]
+
+
+def lire_lien(texte):
+    """Lien mémorisé « id » ou « id|face » -> (id en texte, face ou None)."""
+    t = (texte or "").strip()
+    if "|" in t:
+        a, b = t.split("|", 1)
+        try:
+            return a.strip(), int(b)
+        except ValueError:
+            return a.strip(), None
+    return t, None
+
+
+def ecrire_lien(oid, face=None):
+    return "%s|%d" % (oid, face) if face is not None else str(oid)
+
+
+def designer(doc, invite):
+    """Désigne l'emprise : (id, face ou None), ou None si l'utilisateur renonce. Une courbe fermée ou une
+    surface déjà sélectionnée est prise ; sur une polysurface ou un volume, on clique la face voulue
+    (ou Ctrl+Maj+clic avant de lancer la commande)."""
+    import Rhino.Input.Custom as ric
+
+    def demander(texte, pre):
+        go = ric.GetObject()
+        go.SetCommandPrompt(texte)
+        go.GeometryFilter = rdo.ObjectType.Curve | rdo.ObjectType.Surface
+        go.SubObjectSelect = True
+        go.GroupSelect = False
+        go.EnablePreSelect(pre, True)
+        go.DeselectAllBeforePostSelect = False
+        if go.Get() != Rhino.Input.GetResult.Object or go.ObjectCount < 1:
+            return None
+        ref = go.Object(0)
+        face = None
+        try:
+            ci = ref.GeometryComponentIndex
+            if ci.ComponentIndexType == rg.ComponentIndexType.BrepFace and ci.Index >= 0:
+                face = int(ci.Index)
+        except Exception:
+            face = None
+        return ref.ObjectId, face
+
+    r = demander(invite, True)
+    if r is None:
+        return None
+    oid, face = r
+    obj = doc.Objects.FindId(oid)
+    g = obj.Geometry if obj is not None else None
+    if face is None and isinstance(g, (rg.Brep, rg.Extrusion)):
+        b = g if isinstance(g, rg.Brep) else g.ToBrep()
+        if b is not None and b.Faces.Count > 1:   # volume pris en entier : quelle face ?
+            doc.Objects.UnselectAll()
+            doc.Views.Redraw()
+            r = demander("Cet objet a plusieurs faces : cliquez la face à remplir", False)
+            if r is None:
+                return None
+            oid, face = r
+    return oid, face
 
 
 def _relatif(pts, o):
@@ -673,36 +810,48 @@ def apres_options(values, doc):
     if values is None:
         return None
     # régénération : la courbe d'emprise a pu changer depuis la pose
-    cid = values.get("courbe_id")
+    cid, face = lire_lien(values.get("courbe_id"))
     if cid:
         try:
             import System
-            pts = emprise_de(doc, System.Guid(cid))
-            values["emprise"] = _relatif(pts, values.get("origine") or [0, 0, 0])
+            pts, trous, _f2 = lire_emprise(doc, System.Guid(cid), face)
+            org = values.get("origine") or [0, 0, 0]
+            values["emprise"] = _relatif(pts, org)
+            values["trous"] = [_relatif(t, org) for t in trous]
         except E.Refus:
-            pass  # courbe effacée : on garde le contour mémorisé
+            pass  # courbe, surface ou face disparue : on garde le contour mémorisé
         except Exception as ex:
             print("Disposition : emprise non relue (%s)" % ex)
     return values
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
+    """cid : emprise déjà désignée — (id, face ou None) pour le pilotage sans fenêtre, ou l'identifiant ou le
+    lien « id|face » d'un objet déjà posé (« Changer de type… ») ; sinon on la demande. values : réglages repris."""
     doc = sc.doc
-    oid = rs.GetObject("Emprise : courbe fermée ou surface plane à remplir",
-                       rs.filter.curve | rs.filter.surface | rs.filter.polysurface, preselect=True)
-    if not oid:
+    if cid is None:
+        choix = designer(doc, "Emprise : courbe fermée, surface plane ou face d'un volume à remplir")
+    elif isinstance(cid, (tuple, list)):
+        choix = (cid[0], cid[1])
+    else:
+        choix = lire_lien(str(cid))
+    if not choix:
         return None
+    oid, face = choix
     try:
-        pts = emprise_de(doc, oid)
+        pts, trous, face = lire_emprise(doc, oid, face)
         o = tuple(sum(p[c] for p in pts) / len(pts) for c in range(3))
         E.plan_local(pts)
     except E.Refus as ex:
         rs.MessageBox("Disposition impossible : %s" % ex, 0, "Disposition dans une emprise")
         return None
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["emprise"] = _relatif(pts, o)
     values["origine"] = [round(c, 6) for c in o]
-    values["courbe_id"] = str(oid)
+    values["trous"] = [_relatif(t, o) for t in trous]
+    values["courbe_id"] = ecrire_lien(oid, face)
+    if trous:
+        print("Disposition : la surface a %d trou(s) ; rien n'y sera posé." % len(trous))
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:
         return None
@@ -717,7 +866,7 @@ def creer(spec_):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
-    attr.SetUserString(LIEN_COURBE, str(oid))
+    attr.SetUserString(LIEN_COURBE, ecrire_lien(oid, face))
     new_id = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
     doc.Views.Redraw()
     return new_id
@@ -766,5 +915,10 @@ def spec(preset=None):
 
 
 def familles():
-    """Entrée du sélecteur (catégorie Dispositions mobilier), une variante par usage."""
-    return {CATEGORIE: {FAMILLE: [(lab, PREFIX + v, None, "Essentiel", "Curiosity") for v, lab in VARIANTES]}}
+    """Entrées du sélecteur, une par usage, chacune dans la catégorie de ce qu'elle pose (gdl_catalogue.DISPOSITIONS)."""
+    import gdl_catalogue
+    out = {}
+    for v, lab in VARIANTES:
+        out.setdefault(gdl_catalogue.DISPOSITIONS[v], {}).setdefault(FAMILLE, []).append(
+            (lab, PREFIX + v, None, "Essentiel", "Curiosity"))
+    return out

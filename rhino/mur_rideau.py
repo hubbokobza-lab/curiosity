@@ -12,6 +12,8 @@ _reload = getattr(importlib, "reload", None) or reload  # noqa: F821 (Rhino 7 : 
 d = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.expanduser("~/Desktop/GDL-Rhino/rhino")
 if d not in sys.path:
     sys.path.insert(0, d)
+import gdl_document
+gdl_document.actif()   # le document où travaille l'utilisateur (Mac : plusieurs documents ouverts)
 import gdl_core
 _reload(gdl_core)
 import gdl_scene

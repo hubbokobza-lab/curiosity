@@ -30,6 +30,9 @@ _BLOCS = {}          # définition de bloc -> pièces, le temps de la session de
 # ----------------------------------------------------------------------------
 # Géométrie : maillages et arêtes vives
 # ----------------------------------------------------------------------------
+ANGLE_VIF = 0.6     # radians (35 degrés) : au-delà, une arête n'est pas ombrée comme un arrondi
+
+
 def aretes(m):
     """Arêtes vives ou libres d'un maillage."""
     m.FaceNormals.ComputeFaceNormals()
@@ -58,11 +61,12 @@ def _pieces(geo, couleur):
         m = rg.Mesh()
         for x in rg.Mesh.CreateFromBrep(geo, rg.MeshingParameters.FastRenderMesh) or []:
             m.Append(x)
+        m.Unweld(ANGLE_VIF, True)
         return [(m if m.Faces.Count else None, [l for e in geo.Edges for l in _morceaux(e, 12)], couleur)]
     if isinstance(geo, rg.Mesh):
         m = geo.DuplicateMesh()
         vives = aretes(m)
-        m.Unweld(0.6, True)          # 35 degrés : une arête vive n'est pas ombrée comme un arrondi
+        m.Unweld(ANGLE_VIF, True)
         return [(m, vives, couleur)]
     if isinstance(geo, rg.Curve):
         return [(None, _morceaux(geo, 16), couleur)]
@@ -105,6 +109,7 @@ class ApercuPlein(ef.Panel):
         from Rhino.UI.Controls import ViewportControl
         self.lines, self.pieces, self.traits = [], [], List[rg.Line]()
         self.boite, self.regard, self.prete, self.branchee = rg.BoundingBox.Empty, gdl_catalogue.REGARD, False, False
+        self.taille, self.attente = None, False
         self.vue = ViewportControl()
         self.vue.Size = ed.Size(cote, cote)
         self.Size = ed.Size(cote, cote)
@@ -155,8 +160,18 @@ class ApercuPlein(ef.Panel):
         b = rg.BoundingBox(self.boite.Min, self.boite.Max)
         d = b.Diagonal.Length * 0.04
         b.Inflate(d, d, d)
+        self.taille = self._taille()
         self.vue.Viewport.ZoomBoundingBox(b)
         self.vue.Refresh()
+
+    def _taille(self):
+        s = self.vue.Viewport.Size
+        return (s.Width, s.Height)
+
+    def _recadrer(self):
+        self.attente = False
+        if self.branchee and self.boite.IsValid:
+            self._cadrer()
 
     # -- interface commune avec PreviewView
     def set_geometry(self, items):
@@ -195,10 +210,14 @@ class ApercuPlein(ef.Panel):
     def _fond(self, sender, e):
         if self._mien(e):
             e.Display.ClearFrameBuffer(FOND)     # le mode Ombré peint le fond des réglages de Rhino
+            if self._taille() != self.taille and not self.attente:
+                # vue cadrée dans un onglet encore caché, sans sa vraie taille ; la caméra ne se change pas pendant le dessin
+                self.attente = True
+                ef.Application.Instance.AsyncInvoke(protege(self._recadrer, muet=True))
 
     def _ecarter(self, sender, e):
         if self._mien(e):
-            e.CullObject()
+            e.CullObject = True
 
     def _etendue(self, sender, e):
         if self._mien(e) and self.boite.IsValid:

@@ -24,6 +24,8 @@ for _n, _m in list(sys.modules.items()):
     _f = getattr(_m, "__file__", None)
     if _f and _n.split(".")[0] in _noms and not os.path.abspath(_f).startswith(_racine + os.sep):
         del sys.modules[_n]
+import gdl_document
+gdl_document.actif()   # le document où travaille l'utilisateur (Mac : plusieurs documents ouverts)
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_garde
@@ -104,6 +106,8 @@ import gdl_mur_hote
 _reload(gdl_mur_hote)
 import gdl_menuiserie
 _reload(gdl_menuiserie)
+import gdl_type
+_reload(gdl_type)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -203,59 +207,20 @@ def _entrees():
     return gdl_catalogue.entrees(_familles(), pieces, _extra())
 
 
-def _choisir_remplacant(choix=None):
-    """Sélecteur réduit à ce qui peut prendre la place d'un objet posé : ce qui se pose en un point."""
-    liste = [e for e in _entrees() if e["pose"] == gdl_catalogue.POINT or e["archicad"]]
-    cat = next((e["categorie"] for e in liste if e["choix"] == choix), None)
-    return gdl_picker.pick(liste, gdl_lib.vignette, "Remplacer", cat, choix)
-
-
-def choisir_type(spec):
-    """Sélecteur ouvert depuis les options d'un objet posé : (nouveau spec, même famille) ou None."""
-    fam = gdl_lib.famille_of(spec.get("name", ""))
-    choix = _choisir_remplacant(spec.get("id"))
-    if not choix:
-        return None
-    new = _spec_du_choix(choix)
-    if new is None:
-        return None
-    if new.get("id") == gdl_cadre.ID:
-        rs.MessageBox("Un cadre se pose sur un rectangle ou en un point : lancez Curiosity sans objet Curiosity sélectionné.")
-        return None
-    if new.get("id") in (gdl_garde_corps.ID, gdl_cuisine.ID, gdl_disposer.ID, gdl_pieds.ID, gdl_corniches.ID,
-                         gdl_moulure.ID, gdl_banquette.ID):
-        # se pose le long d'une courbe, pas à la place d'un objet
-        rs.MessageBox("Un garde-corps, une cuisine, une banquette, une disposition dans une emprise, des pieds ou une "
-                      "moulure se posent sur une courbe : sélectionnez la courbe puis lancez Curiosity.")
-        return None
-    if new.get("id") == gdl_vegetation.ID:
-        rs.MessageBox("La végétation se plante sur des points, des courbes ou des surfaces : "
-                      "sélectionnez-les, puis lancez Curiosity.")
-        return None
-    if new.get("id") == gdl_mur_rideau.ID_SELECTEUR:
-        rs.MessageBox("« %s » ne remplace pas un objet posé : sélectionnez la surface puis lancez Curiosity."
-                      % new.get("name", ""))
-        return None
-    if new.get("id") == gdl_menuiserie.ID:
-        rs.MessageBox("Une fenêtre se pose dans un mur : lancez Curiosity sans objet Curiosity sélectionné.")
-        return None
-    if "maillage" in new:
-        return new, False
-    return new, gdl_lib.famille_of(new.get("name", "")) == fam
+def changeur(oid):
+    """« Changer de type… » de l'objet posé : tout ce qui se pose sur la même géométrie (gdl_type)."""
+    c = gdl_type.Changeur(sc.doc, oid, _entrees, _spec_du_choix)
+    if c.nature == gdl_type.PERDUE and c.outil == gdl_corniches.ID:
+        return None   # ancienne corniche sans sa courbe : rien ne peut la remplacer, pas de bouton
+    return c
 
 
 def changer_maillage(oid):
     """Modèle figé sélectionné : pas d'options, le sélecteur propose directement un autre type."""
-    choix = _choisir_remplacant()
-    if not choix:
-        return
-    new = _spec_du_choix(choix)
-    if new is None:
-        return
-    if "maillage" in new:
-        gdl_maillage.remplacer(oid, new["maillage"], new["root_dev"])
-    else:
-        gdl_core.remplacer_par(oid, new)
+    c = changeur(oid)
+    r = c({"id": c.choix}, {})
+    if r and "spec" in r:
+        gdl_core.remplacer_par(oid, r["spec"])
 
 
 def main():
@@ -263,8 +228,9 @@ def main():
     gdl_menuiserie.reprendre(sc.doc)   # murs percés par des fenêtres : trous remis en face, puis suivis
     sel = rs.SelectedObjects() or []
     gdl = []
-    if any(rs.GetUserText(o, gdl_mur_rideau.MR_ID) for o in sel):
-        gdl_mur_rideau.commande()   # pièce d'un mur-rideau : le modifier
+    mur = [o for o in sel if rs.GetUserText(o, gdl_mur_rideau.MR_ID)]
+    if mur:
+        gdl_mur_rideau.commande(choisir_type=changeur(mur[0]))   # pièce d'un mur-rideau : le modifier
         return
     surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
     if sel:
@@ -273,7 +239,7 @@ def main():
         if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
             if len(pieces) > 1:
                 print("Plusieurs pièces de cuisine sélectionnées : remplacement de la première seulement.")
-            gdl_cuisine.changer(pieces[0])
+            gdl_cuisine.changer(pieces[0], changeur(pieces[0]))
             return
         courbes = [o for o in sel if rs.IsCurve(o)]
         if not gdl and courbes:
@@ -290,47 +256,47 @@ def main():
             changer_maillage(oid)
             return
         if nom == gdl_garde_corps.ID:
-            gdl_core.edit_object(gdl_garde_corps.spec(), oid)
+            gdl_core.edit_object(gdl_garde_corps.spec(), oid, changeur(oid))
             return
         if gdl_dispositions.type_de(nom):  # disposition : arrangement et éléments remplaçables
-            gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, choisir_type)
+            gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, changeur(oid))
             return
         if nom == gdl_disposer.ID:  # emprise : options (la courbe modifiée est relue à l'OK)
-            gdl_core.edit_object(gdl_disposer.spec(), oid)
+            gdl_core.edit_object(gdl_disposer.spec(), oid, changeur(oid))
             return
         if nom == gdl_cuisine.ID:
-            gdl_core.edit_object(gdl_cuisine.spec(), oid)
+            gdl_core.edit_object(gdl_cuisine.spec(), oid, changeur(oid))
             return
         if nom == gdl_vegetation.ID:  # plantation : réglages, et relecture de sa géométrie d'origine
-            gdl_vegetation.modifier(oid)
+            gdl_vegetation.modifier(oid, changeur(oid))
             return
         if nom == gdl_pieds.ID:
-            gdl_core.edit_object(gdl_pieds.spec(), oid)
+            gdl_core.edit_object(gdl_pieds.spec(), oid, changeur(oid))
             return
         if nom == gdl_moulure.ID:
-            gdl_core.edit_object(gdl_moulure.spec(), oid)
+            gdl_core.edit_object(gdl_moulure.spec(), oid, changeur(oid))
             return
         if nom == gdl_corniches.ID:
-            gdl_core.edit_object(gdl_corniches.spec(), oid)
+            gdl_core.edit_object(gdl_corniches.spec(), oid, changeur(oid))
             return
         if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
-            gdl_banquette.modifier(oid)
+            gdl_banquette.modifier(oid, changeur(oid))
             return
         if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
-            gdl_cadre.modifier(oid)
+            gdl_cadre.modifier(oid, changeur(oid))
             return
         if nom == gdl_menuiserie.ID:  # fenêtre dans un mur : le trou suit
             gdl_menuiserie.modifier(oid)
             return
         if gdl_mobilier_pieces.spec_du_choix(nom):
-            gdl_core.edit_object(gdl_mobilier_pieces.spec_du_choix(nom), oid, choisir_type)
+            gdl_core.edit_object(gdl_mobilier_pieces.spec_du_choix(nom), oid, changeur(oid))
             return
         if nom.startswith(gdl_lib.PREFIX):
             spec = gdl_lib.spec_for(nom[len(gdl_lib.PREFIX):])
             if spec is None:
                 rs.MessageBox("Source GDL introuvable pour « %s »." % nom)
                 return
-            gdl_core.edit_object(spec, oid, choisir_type)
+            gdl_core.edit_object(spec, oid, changeur(oid))
             if spec.get("mur"):
                 print("Curiosity : le trou du mur n'a pas été recalculé. Si la largeur ou la hauteur a changé, "
                       "annuler (Ctrl+Z) puis reposer la porte ou fenêtre.")
@@ -344,7 +310,7 @@ def main():
             forme = json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}").get("forme", "")
         except ValueError:
             forme = ""
-        gdl_core.edit_object(spec_main(nom, forme), oid, choisir_type)
+        gdl_core.edit_object(spec_main(nom, forme), oid, changeur(oid))
         return
     choix = gdl_picker.pick(_entrees(), gdl_lib.vignette)
     if not choix:

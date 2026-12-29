@@ -21,7 +21,7 @@ de la branche dispositions. Pour celui-ci : especes(), sources(), encombrement()
 docs/generateur-vegetation.md).
 """
 from __future__ import division, print_function, absolute_import
-import math, json, time, random, hashlib
+import sys, math, json, time, random, hashlib
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -72,14 +72,13 @@ def _signature(graine, courbure, feuillage, saison):
     return hashlib.md5(txt.encode("utf-8")).hexdigest()[:6]
 
 
-_RAPIDE = [True]   # passe à False si le remplissage en bloc échoue une fois (autre version de Rhino)
+# IronPython (Rhino 7) convertit les tableaux si lentement que le remplissage sommet par sommet y va deux fois plus vite
+_RAPIDE = [sys.platform != "cli"]   # passe à False si le remplissage en bloc échoue une fois (autre version de Rhino)
 
 
 def _mesh_en_bloc(sommets, faces, k):
     """Maillage rempli en deux appels (tableaux copiés d'un bloc) au lieu d'un appel par sommet et
-    par face, sous Rhino 8 et 9 où chaque appel à Rhino coûte cher. Les sommets sont des Point3d :
-    AddVertices a deux variantes (Point3d, Point3f) et le Python 3 de Rhino 9.2 refuse un tableau
-    de Point3f (« cannot be converted to IEnumerable[Point3d] »)."""
+    par face : neuf fois plus rapide en Python 3 (Rhino 8 et 9), où chaque appel à Rhino coûte cher."""
     import clr
     import System
     from System.Runtime.InteropServices import GCHandle, GCHandleType, Marshal
@@ -448,6 +447,7 @@ def lire_supports(doc, ids):
     for oid in ids:
         obj = doc.Objects.FindId(oid) if not isinstance(oid, rdo.RhinoObject) else oid
         if obj is None:
+            refus.append("objet introuvable dans le document : effacé, ou désigné dans un autre document ouvert")
             continue
         geo = obj.Geometry
         if isinstance(geo, rg.Point):
@@ -697,11 +697,11 @@ def _filtre():
     return f.point | f.curve | f.surface | f.polysurface | f.mesh | getattr(f, "extrusion", 0)
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
     """Nouvelle plantation : on choisit la géométrie existante (déjà sélectionnée, ou à désigner),
     puis les réglages."""
     doc = sc.doc
-    ids = rs.GetObjects("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces "
+    ids = [cid] if cid else rs.GetObjects("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces "
                         "(massif)", _filtre(), preselect=True)
     if not ids:
         print("Végétation : rien à planter. Tracez d'abord un point, une courbe ou une surface, puis relancez "
@@ -713,7 +713,7 @@ def creer(spec_):
     if not supports:
         return None
     o = _origine(supports)
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["supports"] = _deplacer(supports, o)
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:
@@ -721,7 +721,7 @@ def creer(spec_):
     return poser(doc, spec_, values, o, ids)
 
 
-def modifier(oid):
+def modifier(oid, choisir_type=None):
     """Plantation posée : rouvre ses réglages et la replante. Si ses points, courbes ou surfaces
     d'origine existent encore, elle les relit (une courbe modifiée est donc suivie)."""
     doc = sc.doc
@@ -747,9 +747,9 @@ def modifier(oid):
             xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     elif ids:
         print("Végétation : la géométrie d'origine n'existe plus ; la plantation garde son tracé.")
-    values = core.ask_options(spec_, base, doc)
-    if values is None or values == core.SWAP:
-        return None
+    spec_, values, remplacee = core.options_ou_type(spec_, base, doc, choisir_type)
+    if values is None:
+        return remplacee
     ancien = obj.InstanceDefinition
     idx, nom, bilan = definition(doc, spec_, values)
     if idx < 0:

@@ -3,15 +3,17 @@
 
 Dans Archicad, le garde-corps est un outil : il place ses composants (poteaux, main courante,
 lisses, panneaux) et leur passe sa géométrie par des globales RAILING* (gdl/hote.py). Ici,
-on fait de même : la courbe est découpée en polyligne et chaque rôle (poteau, main courante, lisse,
-panneau, barreau) est un bloc réparti par gdl_repartition. Par défaut, ce bloc est le composant GDL
+on fait de même : chaque rôle (poteau, main courante, lisse, panneau, barreau) est un bloc réparti le
+long de la courbe. Réglage « Sur une courbe » : « Suivre la courbe » cintre panneaux, lisses et blocs sur le
+tracé exact (gdl_garde_corps_courbe) ; « Facettes droites » découpe la courbe en polyligne et pose chaque
+élément droit (gdl_repartition), comme avant la 0.5.2. Par défaut, ce bloc est le composant GDL
 de la bibliothèque (Bibliothèque Objets 27 / 1.9 Garde-corps 27) exécuté avec son contexte d'hôte ;
 on peut le remplacer par n'importe quel bloc du modèle ou par une géométrie sélectionnée.
 L'ensemble forme un seul bloc, éditable comme les autres objets de Curiosity (commande Curiosity,
 objet sélectionné).
 
-La polyligne est stockée dans les paramètres de l'objet (clé « courbe », en mètres, relative au
-point d'insertion) : déplacer ou tourner le bloc déplace le garde-corps, modifier ses options
+Le tracé est stocké dans les paramètres de l'objet, en mètres, relatif au point d'insertion (« courbe » :
+la polyligne ; « courbe_exacte » : la courbe elle-même, None si c'est une polyligne) : déplacer ou tourner le bloc déplace le garde-corps, modifier ses options
 le reconstruit sur le même tracé.
 """
 from __future__ import division, print_function, absolute_import
@@ -27,6 +29,8 @@ import gdl_lib
 import gdl_scene
 import gdl_repartition as R
 import gdl_modulation as M
+import gdl_garde_corps_courbe as GC
+import garde_corps_plan as GP
 from gdl import hote
 
 ID = "GARDE-CORPS"
@@ -38,7 +42,8 @@ CATEGORIE = "Garde-corps"
 #     panneaux qui suivent la pente du tracé.
 # 3 : barreaux arrêtés sous la main courante (bosses du type Fonte).
 # 4 : bloc quelconque par rôle (gdl_ajuste_bloc) ; lisse en bloc cisaillée selon la pente.
-VERSION = "4"
+# 5 : panneaux, lisses, barreaux et blocs suivent la courbe (gdl_garde_corps_courbe).
+VERSION = "5"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -54,6 +59,7 @@ ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
 SOURCES = [("poteau", "Poteaux"), ("barreau", "Barreaux"), ("panneau", "Panneaux"),
            ("main_courante", "Main courante"), ("lisse", "Lisses intermédiaires")]
 ETIRER_Z, TEL_QUEL = "etirer", "tel_quel"
+SUIVRE, FACETTES = "suivre", "facettes"
 AUTRE = "gdl"  # onglet Variation : paramètre du composant GDL
 G = R.GDL
 
@@ -114,6 +120,10 @@ def _tabs():
             P("hauteur", "Hauteur du garde-corps", "length", 1.0, 0.3, 3.0),
             P("entraxe", "Écart maximal entre poteaux", "length", 1.5, 0.2, 10.0),
             P("poteaux_sommets", "Un poteau à chaque angle", "bool", 1),
+            P("sur_courbe", "Sur une courbe", "choice", SUIVRE,
+              options=[(SUIVRE, "Suivre la courbe"), (FACETTES, "Facettes droites")]),
+            P("aide_courbe", "Verre : un panneau cintré n'est pas le même produit qu'un panneau plan ; il se fabrique "
+              "sur mesure.", "title"),
         ]),
         ("Éléments", [_choix_source(r, lab, blocs) for r, lab in SOURCES] + [
             P("aide_bloc", AB.CONVENTION + ". Main courante ou lisse : la plus grande dimension (Z ou X) "
@@ -309,12 +319,15 @@ class _Pose(object):
         dom = self.courbe.Domain
         return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
 
-    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None, bloc=None):
+    def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None, bloc=None,
+              cintrage=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
         cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation.
         taille : dimensions GDL (A, B, ZZYZX) imposées à un objet Curiosity qui n'est pas un composant
         de garde-corps. bloc : bloc Rhino quelconque, fonction (boîte du bloc en mètres) -> transformation
-        vers le repère de l'élément (gdl_ajuste_bloc) ; prioritaire sur cellule."""
+        vers le repère de l'élément (gdl_ajuste_bloc) ; prioritaire sur cellule.
+        cintrage : gdl_garde_corps_courbe.Cintrage ; l'élément, droit dans son repère, est déformé sur la
+        courbe (xf est alors cintrage.pose). Lève GC.Echec si Rhino n'y arrive pas."""
         i = self.compte.get(role, 0)
         self.compte[role] = i + 1
         vals = {}
@@ -331,8 +344,14 @@ class _Pose(object):
             for n, v in taille.items():  # autre objet Curiosity : mis à la taille de sa place
                 param.setdefault(n, v)
         if self.gdl(source):
-            d = R.definition(self.doc, source, lambda nom: _run(nom, ctx, param),
-                             [cle, sorted(param.items())] if param else cle)
+            executer = lambda nom: _run(nom, ctx, param)
+            cle = [cle, sorted(param.items())] if param else cle
+            if cintrage is not None:
+                droit = executer
+                executer = lambda nom: cintrage.pieces(droit(nom))
+                cle = [cle, cintrage.cle]
+            d = R.definition(self.doc, source, executer, cle,
+                             GC.sans_isocurves if cintrage is not None else None)
             if d is not None:
                 if couleur:
                     d = M.teinter(self.doc, d, couleur)
@@ -341,10 +360,12 @@ class _Pose(object):
         d = R.definition(self.doc, source)
         if d is None:
             return
+        bb = _boite_m(d, self.k) if bloc is not None else None
+        if cintrage is not None and bb is not None:
+            d, bloc = cintrage.bloc(self.doc, d, bloc(bb), self.k), None   # déjà ajusté
         if couleur:
             d = M.teinter(self.doc, d, couleur)
         if bloc is not None:
-            bb = _boite_m(d, self.k)
             if bb is None:
                 return
             xf = rg.Transform.Multiply(xf, bloc(bb))
@@ -409,10 +430,39 @@ def _bloc_lisse(longueur, dessous):
 _dernier_message = [""]
 
 
+def trace(values, pts):
+    """Trace de la courbe à suivre, ou None : facettes droites, ou tracé fait de droites avec un poteau à chaque
+    angle (rien à cintrer)."""
+    if values.get("sur_courbe") != SUIVRE:
+        return None
+    sommets = bool(values.get("poteaux_sommets", 1))
+    if values.get("courbe_exacte"):
+        c = GC.lire(values["courbe_exacte"])
+    elif "courbe_exacte" in values:        # polyligne dessinée
+        c = None
+    else:                                  # posé avant la 0.5.2 : seul le découpage est connu
+        c = GC.approcher(pts)
+    if c is None:
+        angles = R.angles_vifs(pts)
+        if len(angles) == len(pts) - 2 and (sommets or not angles):
+            return None
+        c = rg.PolylineCurve(pts)
+    return GC.Trace(c, max(0.2, float(values.get("entraxe") or 1.5)), sommets)
+
+
 def build(values):
     pts = _points(values)
     if len(pts) < 2:
         return []
+    tr = trace(values, pts)
+    out = _build(values, pts, tr)
+    if out is None:                        # hauteur modulée : main courante d'un poteau à l'autre, donc facettes
+        out = _build(values, pts, None)
+    return out
+
+
+def _build(values, pts, tr):
+    """tr : gdl_garde_corps_courbe.Trace (suivre la courbe) ou None (facettes droites)."""
     doc = sc.doc
     h = float(values.get("hauteur") or 1.0)
     entraxe = max(0.2, float(values.get("entraxe") or 1.5))
@@ -421,7 +471,21 @@ def build(values):
     _ignores.clear()
     loi = M.loi(values, R.loi(lois(values)), _base(values))
     pose = _Pose(doc, out, pts, loi)
-    posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
+    if tr is not None:
+        pose.courbe, pose.L = tr.courbe, max(1e-9, tr.L)
+        posts = tr.poteaux()
+    else:
+        posts = R.le_long(pts, entraxe, sommets=bool(values.get("poteaux_sommets", 1)))
+    rates = []
+
+    def cintre(troncon, f):
+        """f(cintrage) pose un élément cintré sur le tronçon ; False si Rhino n'a pas pu (l'élément est posé droit)."""
+        try:
+            f(GC.Cintrage(troncon))
+            return True
+        except GC.Echec as ex:
+            rates.append("%s" % ex)
+            return False
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
     h0 = h
 
@@ -433,6 +497,8 @@ def build(values):
         return round(M.garde_fou("hauteur", float(v), HAUTEUR_MODULEE), 4)
     h_poteaux = dict(((round(p.X, 6), round(p.Y, 6)), hauteur(p, k)) for k, (p, _d) in enumerate(posts))
     variable = any(abs(v - h0) > 1e-9 for v in h_poteaux.values())
+    if variable and tr is not None:
+        return None
 
     def h_travee(a, b, t):
         """Hauteur sous la main courante, droite d'un poteau à l'autre (t de 0 en a à 1 en b)."""
@@ -449,8 +515,8 @@ def build(values):
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
                        (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer))
 
-    # Main courante et lisses. Composant GDL : une lisse continue sur toute la polyligne (angles
-    # raccordés). Bloc : un bloc par segment, étiré sur sa longueur.
+    # Main courante et lisses. Composant GDL : une lisse continue sur tout le tracé (angles raccordés).
+    # Bloc : un bloc par segment droit ou par portion courbe entre deux angles, étiré sur sa longueur.
     def lisse_bloc(src_, nom, a3, b3):
         """Bloc du modèle sur un tronçon a3 -> b3 (sa ligne) : étiré sur la longueur en plan, cisaillé
         selon la pente comme les panneaux. Sur une courbe, un bloc par segment du découpage."""
@@ -476,11 +542,29 @@ def build(values):
                 lisse_bloc(source, nom, rg.Point3d(*a), rg.Point3d(*b))
             return
         if pose.gdl(source):
+            if tr is not None and values.get("courbe_exacte", 1):   # vraie courbe : la section est balayée dessus
+                droite = hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], kind)
+                try:
+                    d = R.definition(doc, source, lambda nom_: GC.balayer(_run(nom_, droite), tr.courbe, z),
+                                     [nom, "balayée", GC.VERSION, kind, round(z, 4), values.get("courbe_exacte") or
+                                      values.get("courbe")], GC.sans_isocurves)
+                    if d is not None:
+                        out.append(R.reference(d, rg.Transform.Identity, pose.k))
+                        return
+                except GC.Echec as ex:
+                    rates.append("%s" % ex)
             q = [(p.X, p.Y, p.Z + z) for p in pts]
             pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
         dz = rg.Vector3d(0, 0, z)
+        if tr is not None:
+            for t in tr.portions():
+                if t.droit or not cintre(t, lambda f: pose.poser(
+                        nom, source, rg.Transform.Multiply(rg.Transform.Translation(dz), f.pose),
+                        bloc=_bloc_lisse(f.longueur, nom == "main courante"), cintrage=f)):
+                    lisse_bloc(source, nom, t.a + dz, t.b + dz)
+            return
         for a, b in zip(pts, pts[1:]):
             lisse_bloc(source, nom, a + dz, b + dz)
 
@@ -499,9 +583,25 @@ def build(values):
     # Panneaux et barreaux, travée par travée
     zb = float(values.get("panneau_bas") or 0.0)
     zh = h - float(values.get("panneau_retrait") or 0.0)
+    travees = [(t.a, t.b, t) for t in tr.troncons()] if tr is not None else \
+        [(a, b, None) for a, b in _travees(pts, posts)]
     src = source(values, "panneau")
     if R.nature(src)[0] and zh > zb:
-        for a, b in _travees(pts, posts):
+        def panneau_cintre(f, milieu):
+            """Le panneau droit, large comme la portion de courbe est longue, déformé sur elle."""
+            L = round(f.longueur, 4)
+            if pose.gdl(src):
+                composant = R.nature(src)[1] in COMPOSANTS
+                xf = f.pose if composant else rg.Transform.Multiply(rg.Transform.Translation(0, 0, zb), f.pose)
+                pose.poser("panneau", src, xf, hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu,
+                           taille={"A": L, "ZZYZX": zh - zb}, cintrage=f)
+            else:
+                pose.poser("panneau", src, rg.Transform.Multiply(rg.Transform.Translation(0, 0, zb), f.pose), p=milieu,
+                           bloc=_bloc_panneau(L, zh - zb, values.get("ajustement")), cintrage=f)
+        for a, b, t in travees:
+            if t is not None and not t.droit:
+                if t.s1 - t.s0 < 0.05 or cintre(t, lambda f: panneau_cintre(f, tr.point((t.s0 + t.s1) / 2.0)[0])):
+                    continue
             v = b - a
             L = round(math.hypot(v.X, v.Y), 3)
             if L < 0.05:
@@ -530,11 +630,13 @@ def build(values):
         # chapiteau) dépassait d'une main courante profilée et faisait une bosse à chaque barreau.
         hb = h - zbas - _epaisseur_mc(doc, src_mc, pose)
         if hb > 0.05:
-            for a, b in _travees(pts, posts):
+            for a, b, t in travees:
                 v = b - a
-                m = int(v.Length / esp)
+                # un barreau reste droit et vertical : sur une courbe, il est posé dessus et tourné selon elle
+                places = [tr.point(s) for s in GP.barreaux(t.s0, t.s1, esp)] if t is not None else None
+                m = len(places) if places is not None else int(v.Length / esp)
                 for j in range(1, m + 1):
-                    p = a + v * (j / (m + 1))
+                    p, v = places[j - 1] if places is not None else (a + v * (j / (m + 1)), v)
                     hbp = h_travee(a, b, j / (m + 1)) - zbas if variable else hb
                     if hbp <= 0.05:
                         continue
@@ -543,6 +645,9 @@ def build(values):
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp},
                                bloc=_bloc_debout(hbp, etirer))
     msg = M.message_bornes()
+    if rates:
+        msg = (msg + "\n" if msg else "") + "Garde-corps : %d élément(s) posé(s) droit(s), %s." % (
+            len(rates), " ; ".join(sorted(set(rates))))
     if _ignores:
         msg = (msg + "\n" if msg else "") + ("Modulation : %s des éléments ignoré(e)s dans un garde-corps ; "
                                               "la hauteur se module par la prise « Garde-corps · Hauteur »."
@@ -592,12 +697,33 @@ def apres_options(values, doc):
             if src is None:
                 return None
             values[role + "_src"] = src
+    if values.get("sur_courbe") == SUIVRE and "courbe_exacte" not in values:
+        retrouver_courbe(doc, values)
     return R.resoudre_selections(doc, values, ROLES)
 
 
+def retrouver_courbe(doc, values):
+    """Garde-corps posé avant la 0.5.2 et passé à « Suivre la courbe » : sa courbe, si elle est toujours dans le dessin
+    et inchangée, est relue. Sinon, la courbe lissée par les sommets du découpage sert (GC.approcher)."""
+    import gdl_lien
+    k = core.unit_factor(doc)
+    for obj, lien in gdl_lien.objets_lies(doc):
+        if obj.Attributes.GetUserString(core.USER_ID) != ID:
+            continue
+        if json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}").get("courbe") != values.get("courbe"):
+            continue
+        etat, crv = gdl_lien.etat(doc, obj, lien)
+        if etat == "ok":
+            pts = polyligne(crv, doc)
+            values["courbe_exacte"] = GC.decrire(crv, k, pts[0])
+            return
+
+
 def spec(preset=None):
+    """preset : type du sélecteur (nouvelle pose). Sans lui, la fiche sert à rouvrir un objet posé : un réglage absent
+    de l'objet y prend la valeur qui garde son aspect."""
     tabs = _tabs()
-    base = PRESETS.get(preset or "", {})
+    base = PRESETS.get(preset, {}) if preset else {"sur_courbe": FACETTES}
     for p in GENERAL + [q for _t, ps in tabs for q in ps]:
         if p.name in base:
             p.default = base[p.name]
@@ -654,10 +780,18 @@ def polyligne(crv, doc):
     return [(p.X / k, p.Y / k, p.Z / k) for p in pl]
 
 
-def creer(spec_):
+def _ranger_courbe(values, crv, pts, k):
+    """Tracé dans les réglages : sommets du découpage et courbe exacte, relatifs au premier point."""
+    o = pts[0]
+    values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+    values["courbe_exacte"] = GC.decrire(crv, k, o)
+
+
+def creer(spec_, cid=None, values=None):
+    """cid, values : courbe et réglages déjà connus (« Changer de type… »)."""
     doc = sc.doc
-    cid = rs.GetObject("Courbe du garde-corps (le garde-corps est posé sur la courbe)", rs.filter.curve,
-                       preselect=True)
+    cid = cid or rs.GetObject("Courbe du garde-corps (le garde-corps est posé sur la courbe)", rs.filter.curve,
+                              preselect=True)
     if not cid:
         return None
     crv = rs.coercecurve(cid)
@@ -666,8 +800,8 @@ def creer(spec_):
         rs.MessageBox("Courbe inutilisable pour un garde-corps.")
         return None
     o = pts[0]
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
-    values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    _ranger_courbe(values, crv, pts, core.unit_factor(doc))
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:
         return None
@@ -679,6 +813,28 @@ def creer(spec_):
     xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
+    import gdl_lien
+    gdl_lien.lier(doc, attr, cid)   # le garde-corps suit sa courbe quand on la modifie
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Views.Redraw()
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# Lien courbe -> garde-corps (rhino/gdl_lien.py)
+# ----------------------------------------------------------------------------
+def spec_lien(values):
+    return spec()
+
+
+def relire_courbe(doc, crv, values):
+    """Sommets du garde-corps recalculés d'après la courbe ; (values, origine). Refus si inutilisable."""
+    import gdl_lien
+    pts = polyligne(crv, doc)
+    if not pts or len(pts) < 2:
+        raise gdl_lien.Refus("courbe inutilisable pour un garde-corps (moins de deux points)")
+    o = pts[0]
+    values = dict(values)
+    k = core.unit_factor(doc)
+    _ranger_courbe(values, crv, pts, k)
+    return values, rg.Point3d(o[0] * k, o[1] * k, o[2] * k)

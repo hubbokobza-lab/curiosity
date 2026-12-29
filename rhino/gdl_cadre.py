@@ -994,14 +994,15 @@ def designer_rectangle(invite, sans_courbe=True):
     return None, r == Rhino.Input.GetResult.Nothing
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
     """Pose : rectangle sélectionné (ou désigné) -> format hors tout et position ; Entrée -> point au mur."""
     doc = sc.doc
     k = core.unit_factor(doc)
-    cid, ok = designer_rectangle("Rectangle du cadre (il donne le format et la position ; Entrée : poser par un point au mur)")
-    if not ok:
-        return None
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    if cid is None:
+        cid, ok = designer_rectangle("Rectangle du cadre (il donne le format et la position ; Entrée : poser par un point au mur)")
+        if not ok:
+            return None
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     plan = None
     if cid:
         plan, dims = rectangle(rs.coercecurve(cid), doc)
@@ -1108,7 +1109,7 @@ def remplacer(doc, obj, values, plan=None):
     return oid
 
 
-def modifier(oid):
+def modifier(oid, choisir_type=None):
     """Commande Curiosity, cadre sélectionné : suit son rectangle s'il a changé, puis rouvre les réglages."""
     doc = sc.doc
     obj = doc.Objects.FindId(oid) if not isinstance(oid, rdo.RhinoObject) else oid
@@ -1118,9 +1119,9 @@ def modifier(oid):
     values = core.defaults_of(s["tabs"], s["general"])
     values.update(json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
     plan, values = resynchroniser(doc, obj, values)
-    values = core.ask_options(s, values, doc)
-    if values is None or values == core.SWAP:
-        return None
+    s, values, remplace = core.options_ou_type(s, values, doc, choisir_type)
+    if values is None:
+        return remplace
     new_id = remplacer(doc, obj, values, plan)
     if new_id:
         rs.SelectObject(new_id)
