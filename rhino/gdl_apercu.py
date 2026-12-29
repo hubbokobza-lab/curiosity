@@ -31,6 +31,46 @@ _BLOCS = {}          # définition de bloc -> pièces, le temps de la session de
 # Géométrie : maillages et arêtes vives
 # ----------------------------------------------------------------------------
 ANGLE_VIF = 0.6     # radians (35 degrés) : au-delà, une arête n'est pas ombrée comme un arrondi
+TRAIT_MINI = 1.0 / 700      # trait plus court que cette part de la diagonale de l'objet : moins d'un demi-pixel, pas tracé
+
+
+def _maillage(b):
+    """Maillage d'aperçu d'un brep ; une face plane n'y est pas recoupée."""
+    p = rg.MeshingParameters.FastRenderMesh
+    p.SimplePlanes = True
+    m = rg.Mesh()
+    for x in rg.Mesh.CreateFromBrep(b, p) or []:
+        m.Append(x)
+    m.Unweld(ANGLE_VIF, True)
+    return m if m.Faces.Count else None
+
+
+def _aretes_brep(b):
+    """Arêtes d'un brep, sans celles qui séparent deux faces presque dans le prolongement l'une de l'autre (facettes d'un
+    rond, couture d'un cylindre) : elles sont ombrées comme un arrondi."""
+    return [l for e in b.Edges if not e.IsSmoothManifoldEdge(ANGLE_VIF) for l in _morceaux(e, 12)]
+
+
+def _ranger(lignes):
+    """Traits du plus long au plus court : ceux qui ne se verraient pas sont écartés d'un coup (_visibles)."""
+    return sorted(((l.Length, l) for l in lignes), key=lambda x: -x[0])
+
+
+def _agrandissement(xf):
+    return max(rg.Vector3d(xf[0, i], xf[1, i], xf[2, i]).Length for i in range(3))
+
+
+def _visibles(rangees, xf, mini):
+    """Traits placés par xf (None : déjà en place), sauf ceux de moins de mini une fois placés."""
+    out, k = [], 1.0 if xf is None else _agrandissement(xf)
+    for L, l in rangees:
+        if L * k < mini:
+            break
+        if xf is not None:
+            l = rg.Line(l.From, l.To)
+            l.Transform(xf)
+        out.append(l)
+    return out
 
 
 def aretes(m):
@@ -53,16 +93,21 @@ def _morceaux(c, n):
 
 def _pieces(geo, couleur):
     """[(maillage ou None, [lignes], couleur)] ; couleur None : celle de l'appelant."""
+    return [(m, _visibles(r, xf, 0.0), c) for m, r, xf, c in _posees(geo, couleur)]
+
+
+def _posees(geo, couleur):
+    """[(maillage en place ou None, traits rangés, placement des traits ou None, couleur)]"""
     if isinstance(geo, rg.InstanceReferenceGeometry):
         return _bloc(geo.ParentIdefId, geo.Xform, couleur)
+    return [(m, _ranger(ls), None, c) for m, ls, c in _seule(geo, couleur)]
+
+
+def _seule(geo, couleur):
     if isinstance(geo, rg.Extrusion):
         geo = geo.ToBrep()
     if isinstance(geo, rg.Brep):
-        m = rg.Mesh()
-        for x in rg.Mesh.CreateFromBrep(geo, rg.MeshingParameters.FastRenderMesh) or []:
-            m.Append(x)
-        m.Unweld(ANGLE_VIF, True)
-        return [(m if m.Faces.Count else None, [l for e in geo.Edges for l in _morceaux(e, 12)], couleur)]
+        return [(_maillage(geo), _aretes_brep(geo), couleur)]
     if isinstance(geo, rg.Mesh):
         m = geo.DuplicateMesh()
         vives = aretes(m)
@@ -74,6 +119,7 @@ def _pieces(geo, couleur):
 
 
 def _bloc(def_id, xf, couleur):
+    """Un bloc est maillé une fois ; ses pièces d'une même couleur sont réunies, et chaque occurrence les recopie."""
     cle = str(def_id)
     if cle not in _BLOCS:
         d, out = sc.doc.InstanceDefinitions.FindId(def_id), []
@@ -84,20 +130,35 @@ def _bloc(def_id, xf, couleur):
             if isinstance(o, rdo.InstanceObject):
                 out.extend(_bloc(o.InstanceDefinition.Id, o.InstanceXform, c))
             else:
-                out.extend(_pieces(o.Geometry, c))
-        _BLOCS[cle] = out
+                out.extend((m, _ranger(ls), None, c) for m, ls, c in _seule(o.Geometry, c))
+        _BLOCS[cle] = _reunir(out)
     out = []
-    for m, lignes, c in _BLOCS[cle]:
+    for m, rangees, c in _BLOCS[cle]:
         if m is not None:
             m = m.DuplicateMesh()
             m.Transform(xf)
-        q = []
-        for l in lignes:
-            l = rg.Line(l.From, l.To)
-            l.Transform(xf)
-            q.append(l)
-        out.append((m, q, c or couleur))
+        out.append((m, rangees, xf, c or couleur))
     return out
+
+
+def _reunir(posees):
+    par_couleur = {}
+    for m, rangees, xf, c in posees:
+        ms, ls = par_couleur.setdefault(c, ([], []))
+        if m is not None:
+            ms.append(m)
+        ls.extend(_visibles(rangees, xf, 0.0))
+    return [(_mis_bout_a_bout(ms), _ranger(ls), c) for c, (ms, ls) in par_couleur.items()]
+
+
+def _mis_bout_a_bout(maillages):
+    if not maillages:
+        return None
+    liste, m = List[rg.Mesh](), rg.Mesh()
+    for x in maillages:
+        liste.Add(x)
+    m.Append(liste)       # en une fois : bien plus rapide que l'un après l'autre
+    return m
 
 
 # ----------------------------------------------------------------------------
@@ -175,19 +236,23 @@ class ApercuPlein(ef.Panel):
 
     # -- interface commune avec PreviewView
     def set_geometry(self, items):
-        pieces, traits, lignes, boite = {}, List[rg.Line](), [], rg.BoundingBox.Empty
+        pieces, posees, traits, lignes, boite = {}, [], List[rg.Line](), [], rg.BoundingBox.Empty
         for geo, rgb, genre in items:
-            if geo is None or genre == "guide":
-                continue
-            for m, ls, c in _pieces(geo, tuple(int(x) for x in rgb[:3])):
-                if m is not None:
-                    pieces.setdefault(c, rg.Mesh()).Append(m)
-                    boite.Union(m.GetBoundingBox(True))
-                for l in ls:
-                    traits.Add(l)
-                    lignes.append(l)
+            if geo is not None and genre != "guide":
+                posees.extend(_posees(geo, tuple(int(x) for x in rgb[:3])))
+        for m, _r, _xf, c in posees:
+            if m is not None:
+                pieces.setdefault(c, []).append(m)
+                boite.Union(m.GetBoundingBox(True))
+        mini = boite.Diagonal.Length * TRAIT_MINI if boite.IsValid else 0.0
+        for m, rangees, xf, _c in posees:
+            for l in _visibles(rangees, xf, mini):
+                traits.Add(l)
+                lignes.append(l)
+                if m is None:
                     boite.Union(l.From)
                     boite.Union(l.To)
+        pieces = dict((c, _mis_bout_a_bout(ms)) for c, ms in pieces.items())
         premiere = not self.boite.IsValid
         self.pieces = [(m, rd.DisplayMaterial(sd.Color.FromArgb(*c))) for c, m in pieces.items()]
         self.traits, self.lines, self.boite = traits, lignes, boite

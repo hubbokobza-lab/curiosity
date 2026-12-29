@@ -43,6 +43,9 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
 - Pose plus rapide sur une courbe : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
 
+- **Pièces plus légères** : les ronds sont de vrais cylindres et non plus des polygones à 36 côtés, et les faces planes ne sont plus recoupées. Sur 4 m, la fonte ornée devrait passer de 1 278 000 à environ 46 000 faces, les barreaux de 56 000 à 3 000. Calculé, pas encore vérifié dans Rhino.
+- Aperçu des fenêtres d'options, pour tous les outils : les facettes d'un arrondi n'y sont plus dessinées une à une, ce qui l'allège. Pas encore vérifié dans Rhino.
+
 ### Garde-corps, corrigé
 - Sur une courbe, les barreaux s'alignaient sur la corde entre deux poteaux et sortaient de l'aplomb de la main courante.
 

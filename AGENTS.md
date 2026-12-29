@@ -59,7 +59,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 
 | Générateur | Module | Entrée | Note |
 |---|---|---|---|
-| Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py` | courbe | `docs/revue-garde-corps.md` |
+| Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py`, `garde_corps_pieces.py` (pièces allégées) | courbe | `docs/revue-garde-corps.md` |
 | Mur-rideau, boiseries | `gdl_mur_rideau.py` | surface ou mur | `docs/revue-mur-rideau.md` |
 | Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py`, `escalier_construction.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
@@ -141,7 +141,7 @@ python3 tools/test_emprise.py                    # et test_garde_corps, test_veg
 
 Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
-**Vitesse** : `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent.
+**Vitesse** : `tools/rhino_mesure_garde_corps_poids.py` pour le garde-corps (faces de rendu, fenêtre, aperçu) ; `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent.
 
 Les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écrivent un rapport. La commande `CuriosityDev` charge le code d'une branche choisie sans réinstaller le paquet.
 
