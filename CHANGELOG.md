@@ -43,6 +43,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Cuisine : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus. Pas encore mesuré dans Rhino.
 - `CuriosityDev` : le code lu sur un serveur est copié sur le poste, et les pièces d'Archicad installées sur le poste sont préférées à celles du serveur. La cuisine y gelait 15 à 20 s.
 - Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
+- Un onglet qui n'avait que des réglages avancés les montre directement, sans titre ni flèche : « Forme » et « Garnissage » de la banquette, « Variation » et « Finitions » du mur-rideau et des boiseries. Pas encore vérifié dans Rhino.
 
 ### Garde-corps, ajouté
 - **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.

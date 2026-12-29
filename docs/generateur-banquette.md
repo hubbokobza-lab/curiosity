@@ -22,8 +22,9 @@ aucun bloc n'est obligatoire.
 
 - **Réglages visibles** : motif courant, angle, début, fin, longueur du motif prédéfini, longueur
   du motif pour un bloc (0 : sa longueur), ajustement du bloc. Onglet « Blocs du dessin » : la
-  convention en une phrase et quatre boutons « Choisir un bloc… ». Tout le reste (cotes, garnissage,
-  couleurs, coussins posés, rayon, largeur du pan coupé) est en réglages avancés.
+  convention en une phrase et quatre boutons « Choisir un bloc… ». Rayon, largeur du pan coupé,
+  joues et accoudoirs sont en réglages avancés (dépliés). Cotes, garnissage, couleurs et coussins
+  posés ont leurs onglets, « Forme » et « Garnissage », sans groupe repliable.
 - **Convention d'un bloc** : origine au fond, côté mur ; X le long de la courbe, Y vers la salle, Z
   vers le haut. Bloc d'angle : origine à l'angle du mur, la banquette arrive le long de X et repart
   vers Y. Bloc de bout : dessiné pour la fin (il dépasse vers X), retourné au début.

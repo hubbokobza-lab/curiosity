@@ -41,9 +41,19 @@ class P(object):
 
 
 def avance(p):
-    """Marque un paramètre comme réglage avancé (groupe « Réglages avancés » de son onglet, déplié par défaut)."""
+    """Marque un paramètre comme réglage avancé (groupe « Réglages avancés » de son onglet, déplié par défaut ; pas de
+    groupe si l'onglet n'a aucun réglage de base : voir groupes)."""
     p.avance = True
     return p
+
+
+def groupes(params):
+    """(réglages montrés, réglages du groupe repliable) d'un onglet. Un groupe « Réglages avancés » n'a de sens que sous des
+    réglages de base : s'il n'y en a pas (des titres au plus), tout est montré directement, dans l'ordre déclaré."""
+    base = [p for p in params if not getattr(p, "avance", False)]
+    if all(p.kind == "title" for p in base):
+        return list(params), []
+    return base, [p for p in params if getattr(p, "avance", False)]
 
 
 def defaults_of(tabs, general):
@@ -268,8 +278,7 @@ class OptionsDialog(ef.Dialog[bool]):
 
     # -- construction des champs
     def _section(self, params):
-        base = [p for p in params if not getattr(p, "avance", False)]
-        plus = [p for p in params if getattr(p, "avance", False)]
+        base, plus = groupes(params)
         t = self._rangs(base)
         if plus:
             ex = ef.Expander()

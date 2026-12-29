@@ -185,7 +185,7 @@ def _designer_bloc(doc, role):
 
 def options_spec(comp, apercu=None, doc=None, preset=None):
     """Fenêtre d'options, comme les autres générateurs (gdl_fenetre). Peu de réglages visibles
-    (sens, tailles, décalage, marge) ; composants, finitions et variation dans les réglages avancés.
+    (sens, tailles, décalage, marge) ; composants dans les réglages avancés ; variation et finitions ont leur onglet.
     Les suites de tailles sont en unités du modèle."""
     import gdl_fenetre as F
     P, G, A = core.P, R.GDL, core.avance
@@ -246,7 +246,7 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         F.choix_bloc("fenetre", "Fenêtres (un rang)", lst(comp["Fenêtre"]), _vignette("fenetre"), "Aucune fenêtre", ""),
         P("fenetreRang", "Rang des fenêtres (1 = en bas)", "int", 2, 1, 200),
     ]]
-    variation = [A(x) for x in [
+    variation = [
         P("loi_role", "Élément qui varie", "choice", "",
           options=[("", "Aucune variation"), ("panneau", "Panneaux"), ("montant", "Montants"),
                    ("traverse", "Traverses"), ("bord", "Cadres de bord")]),
@@ -263,12 +263,12 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         (P("loi_y", "Point attracteur : hauteur", "length", 0.0, -1000.0, 1000.0)),
         (P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
         P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999),
-    ]]
-    finitions = [A(x) for x in [
+    ]
+    finitions = [
         P("largeur", "Largeur vue des cadres", "length", base.get("largeur", 0.06), 0.005, 0.5),
         P("profondeur", "Profondeur des cadres", "length", base.get("profondeur", 0.15), 0.005, 1.0),
         P("epaisseur", "Épaisseur des panneaux", "length", base.get("epaisseur", 0.028), 0.004, 0.3),
-    ]]
+    ]
     nom = preset or "Mur-rideau"
     return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
             "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
