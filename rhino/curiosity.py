@@ -983,7 +983,7 @@ def lire(objet):
     nom, var, s, vals = _outil_de(obj)
     noms = [p.name for p in _champs(s)]
     base = core.defaults_of(s["tabs"], s["general"])
-    base.update(vals)
+    base.update(s["reprise"](vals) if s.get("reprise") else vals)
     sup = []
     for c in SUPPORTS:
         t = obj.Attributes.GetUserString(c)

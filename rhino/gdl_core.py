@@ -832,7 +832,7 @@ def edit_object(spec, oid=None, choisir_type=None):
     id_initial = spec["id"]
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
-    base.update(cur)
+    base.update(spec["reprise"](cur) if spec.get("reprise") else cur)   # reprise : réglages d'un objet posé par une version antérieure
     while True:
         values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
         if values != SWAP:

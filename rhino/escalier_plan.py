@@ -25,7 +25,11 @@ FORMES = [
     ("courbe", "Sur une ligne de foulée (courbe Rhino)"),
     ("tremie", "Dans une trémie (rectangle Rhino)"),
 ]
+PERRON = "perron"                   # réglage de la fenêtre, pas une entrée du sélecteur
 GAUCHE, DROITE = "gauche", "droite"
+BALANCE, RAYONNANT = "balance", "rayonnant"
+TRACES = [(BALANCE, "Balancé : les marches se resserrent peu à peu (collet de 10 cm si possible)"),
+          (RAYONNANT, "Rayonnant : toutes partent du même angle (collet nul)")]
 
 
 def _add(a, b):
@@ -85,6 +89,13 @@ def calcul(v):
     n = max(2, int(v["nb_hauteurs"]))
     h = H / n
     forme = v.get("forme", DROIT)
+    if forme == PERRON:                 # la volée de face, puis le palier, qui est la dernière hauteur
+        m = volee((0.0, 0.0), (1.0, 0.0), n - 1, 1, W, g)
+        x, P = (n - 1) * g, max(v.get("long_palier", W), 0.1)
+        m.append(_marche(n, "palier", (x, 0.0), (x, -W), (x + P, 0.0), (x + P, -W)))
+        arrivee = ((x + P, 0.0), (x + P, -W))
+        return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m, "perron": True,
+                "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
     nb_bal = max(2, int(v.get("nb_balancees", 3)))
     tournant = forme in (PALIER, QUART, DEMI, QUART_BALANCE)
     # marches avant le palier ou le tournant
@@ -110,8 +121,8 @@ def calcul(v):
                          [(x1, 0.0)], [(x1, -W), (x1 + W, -W), (x1 + W, 0.0)]))
         m += volee((x1, 0.0), (0.0, 1.0), apres, i + 1, W, g)
     elif forme == QUART_BALANCE:
-        m += balancees((x1, 0.0), W, nb_bal, i)
-        m += volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
+        m = (_quart_balance(avant, n - 1, W, g) if v.get("trace_quart") == BALANCE else None) or \
+            m + balancees((x1, 0.0), W, nb_bal, i) + volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
     elif forme == DEMI:
         P = max(v.get("long_palier", W), 0.1)
         j = max(v.get("jour", 0.1), 0.0)
@@ -130,6 +141,21 @@ def calcul(v):
 
     return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
             "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+
+
+def _quart_balance(avant, N, W, g):
+    """Quart tournant balancé : girons égaux sur la foulée, au milieu ou à 50 cm du jour au-delà de 1 m de large, collets
+    qui se resserrent peu à peu vers l'angle (Compagnons du Devoir, t. 8, p. 253-260). None si la place manque."""
+    import escalier_tremie as et
+    f = min(W / 2.0, 0.50)
+    x = avant * g
+    y = N * g - x - math.pi * f / 2.0
+    if x < 0.30 or y < 0.30:
+        return None
+    try:
+        return et.balancer([(0.0, 0.0), (x, 0.0), (x, y)], [(0.0, -W), (x + W, -W), (x + W, y)], f, N)[0]
+    except et.Impossible:
+        return None
 
 
 def plan(v):
@@ -441,7 +467,9 @@ def alertes(v, res=None):
     regle : clé courte (« passage », « giron »...) ; texte : phrase à montrer."""
     r = regle(v.get("reglement", "libre"))
     res = res or plan(v)
-    h, g, W, marches = res["h"], res["giron"], res["largeur"], res["marches"]
+    import escalier_construction as ec
+    h, g, W, marches = res["h"], res["giron"], res["largeur"] - ec.emprise(v), res["marches"]
+    s = ec.retenue(v, res)
     out = []
 
     def dire(cle, nature, source, mesure, limite, texte):
@@ -451,6 +479,17 @@ def alertes(v, res=None):
     if not (BLONDEL[0] - TOL <= b <= BLONDEL[1] + TOL):
         dire("2h+g", r["blondel"] if r else CONSEIL, FIB if r else ART, b, BLONDEL[0] if b < BLONDEL[0] else BLONDEL[1],
              "le pas (2 hauteurs + 1 giron) fait %s, il doit rester entre 60 et 64" % _cm(b))
+    if res.get("perron"):
+        P = res["marches"][-1]
+        if not (0.13 - TOL <= h <= 0.15 + TOL):
+            dire("perron", CONSEIL, ec.LIVRE + ", p. 244", h, 0.13 if h < 0.13 else 0.15, "marches de perron de %s : 13 à 15 usuels" % _cm(h))
+        if not 3 <= res["n"] <= 15:
+            dire("perron", CONSEIL, ec.LIVRE + ", p. 244 et 353", res["n"], 15, "perron de %d marches : 3 à 15 usuelles" % res["n"])
+        if mesure_palier(P)[0] < 1.0 - TOL:
+            dire("palier", CONSEIL, ART, mesure_palier(P)[0], 1.0, "palier de %s : il faut pouvoir s'y tenir en ouvrant la porte" % _m(mesure_palier(P)[0]))
+        marches = marches[:-1]                           # le palier est l'arrivée, il ne commence pas une volée
+    if s in (ec.BETON, ec.CREMAILLERE) and v.get("ep_paillasse", 0.18) < 0.10 - TOL:
+        dire("paillasse", CONSEIL, ec.LIVRE + ", p. 262", v["ep_paillasse"], 0.10, "paillasse de %s : 10 cm au moins, 12 usuels" % _cm(v["ep_paillasse"]))
     if not r:
         k = min(volees_de(marches))
         if k < VOLEE_MINI:
@@ -514,10 +553,10 @@ def alertes(v, res=None):
         if W < r.get("l_texte", 0) - TOL:      # sous le minimum du texte lui-même
             n_, s_ = TEXTE, "%s : %s au moins ; %s : %s" % (TRAVAIL_LARGEUR, _cm(r["l_texte"]), _cm(pm), s_)
         dire("passage", n_, s_, W, pm, "passage trop étroit : %s entre murs, %s au moins" % (_cm(W), _cm(pm)))
-    if r.get("recouvre") and v.get("structure") == "limons" and not v.get("contremarches", 1) and v.get("nez", 0) < r["recouvre"] - TOL:
+    if r.get("recouvre") and s in ec.RAPPORTEES and not v.get("contremarches", 1) and v.get("nez", 0) < r["recouvre"] - TOL:
         dire("recouvrement", METIER, FIB, v.get("nez", 0), r["recouvre"],
              "sans contremarche, les marches doivent se recouvrir de %s : débord de %s" % (_cm(r["recouvre"]), _cm(v.get("nez", 0))))
-    if r["nez"] is not None and v.get("structure") == "limons" and v.get("nez", 0) > r["nez"] + TOL:
+    if r["nez"] is not None and s in ec.AVEC_NEZ and not res.get("perron") and v.get("nez", 0) > r["nez"] + TOL:
         dire("nez", src["nez"][0], src["nez"][1], v["nez"], r["nez"],
              "nez de marche trop débordant : %s, %s au plus" % (_cm(v["nez"]), _cm(r["nez"])))
     vol = volees_de(marches)
@@ -563,8 +602,8 @@ def dessous(v, h, g):
     pente = math.sqrt(1.0 + (h / max(g, 0.05)) ** 2)
     if v.get("structure") == "limons":
         return max(h, v.get("h_limon", 0.30) * pente - v.get("d_limon", 0.05)), max(v.get("ep_marche", 0.04), v.get("h_limon", 0.30))
-    e = v.get("ep_paillasse", 0.18)
-    return h + e * pente, e
+    import escalier_construction as ec
+    return ec.dessous(v, h, g)
 
 
 def _dans(P, x, y):
@@ -580,7 +619,8 @@ def echappee_propre(v, res, superpose=False):
     """(hauteur libre la plus faible, où) sous l'escalier lui-même, et sous le même escalier à l'étage du dessus s'il est
     superposé. (None, "") si rien ne passe au-dessus."""
     h, marches = res["h"], res["marches"]
-    em, ep_ = dessous(v, h, res["giron"])
+    import escalier_construction as ec
+    F = ec.fonds(v, res)
     P = [contour(m) for m in marches]
     B = [(min(p[0] for p in q), min(p[1] for p in q), max(p[0] for p in q), max(p[1] for p in q)) for q in P]
     mieux = (None, "")
@@ -591,7 +631,7 @@ def echappee_propre(v, res, superpose=False):
             a, b = _a_mi(mc["gauche"], u), _a_mi(mc["droite"], u)
             pts += [(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])) for t in (0.1, 0.5, 0.9)]
         for k, haut in enumerate(marches):
-            bas = haut["niveau"] * h - (ep_ if haut["type"] == "palier" else em)
+            bas = haut["niveau"] * h - F[k]
             for et, nom in ((0.0, "sous l'escalier lui-même"), (res["hauteur"], "sous l'escalier de l'étage du dessus")):
                 if (et and not superpose) or (not et and k <= i + 1) or bas + et <= z:
                     continue

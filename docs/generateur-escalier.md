@@ -8,7 +8,33 @@ Trois façons de poser, une seule fenêtre de résultat :
 
 Sur une courbe ou dans un rectangle, l'escalier suit : modifier la courbe le régénère.
 
-Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier.py` (pose, géométrie). Les deux premiers se testent sans Rhino : `python3 -B tools/test_escalier.py`.
+Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier.py` (pose, géométrie). Les trois premiers se testent sans Rhino : `python3 -B tools/test_escalier.py` et `python3 -B tools/test_escalier_construction.py`.
+
+## Construction
+
+Réglage « Construction », en tête de la fenêtre, pour toutes les formes. Source de méthode : Compagnons du Devoir, *La maçonnerie et la taille de pierre*, tome 8, chapitre « Les escaliers », p. 237 et suivantes ; principes et proportions seulement, dits ici avec nos mots.
+
+| Construction | Ce qui est dessiné | Réglages propres | Pages |
+|---|---|---|---|
+| Paillasse béton | dalle pliée, sous-face lissée sous les marches tournantes ; la sous-face d'une volée file jusqu'à celle du palier | épaisseur, d'équerre à la pente (10 cm au moins) | 262-263, 290-297 |
+| Béton sur crémaillères | une ou deux nervures découpées au profil des marches | nombre, largeur | 241, 339 |
+| Limons droits | deux limons minces, marches et contremarches | hauteur, épaisseur | |
+| Marches massives en pierre | un bloc par marche, qui recouvre le précédent ; dessous délardé, à ressauts, ou dalles en porte-à-faux | recouvrement, épaisseur, prise dans le mur | 265, 344-353, 360 |
+| Massif | marches en pierre sur une maçonnerie pleine jusqu'au sol | recouvrement | 264, 343, 358 |
+| Voûte sarrasine | voûte mince continue qui tourne avec l'escalier, droite en travers | épaisseur, débord côté jour | 272-273 |
+| Voûte algérienne | la même, haute côté jour, retombant vers le mur et plus encore dans les angles | retombées | 271-272 |
+| Voûte catalane | un demi-berceau par volée, le palier pris dans la voûte | épaisseur | 269-271 |
+| Vis sur voûte rampante | berceau rampant entre le noyau et le mur | cintre | 274-276, 346-347 |
+
+Les marches des voûtes et des crémaillères sont rapportées (marche, contremarche, nez) ; le vide entre elles et la voûte est rempli marche par marche. En bas, un socle plein descend au sol jusqu'à la naissance de la voûte.
+
+**Limon et rampe** (p. 241, 266-269, 314). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
+
+**Perron** (forme ; p. 244-245, 353-354) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
+
+**Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet sont grisés.
+
+**Tracé.** Le quart tournant balancé posé en un point est maintenant balancé (collets d'au moins 10 cm si la place le permet, girons égaux sur la foulée) au lieu de faire rayonner trois marches d'un même angle ; « Rayonnant » redonne l'ancien tracé. Les objets déjà posés ne changent pas.
 
 ## Dans une trémie
 
@@ -53,11 +79,13 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 
 ## Limites
 
-- Quart tournant balancé posé en un point : trois marches rayonnent du même angle, donc jamais conforme en ERP ni au travail (42 cm au mur) ; le résultat le dit. Prendre un palier, ou la pose en trémie.
+- Quart tournant « rayonnant » : toutes les marches tournantes partent du même angle, donc jamais conforme en ERP ni au travail (42 cm au mur) ; le résultat le dit.
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
 - Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.
-- Sous les marches tournantes, la paillasse est en gradins et non lissée.
+- Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'ouvrage la place à 50 cm du jour ; la distance se règle.
+- Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
+- Les marches s'arrêtent au nu du mur, sauf réglage « prise dans le mur » ; le mur lui-même n'est pas entaillé.
 - Dans l'angle de la cage, la règle des 42 cm est vérifiée sur l'arc ; la longueur de la marche contre le mur est signalée en conseil quand elle dépasse.
 - Pas de calcul de structure ni de garde-corps (outil Garde-corps). Désenfumage, nombre d'issues et bandes d'éveil ne sont pas contrôlés.
 - Le contrôle aide à dessiner ; il ne remplace pas la vérification du projet.
@@ -65,3 +93,5 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 ## Vérifié
 
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
+
+Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (43 cas, captures de dessus et de dessous).
