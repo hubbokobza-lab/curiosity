@@ -49,6 +49,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
+- `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
 
@@ -101,6 +102,12 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 
 Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle.
 
+**Changer de type.** « Changer de type… » est dans les options de tout objet posé (`gdl_type.py`), et le sélecteur n'y montre que ce qui est possible. Règle : un objet se change en tout ce qui se pose sur la même géométrie d'entrée (courbe, rectangle, surface, point) ; s'il a perdu la sienne, ou s'il a été tourné à part d'elle, seulement en un autre type du même outil. Pour un générateur nouveau :
+
+- `creer(spec, cid=None, values=None)` accepte l'entrée et des réglages déjà connus, au lieu de les demander ;
+- `gdl_type.OUTILS` reçoit son identifiant et son préfixe, `Changeur._essai` la question « cette entrée te convient-elle ? » (une fonction de refus du module, sans boîte de message), `Changeur._origine` le point où il pose son objet ;
+- s'il a son propre `modifier(oid, choisir_type=None)`, il ouvre ses options par `gdl_core.options_ou_type`.
+
 Il se branche dans `rhino/gdl.py` à **quatre endroits** : l'import, `_spec_du_choix`, la boucle de `_familles`, et la branche « objet sélectionné » de `main()`. Ce fichier est commun à toutes les branches : y regrouper ses lignes et n'y toucher qu'au minimum, c'est la première source de conflits à la fusion.
 
 ## 6. Règles de code
@@ -123,12 +130,13 @@ python3 -B tools/diag.py                         # régénère diag.html (--cach
 python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
+python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 tools/test_emprise.py                    # et test_vegetation, test_modulation, test_escalier, test_cuisine, test_banquette (160 s)
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
-Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
+Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
 Les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écrivent un rapport. La commande `CuriosityDev` charge le code d'une branche choisie sans réinstaller le paquet.
 

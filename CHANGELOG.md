@@ -8,6 +8,12 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.2 (non publiée)
+
+### Ajouté
+- **Changer de type** : le bouton « Changer de type… » est dans les options de tous les objets posés, sauf la fenêtre dans un mur (un seul type, dont la forme se règle dans ses options). Un objet se change en tout ce qui se pose sur la même géométrie : un garde-corps en moulure, en banquette ou en cuisine sur sa courbe, un cadre en un autre cadre sur son rectangle, un escalier droit en quart tournant, un meuble en un autre meuble ou en une plante. Le sélecteur ne montre que ce qui est possible.
+- Le nouvel objet garde la place, le calque et le lien à la courbe ; les dimensions changées à la main sont reprises quand elles existent dans le nouveau type. Annuler la fenêtre ne change rien.
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé

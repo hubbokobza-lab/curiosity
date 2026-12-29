@@ -1029,6 +1029,18 @@ def familles():
     return {CATEGORIE: {"Pieds": [(CATALOGUE[m]["nom"], PREFIX + m, None, "Essentiel", "Curiosity") for m in MODELES]}}
 
 
+def refus_contour(crv, doc):
+    """Raison pour laquelle des pieds ne peuvent pas se poser sous cette courbe, ou None."""
+    if crv is None or not crv.IsClosed:
+        return "la courbe doit être fermée (c'est l'emprise du dessous du meuble)."
+    ok, plan = crv.TryGetPlane(doc.ModelAbsoluteTolerance)
+    if not ok:
+        return "la courbe doit être plane."
+    if abs(plan.Normal.Z) < 0.999:
+        return "la courbe doit être horizontale (les pieds sont posés d'aplomb, vers le bas)."
+    return None
+
+
 def creer(spec_, cid=None, values=None, demander=True):
     """Pose un jeu de pieds sous une courbe fermée sélectionnée. cid, values, demander=False : pose
     sans dialogue (essais)."""
@@ -1043,15 +1055,7 @@ def creer(spec_, cid=None, values=None, demander=True):
     if not cid:
         return None
     crv = rs.coercecurve(cid)
-    refus = None
-    if crv is None or not crv.IsClosed:
-        refus = "la courbe doit être fermée (c'est l'emprise du dessous du meuble)."
-    else:
-        ok, plan = crv.TryGetPlane(doc.ModelAbsoluteTolerance)
-        if not ok:
-            refus = "la courbe doit être plane."
-        elif abs(plan.Normal.Z) < 0.999:
-            refus = "la courbe doit être horizontale (les pieds sont posés d'aplomb, vers le bas)."
+    refus = refus_contour(crv, doc)
     if refus:
         print("Pieds : " + refus)
         if demander:

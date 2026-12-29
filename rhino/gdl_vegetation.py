@@ -696,11 +696,11 @@ def _filtre():
     return f.point | f.curve | f.surface | f.polysurface | f.mesh | getattr(f, "extrusion", 0)
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
     """Nouvelle plantation : on choisit la géométrie existante (déjà sélectionnée, ou à désigner),
     puis les réglages."""
     doc = sc.doc
-    ids = rs.GetObjects("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces "
+    ids = [cid] if cid else rs.GetObjects("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces "
                         "(massif)", _filtre(), preselect=True)
     if not ids:
         print("Végétation : rien à planter. Tracez d'abord un point, une courbe ou une surface, puis relancez "
@@ -712,7 +712,7 @@ def creer(spec_):
     if not supports:
         return None
     o = _origine(supports)
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["supports"] = _deplacer(supports, o)
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:
@@ -720,7 +720,7 @@ def creer(spec_):
     return poser(doc, spec_, values, o, ids)
 
 
-def modifier(oid):
+def modifier(oid, choisir_type=None):
     """Plantation posée : rouvre ses réglages et la replante. Si ses points, courbes ou surfaces
     d'origine existent encore, elle les relit (une courbe modifiée est donc suivie)."""
     doc = sc.doc
@@ -746,9 +746,9 @@ def modifier(oid):
             xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     elif ids:
         print("Végétation : la géométrie d'origine n'existe plus ; la plantation garde son tracé.")
-    values = core.ask_options(spec_, base, doc)
-    if values is None or values == core.SWAP:
-        return None
+    spec_, values, remplacee = core.options_ou_type(spec_, base, doc, choisir_type)
+    if values is None:
+        return remplacee
     ancien = obj.InstanceDefinition
     idx, nom, bilan = definition(doc, spec_, values)
     if idx < 0:

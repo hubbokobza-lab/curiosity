@@ -686,9 +686,9 @@ def apres_options(values, doc):
     return values
 
 
-def creer(spec_):
+def creer(spec_, cid=None, values=None):
     doc = sc.doc
-    oid = rs.GetObject("Emprise : courbe fermée ou surface plane à remplir",
+    oid = cid or rs.GetObject("Emprise : courbe fermée ou surface plane à remplir",
                        rs.filter.curve | rs.filter.surface | rs.filter.polysurface, preselect=True)
     if not oid:
         return None
@@ -699,7 +699,7 @@ def creer(spec_):
     except E.Refus as ex:
         rs.MessageBox("Disposition impossible : %s" % ex, 0, "Disposition dans une emprise")
         return None
-    values = core.defaults_of(spec_["tabs"], spec_["general"])
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
     values["emprise"] = _relatif(pts, o)
     values["origine"] = [round(c, 6) for c in o]
     values["courbe_id"] = str(oid)
