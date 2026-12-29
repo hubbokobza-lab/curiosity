@@ -32,8 +32,8 @@ MEUBLES = [c for c in RANGEMENT[2][1] if c != SELECTION]
 FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables basses": u"Tables"}
 AILLEURS = {"MOBILIER2:chevet": u"Rangements"}
 
-COURBE, FERMEE, SURFACE, MUR, POINT, PLANTER, CADRE = (
-    u"le long d'une courbe", u"dans une courbe fermée", u"sur une surface", u"dans un mur en volume",
+COURBE, FERMEE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
+    u"le long d'une courbe", u"dans une courbe fermée", u"sur un rectangle", u"sur une surface", u"dans un mur en volume",
     u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
 
 # préfixe du choix -> (catégorie, façon de poser, phrase)
@@ -60,6 +60,7 @@ PRECISIONS = {
     u"MAIN:GDL_Escalier|quart_balance": (u"Quart tournant balancé", u"Deux volées à angle droit, marches balancées."),
     u"MAIN:GDL_Escalier|demi": (u"Demi-tournant à palier", u"Deux volées parallèles et un palier."),
     u"MAIN:GDL_Escalier|courbe": (u"Sur une courbe", u"L'escalier suit la ligne de foulée tracée du bas vers le haut."),
+    u"MAIN:GDL_Escalier|tremie": (u"Dans une trémie", u"Le rectangle est la trémie, à plat ; l'outil propose l'escalier le plus simple qui y tient."),
     u"MUR-RIDEAU:Boiseries": (u"Boiseries", u"Panneaux moulurés sur une surface, en lambris."),
     u"FENETRE:": (u"Fenêtre dans un mur", None),
     u"MOULURE:dessine": (u"Profil dessiné", u"Votre profil, dessiné dans Rhino, le long de la courbe."),
@@ -146,6 +147,8 @@ def entrees(fams, pieces=None, extra=None):
                         e["section"] = next(r for d, r in RUBRIQUES_MOULURE if choix.partition(u":")[2].startswith(d))
                     if choix.endswith(u"|courbe"):
                         e["pose"] = COURBE
+                    elif choix.endswith(u"|tremie"):
+                        e["pose"] = RECTANGLE
                 else:                                  # bibliothèque d'Archicad (CURIOSITY_ARCHICAD=1)
                     e["archicad"], e["image"] = True, None
                     e["nom"] = _u(fam) + (u" " + _u(t[0]) if t[0] else u"")

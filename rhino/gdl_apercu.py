@@ -217,7 +217,7 @@ class ApercuPlein(ef.Panel):
 
     def _ecarter(self, sender, e):
         if self._mien(e):
-            e.CullObject()
+            e.CullObject = True
 
     def _etendue(self, sender, e):
         if self._mien(e) and self.boite.IsValid:
