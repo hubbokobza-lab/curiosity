@@ -2,7 +2,7 @@
 
 Demande d'Hubert : ne plus placer les objets un par un (cadres au mur, vitrines, luminaires, végétation), avec **un seul outil commun**.
 
-On trace une courbe fermée, ou on prend une surface plane : c'est l'**emprise**. On lance Curiosity → Dispositions mobilier → **Disposition dans une emprise**, on choisit une variante, puis on désigne l'emprise. Curiosity la remplit.
+On trace une courbe fermée, ou on prend une surface plane : c'est l'**emprise**. On lance Curiosity ; chaque disposition est rangée avec ce qu'elle pose (cadres, tables, canapés, rangements, luminaires, végétation), en bas de la catégorie. On choisit, puis on désigne l'emprise. Curiosity la remplit.
 
 Le résultat est un seul objet Curiosity, fait d'instances de blocs.
 
@@ -294,7 +294,7 @@ Remplissage du mur 4 × 2,5 m :
 ## (d) Tests pour Hubert
 
 1. **Cadres au mur.**
-   - Gestes : dans une vue de face, tracer un rectangle de 4 × 2,5 m sur un mur. Lancer Curiosity → Dispositions mobilier → Disposition dans une emprise → « Cadres au mur ». Cliquer le rectangle.
+   - Gestes : dans une vue de face, tracer un rectangle de 4 × 2,5 m sur un mur. Lancer Curiosity → Cadres et tableaux → « Accrochage de cadres ». Cliquer le rectangle.
    - On doit voir : la fenêtre, avec l'aperçu de 8 tableaux environ centrés sur l'axe du mur.
    - Ensuite : changer « Tirage n° » de 1 à 2, puis à 3. On doit voir une autre suite de tailles. OK : les tableaux sont posés dos au mur, sans se toucher, dans le rectangle.
 2. **Stratégies.**
@@ -313,7 +313,7 @@ Remplissage du mur 4 × 2,5 m :
    - Gestes : lancer la disposition sur une courbe ouverte.
    - On doit voir : « La courbe n'est pas fermée… ». Puis, sur une disposition posée, Ctrl+Z (Cmd+Z) : elle doit disparaître en un pas.
 7. **Mobilier le long des murs.**
-   - Gestes : tracer au sol une pièce en L. Lancer Curiosity → Dispositions mobilier → Disposition dans une emprise → « Mobilier le long des murs ». Cliquer la courbe.
+   - Gestes : tracer au sol une pièce en L. Lancer Curiosity → Canapés → « Assises le long des murs ». Cliquer la courbe.
    - On doit voir : canapés et fauteuils dos aux murs, tournés vers la pièce, à leur taille, avec au moins 90 cm libres devant eux.
    - Ensuite : onglet Contour → Passage 1,5 m. Il y en a moins, surtout dans l'angle intérieur.
 8. **Groupes de tables.**

@@ -38,7 +38,6 @@ import gdl_mobilier_pieces
 
 PREFIX_ID = "DISPOSITION-"   # identifiant des objets posés : DISPOSITION-<type>
 PREFIX = "DISPOSITION:"      # choix du sélecteur
-CATEGORIE = "Dispositions mobilier"
 G = R.GDL
 AUTRE = "gdl"                # onglet Variation : paramètre du composant GDL
 

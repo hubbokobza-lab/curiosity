@@ -102,6 +102,8 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 
 Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle.
 
+**Rangement.** Une entrée va dans la catégorie de l'objet qu'on cherche, pas dans celle de l'outil qui la fabrique. Une disposition est rangée avec ce qu'elle pose (`gdl_catalogue.DISPOSITIONS`), après les objets seuls, sous le titre « Dispositions, pour remplir un contour » ; jamais dans une catégorie à elle.
+
 **Changer de type.** « Changer de type… » est dans les options de tout objet posé (`gdl_type.py`), et le sélecteur n'y montre que ce qui est possible. Règle : un objet se change en tout ce qui se pose sur la même géométrie d'entrée (courbe, rectangle, surface, point) ; s'il a perdu la sienne, ou s'il a été tourné à part d'elle, seulement en un autre type du même outil. Pour un générateur nouveau :
 
 - `creer(spec, cid=None, values=None)` accepte l'entrée et des réglages déjà connus, au lieu de les demander ;

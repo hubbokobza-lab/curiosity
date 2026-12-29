@@ -50,7 +50,7 @@ Ces outils remplacent ceux d'Archicad absents de Rhino. Le principe est toujours
 | Banquette | une courbe | banquette continue : motif courant, angle arrondi, biseauté ou vif, bouts nets ou en quart de tour |
 | Pieds de meuble | un contour fermé | un jeu de pieds sous le meuble |
 | Cuisine | une courbe | linéaire de meubles bas et hauts |
-| Dispositions | un point ou une emprise fermée | mobilier disposé (tables et chaises, salons) |
+| Dispositions, rangées avec ce qu'elles posent | une courbe fermée ou une surface plane | tables et chaises, salons, bibliothèques, luminaires, cadres, plantes |
 | Végétation | des points, des courbes ou une surface | arbres, arbustes, haies, massifs |
 | Cadres | un rectangle ou un point | cadres et accrochages |
 | Import IFC | un fichier `.ifc` (`CuriosityIFC`, Rhino 8 et 9) | un maillage par élément, rangé par classe, avec ses propriétés |

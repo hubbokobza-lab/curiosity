@@ -14,6 +14,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Changer de type** : le bouton « Changer de type… » est dans les options de tous les objets posés, sauf la fenêtre dans un mur (un seul type, dont la forme se règle dans ses options). Un objet se change en tout ce qui se pose sur la même géométrie : un garde-corps en moulure, en banquette ou en cuisine sur sa courbe, un cadre en un autre cadre sur son rectangle, un escalier droit en quart tournant, un meuble en un autre meuble ou en une plante. Le sélecteur ne montre que ce qui est possible.
 - Le nouvel objet garde la place, le calque et le lien à la courbe ; les dimensions changées à la main sont reprises quand elles existent dans le nouveau type. Annuler la fenêtre ne change rien.
 
+### Modifié
+- **Sélecteur mieux rangé** : la catégorie « Dispositions » disparaît. Chaque disposition est avec ce qu'elle pose, après les objets seuls : semis de plantes avec la végétation, accrochage avec les cadres, tables avec leurs chaises avec les tables, salons et assises le long des murs avec les canapés, bibliothèques en rangées avec les rangements, luminaires sur trame avec les luminaires.
+- Boiseries avec les moulures, pieds de meuble avec le mobilier, chevet avec les lits, console avec les tables et bureaux.
+
 ## Plugin 0.5.1 (2026-12-29)
 
 ### Corrigé

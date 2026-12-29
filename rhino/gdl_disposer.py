@@ -35,7 +35,6 @@ import gdl_emprise as E
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
-CATEGORIE = "Dispositions mobilier"
 FAMILLE = "Disposition dans une emprise"
 ROLE = "disposition"            # rôle des réglages du générateur dans la modulation
 GEN = "gen:"
@@ -766,5 +765,10 @@ def spec(preset=None):
 
 
 def familles():
-    """Entrée du sélecteur (catégorie Dispositions mobilier), une variante par usage."""
-    return {CATEGORIE: {FAMILLE: [(lab, PREFIX + v, None, "Essentiel", "Curiosity") for v, lab in VARIANTES]}}
+    """Entrées du sélecteur, une par usage, chacune dans la catégorie de ce qu'elle pose (gdl_catalogue.DISPOSITIONS)."""
+    import gdl_catalogue
+    out = {}
+    for v, lab in VARIANTES:
+        out.setdefault(gdl_catalogue.DISPOSITIONS[v], {}).setdefault(FAMILLE, []).append(
+            (lab, PREFIX + v, None, "Essentiel", "Curiosity"))
+    return out
