@@ -53,6 +53,7 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 
 ## Limites
 
+- Quart tournant balancé posé en un point : trois marches rayonnent du même angle, donc jamais conforme en ERP ni au travail (42 cm au mur) ; le résultat le dit. Prendre un palier, ou la pose en trémie.
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
 - Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.

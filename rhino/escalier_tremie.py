@@ -485,10 +485,13 @@ def _foulee(E, v):
 
 
 def note(E):
-    """Tri : ce qui passe d'abord, puis le moins de conseils, de hauteurs, le type le plus simple ; sinon le moins en défaut."""
+    """Tri : ce qui passe d'abord, puis le moins de conseils, de hauteurs, le type le plus simple, le collet le
+    moins étroit, le passage le plus large ; sinon le moins en défaut."""
     dur = [x for x in E["alertes"] if x["nature"] in ep.BLOQUANTES]
     ampleur = sum(abs(x["mesure"] - x["limite"]) / (x["limite"] or 1.0) for x in dur)
-    return (not E["passe"], round(ampleur, 4), len(dur), len(E["alertes"]) - len(dur), E["n"], ORDRE.index(E["type_tremie"]), -E["largeur"])
+    collet = sum(x["limite"] - x["mesure"] for x in E["alertes"] if x["regle"] == "collet")
+    return (not E["passe"], round(ampleur, 4), len(dur), len(E["alertes"]) - len(dur), E["n"], ORDRE.index(E["type_tremie"]),
+            round(collet, 4), -E["largeur"])
 
 
 def dessiner(typ, v, a=None, b=None):

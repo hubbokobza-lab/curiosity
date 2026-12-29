@@ -112,6 +112,7 @@ def regles():
     dire(0.28 <= (0.15 + d) * math.radians(18) < 0.29, "cage type de la plaquette")
     E, x = et._un(et.HELICE, dict(tremie_a=2.80, tremie_b=2.80, hauteur=2.72, reglement="collectif"))
     dire(E is not None and E["passe"], "hélice dans la cage type de la plaquette : %s" % x)
+    dire(E is not None and E["fut_rayon"] >= 0.15 and E["largeur"] >= 1.10, "noyau trop fin dans la cage type : %s" % (E and E["fut_rayon"]))
     # échappée et trémie à prévoir : droit, 16 hauteurs de 17,5 : (2,80 - 0,20 - 2,00) / 0,175 = 3 marches sous le plancher
     v = droit(hauteur=2.80, nb_hauteurs=16, giron=0.25, reglement="individuel")
     k, a, b = ep.tremie_a_prevoir(ep.plan(v), 0.20)
