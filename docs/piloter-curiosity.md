@@ -91,6 +91,8 @@ ids = curiosity.modifier(ids[0], largeur_motif=0.15)
 # Escalier : un point et une direction, ou une ligne de foulée tracée du bas vers le haut
 ids = curiosity.poser("escalier:quart", pt(0, 25), direction=0, hauteur=2.7)
 ids = curiosity.poser("escalier:courbe", ligne((8, 25), (11, 25), (11, 28)))
+# ou un rectangle : la trémie. type_tremie="auto" garde le type le plus simple qui tient
+ids = curiosity.poser("escalier:tremie", ligne((14, 25), (16.6, 25), (16.6, 27), (14, 27), (14, 25)), hauteur=2.8, reglement="individuel")
 ids = curiosity.modifier(ids[0], largeur=1.0)
 
 # Fenêtre dans un mur : (mur en volume fermé, point sur sa face extérieure). Le mur est percé

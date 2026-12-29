@@ -4,8 +4,9 @@ Escalier : objet paramétrique de Curiosity (catégorie Escaliers du sélecteur)
 
 La bibliothèque Archicad n'a pas d'escalier complet : l'outil Escalier assemble des composants
 (marche, contremarche, limon...) en leur passant sa géométrie. Ici, le plan des marches est calculé
-par escalier_plan.py (hauteur à monter, largeur, giron, Blondel, forme) et la géométrie est
-construite directement avec RhinoCommon : paillasse béton, ou limons, marches et contremarches.
+par escalier_plan.py (hauteur à monter, largeur, giron, Blondel, forme) ou escalier_tremie.py (dans un
+rectangle) et la géométrie est construite directement avec RhinoCommon : paillasse béton, ou limons,
+marches et contremarches. Règles, sources et limites : docs/generateur-escalier.md.
 Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'escalier).
 """
 from __future__ import division, print_function, absolute_import
@@ -15,14 +16,48 @@ import gdl_catalogue
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
-(getattr(importlib, "reload", None) or reload)(ep)  # noqa: F821 (IronPython 2.7) : suit les modifications
+import escalier_tremie as et
+for _m in (ep, et):
+    (getattr(importlib, "reload", None) or reload)(_m)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
 pt = rg.Point3d
 BETON, LIMONS = "beton", "limons"
 
-FORMES_TYPES = [f for f in ep.FORMES if f[0] != ep.COURBE]   # la courbe a sa propre fenêtre
-LIMITES = ("Non traités : paliers aux angles de la ligne de foulée (les tournants sont balancés), "
-           "hauteur d'échappée (à vérifier sous la trémie)")
+FORMES_TYPES = [f for f in ep.FORMES if f[0] not in (ep.COURBE, ep.TREMIE)]   # la courbe et la trémie ont leur fenêtre
+LIMITES = ("Non traités : palier au milieu d'une ligne de foulée (les tournants sont balancés), forme du plancher "
+           "d'arrivée, calcul de structure")
+
+
+def _texte(nom, libelle, lignes):
+    """Texte calculé, sur toute la largeur de la fenêtre et sur plusieurs lignes ; ne se saisit pas."""
+    def fabrique(_dlg, _p, v):
+        import Eto.Forms as ef
+        import Eto.Drawing as ed
+
+        class Texte(ef.Panel):
+            def definir(self, v):
+                if self.zone.Text != (v or ""):
+                    self.zone.Text = v or ""
+
+            def valeur(self):
+                return None        # affichage seul
+
+        c = Texte()
+        c.zone = ef.TextArea()
+        c.zone.ReadOnly = True
+        c.zone.Wrap = True
+        c.zone.Size = ed.Size(460, 17 * lignes + 8)
+        c.Content = c.zone
+        c.definir(v)
+        return c
+    p = P(nom, libelle, "widget", "", options=fabrique)
+    p.pleine_ligne = True
+    return p
+
+
+VERIF = _texte("verif", "Résultat (calculé)", 6)
+DALLE = P("dalle", "Épaisseur du plancher d'arrivée", "length", 0.20, 0.0, 1.0)
+MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.MESURE_DEFAUT, options=ep.MESURES))
 
 GENERAL = [
     P("forme", "Forme", "choice", ep.DROIT, options=FORMES_TYPES),
@@ -34,7 +69,7 @@ GENERAL = [
     P("giron", "Giron", "length", 0.28, 0.15, 0.45),
     P("reglement", "Règlement", "choice", "collectif", options=[(k, lab) for k, lab, _r in ep.REGLES]),
     P("blondel", "Giron selon Blondel (2h + g = 63 cm)", "bool", 0),
-    P("verif", "Résultat (calculé)", "string", ""),
+    VERIF,
 ]
 
 TABS = [
@@ -43,6 +78,8 @@ TABS = [
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
         P("jour", "Jour (demi-tournant)", "length", 0.10, 0.0, 2.0),
         P("nb_balancees", "Marches balancées (quart tournant)", "int", 3, 2, 8),
+        DALLE,
+        MESURE,
     ]),
     ("Structure", [
         P("structure", "Structure", "choice", BETON,
@@ -71,6 +108,8 @@ TABS = [
 
 def constrain(v, changed=""):
     """Hauteur de marche et nombre de hauteurs se répondent ; giron de Blondel ; valeurs calculées."""
+    if v.get("forme") == ep.TREMIE:
+        return _constrain_tremie(v, changed)
     H = max(float(v["hauteur"]), 0.3)
     v["hauteur"] = H
     r = ep.regle(v.get("reglement", "libre"))
@@ -78,6 +117,8 @@ def constrain(v, changed=""):
     if courbe:
         L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
         v["longueur_foulee"] = round(L, 4)
+    if changed == "reglement":
+        ep.adapter(v, courbe)
     if changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
@@ -106,29 +147,102 @@ def constrain(v, changed=""):
     if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
         v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
         return v
+    if v.get("forme") != ep.DROIT and not courbe:
+        reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
+        k = int(v["nb_avant"])
+        if k and v.get("forme") != ep.QUART_BALANCE and reste >= 2 * ep.VOLEE_MINI:   # 3 marches de suite de chaque côté du palier
+            k = max(ep.VOLEE_MINI, min(k, reste - ep.VOLEE_MINI))
+        v["nb_avant"] = max(0, min(k, reste))
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    if v.get("forme") != ep.DROIT and not courbe:
-        reste = n - 1 - (int(v["nb_balancees"]) if v.get("forme") == ep.QUART_BALANCE else 1)
-        v["nb_avant"] = max(0, min(int(v["nb_avant"]), reste))
-    ecarts = ep.controle(v, res)
-    cm = lambda x: ("%.1f" % (x * 100)).replace(".", ",")
-    chiffres = "%d hauteurs de %s cm, giron %s cm, 2h + g = %s cm" % (n, cm(h), cm(v["giron"]), cm(v["info_blondel"]))
+    plus = ["Foulée de %s." % ep._m(L)] if courbe else []
+    dalle = float(v.get("dalle", 0.20))
+    k, a, b = ep.tremie_a_prevoir(res, dalle)
+    if a > 0:
+        plus.append("Trémie à prévoir : %s x %s pour garder 2,00 m sous le plancher (marches qui passent dessous : %d)." % (ep._m(a), ep._m(b), k))
+    ecarts = ep.alertes(v, res)
     if courbe:
-        chiffres += ", foulée %s m" % ("%.2f" % L).replace(".", ",")
-    if not r and not (0.60 - ep.TOL <= v["info_blondel"] <= 0.64 + ep.TOL):
-        ecarts.append("pente hors de la règle de Blondel (2h + g = %s cm, 60 à 64 cm)" % cm(v["info_blondel"]))
-    if ecarts:
-        etat = "À revoir : " + " ; ".join(ecarts)
+        e, ou = ep.echappee_propre(v, res)
+        if e is not None and e < ep.ECHAPPEE - ep.TOL:
+            ecarts.append({"nature": ep.METIER if r else ep.CONSEIL, "source": ep.FIB,
+                           "texte": "on se cogne la tête %s : %s libres, 2,00 m au moins" % (ou, ep._m(e))})
+    v["verif"] = _resultat(v, res, ecarts, plus)
+    return v
+
+
+def _resultat(v, res, ecarts, plus=()):
+    """Texte de la fenêtre : les chiffres, puis conforme ou la règle en cause et sa source, puis les conseils."""
+    out = ["%d hauteurs de %s, giron %s, 2h + g = %s, passage %s."
+           % (res["n"], ep._cm(res["h"]), ep._cm(res["giron"]), ep._cm(2 * res["h"] + res["giron"]), ep._cm(res["largeur"]))]
+    dur = [x for x in ecarts if x["nature"] in ep.BLOQUANTES]
+    doux = [x for x in ecarts if x["nature"] not in ep.BLOQUANTES]
+    lab = [l for k, l, x in ep.REGLES if k == v.get("reglement") and x]
+    if dur:
+        out += ["À revoir : %s (%s)." % (x["texte"], x["source"]) for x in dur]
     else:
-        lab = [l for k, l, _r in ep.REGLES if k == v.get("reglement")]
-        etat = ("Conforme : " + lab[0].lower()) if r and lab else "Aucun contrôle du règlement"
-    v["verif"] = chiffres + ". " + etat + ". Échappée non vérifiée."
+        out.append("Conforme aux règles contrôlées : %s." % lab[0] if lab else "Aucun contrôle du règlement.")
+    out += ["Conseil : %s." % x["texte"] for x in doux]
+    return "\n".join(out + list(plus))
+
+
+def _constrain_tremie(v, changed=""):
+    """Escalier dans une trémie : type, marches et passage proposés, sauf ceux que l'utilisateur a fixés."""
+    for nom, auto in (("nb_hauteurs", "nb_auto"), ("largeur", "largeur_auto")):
+        propose = v.get("_propose_" + nom)            # valeur proposée au dernier calcul : autre chose vient de l'utilisateur
+        if changed == nom or (changed != auto and v.get(auto, 1) and propose is not None and abs(v[nom] - propose) > 6e-4):
+            v[auto] = 0
+    v["_bloque"] = v["verif"] = v["bilan"] = ""
+    if not v.get("_tremie"):
+        v["_bloque"] = "désignez d'abord le rectangle de la trémie"
+    elif v["hauteur"] <= v.get("dalle", 0.20):
+        v["_bloque"] = "la hauteur à franchir doit dépasser l'épaisseur du plancher"
+    if v["_bloque"]:
+        v["verif"] = "IMPOSSIBLE : %s." % v["_bloque"]
+        return v
+    v["tremie_a"], v["tremie_b"] = v["_tremie"]
+    taille = "Trémie de %s x %s." % (ep._m(v["tremie_a"]), ep._m(v["tremie_b"]))
+    v["bilan"] = et.bilan(v)
+    try:
+        res = ep.plan(v)
+    except et.Impossible as ex:
+        v["_bloque"] = str(ex)
+        cage = " " + et.phrase_cage(v["type_tremie"], v) + "." if v.get("type_tremie", et.AUTO) != et.AUTO else ""
+        v["verif"] = "%s\nIMPOSSIBLE : %s.%s" % (taille, v["_bloque"], cage)
+        return v
+    v["nb_hauteurs"], v["h_marche"], v["giron"] = res["n"], round(res["h"], 5), round(res["giron"], 4)
+    v["largeur"] = round(res["largeur"], 4)
+    v["type_retenu"] = res["type_tremie"]
+    v["_propose_nb_hauteurs"] = res["n"] if v.get("nb_auto", 1) else None
+    v["_propose_largeur"] = v["largeur"] if v.get("largeur_auto", 1) else None
+    dehors = [x["texte"] for x in res["alertes"] if x["nature"] == ep.PLACE]
+    if dehors:                                        # un escalier qui traverse le mur de la cage n'est pas posé
+        v["_bloque"] = "%s : %s" % (et.NOM[res["type_tremie"]].lower(), dehors[0])
+        v["verif"] = "%s\nIMPOSSIBLE : %s. %s." % (taille, v["_bloque"], et.phrase_cage(res["type_tremie"], v))
+        return v
+    plus = [] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."]
+    v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, res["alertes"], plus))
     return v
 
 
 # -- Géométrie ---------------------------------------------------------------------
+def _sans_alignes(poly):
+    """Retire les sommets alignés avec leurs voisins, y compris les allers-retours (pointe d'aire nulle
+    au pivot d'un U sans jour) : sinon l'extrusion donne un solide ouvert."""
+    pts = list(poly)
+    change = True
+    while change and len(pts) > 3:
+        change = False
+        for i in range(len(pts)):
+            a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+            cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+            if abs(cr) < 1e-9 or ep._dist(a, b) < 1e-5:
+                pts.pop(i)
+                change = True
+                break
+    return pts
+
+
 def _prisme(poly2, z0, z1):
     """Prisme vertical d'un contour plan [(x, y)] entre z0 et z1."""
     propre = []
@@ -137,7 +251,7 @@ def _prisme(poly2, z0, z1):
             propre.append(p)
     if len(propre) > 1 and ep._dist(propre[0], propre[-1]) <= 1e-5:
         propre.pop()
-    poly2 = propre
+    poly2 = _sans_alignes(propre)
     if z1 - z0 < 1e-6 or len(poly2) < 3:
         return None
     return core.prism([pt(p[0], p[1], z0) for p in poly2], rg.Vector3d(0, 0, z1 - z0))
@@ -185,7 +299,7 @@ def _volees(marches):
 
 def _beton(r, v, col):
     """Paillasse : une dalle pliée par volée (profil extrudé), les paliers et balancées en blocs."""
-    h, g, W = r["h"], r["giron"], r["largeur"]
+    h, g = r["h"], r["giron"]
     e = v["ep_paillasse"]
     a = math.atan2(h, g)
     E = e / math.cos(a)
@@ -193,7 +307,7 @@ def _beton(r, v, col):
     for vol in _volees(r["marches"]):
         m = len(vol)
         d, _l = _unit(vol[0]["av_g"], vol[0]["ar_g"])
-        w, _l = _unit(vol[0]["av_g"], vol[0]["av_d"])
+        w, W = _unit(vol[0]["av_g"], vol[0]["av_d"])
         zb = (vol[0]["niveau"] - 1) * h
         top = vol[-1]["niveau"] * h
         prof = [(0.0, zb)]
@@ -267,8 +381,8 @@ def _cote(r, cote, avance=0.05):
     return pts
 
 
-def _limon(pts, interieur, v, col):
-    """Limon le long d'un côté : un prisme par tronçon droit de pente constante."""
+def _limon(pts, cote, v, col):
+    """Limon le long d'un côté (vers l'intérieur) : un prisme par tronçon droit de pente constante."""
     c, D, el = v["d_limon"], v["h_limon"], v["ep_limon"]
     # tronçons : regroupe les segments alignés et de même pente
     seg = []
@@ -296,9 +410,7 @@ def _limon(pts, interieur, v, col):
         prof = _clip_bas(prof)
         if len(prof) < 3:
             continue
-        w = (-d[1], d[0])
-        if w[0] * interieur[0] + w[1] * interieur[1] < 0:
-            w = (d[1], -d[0])
+        w = (d[1], -d[0]) if cote == "gauche" else (-d[1], d[0])
         out.append((_profil(a, d, w, prof, el), col, "solid"))
     return out
 
@@ -333,10 +445,7 @@ def _limons(r, v, cm, cs):
         pts = _cote(r, cote, v["nez"] + 0.02)
         if len(pts) < 2:
             continue
-        # l'intérieur est vers le centre de la première marche
-        mc = marches[0]
-        c = ep.centre(ep.contour(mc))
-        out += _limon(pts, (c[0] - pts[1][0], c[1] - pts[1][1]), v, cs)
+        out += _limon(pts, cote, v, cs)
         # pivot (côté réduit à un point sur plusieurs marches) : poteau, ou noyau
         vus = {}
         for p in pts:
@@ -367,9 +476,14 @@ def _fleche(r):
 
 
 def build(v):
+    if v.get("forme") == ep.TREMIE:
+        return _build_tremie(v)
     if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
         return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
-    r = ep.plan(v)
+    return _pieces(v, ep.plan(v))
+
+
+def _pieces(v, r):
     cm, cs = v["c_marches"], v["c_structure"]
     if v.get("structure") == LIMONS:
         out = _limons(r, v, cm, cs)
@@ -380,10 +494,38 @@ def build(v):
     return out
 
 
+def _cadre_tremie(v):
+    a, b = v.get("_tremie") or (1.0, 1.0)
+    return (rg.Polyline([pt(0, 0, 0), pt(a, 0, 0), pt(a, b, 0), pt(0, b, 0), pt(0, 0, 0)]).ToNurbsCurve(), None, "guide")
+
+
+def _build_tremie(v, apercu=False):
+    """Escalier, et le noyau ou le fût qu'il entoure, tournés comme le rectangle désigné."""
+    if v.get("_bloque") or not v.get("_tremie"):
+        out = [_cadre_tremie(v)]                  # impossible : seulement la trémie
+    else:
+        r = ep.plan(v)
+        out = _pieces(v, r)
+        if r.get("noyau"):
+            out.append((_prisme(r["noyau"], 0.0, r["hauteur"]), v["c_structure"], "solid"))
+        if r.get("fut"):
+            x, y, rayon = r["fut"]
+            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "solid"))
+        if apercu:
+            out.append(_cadre_tremie(v))
+    t = rg.Transform.Rotation(v.get("_angle", 0.0), rg.Vector3d.ZAxis, rg.Point3d.Origin)
+    if v.get("niveau_rect") == HAUT and not apercu:
+        t = rg.Transform.Translation(0, 0, -v["hauteur"]) * t
+    for g, _c, _k in out:
+        if g is not None:
+            g.Transform(t)
+    return out
+
+
 META = {
     "author": "Curiosity (Bouchaud Architectes)",
     "licence": "Voir LICENCE.md",
-    "keywords": "escalier, volée, palier, Blondel",
+    "keywords": "escalier, volée, palier, Blondel, trémie, hélicoïdal",
     "comment": "Escalier calculé : hauteur à monter, giron, Blondel. Garde-corps à poser à part.",
     "source": "Générateur Curiosity (composants de l'outil Escalier d'Archicad non utilisés)",
 }
@@ -410,6 +552,8 @@ def spec_variante(forme):
     """SPEC dont la forme par défaut est forme (variantes du sélecteur, « Changer de type »)."""
     if forme == ep.COURBE:
         return spec_courbe()
+    if forme == ep.TREMIE:
+        return spec_tremie()
     s = dict(SPEC)
     s["general"] = [P(p.name, p.label, p.kind, forme, p.lo, p.hi, p.options) if p.name == "forme" else p
                     for p in GENERAL]
@@ -427,6 +571,8 @@ TAB_FOULEE = ("Ligne de foulée", [
         P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
         P("giron_min", "Giron minimal côté jour (balancement)", "length", 0.10, 0.03, 0.30),
         P("nb_balancement", "Marches balancées de part et d'autre d'un tournant", "int", 4, 1, 20),
+        DALLE,
+        MESURE,
         P("t_limites", LIMITES, "title"),
     ])
 TABS_COURBE = [TAB_FOULEE] + [t for t in TABS if t[0] != "Forme"]
@@ -500,37 +646,152 @@ def poser_sur_courbe(doc, curve_id):
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec, v)
     attr.SetUserString(core.LIEN, str(curve_id))
+    import gdl_lien
+    gdl_lien.lier(doc, attr, curve_id)   # régénéré quand la courbe change (socle commun des générateurs)
     oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
     doc.Views.Redraw()
-    print("Escalier : " + ep.resume(ep.plan(v)) + (" ; " + v["verif"] if v.get("verif") else ""))
+    print("Escalier : " + v["verif"])
     return oid
 
 
-def recalculer(doc, curve_ids):
-    """Escaliers liés à ces courbes : ligne de foulée relue, géométrie régénérée sur place."""
-    import json
+# -- Escalier dans une trémie (rectangle dessiné dans Rhino) ---------------------------------------
+BAS, HAUT = "bas", "haut"
+GENERAL_TREMIE = [p for p in GENERAL if p.name in ("hauteur", "reglement")] + [
+    P("type_tremie", "Type d'escalier", "choice", et.AUTO, options=[(et.AUTO, "Le plus simple qui tient")] + et.TYPES),
+    VERIF,
+]
+TABS_TREMIE = [
+    ("Types possibles", [_texte("bilan", "Ce qui tient dans cette trémie, et sinon la règle en cause et la cage qu'il faudrait", 17)]),
+    ("Trémie", [
+        P("sens", "Sens du tournant, en montant", "choice", ep.GAUCHE, options=[(ep.GAUCHE, "À gauche"), (ep.DROITE, "À droite")]),
+        P("retourner", "Départ à l'opposé (demi-tour en plan)", "bool", 0),
+        P("depart", "Première volée", "choice", et.AUTO,
+          options=[(et.AUTO, "Au mieux"), (et.LONG, "Le long du grand côté"), (et.COURT, "Le long du petit côté")]),
+        P("nb_auto", "Nombre de marches proposé", "bool", 1),
+        P("nb_hauteurs", "Nombre de hauteurs de marche", "int", 17, 2, 80),
+        P("largeur_auto", "Passage proposé", "bool", 1),
+        P("largeur", "Passage (du mur au jour ou au noyau)", "length", 1.0, 0.6, 4.0),
+        P("niveau_rect", "Le rectangle est dessiné", "choice", BAS,
+          options=[(BAS, "Au niveau du départ (en bas)"), (HAUT, "Au niveau du plancher d'arrivée (en haut)")]),
+        DALLE,
+        core.avance(P("superpose", "Même escalier à l'étage du dessus (échappée contrôlée)", "bool", 1)),
+        core.avance(P("cage_fermee", "La trémie est une cage fermée : le départ ne peut pas en sortir", "bool", 1)),
+        core.avance(P("jeu", "Jeu entre l'escalier et le mur", "length", 0.0, 0.0, 0.10)),
+        MESURE,
+    ]),
+] + [t for t in TABS if t[0] != "Forme"]
+
+
+def spec_tremie():
+    s = dict(SPEC)
+    s["general"], s["tabs"], s["creer"] = GENERAL_TREMIE, TABS_TREMIE, creer_dans_tremie
+    s["apercu"] = lambda v: _build_tremie(v, True)
+    return s
+
+
+def lire_tremie(doc, crv):
+    """Rectangle Rhino -> (coin, (a, b) en mètres, angle du premier côté). Lève ValueError, avec la cause, sinon."""
+    ok, poly = crv.TryGetPolyline()
+    if not ok or not crv.IsClosed:
+        raise ValueError("la trémie doit être un rectangle : une courbe fermée à quatre côtés droits")
+    k = core.unit_factor(doc)
+    P3 = list(poly)[:-1]
+    if max(p.Z for p in P3) - min(p.Z for p in P3) > max(doc.ModelAbsoluteTolerance, 0.001 * k):
+        raise ValueError("le rectangle de la trémie n'est pas horizontal")
+    pts = [(p.X / k, p.Y / k) for p in P3]
+    coins = []
+    for i, p in enumerate(pts):                       # sommets posés au milieu d'un côté : ignorés
+        q, s = pts[i - 1], pts[(i + 1) % len(pts)]
+        l, m = ep._dist(q, p), ep._dist(p, s)
+        if l > 1e-4 and abs((p[0] - q[0]) * (s[1] - p[1]) - (p[1] - q[1]) * (s[0] - p[0])) > 1e-3 * l * max(m, 1e-9):
+            coins.append(p)
+    if len(coins) != 4:
+        raise ValueError("la trémie doit être un rectangle (%d coins trouvés)" % len(coins))
+    if sum(coins[i - 1][0] * coins[i][1] - coins[i][0] * coins[i - 1][1] for i in range(4)) < 0:
+        coins = [coins[0]] + coins[:0:-1]             # tracé dans le sens horaire
+    A, B, C, D = coins
+    a, b = ep._dist(A, B), ep._dist(A, D)
+    if abs(ep._dist(A, C) - ep._dist(B, D)) > 0.005 or abs(ep._dist(C, D) - a) > 0.005 or abs(ep._dist(B, C) - b) > 0.005:
+        raise ValueError("les angles de la trémie ne sont pas droits : seul un rectangle est traité")
+    return rg.Point3d(A[0] * k, A[1] * k, P3[0].Z), (round(a, 5), round(b, 5)), math.atan2(B[1] - A[1], B[0] - A[0])
+
+
+def creer_dans_tremie(spec=None):
+    """Depuis le sélecteur : le rectangle déjà sélectionné, ou à désigner."""
+    import rhinoscriptsyntax as rs
+    import scriptcontext as sc
+    cid = rs.GetObject("Rectangle de la trémie", 4, preselect=True)
+    return poser_dans_tremie(sc.doc, cid) if cid else None
+
+
+def poser_dans_tremie(doc, curve_id):
+    """Fenêtre d'options puis bloc posé dans la trémie, lié à son rectangle. Renvoie l'id de l'objet, ou None."""
     import Rhino.DocObjects as rdo
-    ids = set(str(i).lower() for i in curve_ids)
-    spec = spec_courbe()
-    n = 0
-    for o in list(doc.Objects):
-        lien = o.Attributes.GetUserString(core.LIEN)
-        if not lien or lien.lower() not in ids or not isinstance(o, rdo.InstanceObject):
-            continue
-        import System
-        crv = doc.Objects.FindId(System.Guid(lien))
-        if crv is None or not isinstance(crv.Geometry, rg.Curve):
-            continue
-        v = core.defaults_of(spec["tabs"], spec["general"])
-        v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
-        refus = refus_courbe(crv.Geometry)
-        if not refus:
-            _s, v["_foulee"] = lire_foulee(doc, crv.Geometry)
-            v = constrain(v, "")
-            refus = v.get("_bloque")
-        if refus:   # l'escalier garde sa forme précédente : on ne construit pas un escalier faux
-            print("Curiosity : escalier non recalculé, impossible : " + refus + ". Annulez (Ctrl+Z) ou corrigez la courbe.")
-            continue
-        if core.modifier_sur_place(doc, o, spec, v):
-            n += 1
-    return n
+    import gdl_lien
+    obj = doc.Objects.FindId(curve_id)
+    crv = obj.Geometry if obj is not None else None
+    if not isinstance(crv, rg.Curve):
+        print("Curiosity : la trémie doit être un rectangle (courbe fermée).")
+        return None
+    spec = spec_tremie()
+    try:
+        s, cotes, angle = lire_tremie(doc, crv)
+    except ValueError as ex:
+        print("Curiosity : escalier impossible : %s." % ex)
+        return None
+    v = core.defaults_of(spec["tabs"], spec["general"])
+    v.update(forme=ep.TREMIE, _tremie=list(cotes), _angle=angle)
+    v = core.ask_options(spec, constrain(v, ""), doc)
+    if v is None or v == core.SWAP:
+        return None
+    if v.get("_bloque"):
+        print("Curiosity : escalier non posé, impossible : " + v["_bloque"] + ".\n" + v["bilan"])
+        return None
+    idx, _n = core.definition_propre(doc, spec, v)
+    attr = rdo.ObjectAttributes()
+    core._tag(attr, spec, v)
+    attr.SetUserString(core.LIEN, str(curve_id))
+    gdl_lien.lier(doc, attr, curve_id)
+    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
+    doc.Views.Redraw()
+    print("Escalier : " + v["verif"])
+    return oid
+
+
+# -- Lien courbe -> escalier (rhino/gdl_lien.py) ------------------------------------------------
+def spec_lien(values):
+    return spec_tremie() if values.get("forme") == ep.TREMIE else spec_courbe()
+
+
+def relire_courbe(doc, crv, values):
+    """Réglages recalculés d'après la ligne de foulée crv ; (values, origine). Refus si impossible."""
+    import gdl_lien
+    if values.get("forme") == ep.TREMIE:
+        v = core.defaults_of(TABS_TREMIE, GENERAL_TREMIE)
+        v.update(values)
+        try:
+            s, cotes, v["_angle"] = lire_tremie(doc, crv)
+        except ValueError as ex:
+            raise gdl_lien.Refus(str(ex))
+        v["_tremie"] = list(cotes)
+        v = constrain(v, "")
+        if v.get("_bloque"):
+            raise gdl_lien.Refus(v["_bloque"])
+        return v, s
+    refus = refus_courbe(crv)
+    if refus:
+        raise gdl_lien.Refus(refus)
+    v = core.defaults_of(TABS_COURBE, GENERAL_COURBE)
+    v.update(values)
+    v["forme"] = ep.COURBE
+    s, v["_foulee"] = lire_foulee(doc, crv)
+    v = constrain(v, "")
+    if v.get("_bloque"):
+        raise gdl_lien.Refus(v["_bloque"])
+    return v, s
+
+
+def recalculer(doc, curve_ids):
+    """Escaliers liés à ces courbes : régénérés (voir gdl_lien.mettre_a_jour)."""
+    import gdl_lien
+    return gdl_lien.mettre_a_jour(doc, curve_ids)["regeneres"]
