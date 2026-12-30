@@ -2978,7 +2978,10 @@ AVEC_BRAS = {"chaise_empilable": 0.545, "chaise_tapissee": 0.585, "chaise_bureau
 # les outils ci-dessus existent déjà : elles s'en servent.
 import gdl_mobilier_outils as outils
 import gdl_mobilier_tables
-MODULES = (gdl_mobilier_tables,)
+import gdl_mobilier_assises
+import gdl_mobilier_canapes
+import gdl_mobilier_luminaires
+MODULES = (gdl_mobilier_tables, gdl_mobilier_assises, gdl_mobilier_canapes, gdl_mobilier_luminaires)
 for _m in MODULES:
     PIECES.update(_m.PIECES)
 

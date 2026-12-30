@@ -4,7 +4,7 @@ Blender en arrière-plan, au même cadrage que tools/rhino_vignettes.py (axonom�
 
     python3 -B tools/vignettes_mobilier.py                       les vignettes manquantes
     python3 -B tools/vignettes_mobilier.py chaise_x table_y      ces pièces-là, refaites
-    … --sortie DOSSIER   ailleurs que dans rhino/vignettes ;  … --reglages pietement=luge,A=0.9   avec ces réglages ;  … --apercu   petit et rapide
+    … --sortie DOSSIER   ailleurs que dans rhino/vignettes ;  … --reglages pietement=luge,A=0.9   avec ces réglages (ou, pour en voir plusieurs d'un coup, clé:pietement=luge,A=0.9 clé2:…) ;  … --apercu   petit et rapide
 
 Blender est cherché dans /Applications ou par la variable BLENDER."""
 import json
@@ -203,11 +203,20 @@ def main():
     import gdl_mobilier_pieces as mp
     toutes = dict((c, m.PREFIX + c) for m in (mo, mp) for c in m.PIECES)
     chemin = lambda c: os.path.join(sortie or cat.VIGNETTES, cat.fichier(toutes[c]) + ".jpg")
-    cles = arg or [c for c in toutes if not os.path.exists(chemin(c))]
+    dem = []
+    for n, a in enumerate(arg):              # « clé » ou « clé:réglage=valeur,… » : une seule ouverture de Blender pour tout
+        c, _s, r = a.partition(":")
+        fiche = mp.PIECES.get(c) or {}
+        q = dict(reg)
+        for k, v in (z.split("=") for z in r.split(",") if z):
+            q[k] = v if isinstance((fiche.get("reglages") or {}).get(k), str) else _valeur(v)
+        dem.append((c, q, os.path.join(sortie, "%02d_%s.jpg" % (n, a.replace(":", " ").replace("/", "-"))) if r and sortie else chemin(c)))
+    dem = dem or [(c, reg, chemin(c)) for c in toutes if not os.path.exists(chemin(c))]
+    cles = [d[0] for d in dem]
     if sortie and not os.path.isdir(sortie):
         os.makedirs(sortie)
-    if cles:
-        rendre([(c, reg, chemin(c)) for c in cles])
+    if dem:
+        rendre(dem)
     print("%d vignette(s) : %s" % (len(cles), ", ".join(cles)))
 
 
