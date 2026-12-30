@@ -324,6 +324,27 @@ for ouverte in (1, 0):
     controle(d.rangs["retrait"].Visible, "alignement : retrait caché quand les éléments sont adossés")
     regler(d, "mode", "semis")
     controle(bool(GD._dernier["n"]) == (not ouverte), "courbe ouverte : un semis s'y pose")
+
+# aperçu d'une courbe : une polyligne garde ses sommets (découpée en 16 parts égales, un rectangle perdait ses angles)
+class CourbeDouble(object):
+    def __init__(self, sommets=None, droite=False):
+        self.sommets, self.droite = sommets, droite
+        self.Domain = type("I", (), {"ParameterAt": staticmethod(lambda t: t)})()
+
+    def TryGetPolyline(self):
+        return (self.sommets is not None), self.sommets
+
+    def IsLinear(self):
+        return self.droite
+
+    def PointAt(self, t):
+        return (t, t * t)
+
+
+RECT = [(0, 0), (7, 0), (7, 1), (0, 1), (0, 0)]
+controle(gdl_apercu._sommets(CourbeDouble(RECT), 16) == RECT, "aperçu : le rectangle perd ses angles")
+controle(len(gdl_apercu._sommets(CourbeDouble(droite=True), 16)) == 2 and len(gdl_apercu._sommets(CourbeDouble(), 16)) == 17, "aperçu : découpe d'une droite ou d'un arc")
+
 s = GD.spec("tables")
 d = ouvrir(s, {"emprise": SALLE, "trous": []}, apercu=s["build"])
 for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )), ("serre", ("strategie", ))):

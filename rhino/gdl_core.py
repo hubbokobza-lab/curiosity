@@ -871,8 +871,7 @@ class PreviewView(ef.Drawable):
             elif isinstance(geo, rg.InstanceReferenceGeometry):  # générateurs : blocs imbriqués
                 lines.extend(_lignes_bloc(geo.ParentIdefId, geo.Xform, col))
             elif isinstance(geo, rg.Curve):
-                n = 1 if geo.IsLinear() else 16
-                lines.append(([geo.PointAt(geo.Domain.ParameterAt(i / float(n))) for i in range(n + 1)], col))
+                lines.append((gdl_apercu._sommets(geo, 16), col))
         self.lines = lines
         self.Invalidate()
 

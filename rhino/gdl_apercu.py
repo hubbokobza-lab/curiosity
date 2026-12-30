@@ -96,10 +96,19 @@ def aretes(m):
     return [te.EdgeLine(i) for i, vive in aretes_vives(m, 0.80) if vive]
 
 
-def _morceaux(c, n):
+def _sommets(c, n):
+    """Points d'une courbe pour l'aperçu : les sommets d'une polyligne (découpée en parts égales, elle perdait ses angles),
+    les deux bouts d'une droite, sinon n parts égales."""
+    ok, ligne = c.TryGetPolyline()
+    if ok:
+        return list(ligne)
     if c.IsLinear():
         n = 1
-    pts = [c.PointAt(c.Domain.ParameterAt(i / float(n))) for i in range(n + 1)]
+    return [c.PointAt(c.Domain.ParameterAt(i / float(n))) for i in range(n + 1)]
+
+
+def _morceaux(c, n):
+    pts = _sommets(c, n)
     return [rg.Line(a, b) for a, b in zip(pts, pts[1:])]
 
 
