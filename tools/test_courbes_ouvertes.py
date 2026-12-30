@@ -35,6 +35,7 @@ FILS = int(os.environ.get("CURIOSITY_FILS") or 5)
 os.environ.setdefault("DOTNET_gcConcurrent", "0")       # un fil par banc, pas trois
 LOT, ATTENTE = 14, 40       # cas par lancement du banc ; secondes sans nouveau résultat au bout desquelles il est arrêté
 BLOC = "bloc:essai courbes ouvertes"
+ARRET = "arrêt avant la fin"        # escalier plus court que sa courbe, voulu : ni pont, ni garniture exigée jusqu'au bout
 
 
 def _arc(a0, a1, r=3.0):
@@ -98,7 +99,9 @@ def cas():
     for outil, large in (("mur-rideau:Mur-rideau", 0.2), ("mur-rideau:Boiseries", 0.2)):      # cadre de rive
         ajoute(outil, "u le long de la courbe", OUVERTES + FERMEES, surface=1.3, large=large)
         ajoute(outil, "v le long de la courbe", COURTES, surface=1.3, large=large, transposee=True)
-    ajoute("escalier:courbe", "", [c for c in OUVERTES if c[0] in ("polyligne en U", "arc de 200°")] + LIBRE, large=0.8, monte=3.0)
+    lignes = [c for c in OUVERTES if c[0] in ("polyligne en U", "arc de 200°")] + LIBRE
+    ajoute("escalier:courbe", "toute la courbe", lignes, {"longueur": "tout"}, large=0.8, monte=3.0)
+    ajoute("escalier:courbe", ARRET, lignes, {"longueur": "arrive"}, large=0.8, monte=3.0)
     return out
 
 
@@ -220,7 +223,7 @@ def verdict(r):
         return ("ok", "témoin vu") if r["pont"] == 1 else ("defaut", "la mesure ne voit pas le pont du témoin")
     if not r["ferme"] and r.get("pont"):
         return "defaut", "%d pièce(s) relient la fin au début d'une courbe ouverte %s" % (r["pont"], r.get("ponts", ""))
-    if r.get("trous"):
+    if r.get("trous") and ARRET not in r["nom"]:
         quoi = "le tour d'une courbe fermée a un vide" if r["ferme"] else "la courbe n'est pas garnie sur toute sa longueur"
         return "defaut", "%s (%d points sur 121 sans pièce à 25 cm)" % (quoi, r["trous"])
     if r.get("sondes") == 0:
