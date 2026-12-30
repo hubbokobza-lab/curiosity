@@ -122,6 +122,22 @@ def calcul():
     return f
 
 
+def raccords():
+    """Courbe lue dans Rhino : les tangentes des bouts peuvent être fausses d'un rien (vu le 30/12/2026, cintre refusé sur un mur courbe)."""
+    f = []
+    for nom, b in COURBES:
+        b = C.orienter(b)
+        for a in (-0.2, -0.01, 0.01, 0.2):
+            u, v = math.cos(math.radians(a)), math.sin(math.radians(a))
+            faux = [C.Cote(c.pts, [(t[0] * u - t[1] * v, t[0] * v + t[1] * u) if not c.droit and i == len(c.pts) - 1 else t for i, t in enumerate(c.tan)], c.droit, c.src)
+                    for c in b]
+            for d in (0.01, 0.06):
+                x, y = [sum(C.aire(z) for z in C.decaler(q, d)) for q in (b, faux)]
+                if abs(x - y) > 2e-4:
+                    f.append(u"%s, tangente fausse de %.2f degrés : cadre de %.0f cm perdu (%.4f au lieu de %.4f m2)" % (nom, a, 100 * d, y, x))
+    return f
+
+
 def ouvertures(courbes=COURBES):
     """Ce que l'outil permet ne touche pas ; ce qu'il refuse parce que cela touche, touche."""
     f, permis, refuses = [], 0, 0
@@ -273,7 +289,7 @@ def main():
     part = lancer_rhino()                      # tourne pendant le calcul
     p = multiprocessing.Pool(4)
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    fautes = calcul() + refus() + M_.get()
+    fautes = calcul() + raccords() + refus() + M_.get()
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])

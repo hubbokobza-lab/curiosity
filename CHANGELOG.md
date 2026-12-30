@@ -20,8 +20,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Onglet « Ouvrants » : on clique un compartiment dans l'élévation ; une ouverture impossible est grisée, avec sa raison.
 - **Mur courbe** : châssis plan (ouvrable) ou qui suit le mur (fixe) ; percement parallèle à l'axe ou perpendiculaire au mur.
 - Il ne demande plus la bibliothèque FRA-SUI. Les fenêtres déjà posées gardent leur moteur et restent modifiables.
-- Vérifié par script, avec RhinoCommon mais sans ouvrir Rhino (`tools/test_fenetre_courbe.py`) ; **pas encore vu dans Rhino**, ni la
-  désignation de la courbe, ni le percement du mur, ni la fenêtre d'options. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
+- Vérifié dans Rhino 9 (Mac) par script : 20 fenêtres posées, mur droit et mur de 6 m de rayon, murs percés restés des volumes fermés, courbe
+  changée après la pose, verre en mode Rendu. **Pas encore manipulé à la main** : désignation de la courbe, fenêtre d'options ; ni Rhino 7 et 8,
+  ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
+- La face du mur qui porte la courbe est prise pour la façade : la poignée est de l'autre côté.
 
 ### Fenêtre dans un mur (fenêtres déjà posées)
 
@@ -39,7 +41,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Baie nette.** Le trou est coupé par un seul volume sur toute l'épaisseur, plus la place de l'appui, avec une face par côté :
   tableaux, linteau et appui plans, arcs vrais. Avant, ses côtés formaient une seule face pliée, ombrée en arrondi aux angles.
 - Dans un mur courbe, le trou va jusqu'au bout de l'épaisseur au droit des tableaux.
-- **Matières.** Nouvel onglet : vitrage (clair, extra-clair, fumé, dépoli, miroir), cadre et appui extérieur (laqués, acier, aluminium
+- **Matières.** Nouvel onglet : vitrage (clair, extra-clair, fumé, dépoli, réfléchissant, miroir), cadre et appui extérieur (laqués, acier, aluminium
   anodisé, PVC). Le vitrage est un vrai verre au rendu, transparent, et il est rangé sur le calque « Curiosity vitrage ». Avant, la
   fenêtre n'avait que des couleurs, et une vitre opaque. Le bois n'y est pas encore. Une fenêtre déjà posée ne change pas tant
   qu'on ne valide pas ses options.

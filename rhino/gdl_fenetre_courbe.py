@@ -317,13 +317,15 @@ def lire_courbe(doc, crv, brep, face, depuis_interieur=False):
             if fermee and abs(d) > tour / 2:
                 d -= math.copysign(tour, d)
             return d, p.Z / k
-        dev = []
-        for P, _T in L:
+        dev, tangentes = [], []
+        for P, T in L:
             if len(P) > 400:
-                P = P[::3] + ([P[-1]] if (len(P) - 1) % 3 else [])
+                P, T = [Q[::3] + ([Q[-1]] if (len(P) - 1) % 3 else []) for Q in (list(P), list(T))]
             elif len(P) == 2:
-                P = [P[0] + (P[1] - P[0]) * (i / 24) for i in range(25)]
+                P, T = [P[0] + (P[1] - P[0]) * (i / 24) for i in range(25)], [T[0]] * 25
             dev.append([plat(p) for p in P])
+            deux = [(plat(p - t * (0.001 * k)), plat(p + t * (0.001 * k))) for p, t in zip(P, T)]      # la tangente, développée avec le mur
+            tangentes.append([(b[0] - a[0], b[1] - a[1]) for a, b in deux])
     cotes = []
     for i, P in enumerate(dev):
         if C.droite(P, 1e-5):
@@ -332,7 +334,7 @@ def lire_courbe(doc, crv, brep, face, depuis_interieur=False):
         if trace is None:
             T = [(t * x, t.Z) for t in L[i][1]]
         else:
-            T = [(P[min(j + 1, len(P) - 1)][0] - P[max(j - 1, 0)][0], P[min(j + 1, len(P) - 1)][1] - P[max(j - 1, 0)][1]) for j in range(len(P))]
+            T = tangentes[i]
         T = [(a / (math.hypot(a, b) or 1.0), b / (math.hypot(a, b) or 1.0)) for a, b in T]
         cotes.append(C.alleger(P, T))
     boucle = C.orienter(cotes)

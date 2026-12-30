@@ -10,6 +10,7 @@ import bisect
 import math
 
 PAS = 1.5             # degrés tournés entre deux points d'un côté courbe
+RACCORD = 0.5             # degrés : sous cet angle, deux côtés se suivent sans pointe
 EPS = 1e-9
 FIN = 1e-6            # deux points confondus
 JUSTE = 2e-5          # écart admis entre la spline rendue et la courbe (m)
@@ -220,11 +221,18 @@ def decaler(boucle, d, mini=1e-4):
         return [list(boucle)]
     brut = []
     n = len(boucle)
+    bouts = [[c.tan[0], c.tan[-1]] for c in boucle]
+    for i in range(n):                          # côtés presque alignés (tangentes lues à un rien près) : même tangente, pour que le décalage se referme
+        a, b = bouts[i][1], bouts[(i + 1) % n][0]
+        if abs(_tourne(a, b)) < RACCORD:
+            l = math.hypot(a[0] + b[0], a[1] + b[1])
+            bouts[i][1] = bouts[(i + 1) % n][0] = ((a[0] + b[0]) / l, (a[1] + b[1]) / l)
     for i, c in enumerate(boucle):
-        brut.append(Cote([(p[0] - d * t[1], p[1] + d * t[0]) for p, t in zip(c.pts, c.tan)], c.tan, c.droit, i))
+        T = [bouts[i][0]] + list(c.tan[1:-1]) + [bouts[i][1]]
+        brut.append(Cote([(p[0] - d * t[1], p[1] + d * t[0]) for p, t in zip(c.pts, T)], c.tan if c.droit else T, c.droit, i))
         s = boucle[(i + 1) % n]
         t = _tourne(c.tan[-1], s.tan[0])
-        if t * d < 0 and abs(t) > 0.05:         # creux : les deux côtés s'écartent, on prolonge en onglet, ou en rond s'il est très aigu
+        if t * d < 0 and abs(t) >= RACCORD:         # creux : les deux côtés s'écartent, on prolonge en onglet, ou en rond s'il est très aigu
             q, a, b = c.pts[-1], c.tan[-1], s.tan[0]
             if abs(t) < 100.0:
                 l = abs(d) * math.tan(math.radians(abs(t)) / 2)
