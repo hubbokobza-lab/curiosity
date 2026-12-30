@@ -35,12 +35,15 @@ def choix(nom, libelle, *options):
     return (nom, libelle, "choice", options[0][0], None, None, list(options))
 
 
-def fiche(nom, famille, fonction, taille, params=(), dims=None):
+def fiche(nom, famille, fonction, taille, params=(), dims=None, cale=False):
+    """cale : la pièce est dessinée autour de son axe, puis mise exactement aux cotes relevées (Etabli.cale)."""
     reg = dict((p[0], p[3]) for p in params if p[0] not in ("A", "B", "ZZYZX"))
 
     def objet(d, reglages):
         e = Etabli(d, dict(reg, **(reglages or {})))
         fonction(e)
+        if cale:
+            e.cale()
         return e.out
     return {"nom": nom, "famille": famille, "objet": objet, "taille": taille, "reglages": reg, "params": list(params), "dims": dims}
 
@@ -275,6 +278,59 @@ def saucisse(chemin, large, haut, n=12, expo=2.6, vers=(0, 0, 1), bout=None):
     return m
 
 
+def coque(profil, ep, k, nu, nv, mou=True, arete=None):
+    """Feuille épaisse qui suit un profil de côté [(y, z, demi-largeur, creux)], centrée en x = 0, coins arrondis
+    (k de 0, carré, à 0.5, ovale) ; creux : de combien les rives remontent vers celui qui est assis."""
+    def pose(u, v):
+        a, b = 2 * u - 1, 2 * v - 1
+        t = 0.5 + 0.5 * b * math.sqrt(1 - k * a * a)
+        y, z, demi, cr = _lisse(profil, t)
+        p, q = _lisse(profil, max(0.0, t - 0.01)), _lisse(profil, min(1.0, t + 0.01))
+        l = math.hypot(q[0] - p[0], q[1] - p[1]) or 1.0
+        return rg.Point3d(a * math.sqrt(1 - k * b * b) * demi, y - (q[1] - p[1]) / l * cr * a * a, z + (q[0] - p[0]) / l * cr * a * a)
+    return nappe(pose, nu, nv, ep, mou, arete)
+
+
+def vasque(demi_bord, centre, fond, ep, nw, nr, galbe=0.75, creux=0.0):
+    """Coque d'un seul tenant : fond ovale (a, b) centré en (y, z) = centre, parois jusqu'au bord. demi_bord : points
+    (x, y, z) du bord, du milieu avant au milieu arrière, côté x > 0 ; l'autre côté est symétrique."""
+    tour_ = [tuple(q) for q in demi_bord] + [(-q[0], q[1], q[2]) for q in demi_bord[-2:0:-1]]
+    bord = lisse_ferme(tour_, max(1, int(round(nw / float(len(tour_))))))
+    n = len(bord)
+    cy, cz = centre
+    a, b = fond
+    pied = []
+    for x, y, z in bord:
+        w = math.atan2((y - cy) / b, x / a)
+        pied.append((a * math.cos(w), cy + b * math.sin(w)))
+    n0 = max(1, nr // 4)
+    niv = [i / float(n0) for i in range(1, n0 + 1)] + [1 + i / float(nr) for i in range(1, nr + 1)]
+
+    def P(i, s):
+        i %= n
+        x, y = pied[i]
+        if s <= 1:
+            return rg.Point3d(x * s, cy + (y - cy) * s, cz - creux * (1 - s * s))
+        t = s - 1
+        X, Y, Z = bord[i]
+        c = (x + (X - x) * galbe, y + (Y - y) * galbe, cz + (Z - cz) * 0.12)
+        return rg.Point3d(*[(1 - t) ** 2 * p + 2 * t * (1 - t) * m + t * t * q for p, m, q in zip((x, y, cz), c, (X, Y, Z))])
+
+    def N(i, s):
+        v = rg.Vector3d.CrossProduct(P(i + 1, s) - P(i - 1, s), P(i, min(2.0, s + 0.02)) - P(i, max(0.02, s - 0.02)))
+        v.Unitize()
+        return v
+    h = ep / 2.0
+    dehors = [[P(i, s) + N(i, s) * h for i in range(n)] for s in niv]
+    dedans = [[P(i, s) - N(i, s) * h for i in range(n)] for s in niv[::-1]]
+    levre = []
+    for i in range(n):
+        t = P(i, 2.0) - P(i, 1.96)
+        t.Unitize()
+        levre.append(P(i, 2.0) + t * h)
+    return grille_fermee(dehors + [levre] + dedans, rg.Point3d(0, cy, cz - creux - h), rg.Point3d(0, cy, cz - creux + h))
+
+
 # ----------------------------------------------------------------------------
 # Établi
 # ----------------------------------------------------------------------------
@@ -300,6 +356,19 @@ class Etabli(object):
     def pose(self, m, mat):
         self.out.append((m, mat, "solid"))
         return m
+
+    def cale(self, ecart=0.10):
+        """Ramène la pièce dans sa boîte, 0 à A, B et Z. Une cote fausse de plus de 10 % n'est pas rattrapée : le dessin est à revoir."""
+        p = [q for m, _c, _k in self.out for q in m.Vertices]
+        k, d = [], []
+        for lu, cote in ((lambda q: q.X, self.A), (lambda q: q.Y, self.B), (lambda q: q.Z, self.Z)):
+            a, b = min(lu(q) for q in p), max(lu(q) for q in p)
+            f = cote / (b - a)
+            k.append(f if abs(f - 1) < ecart else 1.0)
+            d.append(-a)
+        for m, _c, _k in self.out:
+            m.Translate(*d)
+            m.Transform(rg.Transform.Scale(rg.Plane.WorldXY, *k))
 
     def bloc(self, x0, x1, y0, y1, z0, z1, mat, r=0.002, rc=None, pose=None, nz=1):
         n = self.n if r else 0
@@ -337,6 +406,12 @@ class Etabli(object):
 
     def nappe(self, pose, nu, nv, ep, mat, mou=True, arete=None):
         return self.pose(nappe(pose, self.nb(nu, 4), self.nb(nv, 4), ep, mou, arete), mat)
+
+    def coque(self, profil, ep, mat, k=0.3, nu=16, nv=22, mou=True, arete=None):
+        return self.pose(coque(profil, ep, k, self.nb(nu, 4), self.nb(nv, 5), mou, arete), mat)
+
+    def vasque(self, demi_bord, centre, fond, ep, mat, nw=56, nr=10, galbe=0.75, creux=0.0):
+        return self.pose(vasque(demi_bord, centre, fond, ep, self.nb(nw, 12), self.nb(nr, 3), galbe, creux), mat)
 
     def saucisse(self, chemin, large, haut, mat, n=16, expo=2.6, vers=(0, 0, 1), bout=None):
         return self.pose(saucisse(chemin, large, haut, self.pair(n, 8), expo, vers, bout), mat)

@@ -54,25 +54,33 @@ def controle(cle, reg, detail):
     return pb, faces, time.time() - t, (bb.Max.X - bb.Min.X, bb.Max.Y - bb.Min.Y, bb.Max.Z - bb.Min.Z)
 
 
+def piece(cle):
+    """[(réglages, détail, problèmes, mesure)] d'une pièce."""
+    out = []
+    for reg in variantes(mp.PIECES[cle]):
+        for detail in ("complet", "silhouette") if not reg else ("complet",):
+            try:
+                pb, faces, duree, d = controle(cle, reg, detail)
+            except Exception as ex:
+                import traceback
+                t = traceback.extract_tb(ex.__traceback__)[-1]
+                pb, faces, duree, d = ["ne se construit pas : %r, %s ligne %d" % (ex, os.path.basename(t[0]), t[1])], 0, 0, (0, 0, 0)
+            out.append((reg, detail, pb, (faces, duree) + d))
+    return cle, out
+
+
 def main():
-    arg = [a for a in sys.argv[1:] if a != "-v"]
+    import multiprocessing
     bavard = "-v" in sys.argv
-    cles = arg or sorted(c for m in mp.MODULES for c in m.PIECES)
+    cles = [a for a in sys.argv[1:] if a != "-v"] or sorted(c for m in mp.MODULES for c in m.PIECES)
     rates = n = 0
-    for cle in cles:
-        for reg in variantes(mp.PIECES[cle]):
-            for detail in ("complet", "silhouette") if not reg else ("complet",):
-                try:
-                    pb, faces, duree, d = controle(cle, reg, detail)
-                except Exception as ex:
-                    if bavard:
-                        import traceback
-                        traceback.print_exc()
-                    pb, faces, duree, d = ["ne se construit pas : %r" % ex], 0, 0, (0, 0, 0)
+    with multiprocessing.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
+        for cle, essais in pool.imap(piece, cles):
+            for reg, detail, pb, mesure in essais:
                 n += 1
                 rates += bool(pb)
                 if pb or bavard:
-                    print("%s %s %s %s : %s" % ("RATÉ" if pb else "ok  ", cle, reg or "", detail, " ; ".join(pb) or "%d faces, %.2f s, %.3f x %.3f x %.3f" % ((faces, duree) + d)))
+                    print("%s %s %s %s : %s" % ("RATÉ" if pb else "ok  ", cle, reg or "", detail, " ; ".join(pb) or "%d faces, %.2f s, %.3f x %.3f x %.3f" % mesure))
     print("%d pièces, %d constructions, %d ratée(s)" % (len(cles), n, rates))
     return 1 if rates else 0
 

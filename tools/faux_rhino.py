@@ -126,6 +126,11 @@ class Transform(object):
         return Transform(lambda p: Point3d(p.X + v.X, p.Y + v.Y, p.Z + v.Z))
 
     @staticmethod
+    def Scale(_plan, sx, sy, sz):
+        """Plan du monde seulement : l'échelle part de l'origine."""
+        return Transform(lambda p: Point3d(p.X * sx, p.Y * sy, p.Z * sz))
+
+    @staticmethod
     def Rotation(angle, axe, centre):
         k = Vector3d(axe)
         k.Unitize()
