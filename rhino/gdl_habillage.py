@@ -198,7 +198,7 @@ def images_de_type(spec):
 
 def pour(spec):
     """Habillage d'une fiche. Ne lève jamais : une fenêtre sans habillage vaut mieux que pas de fenêtre."""
-    h = {"onglets": None, "courts": {}, "lettres": {}, "schemas": {}, "parties": {}, "images": None, "images_dans": {},
+    h = {"onglets": None, "courts": {}, "lettres": {}, "schemas": {}, "parties": {}, "volume": {}, "images": None, "images_dans": {},
          "sans_effet": None, "controle": None, "regle": None, "caches": (), "vides": {}, "haut": None, "apres": False, "dessus": (), "hauteur": None}
     try:
         f = spec.get("habillage")

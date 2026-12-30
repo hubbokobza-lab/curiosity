@@ -6,7 +6,7 @@ d'affichage écartent les objets du dessin et dessinent les maillages de l'aper�
 au document. On tourne autour avec la souris, comme dans Rhino. Axonométrie : les verticales restent verticales, comme sur les
 vignettes (même regard, gdl_catalogue.REGARD).
 creer(cote) rend None si le contrôle manque : l'appelant garde alors l'aperçu filaire (gdl_core.PreviewView), de même
-interface (set_geometry, lines, de_face, fermer). CURIOSITY_APERCU=filaire force le filaire.
+interface (set_geometry, souligner, lines, de_face, fermer). CURIOSITY_APERCU=filaire force le filaire.
 Compatible Rhino 7 (IronPython 2.7), 8 et 9."""
 from __future__ import division, print_function, absolute_import
 import os
@@ -24,6 +24,7 @@ from gdl_garde import protege
 
 FOND = sd.Color.FromArgb(250, 250, 249)
 TRAIT = sd.Color.FromArgb(120, 45, 40, 35)
+REGLEE, TRAIT_REGLE = sd.Color.FromArgb(120, 170, 235), sd.Color.FromArgb(40, 110, 200)      # pièce dont on règle une cote
 _BLOCS = {}          # définition de bloc -> pièces, le temps de la session de script
 
 
@@ -182,6 +183,7 @@ class ApercuPlein(ef.Panel):
         self.lines, self.pieces, self.traits = [], [], List[rg.Line]()
         self.boite, self.regard, self.prete, self.branchee = rg.BoundingBox.Empty, gdl_catalogue.REGARD, False, False
         self.taille, self.attente = None, False
+        self.traits_de, self.reglees, self.bleu = {}, frozenset(), None
         self.vue = ViewportControl()
         self.vue.Size = ed.Size(cote, cote)
         self.Size = ed.Size(cote, cote)
@@ -248,25 +250,28 @@ class ApercuPlein(ef.Panel):
     # -- interface commune avec PreviewView
     def set_geometry(self, items):
         pieces, posees, traits, lignes, boite = {}, [], List[rg.Line](), [], rg.BoundingBox.Empty
+        traits_de = {}                # le troisième terme d'un élément est le nom de sa pièce : « poteau », « marches »…
         for geo, rgb, genre in items:
             if geo is not None and genre != "guide":
-                posees.extend(_posees(geo, tuple(int(x) for x in rgb[:3])))
-        for m, _r, _xf, c in posees:
+                posees.extend(p + (genre,) for p in _posees(geo, tuple(int(x) for x in rgb[:3])))
+        for m, _r, _xf, c, genre in posees:
             if m is not None:
-                pieces.setdefault(c, []).append(m)
+                pieces.setdefault((genre, c), []).append(m)
                 boite.Union(m.GetBoundingBox(True))
         mini = boite.Diagonal.Length * TRAIT_MINI if boite.IsValid else 0.0
-        for m, rangees, xf, _c in posees:
+        for m, rangees, xf, _c, genre in posees:
+            siens = traits_de.setdefault(genre, List[rg.Line]())
             for l in _visibles(rangees, xf, mini):
                 traits.Add(l)
+                siens.Add(l)
                 lignes.append(l)
                 if m is None:
                     boite.Union(l.From)
                     boite.Union(l.To)
         pieces = dict((c, _mis_bout_a_bout(ms)) for c, ms in pieces.items())
         premiere = not self.boite.IsValid
-        self.pieces = [(m, rd.DisplayMaterial(sd.Color.FromArgb(*c))) for c, m in pieces.items()]
-        self.traits, self.lines, self.boite = traits, lignes, boite
+        self.pieces = [(m, rd.DisplayMaterial(sd.Color.FromArgb(*cle[1])), cle[0]) for cle, m in pieces.items() if m is not None]
+        self.traits, self.traits_de, self.lines, self.boite = traits, traits_de, lignes, boite
         if self.prete and boite.IsValid:
             if premiere:
                 self._orienter()
@@ -274,6 +279,18 @@ class ApercuPlein(ef.Panel):
                 self._cadrer()          # le regard choisi à la souris est gardé
         elif self.prete:
             self.vue.Refresh()
+
+    def souligner(self, noms):
+        """Pièces dont on règle une cote, en bleu ; rien si c'est tout l'objet, ou aucune pièce."""
+        noms = frozenset(noms)
+        if noms != self.reglees:
+            self.reglees = noms
+            if self.prete:
+                self.vue.Refresh()
+
+    def _bleues(self):
+        vues = self.reglees.intersection(self.traits_de)
+        return vues if len(vues) < len(self.traits_de) else frozenset()
 
     def de_face(self):
         self.regard = (0.0, 1.0, 0.0)
@@ -301,10 +318,16 @@ class ApercuPlein(ef.Panel):
 
     def _dessiner(self, sender, e):
         if self._mien(e):
-            for m, mat in self.pieces:
-                e.Display.DrawMeshShaded(m, mat)
+            bleues = self._bleues()
+            if bleues and self.bleu is None:
+                self.bleu = rd.DisplayMaterial(REGLEE)
+            for m, mat, genre in self.pieces:
+                e.Display.DrawMeshShaded(m, self.bleu if genre in bleues else mat)
             if self.traits.Count:
                 e.Display.DrawLines(self.traits, TRAIT, 1)
+            for genre in bleues:
+                if self.traits_de[genre].Count:
+                    e.Display.DrawLines(self.traits_de[genre], TRAIT_REGLE, 2)
 
 
 def _ajouter(n, f):

@@ -113,6 +113,7 @@ class OptionsDialog(ef.Dialog[bool]):
         self.habits = h = habillage or gdl_habillage.pour({"general": general, "tabs": tabs})
         self.ctrl, self.rangs, self.lettres, self.dits, self.titres = {}, {}, {}, {}, []
         self.repetes, self.actif, self.onglet, self.sans = [], None, 0, frozenset()
+        self.depart = None      # champ qui a le curseur à l'ouverture : pas encore un choix, rien en bleu dans l'aperçu
         # onglet Variation : tant que « ce qui varie » est sur « Aucune variation », les autres
         # champs de l'onglet sont grisés (ils seraient sans effet)
         self.interrupteurs = []
@@ -340,10 +341,21 @@ class OptionsDialog(ef.Dialog[bool]):
 
     def _viser(self, nom):
         """Réglage en cours : sa lettre et sa partie du schéma s'allument, son champ prend le curseur."""
+        self.depart = ""
         self._suivre(nom)
         c = self.ctrl.get(nom)
         if c is not None:
             c.Focus()
+
+    def _suivi(self, nom):
+        return bool(self.habits["volume"]) or nom in self.lettres or nom in self.habits["parties"]
+
+    def _curseur(self, nom):
+        if self.depart is None:
+            self.depart = nom
+        elif nom != self.depart:
+            self.depart = ""
+        self._suivre(nom)
 
     def _suivre(self, nom):
         if nom != self.actif:
@@ -375,6 +387,9 @@ class OptionsDialog(ef.Dialog[bool]):
                 if n in self.lettres:
                     self.lettres[n].montrer(n == self.actif, n in cotes)
             self.schema.montrer(dessin, self.actif, h["parties"].get(self.actif))
+        if h["volume"] and self.view is not None:      # la pièce réglée, en bleu dans l'aperçu ; plus rien dans un autre onglet
+            ici = self.actif in self.pages[self.onglet][3] if self.pages else False
+            self.view.souligner(h["volume"].get(self.actif, ()) if ici and self.actif != self.depart else ())
 
     def _habiller(self, vals):
         """Après un recalcul : réglages sans effet repliés, contrôle, phrases sous les champs, images, schéma."""
@@ -432,8 +447,8 @@ class OptionsDialog(ef.Dialog[bool]):
     def _hook(self):
         for name, c in self.ctrl.items():
             h = (lambda n: (lambda s, e: self._changed(n)))(name)
-            if name in self.lettres or name in self.habits["parties"]:
-                c.GotFocus += protege((lambda n: (lambda s, e: self._suivre(n)))(name), muet=True)
+            if self._suivi(name):
+                c.GotFocus += protege((lambda n: (lambda s, e: self._curseur(n)))(name), muet=True)
             if isinstance(c, ef.DropDown):
                 c.SelectedIndexChanged += protege(h)
             elif isinstance(c, ef.CheckBox):
@@ -449,6 +464,9 @@ class OptionsDialog(ef.Dialog[bool]):
         if self._quiet:
             return
         self.changed = name
+        if self._suivi(name):      # une liste ou un choix de bloc ne dit pas toujours qu'il prend le curseur
+            self.depart, self.actif = "", name
+            self._dessiner(self.values)
         if getattr(self, "timer", None) is not None:
             self.timer.Stop()
             self.timer.Start()
@@ -871,6 +889,9 @@ class PreviewView(ef.Drawable):
     def de_face(self):
         self.yaw = self.pitch = 0.0
         self.Invalidate()
+
+    def souligner(self, noms):      # filaire : pas de pièce en couleur
+        pass
 
     def fermer(self):
         pass

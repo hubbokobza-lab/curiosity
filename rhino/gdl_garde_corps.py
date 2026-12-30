@@ -744,6 +744,13 @@ def _build(values, pts, tr):
         except GC.Echec as ex:
             rates.append("%s" % ex)
             return False
+    nommes = []
+
+    def nommer(role):
+        """Éléments posés depuis le dernier appel : leur pièce, que l'aperçu montre en bleu quand on la règle."""
+        for i in range(len(nommes), len(out)):
+            out[i] = (out[i][0], out[i][1], role)
+            nommes.append(role)
     X1, Y1 = rg.Vector3d(1, 0, 0), rg.Vector3d(0, 1, 0)
     h0 = h
 
@@ -772,6 +779,8 @@ def _build(values, pts, tr):
             hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
                        (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer))
+
+    nommer("poteau")
 
     # Main courante et lisses. Composant GDL : une lisse continue sur tout le tracé (angles raccordés).
     # Bloc : un bloc par segment droit ou par portion courbe entre deux angles, étiré sur sa longueur.
@@ -833,10 +842,12 @@ def _build(values, pts, tr):
     src_mc = source(values, "main_courante")
     if R.nature(src_mc)[0]:
         lisse(src_mc, h, hote.RAILING_TOPRAIL, "main courante")
+    nommer("main_courante")
     src_l = source(values, "lisse")
     n = int(values.get("nb_lisses") or 0) if R.nature(src_l)[0] else 0
     for z in hauteurs_lisses(values, h, _sections(values, doc)[0]) if n > 0 else []:
         lisse(src_l, z, hote.RAILING_RAIL, "lisse")
+    nommer("lisse")
 
     # Panneaux et barreaux, travée par travée
     zb = float(values.get("panneau_bas") or 0.0)
@@ -880,6 +891,7 @@ def _build(values, pts, tr):
                 xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
                 pose.poser("panneau", src, rg.Transform.Multiply(xf, pente), p=milieu,
                            bloc=_bloc_panneau(L, zh - zb, values.get("ajustement")))
+    nommer("panneau")
     src = source(values, "barreau")
     if R.nature(src)[0]:
         esp = max(0.05, float(values.get("espacement") or 0.11))
@@ -909,6 +921,7 @@ def _build(values, pts, tr):
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp},
                                bloc=_bloc_debout(hbp, etirer))
+    nommer("barreau")
     msg = M.message_bornes()
     if rates:
         msg = (msg + "\n" if msg else "") + "Garde-corps : %d élément(s) posé(s) droit(s), %s." % (

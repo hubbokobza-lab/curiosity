@@ -32,6 +32,7 @@ Le module de l'outil met dans sa fiche `"habillage": f`, où `f(fiche)` rend un 
 | `lettres` | `{réglage: lettre}`, la même que sur le schéma |
 | `schemas` | `{onglet: f(valeurs, largeur, hauteur)}`, liste de primitives : `("f", points, style, partie)` surface, `("l", …)` trait, `("c", réglage, lettre, x1, y1, x2, y2, décalage)` cote |
 | `parties` | `{réglage: partie du schéma}` à colorer quand on le règle |
+| `volume` | `{réglage: (pièces,)}` : pièces de l'aperçu en volume montrées en bleu pendant qu'on le règle |
 | `images` | le type en images : `nom`, `choix` `[(valeur, libellé, fichier, dessin)]`, `courant(valeurs)`, et `valeurs(choix, valeurs)` si un type vaut plusieurs réglages |
 | `images_dans` | `{réglage: choix}` : images à la place d'une liste, dans son onglet |
 | `sans_effet` | `f(valeurs)`, l'ensemble des réglages à replier |
@@ -45,6 +46,10 @@ Le module de l'outil met dans sa fiche `"habillage": f`, où `f(fiche)` rend un 
 | `apres` | vrai : schéma et contrôle sont tirés de ce que l'aperçu vient de calculer, donc dessinés après lui |
 
 Une cote dont le champ est replié ou dans un autre onglet n'est pas dessinée ; un champ sans cote sur le dessin n'a pas de lettre.
+
+## La pièce réglée, en bleu
+
+Le troisième terme d'un élément rendu par `build` est le nom de sa pièce (`"poteau"`, `"marches"`, `"coussin"`…) ; seul `"guide"` a un sens à part : il n'est pas montré. `volume` relie les réglages à ces noms. Le bleu ne paraît ni à l'ouverture, ni si tout l'objet est concerné : une paillasse en béton est d'un seul tenant, rien ne s'y colore. Un réglage de couleur n'y est pas inscrit, le bleu cacherait la teinte. Branché : garde-corps, escalier, mur-rideau (traits de la trame), banquette, pieds.
 
 ## Le plan coté
 
@@ -73,7 +78,7 @@ Le bouton est dans l'onglet des réglages qui désignent un bloc (ses rôles, ou
 | Corniches | profil | hauteur et saillie |
 | Cuisine | coupe | le plan du linéaire est déjà dans la fenêtre |
 | Dispositions, mobilier groupé, végétation | plan | voir plus haut |
-| Moulure | aucun | une échelle et des choix ; les formes sont en images |
+| Moulure | aucun | une échelle et des choix ; les formes sont en images. Les réglages sans effet sont repliés |
 | Mobilier | aucun | deux ou trois réglages |
 
 Les silhouettes de pieds et de meubles sont simplifiées ; leurs cotes sont exactes.
@@ -89,6 +94,6 @@ Moulure, pieds et végétation ont leurs images sans rien écrire : `gdl_habilla
 
 ## Vérifier
 
-`python3 -B tools/test_fenetres.py` ouvre et manipule toutes les fenêtres sans Rhino (contrôles factices de `tools/faux_eto.py`) ; `--page dossier` les écrit en pages HTML à regarder. La mise en page est alors celle du navigateur. Dans Rhino : `tools/rhino_revue_reglages.py`, et `tools/rhino_revue_plans.py` (document neuf et vide) pour les plans et leur vitesse.
+`python3 -B tools/test_fenetres.py` ouvre et manipule toutes les fenêtres sans Rhino (contrôles factices de `tools/faux_eto.py`) ; `--page dossier` les écrit en pages HTML à regarder. La mise en page est alors celle du navigateur. Dans Rhino : `tools/rhino_revue_reglages.py`, et `tools/rhino_revue_plans.py` (document neuf et vide) pour les plans, leur vitesse et la pièce en bleu.
 
-Pas encore fait : colorer dans l'aperçu en volume la pièce qu'on règle ; images des préréglages de banquette et de cadre.
+Pas encore fait : images des préréglages de banquette et de cadre.

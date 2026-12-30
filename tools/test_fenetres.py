@@ -33,6 +33,11 @@ def controle(ok, quoi):
 
 
 class Vue(FE.Panel):
+    bleu = ()
+
+    def souligner(self, noms):
+        self.bleu = tuple(noms)
+
     def set_geometry(self, g):
         pass
 
@@ -346,6 +351,80 @@ t0 = time.time()
 GV.plan(gros)
 controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
 controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
+
+import types
+
+# ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
+import banquette_plan as BP
+PIECES = {"GARDE-CORPS": set(("poteau", "main_courante", "lisse", "panneau", "barreau")), "BANQUETTE": set(BP.COULEUR_PIECE),
+          "PIEDS": set(("bloc", "pied", "cadre")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre"))}
+for objet, champ, autre in (("GARDE-CORPS:Barreaux", "hauteur", "entraxe"), ("BANQUETTE:Brasserie capitonnée", "hauteur_dossier", "hauteur_assise"),
+                            ("MAIN:GDL_Escalier|quart_balance", "h_marche", "ep_enduit"), ("PIEDS:fuseau", "pied_haut", "pied_cadre")):
+    s = E[objet]
+    d = ouvrir(s, apercu=lambda v: [])
+    vol = d.habits["volume"]
+    controle(all(set(p) <= PIECES[objet.split(":")[0]] for p in vol.values()), "%s : pièce inconnue de l'aperçu" % objet)
+    controle(champ in vol and autre in vol, "%s : %s ou %s sans pièce" % (objet, champ, autre))
+    dans(d, d._ouvrir, [i for i, p in enumerate(d.pages) if champ in p[3]][0])
+    dans(d, d.ctrl[champ].GotFocus, None, None)
+    controle(d.view.bleu == (), "%s : pièce en bleu dès l'ouverture" % objet)
+    dans(d, d.ctrl[autre].GotFocus, None, None)
+    dans(d, d.ctrl[champ].GotFocus, None, None)
+    controle(d.view.bleu == vol[champ], "%s : %s réglé, en bleu : %s" % (objet, champ, d.view.bleu))
+    dans(d, d._ouvrir, [i for i, p in enumerate(d.pages) if champ not in p[3]][0])
+    controle(d.view.bleu == (), "%s : encore en bleu dans un autre onglet" % objet)
+d = ouvrir(E["GARDE-CORPS:Barreaux"])
+dans(d, d._ouvrir, [i for i, p in enumerate(d.pages) if "nb_lisses" in p[3]][0])
+regler(d, "nb_lisses", 2)
+controle(d.view.bleu == ("lisse",), "garde-corps : lisses réglées, en bleu : %s" % (d.view.bleu,))
+
+# la vue elle-même (gdl_apercu), sans le dessin : pièces rangées par nom, bleu seulement s'il distingue une partie de l'objet
+class Boite3(object):
+    IsValid = True
+    Diagonal = types.SimpleNamespace(Length=1.0)
+
+    def Union(self, _b):
+        pass
+
+
+class Traits(list):
+    Count = property(len)
+    Add = list.append
+
+
+class ListeDe(object):
+    def __getitem__(self, _t):
+        return Traits
+
+
+vraies = dict((n, getattr(gdl_apercu, n)) for n in ("_posees", "_visibles", "_mis_bout_a_bout", "List", "rg", "rd", "sd"))
+gdl_apercu._posees = lambda geo, c: [(types.SimpleNamespace(GetBoundingBox=lambda _e: None, nom=geo), [geo], None, c)]
+gdl_apercu._visibles, gdl_apercu._mis_bout_a_bout, gdl_apercu.List = lambda r, xf, mini: r, lambda ms: [m.nom for m in ms], ListeDe()
+gdl_apercu.rg = types.SimpleNamespace(BoundingBox=types.SimpleNamespace(Empty=Boite3()), Line=None)
+gdl_apercu.rd = types.SimpleNamespace(DisplayMaterial=lambda c: c)
+gdl_apercu.sd = types.SimpleNamespace(Color=types.SimpleNamespace(FromArgb=lambda *c: c))
+v3 = gdl_apercu.ApercuPlein.__new__(gdl_apercu.ApercuPlein)
+v3.boite, v3.prete, v3.reglees, rafraichies = Boite3(), True, frozenset(), []
+v3.vue, v3._cadrer = types.SimpleNamespace(Refresh=lambda: rafraichies.append(1)), lambda: None
+v3.set_geometry([("p1", (1, 1, 1), "poteau"), ("p2", (1, 1, 1), "poteau"), ("m", (1, 1, 1), "main_courante"), ("g", None, "guide")])
+controle(sorted(map(repr, v3.pieces)) == sorted(map(repr, [(["p1", "p2"], (1, 1, 1), "poteau"), (["m"], (1, 1, 1), "main_courante")])), "aperçu : pièces %s" % v3.pieces)
+controle(v3.traits.Count == 3 and v3.traits_de["poteau"] == ["p1", "p2"], "aperçu : traits par pièce")
+for noms_, attendu in ((("poteau",), ["poteau"]), (("lisse",), []), (("poteau", "main_courante"), []), ((), [])):
+    v3.souligner(noms_)
+    controle(sorted(v3._bleues()) == attendu, "aperçu : %s réglé, en bleu %s" % (noms_, sorted(v3._bleues())))
+v3.souligner(())
+controle(len(rafraichies) == 4, "aperçu : redessiné %d fois" % len(rafraichies))
+for n, x in vraies.items():
+    setattr(gdl_apercu, n, x)
+
+# ---- moulure : réglages sans effet repliés
+MOUL = next(x for _o, c, x in fiches if c.startswith("MOULURE"))
+d = ouvrir(MOUL)
+controle(not d.rangs["pas"].Visible and d.rangs["retours"].Visible, "moulure à profil : pas de l'élément répété montré, ou retours cachés")
+d = ouvrir(MOUL, {"forme": "element", "element": "bloc:X"})
+controle(d.rangs["pas"].Visible and not d.rangs["retours"].Visible, "moulure, élément répété : pas caché, ou retours montrés")
+d = ouvrir(MOUL, {"trace": {"ferme": True}})
+controle(not d.rangs["motif_bout"].Visible and not d.rangs["retours"].Visible, "moulure sur un contour fermé : bouts montrés")
 
 # ---- « Mettre à jour depuis le bloc » : un document factice, la vraie mécanique (gdl_bloc_source), les vraies fenêtres
 import json

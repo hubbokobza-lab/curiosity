@@ -28,6 +28,9 @@ COURTS = {
 LETTRES = {"hauteur": "A", "entraxe": "B", "espacement": "C", "z_lisses": "D", "panneau_retrait": "E", "panneau_bas": "F"}
 PARTIES = {"hauteur": "main_courante", "entraxe": "poteau", "poteaux_sommets": "poteau", "espacement": "barreau",
            "repartition": "barreau", "nb_lisses": "lisse", "z_lisses": "lisse", "panneau_bas": "panneau", "panneau_retrait": "panneau"}
+# les mêmes pièces dans l'aperçu en volume, et l'élément choisi dans l'onglet Éléments
+VOLUME = dict((n, (p,)) for n, p in PARTIES.items())
+VOLUME.update((r + s, (r,)) for r in ("poteau", "main_courante", "lisse", "panneau", "barreau") for s in ("", "_src"))
 TYPES = [("Barreaux", "Barreaux"), ("Lisses", "Lisses"), ("Panneaux", "Panneaux"), ("Fonte", "Fonte")]
 # faute de garde_corps_normes.bilan -> champ où la dire, d'après le début de la phrase ; le premier champ visible est pris
 _CHAMPS = [(r"hauteur ", ("hauteur",)), (r"vide de .* entre barreaux", ("espacement",)),
@@ -190,7 +193,7 @@ def habillage(G, defauts):
             return "Fonte" if "fer coul" in str(G.source(vals, "barreau")) else "Barreaux"
         return "Lisses" if est_pose(vals, "lisse", G) else None
 
-    return {"onglets": ONGLETS, "courts": COURTS, "lettres": LETTRES, "parties": PARTIES, "caches": ("constat",), "regle": "usage",
+    return {"onglets": ONGLETS, "courts": COURTS, "lettres": LETTRES, "parties": PARTIES, "volume": VOLUME, "caches": ("constat",), "regle": "usage",
             "schemas": {COTES: lambda v, w, h: schema(v, w, h, G)},
             "images": {"nom": None, "courant": courant, "valeurs": valeurs,
                        "choix": [(t, lab, cat.image(G.PREFIX + t), None) for t, lab in TYPES]},

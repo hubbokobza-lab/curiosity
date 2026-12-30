@@ -481,7 +481,7 @@ def _solides(volumes, teintes, apercu=False):
     out = []
     for x in volumes:
         g = _prisme(x["prisme"], x["z0"], x["z1"]) if "prisme" in x else (_facettes if apercu else _corps)(x["faces"])
-        out.append((g, teintes[x["role"]], "solid"))
+        out.append((g, teintes[x["role"]], x["role"]))
     return out
 
 
@@ -528,11 +528,11 @@ def _beton(r, v, col):
                 clean.append(p)
         if abs(clean[0][0] - clean[-1][0]) < 1e-9 and abs(clean[0][1] - clean[-1][1]) < 1e-9:
             clean.pop()
-        out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "solid"))
+        out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "structure"))
     for mc in M:
         if mc["type"] == "palier":
             z = mc["niveau"] * h
-            out.append((_prisme(ep.contour(mc), max(0.0, z - e), z), col, "solid"))
+            out.append((_prisme(ep.contour(mc), max(0.0, z - e), z), col, "structure"))
     return out
 
 
@@ -610,7 +610,7 @@ def _limon(pts, cote, v, col):
         if len(prof) < 3:
             continue
         w = (d[1], -d[0]) if cote == "gauche" else (-d[1], d[0])
-        out.append((_profil(a, d, w, prof, el), col, "solid"))
+        out.append((_profil(a, d, w, prof, el), col, "limon"))
     return out
 
 
@@ -632,7 +632,7 @@ def _limons(r, v, cm, cs):
                 s = v["ep_limon"] * 2
                 sq = [(k[0] - s / 2, k[1] - s / 2), (k[0] + s / 2, k[1] - s / 2),
                       (k[0] + s / 2, k[1] + s / 2), (k[0] - s / 2, k[1] + s / 2)]
-                out.append((_prisme(sq, 0.0, max(zs) + v["d_limon"]), cs, "solid"))
+                out.append((_prisme(sq, 0.0, max(zs) + v["d_limon"]), cs, "limon"))
     return out
 
 
@@ -708,10 +708,10 @@ def _build_tremie(v, apercu=False):
         out = _pieces(v, r, apercu)
         if r.get("noyau") and (v.get("mur_jour") or r["type_tremie"] == et.DEMI_FUT):   # sinon le jour est vide
             teinte = _teintes(v, ec.retenue(v, r))["appui"]
-            out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "solid") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
+            out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "echiffre") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
         if r.get("fut"):
             x, y, rayon = r["fut"]
-            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "solid"))
+            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "structure"))
         if apercu:
             out.append(_cadre_tremie(v))
     t = rg.Transform.Rotation(v.get("_angle", 0.0), rg.Vector3d.ZAxis, rg.Point3d.Origin)

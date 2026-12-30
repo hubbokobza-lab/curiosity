@@ -57,6 +57,12 @@ COURT_CONSTRUCTION = {ec.BETON: "Paillasse", ec.CREMAILLERE: "Crémaillère", ec
 LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H"}
 PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "nb_balancees": "balancee",
            "trace_quart": "balancee", "balancement": "balancee", "nb_avant": "marche", "ep_paillasse": "paillasse", "dalle": "dalle"}
+# pièces de l'aperçu en volume (rôles d'escalier_construction). Une paillasse en béton est d'un seul tenant : rien n'y est coloré
+VOLUME = dict([(n, ("marches",)) for n in ("h_marche", "giron", "nb_hauteurs", "nez", "ep_marche", "contremarches", "ep_contremarche", "recouvrement",
+                                           "ep_talon")]
+              + [(n, ("structure", "limon")) for n in ("ep_paillasse", "ep_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon")]
+              + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier")]
+              + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))])
 # écart d'escalier_plan.alertes -> champ qui le corrige
 CHAMPS = {"hauteur": "h_marche", "hauteur mini": "h_marche", "sans ascenseur": "h_marche", "perron": "h_marche", "giron": "giron",
           "giron maxi": "giron", "2h+g": "giron", "giron tournant": "trace_quart", "giron au mur": "trace_quart", "giron dans l'angle": "trace_quart",
@@ -251,7 +257,7 @@ def habillage(spec, sans):
     """sans : escalier.sans_effet."""
     noms = [p.name for p in list(spec["general"]) + [q for _t, ps in spec["tabs"] for q in ps]]
     options = dict((p.name, p.options) for p in spec["general"])
-    h = {"onglets": ONGLETS, "courts": dict(COURTS), "lettres": LETTRES, "parties": PARTIES, "regle": "reglement",
+    h = {"onglets": ONGLETS, "courts": dict(COURTS), "lettres": LETTRES, "parties": PARTIES, "volume": VOLUME, "regle": "reglement",
          "schemas": {MARCHES: schema_marches, TOURNANT: lambda v, w, t: schema_tournant(v, w, t, sans), CONSTRUCTION: schema_construction},
          "sans_effet": sans, "controle": controle,
          "vides": {TOURNANT: "Un escalier droit n'a ni tournant ni palier : rien à régler ici."},

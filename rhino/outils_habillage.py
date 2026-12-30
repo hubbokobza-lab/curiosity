@@ -113,12 +113,36 @@ def mur_rideau(spec, apercu):
                                                 ("", ["constat", "constat_allege", "inverser"])]}),
             "courts": {"decalage": "Décalage sur n rangs (1 : aucun)", "mode": "Cadres", "forme": "Panneaux"},
             "lettres": {"largeurs": "A", "hauteurs": "B", "marge": "C", "largeur": "D", "profondeur": "E", "epaisseur": "F"},
-            "schemas": {"Trame": elevation, "Finitions": coupe}, "haut": HAUT, "sans_effet": sans_effet}
+            "schemas": {"Trame": elevation, "Finitions": coupe}, "haut": HAUT, "sans_effet": sans_effet,
+            "volume": dict([("largeurs", ("montant",)), ("hauteurs", ("traverse",)), ("bord", ("bord",)), ("marge", ("bord",))]
+                           + [(r + s, (r,)) for r in ("montant", "traverse") for s in ("_src", "_gdl")])}
 
 
 # ----------------------------------------------------------------------------
 # Banquette : la coupe
 # ----------------------------------------------------------------------------
+def moulure(spec, M):
+    """Pas de schéma : une échelle et des choix, le profil se voit en volume. Seulement ce qui n'a pas d'effet."""
+    def sans_effet(v):
+        repete, clos = v.get("forme") == M.ELEMENT, bool((v.get("trace") or {}).get("ferme"))
+        s = set() if repete else set(["pas", "ajustement"])
+        s.update(["motif_bout"] if clos else [])
+        s.update(["retours"] if clos or repete or v.get("motif_bout") else [])
+        return s
+    return {"sans_effet": sans_effet}
+
+
+# réglage -> pièces de l'aperçu (noms de banquette_plan) ; les couleurs n'y sont pas : le bleu cacherait la teinte qu'on choisit
+_SIEGE, _DOS = ("coussin", "passepoil_assise"), ("dossier", "passepoil_dossier")
+VOLUME_BANQUETTE = {
+    "hauteur_assise": _SIEGE, "profondeur_assise": _SIEGE, "epaisseur_coussin": _SIEGE, "motif_assise": _SIEGE,
+    "hauteur_dossier": _DOS, "epaisseur_dossier": _DOS, "inclinaison": _DOS, "motif_dossier": _DOS, "relief": _DOS,
+    "appui": ("socle", "pieds"), "hauteur_socle": ("socle", "pieds"), "retrait_socle": ("socle", "pieds"), "pieds_entraxe": ("pieds",),
+    "boutons": ("boutons",), "passepoil": ("passepoil_assise", "passepoil_dossier"), "coussins_poses": ("coussins_poses",),
+    "coussins_entraxe": ("coussins_poses",), "coussins_taille": ("coussins_poses",), "joue_epaisseur": ("joue",),
+    "accoudoir_largeur": ("accoudoir",), "accoudoir_hauteur": ("accoudoir",)}
+
+
 def banquette(spec, B):
     def coupe(v, W, Ht):
         par = dict((p.name, _f(v, p.name)) for _t, ps in spec["tabs"] for p in ps if p.kind in ("length", "real"))
@@ -194,7 +218,7 @@ def banquette(spec, B):
                        "retrait_socle": "Retrait du socle", "relief": "Relief", "passepoil": "Passepoil"},
             "lettres": {"hauteur_assise": "A", "profondeur_assise": "B", "hauteur_dossier": "C", "epaisseur_dossier": "D",
                         "epaisseur_coussin": "E", "hauteur_socle": "F", "retrait_socle": "G"},
-            "schemas": {"Forme": coupe}}
+            "schemas": {"Forme": coupe}, "volume": VOLUME_BANQUETTE}
 
 
 # ----------------------------------------------------------------------------
@@ -291,7 +315,9 @@ def pieds(spec, G):
                        "pied_cadre_epaisseur": "Épaisseur", "pied_cadre_retrait": "Retrait depuis le bord", "pied_hauteur": "Hauteur"},
             "lettres": {"pied_hauteur": "A", "pied_haut": "B", "pied_bas": "C", "pied_sabot": "D", "pied_cadre_hauteur": "E", "pied_retrait": "G"},
             "vides": {"Répartition": "Un seul pied, au centre : rien à répartir."},
-            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan}, "haut": HAUT, "sans_effet": sans_effet}
+            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan}, "haut": HAUT, "sans_effet": sans_effet,
+            "volume": dict([("pied_" + n, ("bloc", "pied")) for n in PL.GEOMETRIQUES] + [("pied_" + n, ("cadre",)) for n in
+                           ("cadre", "cadre_hauteur", "cadre_epaisseur", "cadre_retrait", "traverse")])}
 
 
 # ----------------------------------------------------------------------------
