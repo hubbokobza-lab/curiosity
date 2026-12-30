@@ -38,6 +38,13 @@ Les marches des voûtes et des crémaillères sont rapportées (marche, contrema
 
 **Limon et rampe** (onglet « Rampe »). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
 
+**Dessous de la rampe et du limon.** Une seule sous-face est calculée (`escalier_construction.SousFace`) et lue par l'escalier, l'enduit, la rampe et le limon : la rampe descend jusqu'à elle et la prolonge, sur la volée, le palier, le tournant et les raccords arrondis. Le limon fait de même, plus bas de sa retombée. Deux réglages pour la rampe :
+
+- « Débord sous l'escalier » : 0 par défaut, jusqu'à 60 cm ; il compte dans l'échappée ;
+- « Forme du dessous » : « En prolongement » (parallèle à la sous-face, plus bas du débord) ou « Droit » (une seule ligne par côté, mesurée le long de la rampe, qui passe sous la sous-face d'au moins le débord, sans suivre arrondis ni cassures).
+
+Cas particuliers : marches en pierre à ressauts et dalles n'ont pas de sous-face lisse, la rampe passe au ras de leurs arêtes les plus basses ; un mur d'échiffre et un massif vont au sol, sans débord ; sous une crémaillère, la nervure est au milieu et ne touche pas la rampe. Un escalier en béton à palier qui porte une rampe ou un limon a une sous-face arrondie au raccord, comme le tournant ; sans eux, il garde sa dalle à arêtes vives. Essai : `tools/test_escalier_rampe.py`.
+
 **Perron** (une forme) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
 
 **Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet ne sont pas montrés.

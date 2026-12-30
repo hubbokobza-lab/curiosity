@@ -110,7 +110,9 @@ def sans_effet(v):
     if s != LIMONS and (perron or v.get("limon") == ec.AUCUN):
         sans.append("d_limon")
     if s == LIMONS or perron or v.get("rampe") == ec.AUCUN:
-        sans += ["ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre"]
+        sans += ["ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre", "debord", "forme_debord"]
+    elif v.get("echiffre") or s == ec.MASSIF:                # la rampe descend au sol
+        sans += ["debord", "forme_debord"]
     if not perron:
         sans.append("montees")
     else:
@@ -225,6 +227,9 @@ TABS = [
         P("rampe", "Rampe d'appui maçonnée", "choice", ec.AUCUN, options=[(ec.AUCUN, "Sans"), (ec.JOUR, "Côté jour"), (ec.DEUX, "Des deux côtés")]),
         P("chaperon", "Chaperon de la rampe", "choice", ec.RAMPANT, options=[(ec.RAMPANT, "Rampant, plat"), (ec.ARRONDI, "Rampant, arrondi"), (ec.REDANS, "À redans")]),
         P("echiffre", "Mur d'échiffre jusqu'au sol, sous la rampe", "bool", 0),
+        P("debord", "Rampe : débord sous l'escalier", "length", D["debord"], 0.0, 0.6),
+        P("forme_debord", "Rampe : forme du dessous", "choice", D["forme_debord"],
+          options=[(ec.SUIVI, "En prolongement : parallèle à la sous-face"), (ec.TENDU, "Droit : une seule ligne, sans suivre la sous-face")]),
         core.avance(P("l_limon", "Limon : épaisseur", "length", D["l_limon"], 0.08, 0.40)),
         core.avance(P("d_limon", "Limon au-dessus des nez de marche", "length", D["d_limon"], 0.0, 0.3)),
         core.avance(P("retombee", "Limon : retombée sous la sous-face", "length", D["retombee"], 0.0, 0.4)),
@@ -716,7 +721,7 @@ def _pieces(v, r, apercu=False):
     out = _solides(_volumes(v, r, apercu), teintes, apercu)
     if s == LIMONS:
         out += _limons(r, v, v["c_marches"], v["c_structure"])
-    elif s == BETON and not any(m["type"] == "balancee" for m in r["marches"]):
+    elif s == BETON and not ec.lissee(v, r):
         out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, v["c_structure"])
     out += _solides(em.volumes(v, r), teintes, apercu)
     if v.get("foulee", 1):

@@ -30,7 +30,7 @@ ONGLETS = [
         ("Autour", ["dalle", "cote_jour"])]),
     ("Rampe", "rampe", [
         ("Limon", ["limon", "l_limon", "d_limon", "retombee"]),
-        ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre"])]),
+        ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre", "debord", "forme_debord"])]),
     ("Mains courantes", "rampe", [
         ("De chaque côté", ["mc_jour", "mc_mur", "h_mc", "prolonge"]),
         ("Détails", ["d_mc", "deg_mc", "ec_mc", "vide_gc"])]),
@@ -51,7 +51,8 @@ COURTS = {
     "nb_auto": "Nombre de marches proposé", "foulee_g": "Distance au bord gauche (0 = milieu)", "giron_min": "Giron minimal côté jour",
     "nb_balancement": "Marches balancées de part et d'autre", "limon": "Limon", "rampe": "Rampe maçonnée", "chaperon": "Chaperon",
     "h_rampe": "Hauteur au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
-    "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face", "matiere": "Teintes de la construction",
+    "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face",
+    "debord": "Débord sous l'escalier", "forme_debord": "Forme du dessous", "matiere": "Teintes de la construction",
     "foulee": "Ligne de foulée", "mc_jour": "Côté jour", "mc_mur": "Côté mur", "h_mc": "Hauteur au-dessus des nez", "prolonge": "Prolongées en bas et en haut",
     "d_mc": "Diamètre", "deg_mc": "Vide derrière, au mur", "ec_mc": "Entraxe des supports", "vide_gc": "Vide entre barreaux",
 }
@@ -59,14 +60,17 @@ COURT_FORME = {ep.DROIT: "Droit", ep.PALIER: "Avec palier", ep.QUART: "Quart, pa
                ep.PERRON: "Perron"}
 COURT_CONSTRUCTION = {ec.BETON: "Paillasse", ec.CREMAILLERE: "Crémaillère", ec.LIMONS: "Limons", ec.PIERRE: "Pierre", ec.MASSIF: "Massif",
                       ec.SARRASINE: "Sarrasine", ec.ALGERIENNE: "Algérienne", ec.CATALANE: "Catalane", ec.BERCEAU: "Berceau"}
-LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H"}
+LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H",
+           "h_rampe": "I", "debord": "J", "retombee": "K"}
 PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "nb_balancees": "balancee",
-           "trace_quart": "balancee", "balancement": "balancee", "nb_avant": "marche", "ep_paillasse": "paillasse", "dalle": "dalle"}
+           "trace_quart": "balancee", "balancement": "balancee", "nb_avant": "marche", "ep_paillasse": "paillasse", "dalle": "dalle",
+           "h_rampe": "rampe", "debord": "rampe", "forme_debord": "rampe", "rampe": "rampe", "echiffre": "rampe", "chaperon": "chaperon",
+           "limon": "rampe", "retombee": "rampe", "d_limon": "rampe"}
 # pièces de l'aperçu en volume (rôles d'escalier_construction). Une paillasse en béton est d'un seul tenant : rien n'y est coloré
 VOLUME = dict([(n, ("marches",)) for n in ("h_marche", "giron", "nb_hauteurs", "nez", "ep_marche", "contremarches", "ep_contremarche", "recouvrement",
                                            "ep_talon")]
               + [(n, ("structure", "limon")) for n in ("ep_paillasse", "ep_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon")]
-              + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier")]
+              + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier", "debord", "forme_debord")]
               + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))]
               + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
 # écart d'escalier_plan.alertes -> champ qui le corrige
@@ -296,6 +300,73 @@ def schema_construction(v, W, Ht):
     return out
 
 
+def dessous_rampe(v, n=4):
+    """Élévation de principe d'une rampe (ou d'un limon) sur une fin de volée et un palier, en mètres : {"marches", "sous_face", "bas", "haut"},
+    des listes de points de gauche à droite ; None s'il n'y a ni rampe ni limon. Mêmes règles que le volume : le bas suit la sous-face,
+    ou une ligne droite qui la touche, plus bas du débord ; sous un mur d'échiffre et un massif, il est au sol."""
+    rampe = v.get("rampe", ec.AUCUN) != ec.AUCUN
+    if v.get("forme") == ep.PERRON or v.get("structure") == ec.LIMONS or not (rampe or v.get("limon", ec.AUCUN) != ec.AUCUN):
+        return None
+    h, g = float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
+    s = v.get("retenue") or v.get("structure")
+    e = ec._epaisseur(dict(v, structure=s))
+    fin, l = (n + 3.2) * g, 0.25
+    X = [(-9.0 * g, -9.0 * h), ((n + 1) * g, (n + 1) * h), (99.0, (n + 1) * h)]           # angles rentrants, puis dessous du palier
+    brise = lambda x: X[0][1] + (x - X[0][0]) * h / g if x < X[1][0] else X[1][1]
+    P = []
+    for j in range(41):
+        x = fin * j / 40.0
+        z = sum(brise(x + l * (i - 5) / 5.0) for i in range(11)) / 11.0
+        pente = (brise(x + l) - brise(x - l)) / (2 * l)
+        P.append((x, z - e * math.hypot(1.0, pente)))
+    marches = [(0.0, 0.0)]
+    for k in range(n + 1):
+        marches += [(k * g, (k + 1) * h), ((k + 1) * g if k < n else fin, (k + 1) * h)]
+    d = float(v.get("debord") or 0.0) if rampe else float(v.get("retombee") or 0.0)
+    if rampe and ec.au_sol(dict(v, structure=s)):
+        bas = [(0.0, P[0][1] - 0.25), (fin, P[0][1] - 0.25)]
+    elif rampe and v.get("forme_debord") == ec.TENDU:
+        # la corde des deux bouts : la sous-face, qui s'infléchit vers le bas en arrivant au palier, reste au-dessus
+        a, b = P[0], P[-1]
+        p = (b[1] - a[1]) / (b[0] - a[0])
+        creux = min(z - a[1] - p * (x - a[0]) for x, z in P)
+        bas = [(x, z + min(0.0, creux) - d) for x, z in (a, b)]
+    else:
+        bas = [(x, z - d) for x, z in P]
+    H0 = float(v.get("h_rampe") or 0.9) if rampe else float(v.get("d_limon") or 0.0)
+    plus = 0.10 if rampe else 0.0
+    haut = [(0.0, h + H0), (n * g, (n + 1) * h + H0), (n * g + plus * g / h, (n + 1) * h + H0 + plus), (fin, (n + 1) * h + H0 + plus)]
+    return {"marches": marches, "sous_face": P, "bas": bas, "haut": haut, "debord": d, "rampe": rampe, "sol": rampe and ec.au_sol(dict(v, structure=s))}
+
+
+def schema_rampe(v, W, Ht):
+    """La rampe en élévation, devant l'escalier dont on voit la sous-face : ce qu'elle prolonge, et de combien elle descend plus bas."""
+    r = dessous_rampe(v)
+    if r is None:
+        return []
+    tout = r["haut"] + r["bas"] + r["sous_face"]
+    x1, z0, z1 = max(q[0] for q in tout), min(q[1] for q in tout), max(q[1] for q in tout)
+    k = min((W - 120.0) / x1, (Ht - 24.0) / (z1 - z0))
+    ox = (W - k * x1) / 2.0
+    T = lambda L: [(ox + k * x, Ht - 12.0 - k * (z - z0)) for x, z in L]
+    out = [("f", T(r["haut"] + r["bas"][::-1]), "beton", "rampe")]
+    if r["rampe"]:
+        out.append(("f", T(r["haut"] + [(x, z - 0.06) for x, z in r["haut"][::-1]]), "pierre", "chaperon"))
+    out += [("l", T(r["marches"]), "fil", None), ("l", T(r["sous_face"]), "fil", None)]
+    if r["rampe"]:
+        a, b = T([(r["marches"][5][0], r["marches"][5][1])])[0], None
+        b = T([(r["marches"][5][0], r["marches"][5][1] + float(v.get("h_rampe") or 0.9))])[0]
+        out.append(("c", "h_rampe", LETTRES["h_rampe"], b[0], b[1], a[0], a[1], 0))
+    if not r["sol"]:
+        x = x1 * 0.97
+        lire = lambda L: [za + (zb - za) * (x - xa) / (xb - xa) for (xa, za), (xb, zb) in zip(L, L[1:]) if xa <= x <= xb][0]
+        a, b = T([(x, lire(r["sous_face"])), (x, lire(r["bas"]))])
+        if r["debord"] > 0:
+            nom = "debord" if r["rampe"] else "retombee"
+            out.append(("c", nom, LETTRES[nom], a[0], a[1], b[0], b[1], 26))
+    return out
+
+
 def perron(c):
     """Le perron, en axonométrie, dans un carré de côté c : pas de vignette du sélecteur pour lui."""
     n, large, palier = 4, 5.0, 3.0
@@ -315,7 +386,8 @@ def habillage(spec, sans):
     noms = [p.name for p in list(spec["general"]) + [q for _t, ps in spec["tabs"] for q in ps]]
     options = dict((p.name, p.options) for p in spec["general"])
     h = {"onglets": ONGLETS, "courts": dict(COURTS), "lettres": LETTRES, "parties": PARTIES, "volume": VOLUME, "regle": "reglement",
-         "schemas": {MARCHES: schema_marches, TOURNANT: lambda v, w, t: schema_tournant(v, w, t, sans), CONSTRUCTION: schema_construction},
+         "schemas": {MARCHES: schema_marches, TOURNANT: lambda v, w, t: schema_tournant(v, w, t, sans), CONSTRUCTION: schema_construction,
+                     "Rampe": schema_rampe},
          "sans_effet": sans, "controle": controle,
          "vides": {TOURNANT: "Un escalier droit n'a ni tournant ni palier : rien à régler ici."},
          "images_dans": {"structure": [(k, COURT_CONSTRUCTION[k], None, coupe(k)) for k, _l in ec.CONSTRUCTIONS],

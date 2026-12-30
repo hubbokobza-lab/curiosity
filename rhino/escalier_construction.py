@@ -42,11 +42,14 @@ DELARDEE, RESSAUTS, DALLES = "delardee", "ressauts", "dalles"
 AUCUN, JOUR, DEUX = "aucun", "jour", "deux"
 PLATRE, APPARENTE = "platre", "apparente"                    # sous-face des voûtes en brique
 RAMPANT, ARRONDI, REDANS = "rampant", "arrondi", "redans"
+SUIVI, TENDU = "suivi", "droit"      # bas d'une rampe : parallèle à la sous-face, ou une seule ligne droite
 
 LISSAGE = 0.25          # demi-longueur sur laquelle les cassures des courbes développées sont adoucies
 PENTE_MAXI = 1.2        # au collet très étroit, l'épaisseur verticale ne suit plus la pente : le livre corrige en la faisant varier (p. 263)
 COLLET_VOUTE, COLLET_PLEIN = 0.10, 0.04      # arrondi quand plusieurs marches partent du même angle
 PRISE_LIMON = 0.04      # les marches entrent de 3 à 5 cm dans le limon (p. 352)
+CONTACT = 0.005         # ce qui porte les marches n'entre que de 5 mm dans la rampe ou le limon ; leurs dessous sont la même surface
+PAS, PAS_FIN = 0.15, 0.03      # points de contrôle le long d'un tronçon ; serrés dès qu'une rampe doit suivre la même sous-face
 MORTIER = 0.02
 RAIDE = 2.5             # l'enduit, mesuré d'équerre, n'est pas compté plus de tant de fois à la verticale (naissance d'un berceau)
 EPS = 1e-9
@@ -57,7 +60,8 @@ DEFAUTS = dict(
     sous_face=DELARDEE, recouvrement=0.04, ep_talon=0.10, ep_dalle=0.10, encastrement=0.0, deux_murs=0,
     ep_voute=0.10, fleche_mur=0.10, fleche_angle=0.25, fleche_berceau=0.6, retrait_voute=0.02, enduit=PLATRE, ep_enduit=0.015, cote_jour="auto",
     limon=AUCUN, l_limon=0.12, retombee=0.0,
-    rampe=AUCUN, ep_rampe=0.15, h_rampe=0.90, chaperon=RAMPANT, pilier=1, echiffre=0, montees="une")
+    rampe=AUCUN, ep_rampe=0.15, h_rampe=0.90, chaperon=RAMPANT, pilier=1, echiffre=0, montees="une",
+    debord=0.0, forme_debord=SUIVI)
 
 
 def _lerp(a, b, t):
@@ -163,9 +167,11 @@ def _nappe(P, du, dv):
 # -- La bande : le plan de l'escalier, marche par marche ---------------------------------------------
 class Bande(object):
     """Plan de l'escalier en coordonnées (u, v). retrait : ce que la bande perd de chaque côté, le long du nez
-    (négatif : encastrement dans le mur) ; pivot : rayon de l'arrondi là où plusieurs marches partent du même point."""
+    (négatif : encastrement dans le mur) ; pivot : rayon de l'arrondi là où plusieurs marches partent du même point ;
+    bords : {côté : retrait en fonction de u}, là où la bande s'arrête contre une rampe ou un limon."""
 
-    def __init__(self, r, retrait=None, pivot=0.0, paliers=False):
+    def __init__(self, r, retrait=None, pivot=0.0, paliers=False, bords=None):
+        self.bords, self.pas, self.base, self.juge = bords or {}, PAS, None, None
         self.m, self.h, self.g = r["marches"], r["h"], r["giron"]
         self.N = len(self.m)
         self.cotes = {}
@@ -178,6 +184,7 @@ class Bande(object):
             piv = [pivot and self.cotes[c][k][1][-1] < 0.02 and (paliers or self.m[k]["type"] == "balancee") for k in range(self.N)]
             au = [max(b, pivot) if (k < self.N and piv[k]) or (k > 0 and piv[k - 1]) else b for k in range(self.N + 1)]
             self.ret[c] = au                          # retrait à chaque nez ; il varie en ligne droite dans une marche
+        self._angles, self.obliques = {}, {}
         self._rangs = {}                              # les volumes voisins redemandent les mêmes rangs
         self.abscisses = dict((c, self._developpe(c)) for c in ("gauche", "droite"))
 
@@ -190,15 +197,24 @@ class Bande(object):
         """Les deux bouts de la ligne qui joint u = ug à gauche et u = ud à droite."""
         x = self._rangs.get((ug, ud))
         if x is None:
-            x = self._rangs[(ug, ud)] = self._rang(ug, ud)
+            if self.pas != PAS and abs(ug - ud) > 1e-9:       # rang en biais : ses bouts restent sur les bords de la bande
+                x = (self.rang(ug, ug)[0], self.rang(ud, ud)[1])
+            else:
+                x = self._rang(ug, ud)
+            self._rangs[(ug, ud)] = x
         return x
 
     def _rang(self, ug, ud):
         a, b = self.bord("gauche", ug), self.bord("droite", ud)
         d = _vers(a, b)
-        kg, kd = min(int(ug + 1e-9), self.N - 1), min(int(ud + 1e-9), self.N - 1)
-        return (_plus(a, d, _lerp(self.ret["gauche"][kg], self.ret["gauche"][kg + 1], ug - kg)),
-                _plus(b, d, -_lerp(self.ret["droite"][kd], self.ret["droite"][kd + 1], ud - kd)))
+        return _plus(a, d, self.recul("gauche", ug)), _plus(b, d, -self.recul("droite", ud))
+
+    def recul(self, c, u):
+        """Ce que la bande perd du côté c au rang u, le long du nez."""
+        if c in self.bords:
+            return self.bords[c](u)
+        k = min(int(u + 1e-9), self.N - 1)
+        return _lerp(self.ret[c][k], self.ret[c][k + 1], u - k)
 
     def _developpe(self, c):
         """Longueur développée du côté c, relevée en 8 points par marche : [[(t, s)]]."""
@@ -240,6 +256,20 @@ class Bande(object):
                 if a[0] * b[0] + a[1] * b[1] < math.cos(math.radians(12)):
                     out.append((c, S[i] / S[-1]))
         return out
+
+    def angles(self, c):
+        """Rangs des angles du côté c."""
+        if c not in self._angles:
+            self._angles[c] = [k + t for k in range(self.N) for cc, t in self.coudes(k) if cc == c]
+        return self._angles[c]
+
+    def angle_au_nez(self, c, k):
+        """Vrai si le côté c fait un angle (plus de 12 degrés) au nez k."""
+        P, Q = [[p for i, p in enumerate(L) if i == 0 or ep._dist(p, L[i - 1]) > 1e-6] for L in (self.cotes[c][k - 1][0], self.cotes[c][k][0])]
+        if len(P) < 2 or len(Q) < 2:
+            return False
+        a, b = _vers(P[-2], P[-1]), _vers(Q[0], Q[1])
+        return a[0] * b[0] + a[1] * b[1] < math.cos(math.radians(12))
 
     def largeur(self):
         return min(ep._dist(*self.rang(k, k)) for k in range(self.N))
@@ -351,6 +381,54 @@ class Dessous(object):
     def z(self, ug, ud, v, fixe, e):
         return _lerp(self.cote("gauche", ug, fixe, e), self.cote("droite", ud, fixe, e), v)
 
+    def pente(self, c, u):
+        return self.C[c].pente(self.B.s(c, u))
+
+
+class Vue(object):
+    """La même surface, lue dans les coordonnées en travers d'une autre bande : l'escalier, plus étroit entre ses rampes, et les
+    rampes elles-mêmes ont ainsi une seule sous-face, calculée une fois sur toute la largeur."""
+
+    def __init__(self, D, B):
+        self.D, self.B, self.C = D, B, D.C
+        self._lu = {}
+
+    def z(self, ug, ud, v, fixe, e):
+        if abs(ug - ud) > 1e-9:
+            return self._biais(ug, ud, v, fixe, e)
+        x = self._lu.get((ug, ud))
+        if x is None:
+            x = self._lu[(ug, ud)] = _places(self.D.B.rang(ug, ud), self.B.rang(ug, ud))
+        return self.D.z(ug, ud, _lerp(x[0], x[1], v), fixe, e)
+
+    def _biais(self, ug, ud, v, fixe, e):
+        """Rang en biais (joint d'une pierre, bout d'un enduit) : la hauteur est celle du rang droit qui passe au même point."""
+        cle = (ug, ud, v)
+        x = self._lu.get(cle)
+        if x is None:
+            R, q = self.D.B.rang, _entre(*(self.B.rang(ug, ud) + (v,)))
+
+            def ecart(u):
+                a, b = R(u, u)
+                return (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+            u = _racine(ecart, min(ug, ud), max(ug, ud))
+            u = _lerp(ug, ud, v) if u is None else u
+            x = self._lu[cle] = (u, _places(R(u, u), (q,))[0])
+        return self.D.z(x[0], x[0], x[1], fixe, e)
+
+    def cote(self, c, u, fixe, e):
+        return self.z(u, u, 0.0 if c == "gauche" else 1.0, fixe, e)
+
+    def pente(self, c, u):
+        return self.D.pente(c, u)
+
+
+def _places(R, Q):
+    """Places des deux bouts de Q le long de R (0 à son bout gauche, 1 à son bout droit ; en dehors, au-delà)."""
+    (a, b), l = R, max(ep._dist(*R), 1e-6)
+    d = _vers(a, b)
+    return [((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / l for q in Q]
+
 
 # -- Volumes : une suite de tronçons, chacun avec un dessus et un dessous ----------------------------
 class Troncon(object):
@@ -361,10 +439,14 @@ class Troncon(object):
         self.droit = self._droit()
 
     def _droit(self):
-        T, V = (0.0, 0.2, 0.45, 0.7, 1.0), (0.0, 0.5, 1.0)
-        R = [self.rang(t) for t in T]
-        L = [[x for p in R[i] for x in p] + [f(t, v) for f in (self.haut, self.bas) for v in V] for i, t in enumerate(T)]
-        return all(abs(a + (b - a) * t - x) < 2e-6 for t, W in zip(T, L) for a, b, x in zip(L[0], L[-1], W))
+        return _affine(lambda t: [x for p in self.rang(t) for x in p] + [f(t, v) for f in (self.haut, self.bas) for v in (0.0, 0.5, 1.0)])
+
+
+def _affine(f):
+    """Vrai si toutes les valeurs de f(t) varient en ligne droite de 0 à 1."""
+    T = (0.0, 0.2, 0.45, 0.7, 1.0)
+    L = [f(t) for t in T]
+    return all(abs(a + (b - a) * t - x) < 2e-6 for t, W in zip(T, L) for a, b, x in zip(L[0], L[-1], W))
 
 
 def _dedupe(Z):
@@ -513,6 +595,10 @@ def portion(B, de, a, haut, bas, tr=None, n=6, sol=True, fondre=False):
                     if cc == c:
                         K.append((k + t - x0) / (x1 - x0))
                         durs.add(round(K[-1], 7))
+                if B.pas != PAS and B.m[k]["type"] == "palier":       # un palier et une marche n'ont pas la même longueur : fondus, ils ondulent
+                    durs.update(round((q - x0) / (x1 - x0), 7) for q in (k, k + 1))
+            if B.pas != PAS and 0 < k < B.N and B.angle_au_nez(c, k):
+                durs.add(round((k - x0) / (x1 - x0), 7))
     if sol:
         for w in (0.0, 1.0):
             t = _racine(lambda t: bas(ug(t), ud(t), w), 0.0, 1.0)
@@ -529,18 +615,21 @@ def portion(B, de, a, haut, bas, tr=None, n=6, sol=True, fondre=False):
         f = lambda t: (ug(_lerp(t0, t1, t)), ud(_lerp(t0, t1, t)))
         rang = lambda t: B.rang(*f(t))
         # sur un palier, un tronçon peut faire 2 m : un point tous les 15 cm, sinon deux faces voisines ne se suivent plus
-        long = max(abs(B.s(c, f(1.0)[i]) - B.s(c, f(0.0)[i])) for i, c in enumerate(("gauche", "droite")))
-        n = max(n, min(20, 3 + int(long / 0.15)))
+        S = B.base or B                                # l'escalier et sa rampe : autant de points, donc les mêmes bords
+        long = max(abs(S.s(c, f(1.0)[i]) - S.s(c, f(0.0)[i])) for i, c in enumerate(("gauche", "droite")))
+        n = max(n, min(20, 3 + int(long / PAS))) if B.pas == PAS else max(7, min(80, 3 + int(long / B.pas)))
         return Troncon((lambda t: tr(*(rang(t) + f(t)))) if tr else rang,
                        lambda t, w: haut(f(t)[0], f(t)[1], w), lambda t, w: zb(f(t)[0], f(t)[1], w), n)
     out = [(t0, t1, fait(t0, t1, n)) for t0, t1 in zip(K, K[1:])]
     if fondre:
-        L = [out[0]]
+        L, juge = [out[0]], (B.base or B).juge
+        # contre une rampe, c'est la sous-face commune qui décide : les deux voisins fondent les mêmes tronçons
+        droit = (lambda t0, t1, x: _affine(lambda t: juge(ug(_lerp(t0, t1, t)), ud(_lerp(t0, t1, t))))) if juge else lambda t0, t1, x: x.droit
         for t0, t1, x in out[1:]:
             p = L[-1]
-            if round(t0, 7) not in durs and p[2].droit == x.droit:
+            if round(t0, 7) not in durs and droit(p[0], p[1], p[2]) == droit(t0, t1, x):
                 y = fait(p[0], t1, p[2].n + max(2, x.n - 3))
-                if y.droit == x.droit:
+                if droit(p[0], t1, y) == droit(t0, t1, x):
                     L[-1] = (p[0], t1, y)
                     continue
             L.append((t0, t1, x))
@@ -637,7 +726,7 @@ def marches_pierre(B, D, v, forme, nez):
             """Rang, plus loin, où le joint parti du bout du recouvrement atteint la sous-face."""
             x = []
             for c, q in (("gauche", u[0]), ("droite", u[1])):
-                p = max(0.0, min(PENTE_MAXI, D.C[c].pente(B.s(c, q))))
+                p = max(0.0, min(PENTE_MAXI, D.pente(c, q)))
                 x.append(q + min(0.3, B.part(c, j, max(0.0, j * h - max(0.0, D.cote(c, q, 0.0, e))) * p / (1 + p * p))))
             return tuple(x)
 
@@ -667,6 +756,8 @@ def _joint(B, de, a, haut, z0, sf, bas):
     rang = lambda t: (_entre(p[0], q[0], t), _entre(p[1], q[1], t))
     inc = lambda t, w: _lerp(z0(w), fin(w), t)
     plan = lambda t, w: _lerp(max(0.0, sf(de[0], de[1], w)), fin(w), t)
+    if B.pas != PAS:                                   # contre une rampe, la vraie sous-face : au collet, la corde s'en écarte de 2 cm
+        plan = lambda t, w: max(0.0, sf(f(t)[0], f(t)[1], w))
     return Troncon(rang, (lambda t, w: haut(f(t)[0], f(t)[1], w)) if bas else inc, inc if bas else plan)
 
 
@@ -707,8 +798,9 @@ def cremailleres(B, D, v):
     return out
 
 
-def voute(B, D, v, quoi, jour, part=None):
-    """Voûte continue sous les marches, remplissage au-dessus, socle plein au départ (p. 268-276). part : voir volumes()."""
+def voute(B, D, v, quoi, jour, part=None, pris=(), zones=None):
+    """Voûte continue sous les marches, remplissage au-dessus, socle plein au départ (p. 268-276). part : voir volumes().
+    pris : côtés où une rampe ou un limon couvre la rive. zones : liste où ranger ce qu'on voit du dessous, voir SousFace."""
     em, e = v["ep_marche"], v["ep_voute"]
     h, N = B.h, B.N
     c0 = em + MORTIER                                  # du dessus de la marche à l'extrados, à l'angle rentrant
@@ -730,7 +822,7 @@ def voute(B, D, v, quoi, jour, part=None):
         def trav_b(g, d, w):
             s = B.s(mur, g if mur == "gauche" else d)
             x = max([math.cos(math.pi / 2 * min(1.0, abs(s - q) / 0.80)) ** 2 for q in S] or [0.0])
-            y = w if jour == "gauche" else 1.0 - w
+            y = min(1.0, max(0.0, w if jour == "gauche" else 1.0 - w))          # au-delà des bords, sous une rampe : comme au bord
             return (f0 + (f1 - f0) * x) * y * y
         trav_h = trav_b
     elif quoi == BERCEAU:
@@ -741,22 +833,27 @@ def voute(B, D, v, quoi, jour, part=None):
         arc = lambda w: 1.0 - math.sqrt(max(0.0, 1.0 - (2 * w - 1) ** 2))
         trav_b, trav_h = (lambda g, d, w: F * arc(w)), (lambda g, d, w: 0.6 * F * arc(w))
     if quoi == CATALANE:
-        return _catalane(B, v, c0, e, part)
+        return _catalane(B, v, c0, e, part, pris, zones)
     ext = lambda g, d, w: D.z(g, d, w, fixe, 0.0) - trav_h(g, d, w)
     intr = lambda g, d, w: D.z(g, d, w, fixe, e) - trav_b(g, d, w)
     t = ep_enduit(v)
 
     def fini(g, d, w):
         """Sous-face de l'enduit : t d'équerre à la brique, dans les deux sens."""
-        a, b = max(0.0, w - 0.02), min(1.0, w + 0.02)
+        x = min(1.0, max(0.0, w))
+        a, b = max(0.0, x - 0.02), min(1.0, x + 0.02)
         q = (trav_b(g, d, b) - trav_b(g, d, a)) / ((b - a) * max(0.1, ep._dist(*B.rang(g, d))))
         return intr(g, d, w) - (D.z(g, d, w, fixe, e) - D.z(g, d, w, fixe, e + t)) * min(RAIDE, math.sqrt(1.0 + q * q))
     u0 = _naissance(fini if t else intr, N)
     if t:
-        out = _enduit(B, v, t, [(u0, N, ext, intr, fini)] if u0 < N else [], dv, nv, vs, part)
+        out = _enduit(B, v, t, [(u0, N, ext, intr, fini)] if u0 < N else [], dv, nv, vs, part, pris, zones)
     else:
+        if zones is not None:
+            zones += [((0.0, 0.0), (u0, u0), AU_SOL), ((u0, u0), (N, N), intr)]
+        if part == LIGNE:
+            return []
         out = [corps("structure", portion(B, (u0, u0), (N, N), ext, intr, n=6, sol=False, fondre=True), dv, nv, vs)] if u0 < N else []
-    return out + (_remplissage(B, v, ext, [(0.0, u0)], dv, nv, vs, fin=_bout(B, t)) if part != VU else [])
+    return out + (_remplissage(B, v, ext, [(0.0, u0)], dv, nv, vs, fin=_bout(B, t)) if part not in (VU, LIGNE) else [])
 
 
 def _bout(B, t):
@@ -764,7 +861,7 @@ def _bout(B, t):
     return tuple(B.N - min(0.4, B.part(c, B.N - 1, t)) for c in ("gauche", "droite")) if t else (B.N, B.N)
 
 
-def _enduit(B, v, t, volees, dv, nv, vs, part=None):
+def _enduit(B, v, t, volees, dv, nv, vs, part=None, pris=(), zones=None):
     """La voûte et son enduit au plâtre, découpés aux mêmes rangs pour que leur face commune soit la même. L'enduit couvre toute la
     brique qui n'est pas sous une marche : une couche continue du départ à l'arrivée, paliers compris, retournée sur le bout du
     socle, sur le ressaut entre deux volées et sur le bout de l'arrivée ; puis une rive de chaque côté.
@@ -794,7 +891,7 @@ def _enduit(B, v, t, volees, dv, nv, vs, part=None):
         S.append((de, fin, brique, bas))
         if queue:
             S.append((fin, (b, b), brique, queue))
-        if part != VU:
+        if part not in (VU, LIGNE):
             T = []
             for x, y, q, _b in S[deja:]:
                 T += portion(B, x, y, ext, q, n=7, sol=False, fondre=True)
@@ -802,13 +899,18 @@ def _enduit(B, v, t, volees, dv, nv, vs, part=None):
     if part == CACHE:
         return out
     fini = volees[-1][4] if volees else None           # à l'arrivée, l'enduit monte jusque sous la dernière marche
-    S.append((bout, (B.N, B.N), lambda g, d, w: B.N * h - em, (lambda g, d, w: max(0.0, fini(g, d, w))) if fini else (lambda g, d, w: 0.0)))
+    S.append((bout, (B.N, B.N), lambda g, d, w: B.N * h - em, (lambda g, d, w: max(0.0, fini(g, d, w))) if fini else AU_SOL))
+    if zones is not None:
+        zones += [((0.0, 0.0), S[0][0], AU_SOL)] + [(de, a, bas) for de, a, _h, bas in S]
+    if part == LIGNE:
+        return []
     T = []
     for de, a, haut, bas in S:
         T += portion(B, de, a, haut, bas, n=7, sol=False, fondre=True)
     out.append(corps("enduit", T, dv, nv, vs))
-    for c in ("gauche", "droite"):                     # même contre un limon ou une rampe : la voûte peut descendre plus bas qu'eux
-        out.append(_rive(B, v, t, S, c))
+    for c in ("gauche", "droite"):                     # une rampe ou un limon descend jusqu'à la sous-face : il couvre la rive
+        if c not in pris:
+            out.append(_rive(B, v, t, S, c))
     return out
 
 
@@ -909,19 +1011,37 @@ def fonds(v, r):
     v = dict(DEFAUTS, **v)
     v["structure"] = retenue(v, r)
     if v["structure"] == CATALANE:
-        return _fonds_catalane(v, r)
+        d = max(v["debord"] if v["rampe"] != AUCUN and not au_sol(v) and v["forme_debord"] == SUIVI else 0.0, v["retombee"] if v["limon"] != AUCUN else 0.0)
+        return _fonds_tendus(v, r, [f + d for f in _fonds_catalane(v, r)])
     a, b = ep.dessous(v, r["h"], r["giron"])
-    if v["limon"] != AUCUN and v["structure"] != LIMONS:
-        a, b = a + v["retombee"], b + v["retombee"]
+    if lissee(v, r):
+        b = max(a, b)                                  # sous un palier, la sous-face part de celle de la volée
+    plus = [0.0]
+    if v["structure"] != LIMONS:
+        plus += [v["retombee"]] if v["limon"] != AUCUN else []
+        plus += [v["debord"]] if v["rampe"] != AUCUN and not au_sol(v) and v["forme_debord"] == SUIVI else []
+    a, b = a + max(plus), b + max(plus)
     M, F = r["marches"], []
     for i, m in enumerate(M):                          # contre un palier, le lissage descend un peu plus, vers l'angle
-        coin = v["structure"] not in (BETON, LIMONS) and any(x["type"] == "palier" for x in M[max(0, i - 1):i + 2])
+        coin = (v["structure"] not in (BETON, LIMONS) or lissee(v, r)) and any(x["type"] == "palier" for x in M[max(0, i - 1):i + 2])
         serre = v.get("forme") == ep.COURBE and m["type"] == "balancee"         # deux tournants proches sur une ligne dessinée
         F.append((b if m["type"] == "palier" else a) + (0.06 if coin else 0.04 if serre else 0.0))
+    return _fonds_tendus(v, r, F)
+
+
+def _fonds_tendus(v, r, F):
+    """Une rampe à dessous droit passe plus bas que la sous-face, plus ou moins selon la marche."""
+    if v["structure"] == LIMONS or v["rampe"] == AUCUN or au_sol(v) or v["forme_debord"] != TENDU:
+        return F
+    S = _sous_face(r, v)
+    for c in _appuis(r, v, v["structure"])[1]:
+        L = S.ligne(c)
+        z = lambda k: max(0.0, L[0] * S.base.s(c, k) + L[1] - v["debord"]) if L else 0.0
+        F = [max(f, (k + 1) * r["h"] - min(z(k), z(k + 1))) for k, f in enumerate(F)]
     return F
 
 
-def _catalane(B, v, c0, e, part=None):
+def _catalane(B, v, c0, e, part=None, pris=(), zones=None):
     """Un demi-berceau par volée (p. 269-271) : droit en travers, cintré dans la longueur, raide au départ, horizontal en arrivant
     au mur qui lui fait face ; le palier est pris dans la voûte. La volée suivante repart plus bas, sur la précédente."""
     h, N, out = B.h, B.N, []
@@ -963,7 +1083,9 @@ def _catalane(B, v, c0, e, part=None):
             pleins = [(0.0, u0)]
         if u0 < b:
             E.append((u0, b, ext, (lambda g, d, w, f=intr: max(0.0, f(g, d, w))), fini))
-        if u0 < b and not t:
+        if zones is not None and not t:
+            zones += ([((0.0, 0.0), (u0, u0), AU_SOL)] if a == 0 else []) + ([((u0, u0), (b, b), intr)] if u0 < b else [])
+        if u0 < b and not t and part != LIGNE:
             out.append(corps("structure", portion(B, (u0, u0), (b, b), ext, lambda g, d, w, f=intr: max(0.0, f(g, d, w)),
                                                    n=7, sol=False, fondre=True), dv, nv))
 
@@ -972,20 +1094,40 @@ def _catalane(B, v, c0, e, part=None):
             if q[0] <= k < q[1]:
                 return q[2]
     if t:
-        out += _enduit(B, v, t, E, dv, nv, None, part)
-    for k in range(N if part != VU else 0):
+        out += _enduit(B, v, t, E, dv, nv, None, part, pris, zones)
+    for k in range(N if part not in (VU, LIGNE) else 0):
         out += _remplissage(B, v, dessus(k), pleins, dv, nv, rangs=(k,), fin=_bout(B, t))
     return out
 
 
 # -- Limon, rampe d'appui -------------------------------------------------------------------------------
 def _travers(B, c, u):
+    """_oblique, sans à-coup : contre une rampe, la valeur d'un angle vif du bord se fond dans celles d'un tiers de marche alentour.
+    Sinon deux surfaces voisines, qui n'ont pas les mêmes points, s'y écartent de quelques millimètres."""
+    if B.pas == PAS:
+        return _oblique(B, c, u)
+    x = B.obliques.get((c, u))
+    if x is None:
+        x = _oblique(B, c, u)
+        for q in B.angles(c):
+            e = abs(u - q)
+            if 2e-3 < e < 0.35:
+                w = 1.0 - e / 0.35
+                x += (_oblique(B, c, q) - _oblique(B, c, q + (4e-3 if u > q else -4e-3))) * w * w * (3.0 - 2.0 * w)
+        B.obliques[(c, u)] = x
+    return x
+
+
+def _oblique(B, c, u):
     """Allongement à donner le long du nez pour qu'une épaisseur mesurée d'équerre au côté c soit juste, moyenne des deux
     côtés du point (la même valeur pour les deux tronçons qui s'y rejoignent)."""
     out, i = [], 0 if c == "gauche" else 1
     R = B.rang(u, u)
     w = _vers(R[i], R[1 - i])
-    for x in (-2e-3, 2e-3):
+    cotes, k = (-2e-3, 2e-3), int(round(u))
+    if B.pas != PAS and abs(u - k) < 2e-3 and 0 < k < B.N and (B.m[k]["type"] == "palier") != (B.m[k - 1]["type"] == "palier"):
+        cotes = cotes[:1] if B.m[k]["type"] == "palier" else cotes[1:]        # au bord d'un palier, la volée reste droite jusqu'au bout
+    for x in cotes:
         q = min(max(u + x, 0.0), float(B.N))
         p = B.rang(q, q)[i]
         if ep._dist(p, R[i]) > 1e-7:
@@ -997,6 +1139,9 @@ def _travers(B, c, u):
 def _bandeau(B, c, e0, e1):
     """Place, le long du côté c, d'une bande comprise entre les distances e0 et e1 au bord (vers les marches)."""
     def tr(a, b, g, d):
+        if B.pas != PAS and abs(g - d) > 1e-9:                # rang en biais : on mesure le long du rang droit du côté c
+            g = d = g if c == "gauche" else d
+            a, b = B.rang(g, g)
         f = _travers(B, c, g)
         if c == "gauche":
             w = _vers(a, b)
@@ -1014,39 +1159,173 @@ def _pied_bandeau(B, tr, z0, z1, l):
     return Troncon(lambda t: (_entre(p[0], q[0], t), _entre(p[1], q[1], t)), lambda t, w: z1(t, w), lambda t, w: z0(t, w))
 
 
-def limon(B, D, v, c):
+AU_SOL = lambda g, d, w: 0.0
+
+
+class SousFace(object):
+    """Ce qu'on voit du dessous de l'escalier, lu par lui-même et par les rampes et limons maçonnés qui le bordent.
+    base : la bande entière, du bord gauche au bord droit ; bande : celle qui reste entre les rampes et les limons ; D : leur sous-face
+    commune ; zones : [(rang de départ, rang d'arrivée, hauteur(u gauche, u droite, place en travers de bande))], bout à bout, qui
+    peuvent se suivre avec un ressaut ; en travers, une place hors de 0 à 1 est sous la rampe."""
+
+    def __init__(self, r, v, s, jour, limons, rampes, retrait):
+        self.r, self.v, self.s, self.jour = r, v, s, jour
+        self.pris = tuple(limons) + tuple(rampes)
+        self.base = Bande(r, None, COLLET_PLEIN, True)
+        self.base.pas = PAS_FIN
+        self.large = dict([(c, v["l_limon"]) for c in limons] + [(c, v["ep_rampe"]) for c in rampes])
+        pierre = s == PIERRE and v["sous_face"] != DELARDEE           # blocs cachés derrière la rampe : ils y prennent appui
+        self.bande = self.reduite(PRISE_LIMON if pierre else CONTACT, dict((c, x) for c, x in retrait.items() if c not in self.pris),
+                                  COLLET_VOUTE if s in VOUTES else COLLET_PLEIN)
+        self.pleine = Dessous(self.base)
+        T = [_bandeau(self.base, c, 0.0, self.large[c]) for c in self.pris]
+        self.base.juge = lambda g, d: ([x for q in self.base.rang(g, d) for x in q] + [x for tr in T for q in tr(*(self.base.rang(g, d) + (g, d))) for x in q]
+                                       + [self.pleine.z(g, d, w, 0.0, 0.15) for w in (0.0, 1.0)])
+        self.D = Vue(self.pleine, self.bande)
+        self._zones, self._lignes = None, {}
+
+    def reduite(self, prise, retrait=None, pivot=COLLET_PLEIN):
+        """La bande de l'escalier, qui entre de prise dans les rampes et les limons."""
+        B = self.base
+
+        def bord(c):
+            return lambda u: B.recul(c, u) + self.large[c] * _travers(B, c, u) - prise
+        R = Bande(self.r, retrait, pivot, True, dict((c, bord(c)) for c in self.pris))
+        R.pas, R.base = PAS_FIN, B
+        return R
+
+    def zones(self, c):
+        """Zones lues du côté c. Une pierre à ressauts ou en dalles n'a pas de sous-face continue : le bas de la rampe passe au ras de
+        ses arêtes les plus basses."""
+        v, s, N, h, D = self.v, self.s, self.base.N, self.base.h, self.D
+        if s == PIERRE and v["sous_face"] != DELARDEE:
+            w, dalle, B = (0.0 if c == "gauche" else 1.0), v["sous_face"] == DALLES, self.bande
+            x = 0.0
+            for k in range(N):
+                u = (k + 1.0,) * 2 if dalle or k == N - 1 else (k + 1 + B.part("gauche", k + 1, v["recouvrement"]),
+                                                                k + 1 + B.part("droite", k + 1, v["recouvrement"]))
+                x = max(x, D.z(u[0], u[1], w, 0.0, 0.0) - ((k + 1) * h - (v["ep_dalle"] if dalle else h)))
+            return [((0.0, 0.0), (N, N), lambda g, d, w: D.z(g, d, w, x, 0.0))]
+        if self._zones is None:
+            if s in VOUTES:
+                Z = []
+                voute(self.bande, D, v, s, self.jour, LIGNE, self.pris, Z)
+                self._zones = [z for z in Z if max(z[1][0] - z[0][0], z[1][1] - z[0][1]) > 1e-6]
+            else:
+                e = v["ep_talon"] if s == PIERRE else v["ep_paillasse"]
+                self._zones = [((0.0, 0.0), (N, N), lambda g, d, w: D.z(g, d, w, 0.0, e))]
+        return self._zones
+
+    def travers(self, c):
+        """Place, en travers de l'escalier, d'un point de la rampe ou du limon du côté c, au rang u (w de 0 à 1 dans son épaisseur)."""
+        tr, lu, B = _bandeau(self.base, c, 0.0, self.large[c]), {}, self.bande
+
+        def place(u, w):
+            x = lu.get(u)
+            if x is None:
+                x = _places(B.rang(u, u), tr(*(self.base.rang(u, u) + (u, u))))
+                if self.s == BERCEAU:                  # la voûte part d'aplomb : la rampe se lit à sa naissance, pas 5 mm plus loin, déjà 3 cm plus haut
+                    x = [min(q, 0.0) if c == "gauche" else max(q, 1.0) for q in x]
+                lu[u] = x
+            return _lerp(x[0], x[1], w)
+        return place
+
+    def ligne(self, c):
+        """(pente, hauteur à l'origine) de la droite, le long du côté c développé, qui passe sous toute la sous-face, au plus près :
+        elle la touche sans jamais monter au-dessus. None si l'escalier ne sort pas du sol."""
+        if c in self._lignes:
+            return self._lignes[c]
+        P, place, i = [], self.travers(c), 0 if c == "gauche" else 1
+        for de, a, f in self.zones(c):
+            n = max(2, int(math.ceil(16 * (a[i] - de[i]))))
+            for j in range(n + 1):
+                u = _lerp(de[i], a[i], float(j) / n)
+                z = min(f(u, u, place(u, w)) for w in (0.0, 0.5, 1.0))
+                if z > 1e-6:
+                    P.append((self.base.s(c, u), z))
+        H = []
+        for p in sorted(P):                                # enveloppe basse
+            while H and (p[0] - H[-1][0] < 1e-6 or len(H) > 1 and
+                         (H[-1][0] - H[-2][0]) * (p[1] - H[-2][1]) <= (H[-1][1] - H[-2][1]) * (p[0] - H[-2][0])):
+                if p[0] - H[-1][0] < 1e-6 and p[1] >= H[-1][1]:
+                    break
+                H.pop()
+            else:
+                H.append(p)
+        L = None
+        if len(H) == 1:
+            L = (0.0, H[0][1])
+        elif H:
+            m = sum(p[0] for p in P) / len(P)              # le côté de l'enveloppe sous le milieu : l'écart moyen le plus petit
+            for (s0, z0), (s1, z1) in zip(H, H[1:]):
+                if s0 <= m <= s1:
+                    L = ((z1 - z0) / (s1 - s0), z0 - s0 * (z1 - z0) / (s1 - s0))
+        self._lignes[c] = L
+        return L
+
+    def bas(self, c, debord=0.0, forme=SUIVI):
+        """[(de, à, bas)] : le dessous de la rampe ou du limon du côté c, debord plus bas que la sous-face."""
+        if forme == TENDU:
+            L, N, B, i = self.ligne(c), self.base.N, self.base, 0 if c == "gauche" else 1
+            if L is None:
+                return [((0.0, 0.0), (N, N), AU_SOL)]
+            return [((0.0, 0.0), (N, N), lambda g, d, w: L[0] * B.s(c, (g, d)[i]) + L[1] - debord)]
+        place, i = self.travers(c), 0 if c == "gauche" else 1
+
+        def lue(f):
+            def bas(g, d, w):
+                u = (g, d)[i]
+                return f(u, u, place(u, w)) - debord
+            return bas
+        return [(de, a, lue(f)) for de, a, f in self.zones(c)]
+
+
+def _par_zones(B, c, zones, haut, tr, de=None, a=None):
+    """Tronçons d'une rampe ou d'un limon, entre les rangs de et a de son côté, coupés aux limites des zones de son dessous."""
+    i, T = (0 if c == "gauche" else 1), []
+    for z0, z1, bas in zones:
+        x, y = z0[i], z1[i]
+        u0, u1 = max(x, de if de is not None else x), min(y, a if a is not None else y)
+        if u1 - u0 < 1e-6:
+            continue
+        f = lambda u: tuple(_lerp(z0[j], z1[j], (u - x) / (y - x)) for j in (0, 1))
+        T += portion(B, f(u0), f(u1), haut, bas, tr, fondre=de is None)
+    return T
+
+
+def limon(F, v, c):
     """Limon : bord supérieur au-dessus des nez, bord inférieur parallèle à la sous-face, retombée comprise (p. 241, 291, 351)."""
+    B = F.base
     Z, l = Courbe(B, c, "nez"), 0.03
     haut = lambda g, d, w: Z.z(B.s(c, g if c == "gauche" else d)) + v["d_limon"]
-    e = v["ep_paillasse"] if v["structure"] in (BETON, CREMAILLERE) else v["ep_voute"] + ep_enduit(v) + v["ep_marche"] if v["structure"] in VOUTES else v["ep_talon"]
-    bas = lambda g, d, w: D.cote(c, g if c == "gauche" else d, 0.0, e) - v["retombee"]
+    zones = F.bas(c, v["retombee"])
     tr = _bandeau(B, c, 0.0, v["l_limon"])
     p = Z.pente(0.0)
-    T = [_pied_bandeau(B, tr, lambda t, w: max(0.0, bas(0, 0, w)), lambda t, w: haut(0, 0, w) - p * l * (1 - t), l)]
-    T += portion(B, (0, 0), (B.N, B.N), haut, bas, tr, fondre=True)
-    return [corps("appui", T)]
+    T = [_pied_bandeau(B, tr, lambda t, w: max(0.0, zones[0][2](0, 0, w)), lambda t, w: haut(0, 0, w) - p * l * (1 - t), l)]
+    return [corps("appui", T + _par_zones(B, c, zones, haut, tr))]
 
 
-def rampe(B, D, v, c):
+def rampe(F, v, c):
     """Rampe d'appui maçonnée (p. 266-269) : mur au-dessus des marches, chaperon qui déborde des deux côtés, pilier de départ.
-    Hauteur prise au-dessus des nez, 10 cm de plus sur les paliers (0,90 m et 1,00 m)."""
+    Hauteur prise au-dessus des nez, 10 cm de plus sur les paliers (0,90 m et 1,00 m). Son dessous prolonge la sous-face de
+    l'escalier, ou descend plus bas du débord demandé ; avec un mur d'échiffre, il va au sol."""
+    B = F.base
     H, hc, ep_, deb, h = v["h_rampe"], 0.06, v["ep_rampe"], 0.03, B.h
     Z = Courbe(B, c, "nez", 0.10)
     u_ = lambda g, d: g if c == "gauche" else d
     tr, trc = _bandeau(B, c, 0.0, ep_), _bandeau(B, c, -deb, ep_ + deb)
-    pied = (lambda g, d, w: 0.0) if v["echiffre"] or v["structure"] == MASSIF else (lambda g, d, w: D.cote(c, u_(g, d), 0.0, _epaisseur(v)))
+    zones = [((0.0, 0.0), (B.N, B.N), AU_SOL)] if au_sol(v) else F.bas(c, v["debord"], v["forme_debord"])
     out, forme, l = [], v["chaperon"], 0.03
     if forme == REDANS:
         T = []
         for k in range(B.N):
             z = (k + 1) * h + H + (0.10 if B.m[k]["type"] == "palier" else 0.0)
-            T += portion(B, (k, k), (k + 1, k + 1), lambda g, d, w, z=z: z - hc, pied, tr)
+            T += _par_zones(B, c, zones, lambda g, d, w, z=z: z - hc, tr, k, k + 1)
             out.append(corps("chaperon", portion(B, (k, k), (k + 1, k + 1), lambda g, d, w, z=z: z, lambda g, d, w, z=z: z - hc, trc, sol=False)))
         out.append(corps("appui", T))
     else:
         zc = lambda g, d, w: Z.z(B.s(c, u_(g, d))) + H
-        T = portion(B, (0, 0), (B.N, B.N), lambda g, d, w: zc(g, d, w) - hc, pied, tr, fondre=True)
-        out.append(corps("appui", T))
+        out.append(corps("appui", _par_zones(B, c, zones, lambda g, d, w: zc(g, d, w) - hc, tr)))
         dv, nv, f = (3, 5, lambda w: hc * (0.6 * (2 * w - 1) ** 2)) if forme == ARRONDI else (1, 2, lambda w: 0.0)
         haut, bas = lambda g, d, w: zc(g, d, w) - f(w), lambda g, d, w: zc(g, d, w) - hc
         p = Z.pente(0.0)
@@ -1241,28 +1520,62 @@ def a_rampe(v, s):
 
 
 def _appuis(r, v, s):
-    """(limons, rampes, retrait des marches de chaque côté) : les marches s'arrêtent dans l'épaisseur de ce qui les reçoit."""
+    """(limons, rampes) : côtés où il y en a."""
     jour = cote_jour(r, v)
     tous = {AUCUN: (), JOUR: (jour,), DEUX: (jour, autre(jour))}
     if s == LIMONS:
-        return [], [], {}
+        return [], []
     rampes = tous[v["rampe"]]
-    limons = [c for c in tous[v["limon"]] if c not in rampes]
-    retrait = dict([(c, v["ep_rampe"] - PRISE_LIMON) for c in rampes] + [(c, v["l_limon"] - PRISE_LIMON) for c in limons])
-    return limons, list(rampes), retrait
+    return [c for c in tous[v["limon"]] if c not in rampes], list(rampes)
+
+
+def au_sol(v):
+    """Vrai si la rampe descend jusqu'au sol : mur d'échiffre, ou massif plein."""
+    return bool(v.get("echiffre")) or v.get("structure") == MASSIF
+
+
+def lissee(v, r):
+    """Vrai si la paillasse en béton est dessinée d'un tenant, sous-face adoucie entre volées et paliers : dès qu'une marche tourne, et
+    dès qu'une rampe ou un limon la prolonge. Sinon ce sont des volées et des dalles à arêtes vives (escalier._beton)."""
+    if v.get("structure", BETON) != BETON:
+        return False
+    if any(m["type"] == "balancee" for m in r["marches"]):
+        return True
+    return v.get("limon", AUCUN) != AUCUN or (v.get("rampe", AUCUN) != AUCUN and not au_sol(v))
+
+
+def _sous_face(r, v):
+    """SousFace d'un escalier bordé d'une rampe ou d'un limon, sinon None. v : complété, avec la construction retenue."""
+    s = v["structure"]
+    limons, rampes = _appuis(r, v, s)
+    return SousFace(r, v, s, cote_jour(r, v), limons, rampes, _retrait(r, v, s, limons + rampes)) if limons or rampes else None
+
+
+def _retrait(r, v, s, pris):
+    """Retrait de ce qui porte les marches, des côtés que rien ne borde (négatif : pris dans le mur)."""
+    jour, t, out = cote_jour(r, v), ep_enduit(v), {}
+    for c in ("gauche", "droite"):
+        if c in pris:
+            continue
+        if s in (PIERRE, MASSIF) and v["encastrement"] > 0 and (c != jour or (v["sous_face"] != DALLES and v["deux_murs"])):
+            out[c] = -v["encastrement"]
+        elif s in VOUTES and (t or c == jour):
+            out[c] = (v["retrait_voute"] if c == jour else 0.0) + t       # le débord des marches se mesure à la face finie
+    return out
 
 
 def marches_reduites(r, v):
     """Marches coupées là où un limon ou une rampe les reçoit (pour les volées béton droites)."""
     v = dict(DEFAUTS, **v)
-    retrait = _appuis(r, v, retenue(v, r))[2]
-    if not retrait:
+    v["structure"] = retenue(v, r)
+    F = _sous_face(r, v)
+    if F is None:
         return r["marches"]
-    B = Bande(r, retrait, COLLET_PLEIN, True)
+    B = F.reduite(PRISE_LIMON)
     return [_reduite(B, k) for k in range(B.N)]
 
 
-VU, CACHE = "vu", "cache"
+VU, CACHE, LIGNE = "vu", "cache", "ligne"
 
 
 def volumes(r, v, part=None):
@@ -1277,41 +1590,31 @@ def volumes(r, v, part=None):
     if part == CACHE and not t:
         return []
     jour = cote_jour(r, v)
-    limons, rampes, appuis = _appuis(r, v, s)
-    out, retrait, M = [], dict(appuis), None
-    for c in ("gauche", "droite"):
-        if c in retrait:
-            continue
-        if s in (PIERRE, MASSIF) and v["encastrement"] > 0 and (c != jour or (v["sous_face"] != DALLES and v["deux_murs"])):
-            retrait[c] = -v["encastrement"]
-        elif s in VOUTES and (t or c == jour):
-            retrait[c] = (v["retrait_voute"] if c == jour else 0.0) + t       # le débord des marches se mesure à la face finie
-    tourne = any(m["type"] == "balancee" for m in r["marches"])
-    if s in RAPPORTEES and (limons or rampes):
-        M = Bande(r, appuis, COLLET_PLEIN, True)
+    limons, rampes = _appuis(r, v, s)
+    F, out, M = _sous_face(r, v), [], None
+    pris = F.pris if F else ()
+    B = F.bande if F else Bande(r, _retrait(r, v, s, ()), COLLET_VOUTE if s in VOUTES else COLLET_PLEIN, True)
+    D = F.D if F else Dessous(B)                           # une seule sous-face : la rampe lit celle-ci
+    if s in RAPPORTEES and F:
+        M = F.reduite(PRISE_LIMON)
     if s in VOUTES:
-        B, nues = Bande(r, retrait, COLLET_VOUTE, True), t and not v["contremarches"]
+        nues = t and not v["contremarches"]
         if nues:                                           # sans contremarche, l'enduit couvre aussi la face des marches
             v["contremarches"], v["ep_contremarche"] = 1, t
         if part != CACHE:
             out += marches_rapportees(r, v, v["contremarches"], M, nues)
-        out += voute(B, Dessous(B), v, s, jour, part)
+        out += voute(B, D, v, s, jour, part, pris)
     elif s == CREMAILLERE:
-        B = Bande(r, retrait, COLLET_PLEIN, True)
-        out += marches_rapportees(r, v, v["contremarches"], M) + cremailleres(B, Dessous(B), v)
+        out += marches_rapportees(r, v, v["contremarches"], M) + cremailleres(B, D, v)
     elif s in (PIERRE, MASSIF):
-        B = Bande(r, retrait, COLLET_PLEIN, True)
-        out += marches_pierre(B, Dessous(B), v, RESSAUTS if s == MASSIF else v["sous_face"], v["nez"])
+        out += marches_pierre(B, D, v, RESSAUTS if s == MASSIF else v["sous_face"], v["nez"])
         if s == MASSIF:
             out += massif(B, v)
-    elif s == BETON and tourne:
-        B = Bande(r, retrait, COLLET_PLEIN, True)
-        out += paillasse(B, Dessous(B), v)
-    if (limons or rampes) and part != CACHE:
-        B = Bande(r, None, COLLET_PLEIN, True)
-        D = Dessous(B)
+    elif lissee(v, r):
+        out += paillasse(B, D, v)
+    if part != CACHE:
         for c in limons:
-            out += limon(B, D, v, c)
+            out += limon(F, v, c)
         for c in rampes:
-            out += rampe(B, D, v, c)
+            out += rampe(F, v, c)
     return out
