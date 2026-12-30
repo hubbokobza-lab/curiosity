@@ -179,6 +179,9 @@ class _Sommets(_Liste):
     def ToPoint3dArray(self):
         return list(self.l)
 
+    def ToFloatArray(self):
+        return [c for p in self.l for c in (p.X, p.Y, p.Z)]
+
     def CombineIdentical(self, _n=True, _c=True):
         vus, idx, pts = {}, [], []
         for p in self.l:

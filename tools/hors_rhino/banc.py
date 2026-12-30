@@ -74,6 +74,56 @@ import gdl_apercu
 import gdl_catalogue as cat
 
 
+def longueur(c, n=64):
+    """GetLength rend 0 pour une NURBS hors de Rhino."""
+    P = [c.PointAtNormalizedLength(i / n) if c.GetLength() > 0 else c.PointAt(c.Domain.ParameterAt(i / n)) for i in range(n + 1)]
+    return sum(a.DistanceTo(b) for a, b in zip(P, P[1:]))
+
+
+def balayer(profil, chemin):
+    """Remplace gdl_scene._sweep, dont le balayage arrête net Rhino hors de Rhino : le profil, coupé à l'onglet, d'un point à l'autre."""
+    import gdl_scene
+    P = [q for i, q in enumerate(chemin) if i == 0 or q.DistanceTo(chemin[i - 1]) > gdl_scene.TOL]
+    if len(P) < 2 or len(profil) < 2:
+        return []
+    T = [b - a for a, b in zip(P, P[1:])]
+    for t in T:
+        t.Unitize()
+    pl = gdl_scene._frame_at(P[0], T[0])
+    tour = [pl.PointAt(u, w) for u, w in profil]
+    tours = [tour]
+    for i in range(1, len(P)):
+        n = T[i - 1] + T[i] if i < len(T) else T[i - 1]
+        tour = [q + T[i - 1] * (((P[i] - q) * n) / (T[i - 1] * n)) for q in tour]
+        tours.append(tour)
+    b = rg.Brep()
+    for A, B in zip(tours, tours[1:]):
+        for k in range(len(A)):
+            b.Append(rg.NurbsSurface.CreateFromCorners(A[k - 1], A[k], B[k], B[k - 1]).ToBrep())
+    b.JoinNakedEdges(gdl_scene.TOL)
+    return [gdl_scene._cap(b)]
+
+
+def preparer():
+    """Remplace ce qui ne marche pas hors de Rhino, et marque chaque solide qui passe par gdl_maillage_leger.finir."""
+    import gdl_maillage_leger
+    import gdl_mur_rideau
+    import gdl_scene
+    gdl_scene._sweep = balayer
+    gdl_mur_rideau._long = lambda s, d, c: longueur(s.IsoCurve(d, c))
+    vrai = getattr(gdl_maillage_leger, "finir", None)
+    if vrai is None:          # commit d'avant
+        return
+
+    def finir(doc, geoms, attrs):
+        for g in geoms:
+            if isinstance(g, rg.Brep):
+                g.SetUserString("quads", "1")
+        return vrai(doc, geoms, attrs)
+    gdl_maillage_leger.finir = finir
+    gdl_mur_rideau.finir = finir
+
+
 def scenes():
     with io.open(os.path.join(CODE, "tools", "rhino_vignettes.py"), encoding="utf-8") as f:
         t = f.read()
@@ -101,6 +151,8 @@ def releve(geo):
         r.update(tri=geo.Faces.TriangleCount, quad=geo.Faces.QuadCount, sommets=geo.Vertices.Count, ferme=bool(geo.IsClosed),
                  valide=bool(geo.IsValid), aire=am.Area if am else 0.0, volume=geo.Volume() if geo.IsClosed else 0.0,
                  texture=geo.TextureCoordinates.Count, normales=geo.Normals.Count, vives=hash(tuple(vives(geo))))
+    else:
+        r["passe"] = geo.GetUserString("quads") == "1"
     return r
 
 
@@ -120,6 +172,7 @@ def main():
     """Une ligne JSON par entrée, écrite au fur et à mesure : si Rhino s'arrête net (balayage), l'appelant reprend après."""
     with io.open(ENTREES, encoding="utf-8") as f:
         entrees = json.loads(f.read())
+    preparer()
     scene = scenes()
     for choix in entrees:
         with io.open(SORTIE, "a", encoding="utf-8") as f:
@@ -139,7 +192,7 @@ def main():
         except Exception:
             r["echec"] = traceback.format_exc()[-600:]
         with io.open(SORTIE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(r, ensure_ascii=False) + u"\n")
+            f.write(json.dumps(r, ensure_ascii=False, default=int) + u"\n")
 
 
 main()

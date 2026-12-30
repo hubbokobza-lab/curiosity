@@ -135,6 +135,7 @@ def essai(titre, entree, poser, suites, lien=None):
             rs.UnselectAllObjects()
             rs.SelectObject(oid)
             avant, b0 = set(vivants()), boite([oid])
+            mr = "MUR-RIDEAU" if doc.Objects.FindId(oid).Attributes.GetUserString("Curiosity Mur-rideau") else ""
             vu = commande(actions)
             neufs = [i for i in vivants() if i not in avant]
             partis = [i for i in avant if i not in vivants()]
@@ -150,7 +151,7 @@ def essai(titre, entree, poser, suites, lien=None):
                 titre, actions[1], t, len(neufs), len(partis), len(pic[1]) if pic else "?", pic and pic[2], cal == set([CALQUE])))
             if t != ident:
                 fautes.append(u"%s : attendu %s, obtenu %s" % (titre, ident, t))
-            if ident != "MUR-RIDEAU" and cal != set([CALQUE]):
+            if "MUR-RIDEAU" not in (ident, mr) and cal != set([CALQUE]):      # un mur-rideau garde ses propres calques, dans les deux sens
                 fautes.append(u"%s : calque perdu" % titre)
             for n, v in attendus.items():
                 w = vals.get(n)
