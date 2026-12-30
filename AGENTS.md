@@ -60,6 +60,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé (sa géométrie, pas seulement sa boîte), mise à jour par `CuriosityRegenerer`, par le bouton de la fenêtre ou par script. Branchés : banquette, garde-corps, moulure (`GENERATEURS`) et mur-rideau (`MARQUES`, objet en plusieurs pièces). Un générateur s'y branche par `blocs_sources` (ou `ROLES_BLOCS`) et `refaire_blocs` (mode d'emploi en tête du module) ; essais : `tools/test_bloc_source.py`, `tools/test_blocs_generateurs.py`.
 - `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
+- `gdl_finitions.py` : matières du mur-rideau et verre du garde-corps (listes de choix, pastilles de la fenêtre, calque « Curiosity vitrage », fil du bois d'une pièce droite ou cintrée). Verres et matériaux viennent de `gdl_matieres.py`, qui reste la seule définition.
 
 **Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation ; une version nouvelle est cherchée au plus une fois par heure. `tools/pieces.py` en fait l'inventaire par générateur (46 objets et 87 macros : cuisine 16, garde-corps 8, mur-rideau et boiseries 22) : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.
 
@@ -68,7 +69,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Générateur | Module | Entrée | Note |
 |---|---|---|---|
 | Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py`, `garde_corps_pieces.py` (pièces allégées), `garde_corps_normes.py` (hauteur exigée, vides, appuis et constat affiché sous l'aperçu, d'après la NF P01-012 ; Python pur), `garde_corps_habillage.py` | courbe | `docs/revue-garde-corps.md`, `docs/normes-garde-corps.md` |
-| Mur-rideau, boiseries (suit une surface courbe : cadres balayés, panneaux cintrés) | `gdl_mur_rideau.py`, `mur_rideau_surface.py` (calcul), `mur_rideau.py` (commande) | surface ou face d'un volume | `docs/revue-mur-rideau.md` |
+| Mur-rideau, boiseries (suit une surface courbe : cadres balayés, panneaux cintrés) | `gdl_mur_rideau.py`, `mur_rideau_surface.py` (calcul), `mur_rideau_trame.py` (rythme, décalages en u et en v, alternance ; Python pur), `gdl_finitions.py` (matières), `mur_rideau.py` (commande) | surface ou face d'un volume | `docs/revue-mur-rideau.md` |
 | Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py` (formes, `REGLES` et leurs sources), `escalier_tremie.py`, `escalier_construction.py`, `escalier_mains.py` (mains courantes, garde-corps, passage entre elles ; Python pur), `escalier_fiche.py` (onglet « Règlement » : le règlement choisi, point par point ; Python pur), `escalier_habillage.py`, `escalier_cmd.py` (commande) | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md`, `docs/revue-escaliers.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
 | Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
@@ -84,6 +85,8 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
 **« Aucun » pour retirer un élément.** Chaque élément du garde-corps (poteaux, barreaux, panneaux, main courante, lisses) et du mur-rideau (panneau, montants, traverses, cadres de bord) a « Aucun » dans sa liste (`gdl_repartition.SANS`, réglages `<rôle>_src`). Le constat de norme tient compte de ce qui manque ; tout retirer d'un garde-corps est refusé.
+
+**Panneau plein.** Curiosity dessine lui-même le panneau plein du mur-rideau et des boiseries (`gdl_mur_rideau.PLEIN`). Ne pas employer « Panneau Boîte MR 27 » pour cela : c'est une vitrine saillante de 60 cm.
 
 **N'importe quel bloc du dessin comme élément.** Mur-rideau (panneau, montant, traverse), garde-corps (poteau, barreau, panneau, main courante, lisse) et banquette (motif courant, angle, bouts) acceptent un bloc du fichier, ou des objets désignés convertis en bloc, à la place du composant par défaut. `gdl_ajuste_bloc.py` fait l'ajustement commun : `boite(idef)`, `case(bb, largeur, hauteur, mode)` pour remplir une case, `barre(bb, longueur)` pour une pièce longue ; la phrase à montrer à l'utilisateur est `CONVENTION`. Le long d'une courbe, l'ajustement (étirer, espacer, couper) vient de `gdl_moulure.py`. Un bloc n'est jamais obligatoire : sans bloc désigné, l'outil se replie sur le composant par défaut et le dit.
 
@@ -184,6 +187,7 @@ python3 -B tools/test_garde_corps_hauteur.py     # ce qui est refait quand la ha
 python3 -B tools/test_garde_corps_normes.py      # chaque type par défaut conforme, cas hors norme signalés avec leur raison
 python3 -B tools/test_mur_rideau_surface.py      # cadres balayés et panneaux sur des surfaces d'équation connue
 python3 -B tools/test_mur_rideau_pieces.py       # ce que chaque réglage du vrai générateur pose sur une surface ondulée
+python3 -B tools/test_mur_rideau_trame.py        # rythmes, décalages, alternance, matières, panneaux pleins, boiseries ; pose avec le vrai RhinoCommon (2 min ou plus, Mac avec Rhino 9 ; --calcul : sans pose ; --garde dossier : pièces en JSON pour un rendu) ; rend 2 si la pose n'est pas essayée
 python3 -B tools/test_escalier.py                # calcul : règles, trémies au hasard, cages minimales (1 à 2 min ; se lance par morceaux)
 python3 -B tools/test_escalier_regles.py         # un usage choisi donne un escalier conforme ; un écart est signalé, pas empêché (1 min)
 python3 -B tools/test_escalier_mains.py          # mains courantes et garde-corps remesurés par usage : hauteur, prolongements, vides, passage (15 s)
@@ -199,7 +203,7 @@ python3 -B tools/test_ifc.py                     # lecture IFC : demande IfcOpen
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
-`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon et IronPython sans ouvrir Rhino (Mac, Rhino 9 installé, `~/.dotnet` ; géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages, ni maillage des solides ; `banc.py` remplace les balayages). Son lanceur et ses deux bancs sont dans `tools/hors_rhino/` : `Program.cs`, `banc.py` (lancé par `test_quads.py`), `mobilier.py` (lancé par `test_mobilier.py`). Les doublures des autres essais sont `tools/faux_rhino.py` (géométrie du mobilier) et `tools/faux_eto.py` (fenêtres) : elles ne disent rien de ce que Rhino fera.
+`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon et IronPython sans ouvrir Rhino (Mac, Rhino 9 installé, `~/.dotnet` ; géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages, ni maillage des solides ; `banc.py` remplace les balayages). Son lanceur et ses trois bancs sont dans `tools/hors_rhino/` : `Program.cs`, `banc.py` (lancé par `test_quads.py`), `mobilier.py` (lancé par `test_mobilier.py`), `mur_rideau.py` (lancé par `test_mur_rideau_trame.py`). Les coupes d'onglet n'y sont pas faites non plus : deux cadres se recouvrent aux angles, et un rendu tiré du banc y montre des taches noires. Les doublures des autres essais sont `tools/faux_rhino.py` (géométrie du mobilier) et `tools/faux_eto.py` (fenêtres) : elles ne disent rien de ce que Rhino fera.
 
 Trois fichiers nommés `test_` se lancent **dans Rhino** : `tools/test_cuisine_rhino.py`, `test_cuisine_fenetre.py`, `test_cuisine_module.py`.
 
