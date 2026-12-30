@@ -335,6 +335,34 @@ def constat(nom, libelle, texte_de, largeur=300):
     return _p(nom, libelle, lambda dlg, p, v: Constat().configurer(texte_de, largeur), None, pleine_ligne=True)
 
 
+class Bouton(ef.Panel):
+    """Un bouton qui change d'autres réglages. N'est pas un réglage : action(réglages) rend ceux qu'il change."""
+    def configurer(self, dlg, texte, action):
+        self.dlg, self.action = dlg, action
+        self.bouton = ef.Button()
+        self.bouton.Text = texte
+        self.bouton.Click += _sans_plantage(self._clic)
+        self.Content = self.bouton
+        return self
+
+    def _clic(self, sender, e):
+        v = self.action(self.dlg._collect())
+        self.dlg._appliquer(v, sorted(v)[0])
+
+    def valeur(self):
+        return None
+
+    def definir(self, v):
+        pass
+
+    def actualiser(self, vals):
+        pass
+
+
+def bouton(nom, libelle, texte, action):
+    return _p(nom, libelle, lambda dlg, p, v: Bouton().configurer(dlg, texte, action), None)
+
+
 class SchemaBloc(ef.Drawable):
     """Comment dessiner un bloc : un élément debout et un élément long, avec leurs axes. N'est pas un réglage."""
     def configurer(self, debout, couche):

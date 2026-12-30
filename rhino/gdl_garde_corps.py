@@ -34,6 +34,7 @@ import garde_corps_plan as GP
 import garde_corps_normes as GN
 import garde_corps_pieces as GF
 import garde_corps_habillage
+import gdl_finitions as FI
 from gdl_maillage_leger import maillage_leger
 from gdl import hote
 
@@ -50,7 +51,8 @@ CATEGORIE = "Garde-corps"
 # 6 : ronds en vrais cylindres et sphères, petits ornements simplifiés (garde_corps_pieces), maillage de rendu
 #     propre aux pièces (maillage_leger).
 # 7 : main courante et lisses rondes sur une ligne brisée : un cylindre par tronçon, coupé d'onglet.
-VERSION = "7"
+# 8 : dernier poteau toujours au bout du tracé (gdl_repartition.le_long) ; un objet refermé est refait quand on le valide.
+VERSION = "9"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -202,6 +204,7 @@ def _tabs():
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.05, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
             P("z_lisses", "Hauteur de la lisse basse", "length", 0.07, 0.0, 3.0),
+            P("vitrage", "Panneaux : verre", "choice", "vitrage", options=[c[:2] for c in FI.GARDE_CORPS]),
         ]),
     ]
 
@@ -557,12 +560,26 @@ def _travees(pts, posts):
     return out
 
 
+VITRE = "Panneau de garde-corps 27"        # le composant dont la feuille est en verre ; l'autre est un panneau de mur
+
+
+def _vitrer(pieces, rgb):
+    """La feuille d'un panneau prend la couleur du verre ; ses attaches, bien plus petites, gardent la leur."""
+    aires = []
+    for g, _c, _kind in pieces:
+        d = g.GetBoundingBox(True).Diagonal
+        aires.append(d.X * d.Z)
+    return [(g, rgb if a > 0.25 * max(aires) else c, kind) for (g, c, kind), a in zip(pieces, aires)]
+
+
 class _Pose(object):
     """Pose des éléments d'un rôle : composant GDL (une définition par taille et par jeu de
     paramètres) ou bloc du modèle (ajusté à la cellule). La loi de variation donne, pour chaque
     occurrence, des transformations et des paramètres GDL."""
-    def __init__(self, doc, out, pts, loi):
+    def __init__(self, doc, out, pts, loi, vitrage=None):
+        """vitrage : couleur du verre des panneaux (gdl_finitions) ; None : leur teinte d'avant."""
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
+        self.vitrage = vitrage
         self.loi = loi
         self.compte = {}
         self.courbe = rg.PolylineCurve(pts)
@@ -608,8 +625,17 @@ class _Pose(object):
                 droit = executer
                 executer = lambda nom: cintrage.pieces(droit(nom))
                 cle = [cle, cintrage.cle]
-            d = R.definition(self.doc, source, executer, cle,
-                             _maillage_cintre if cintrage is not None else maillage_leger)
+            habiller = _maillage_cintre if cintrage is not None else maillage_leger
+            if self.vitrage and role == "panneau" and R.nature(source)[1] == VITRE:
+                sans, mailler = executer, habiller
+                executer = lambda nom: _vitrer(sans(nom), self.vitrage)
+                cle = [cle, "verre", list(self.vitrage)]
+
+                def habiller(doc, a, rgb):
+                    mailler(doc, a, rgb)
+                    if tuple(rgb) == self.vitrage:
+                        FI.poser(doc, a, rgb)
+            d = R.definition(self.doc, source, executer, cle, habiller)
             if d is not None:
                 if couleur:
                     d = M.teinter(self.doc, d, couleur)
@@ -728,7 +754,7 @@ def _build(values, pts, tr):
     M.remettre_bornes()
     _ignores.clear()
     loi = M.loi(values, R.loi(lois(values)), _base(values))
-    pose = _Pose(doc, out, pts, loi)
+    pose = _Pose(doc, out, pts, loi, FI.couleur(values.get("vitrage")))
     if tr is not None:
         pose.courbe, pose.L = tr.courbe, max(1e-9, tr.L)
         posts = tr.poteaux()
@@ -796,6 +822,13 @@ def _build(values, pts, tr):
         pose.poser(nom, src_, rg.Transform.Multiply(R.repere(a3, v), pente),
                    bloc=_bloc_lisse(Lh, nom == "main courante"))
 
+    # Facettes : lisses et main courante vont droit d'un poteau à l'autre, comme les panneaux et les barreaux. Un garde-corps posé
+    # avant la 0.5.2 (sans « courbe_exacte ») garde les siennes, qui suivaient le découpage de la courbe.
+    ligne = pts
+    if tr is None and "courbe_exacte" in values and len(posts) > (2 if _ferme(pts) else 1):
+        droites = _travees(pts, posts)
+        ligne = [droites[0][0]] + [b for _a, b in droites]
+
     def lisse(source, z, kind, nom):
         if variable and nom == "main courante":  # hauteur modulée : la main courante suit les poteaux
             q = [(p.X, p.Y, p.Z + h_poteaux[(round(p.X, 6), round(p.Y, 6))]) for p, _d in posts]
@@ -824,7 +857,7 @@ def _build(values, pts, tr):
                     rates.append("%s" % ex)
             if R.nature(source)[1] not in COMPOSANTS:      # autre objet : il ne lit pas la ligne, il reste à son origine
                 monte = rg.Transform.Identity
-            q = [(p.X, p.Y, p.Z) for p in pts]
+            q = [(p.X, p.Y, p.Z) for p in ligne]
             pose.poser(nom, source, monte, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
@@ -836,7 +869,7 @@ def _build(values, pts, tr):
                         bloc=_bloc_lisse(f.longueur, nom == "main courante"), cintrage=f)):
                     lisse_bloc(source, nom, t.a + dz, t.b + dz)
             return
-        for a, b in zip(pts, pts[1:]):
+        for a, b in zip(ligne, ligne[1:]):
             lisse_bloc(source, nom, a + dz, b + dz)
 
     src_mc = source(values, "main_courante")
@@ -1009,7 +1042,7 @@ def spec(preset=None):
     """preset : type du sélecteur (nouvelle pose). Sans lui, la fiche sert à rouvrir un objet posé : un réglage absent
     de l'objet y prend la valeur qui garde son aspect."""
     tabs = _tabs()
-    base = PRESETS.get(preset, {}) if preset else {"sur_courbe": FACETTES, "hauteur_mode": MAIN, "repartition": MAIN}
+    base = PRESETS.get(preset, {}) if preset else {"sur_courbe": FACETTES, "hauteur_mode": MAIN, "repartition": MAIN, "vitrage": FI.SANS}
     general = _general()
     departs = core.defaults_of(tabs, [])       # avant le type : la fenêtre y revient quand on en choisit un autre
     for p in [q for _t, ps in tabs for q in ps]:

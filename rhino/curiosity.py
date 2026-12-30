@@ -37,7 +37,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
 
-CALCULES = ("verif", "convention", "bilan", "constat", "constat_allege", "schema_bloc")   # champs d'affichage, sans effet
+CALCULES = ("verif", "convention", "bilan", "constat", "constat_allege", "schema_bloc", "autre_tirage_u", "autre_tirage_v")   # champs d'affichage, sans effet
 VIDE = "00000000-0000-0000-0000-000000000000"
 
 
@@ -197,7 +197,7 @@ class _Reponses(object):
 def _egal(a, b):
     try:
         return abs(float(a) - float(b)) < 1e-6
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError):       # AttributeError : float(liste) sous IronPython (une couleur)
         return a == b
 
 
@@ -371,6 +371,8 @@ def _valeur(p, v, doc):
 
 def _verifier(spec, reglages, doc, outil):
     """Réglages demandés -> valeurs sûres. Tout est contrôlé avant de toucher au dessin."""
+    if spec.get("anciens"):          # réglages retirés de la fenêtre, encore employés par des scripts et des macros
+        reglages = spec["anciens"](reglages)
     par = dict((p.name, p) for p in _champs(spec))
     bas = dict((_norm(n), n) for n in par)
     out = {}
