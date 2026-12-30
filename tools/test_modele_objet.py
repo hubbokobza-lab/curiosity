@@ -24,6 +24,8 @@ import controle_objet
 
 # (fichier, texte d'origine, texte fautif, ce que le contrôle doit dire)
 PIEGES = [
+    ("banc_plan.py", "# D'après le modèle d'objet Curiosity de Bouchaud Architectes", "# Mon objet", "absente de l'en-tête"),
+    ("gdl_banc.py", '"source": "D\'après le modèle d\'objet Curiosity de Bouchaud Architectes"', '"source": "Dessin original"', "absente de meta"),
     ("gdl_banc.py", 'nom) for nom, f in plan.banc(', 'f"{nom}") for nom, f in plan.banc(', "f-string"),
     ("gdl_banc.py", '"length", 0.45, 0.35, 0.55', '"length", 45, 0.35, 0.55', "hors de ses bornes"),
     ("gdl_banc.py", '"Extérieur"', '"Jardin"', "catégorie"),

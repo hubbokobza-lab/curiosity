@@ -7,7 +7,7 @@ L'objet se fait en deux temps, à ne pas confondre :
 - **Chez soi** (étapes 1 à 6) : l'objet vit dans un dossier à part, on l'essaie dans Rhino avec un script. Rien du dépôt ni du plugin n'est modifié. **C'est ce qu'il faut faire par défaut.**
 - **Dans le dépôt** (étape 7) : l'objet entre dans le catalogue de Curiosity. Seulement si la personne le demande.
 
-**Droits.** Les fichiers de `modeles/` peuvent être copiés et adaptés par chacun pour fabriquer ses propres objets, que leur auteur peut publier et partager ; tout le reste de Curiosity, moteur compris, garde ses droits réservés et ne se copie pas ([LICENCE.md](../LICENCE.md)).
+**Droits.** Les fichiers de `modeles/` peuvent être copiés et adaptés par chacun pour fabriquer ses propres objets, que leur auteur peut publier et partager, sans les vendre et en citant Bouchaud Architectes ; tout le reste de Curiosity, moteur compris, garde ses droits réservés et ne se copie pas ([LICENCE.md](../LICENCE.md)). La mention « D'après le modèle d'objet Curiosity de Bouchaud Architectes » est déjà en tête des fichiers et dans `meta` : **ne pas l'enlever**, le contrôle la réclame.
 
 ## 1. Demander avant de coder
 
@@ -79,7 +79,7 @@ Attendu : la phrase finale de l'essai, sans erreur.
 
 ## 4. Écrire la fiche
 
-Dans `gdl_etagere.py`, changer le texte d'en-tête, l'import du calcul, `ID`, `CATEGORIE`, `VARIANTES`, la couleur, `build(v)`, dans `spec()` le titre `dialog_title`, les réglages et `meta`, et le titre de la famille dans `familles()`. Le reste marche tel quel.
+Dans `gdl_etagere.py`, changer le texte de présentation (entre `"""`, pas la mention du dessus), l'import du calcul, `ID`, `CATEGORIE`, `VARIANTES`, la couleur, `build(v)`, dans `spec()` le titre `dialog_title`, les réglages, et le titre de la famille dans `familles()`. Le reste marche tel quel.
 
 - `ID` est écrit dans chaque objet posé : ne plus le changer ensuite. `PREFIX` vaut `ID + ":"`.
 - Dans `spec()`, `"id"` vaut `PREFIX + cle` pour un objet en un point, et `ID` pour un objet qui a sa fonction `creer`. Les deux modèles sont justes, ne pas les mélanger.
@@ -114,7 +114,7 @@ Trois réglages visibles, les autres dans `avance(P(…))` : ils passent sous «
 | `build` | `f(réglages)` qui rend `[(géométrie en mètres, [r, v, b], nom de la pièce), …]` |
 | `version` | à augmenter quand la forme change à réglages égaux |
 | `creer` | seulement si l'objet se pose autrement qu'en un point |
-| `meta` | facultatif, écrit sur l'objet posé : `source` (« Dessin original », ou ce dont l'objet s'inspire), `author`, `licence`, `comment`, `keywords`. N'y mettre le nom de la personne que si elle le demande |
+| `meta` | écrit sur l'objet posé : `source` porte la mention obligatoire, à laisser ; `author`, `licence`, `comment`, `keywords`. N'y mettre le nom de la personne que si elle le demande |
 
 D'autres clés existent pour les grands outils (`habillage`, `apercu`, `habiller`…) : voir [fenetre-options.md](fenetre-options.md). Un premier objet n'en a pas besoin.
 
@@ -157,6 +157,7 @@ Le contrôle ne juge ni les pièces qui se croisent, ni celles qui flottent, ni 
 | `le défaut n'est pas dans options` | `options` attend des couples `(valeur, libellé)` |
 | `change sans qu'on y touche` | `constrain` corrige une valeur par défaut : changer le défaut |
 | `gestionnaire d'événement sans protege()` | `bouton.Click += protege(f)`, sinon une exception ferme Rhino sur Mac |
+| `mention … absente` | remettre « D'après le modèle d'objet Curiosity de Bouchaud Architectes » en commentaire en tête du fichier, et dans `meta` à la clé `source` |
 | `un bloc ne s'efface que par…` | passer par `core.remplacer_instance`, qui efface l'ancien bloc |
 
 ## 6. Essayer dans Rhino
@@ -272,7 +273,8 @@ Pour essayer le résultat dans Rhino sans reconstruire le paquet : commande `Cur
 - [ ] `essai.py` a été réécrit pour cet objet et passe.
 - [ ] `tools/controle_objet.py` dit « Aucune faute » ; la ligne « Rhino » a été passée, ou je dis qu'elle ne l'a pas été.
 - [ ] Les dimensions affichées sont celles demandées.
-- [ ] Plus rien ne reste du modèle (un mot employé à bon droit peut rester) : `grep -rniE "banc|claire|latte|lame|modèle" travail/etagere --include="*.py" --exclude=essayer.py`
-- [ ] Aucune marque, aucun nom de client, aucun chemin de serveur, aucune adresse personnelle.
+- [ ] Plus rien ne reste du modèle (un mot employé à bon droit peut rester) : `grep -rniE "banc|claire|latte|lame" travail/etagere --include="*.py" --exclude=essayer.py`
+- [ ] La mention de Bouchaud Architectes est toujours en tête des fichiers et dans `meta`.
+- [ ] Aucune autre marque, aucun nom de client, aucun chemin de serveur, aucune adresse personnelle.
 - [ ] `git status` ne montre rien que je n'aie voulu (chemin « chez soi » : rien du tout).
 - [ ] Je donne la commande de l'étape 6 avec le chemin complet, et je dis que l'aspect n'a pas été vu dans Rhino.

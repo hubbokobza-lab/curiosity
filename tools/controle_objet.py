@@ -33,6 +33,7 @@ SORTES = ("length", "int", "real", "bool", "color", "string", "choice", "widget"
 OBLIGATOIRES = ("id", "name", "dialog_title", "general", "tabs", "constrain", "build")
 FACES, TRIANGLES = 20000, 8.0           # au plus : faces d'un objet, % de triangles (même seuil que tools/test_quads.py)
 PETIT, GRAND = 0.01, 60.0               # mètres : au-delà, l'objet n'est pas écrit en mètres
+MENTION = "Bouchaud Architectes"        # à citer dans tout objet fait à partir de modeles/ (LICENCE.md)
 SANS_RHINO = ("Rhino", "rhinoscriptsyntax", "scriptcontext", "System", "Eto", "clr", "gdl_core")
 
 
@@ -90,6 +91,8 @@ def code(fichiers):
             continue
         if any(ord(c) > 127 for c in texte) and not any(re.search(r"coding[:=]", l) for l in texte.split("\n")[:2]):
             out.append((ou % 1) + "accents sans « # -*- coding: utf-8 -*- » sur les deux premières lignes")
+        if not any(l.startswith("#") and MENTION in l for l in texte.split("\n")[:6]):
+            out.append((ou % 1) + "mention « %s » absente de l'en-tête (LICENCE.md)" % MENTION)
         futurs = [a.name for n in arbre.body if isinstance(n, ast.ImportFrom) and n.module == "__future__" for a in n.names]
         if "division" not in futurs and any(isinstance(n, ast.Div) for n in ast.walk(arbre)):
             out.append((ou % 1) + "division sans « from __future__ import division » : 1 / 2 vaut 0 dans Rhino 7")
@@ -135,6 +138,8 @@ def fiche(s, choix):
     out = ["%s : la fiche n'a pas « %s »" % (choix, c) for c in OBLIGATOIRES if c not in s]
     if out:
         return out
+    if MENTION not in ((s.get("meta") or {}).get("source") or ""):
+        out.append("%s : mention « %s » absente de meta, clé source (LICENCE.md)" % (choix, MENTION))
     noms = [p.name for p in reglages(s)]
     out += ["%s : deux réglages s'appellent « %s »" % (choix, n) for n in sorted(set(noms)) if noms.count(n) > 1]
     for p in list(s["general"]) + [q for _t, ps in s["tabs"] for q in ps]:

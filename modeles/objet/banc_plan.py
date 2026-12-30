@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets,
-# que leur auteur peut publier et partager ; le reste de Curiosity, non (LICENCE.md).
+# D'après le modèle d'objet Curiosity de Bouchaud Architectes. Mention à garder.
+# Fichier à copier et adapter pour ses propres objets, à partager sans les vendre ; le reste de Curiosity ne se copie pas (LICENCE.md).
 """Banc à lattes : le calcul, sans Rhino. Longueurs en mètres.
 
 Repère d'un objet posé en un point : X largeur, Y profondeur (l'avant en y = 0), Z hauteur (le sol en z = 0) ; le point

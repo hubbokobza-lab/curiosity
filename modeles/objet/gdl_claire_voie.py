@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets,
-# que leur auteur peut publier et partager ; le reste de Curiosity, non (LICENCE.md).
+# D'après le modèle d'objet Curiosity de Bouchaud Architectes. Mention à garder.
+# Fichier à copier et adapter pour ses propres objets, à partager sans les vendre ; le reste de Curiosity ne se copie pas (LICENCE.md).
 """Modèle d'objet posé sur une courbe : une claire-voie à lames verticales. À copier et à adapter, voir docs/creer-un-objet.md
 
 Par rapport à un objet posé en un point (gdl_banc.py), ce module a deux fonctions de plus : creer(), qui lit la courbe déjà
@@ -82,7 +82,7 @@ def spec(cle=None):
         "build": build,
         "version": VERSION,
         "creer": creer,                 # l'objet se pose lui-même, au lieu d'être posé en un point par le moteur
-        "meta": {"source": "Modèle d'objet Curiosity"},
+        "meta": {"source": "D'après le modèle d'objet Curiosity de Bouchaud Architectes"},
     }
 
 

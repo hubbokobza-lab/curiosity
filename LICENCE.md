@@ -6,7 +6,12 @@ Le code source, la conception et la mise en forme de Curiosity (interpréteur `g
 
 ## Modèles d'objet (`modeles/`)
 
-Par exception, les fichiers du dossier `modeles/` peuvent être copiés et adaptés par chacun, sans accord écrit, pour fabriquer ses propres objets. Les objets ainsi fabriqués, c'est-à-dire les fichiers adaptés, peuvent être publiés et partagés par leur auteur. Cette exception ne porte que sur ce dossier. Tout le reste de Curiosity garde les conditions ci-dessus, y compris le moteur (`rhino/`, `gdl/`) : les objets l'utilisent, mais il n'est permis ni de le copier ni de le redistribuer. Elle ne donne aucun droit sur les noms et les marques.
+Par exception, les fichiers du dossier `modeles/` peuvent être copiés et adaptés par chacun, sans accord écrit, pour fabriquer ses propres objets. Les objets ainsi fabriqués, c'est-à-dire les fichiers adaptés, peuvent être publiés et partagés par leur auteur, à deux conditions :
+
+- **Pas de vente.** Ni les fichiers du modèle, ni les fichiers des objets fabriqués à partir de lui ne peuvent être vendus. Cela vise les fichiers, pas les projets où l'objet est utilisé : l'usage dans des projets commerciaux reste libre, comme celui du plugin.
+- **Mention obligatoire.** Toute publication cite Bouchaud Architectes, par exemple : « D'après le modèle d'objet Curiosity de Bouchaud Architectes ».
+
+Cette exception ne porte que sur ce dossier. Tout le reste de Curiosity garde les conditions ci-dessus, y compris le moteur (`rhino/`, `gdl/`) : les objets l'utilisent, mais il n'est permis ni de le copier ni de le redistribuer. Elle ne donne aucun droit sur les noms et les marques.
 
 ## Objets Archicad (GRAPHISOFT)
 

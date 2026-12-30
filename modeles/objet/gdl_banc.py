@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets,
-# que leur auteur peut publier et partager ; le reste de Curiosity, non (LICENCE.md).
+# D'après le modèle d'objet Curiosity de Bouchaud Architectes. Mention à garder.
+# Fichier à copier et adapter pour ses propres objets, à partager sans les vendre ; le reste de Curiosity ne se copie pas (LICENCE.md).
 """Modèle d'objet posé en un point : un banc à lattes. À copier et à adapter, voir docs/creer-un-objet.md
 
 Le moteur (gdl_core) fait la fenêtre d'options, la pose, l'enregistrement des réglages et la réouverture. Ce module ne donne
@@ -55,7 +55,7 @@ def spec(cle):
         "constrain": None,              # aucun réglage ne dépend d'un autre ; exemple dans gdl_claire_voie.py
         "build": build,
         "version": VERSION,
-        "meta": {"source": "Modèle d'objet Curiosity"},
+        "meta": {"source": "D'après le modèle d'objet Curiosity de Bouchaud Architectes"},
     }
 
 
