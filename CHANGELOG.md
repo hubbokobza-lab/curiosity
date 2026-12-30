@@ -24,11 +24,12 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
   changée après la pose, verre en mode Rendu. **Pas encore manipulé à la main** : désignation de la courbe, fenêtre d'options ; ni Rhino 7 et 8,
   ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
 - La face du mur qui porte la courbe est prise pour la façade. **« Retourner »**, dans les options, échange intérieur et extérieur sans déplacer la
-  fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vérifié hors de Rhino seulement.
-- **Bavette** sur tout bas horizontal (rectangle, cintre, anse, contour libre à base plate), avec son débord et sa matière. Vérifié hors de Rhino seulement.
+  fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vu dans Rhino 9, sauf le bouton lui-même.
+- **Bavette** sur tout bas horizontal (rectangle, cintre, anse, contour libre à base plate), avec son débord et sa matière. Vu dans Rhino 9.
 - **La courbe suit la fenêtre** : déplacée, elle emmène sa courbe ; copiée, elle reçoit la sienne. **Un seul Ctrl+Z** défait un geste et le trou refait
   derrière lui, un seul Ctrl+Y les remet ; cela vaut aussi pour les fenêtres déjà posées. Dans un fichier rouvert, le trou suit dès le premier
   mouvement, sans relancer l'outil. Vérifié hors de Rhino avec sa vraie annulation, **pas au clavier**.
+- **Attention** : ouvert et modifié avec un plugin plus ancien, un fichier qui contient ces fenêtres voit leurs trous rebouchés ; la 0.5.3 les reperce.
 
 ### Fenêtre dans un mur (fenêtres déjà posées)
 

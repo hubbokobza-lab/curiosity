@@ -3,8 +3,11 @@
 Demande d'origine (30/12/2026) : désigner une courbe fermée sur un mur, et qu'elle dessine une fenêtre, quelle qu'elle soit, comme celles des tours
 Nuages ; l'outil repère ce qui peut s'ouvrir, et met des panneaux fixes ailleurs. Mur droit et mur courbe.
 
-**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe. Vérifiés hors de Rhino seulement : « Retourner », la
-bavette, la courbe qui suit la fenêtre, le Ctrl+Z unique et la reprise du suivi dans un fichier rouvert. Pas encore manipulé à la main.**
+**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe, bavette, « Retourner », courbe qui suit la fenêtre.
+Vérifiés hors de Rhino seulement : le Ctrl+Z unique et la reprise du suivi dans un fichier rouvert. Pas encore manipulé à la main.**
+
+**Ne pas modifier un fichier qui contient ces fenêtres avec un plugin d'avant la 0.5.3** : son suivi des murs ne les connaît pas et rebouche tous les trous (vu le
+30/12/2026 avec `recette`). Rien n'est perdu : déplacer une fenêtre ou lancer `CuriosityRegenerer` avec la bonne version les reperce.
 
 ## Emploi
 
