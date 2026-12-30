@@ -56,6 +56,7 @@ def lancer(script, *arguments, **options):
                CURIOSITY_PYLIB=bibliotheque(), CURIOSITY_RS=os.path.join(os.path.dirname(bibliotheque()), "site-rhinopython"), DYLD_FRAMEWORK_PATH=CADRES, DYLD_FALLBACK_LIBRARY_PATH=CADRES,
                CURIOSITY_SDK=os.path.dirname(sorted(glob.glob(os.path.expanduser("~/.dotnet/sdk/*/System.CodeDom.dll")))[-1]),
                DOTNET_ROLL_FORWARD="LatestMajor", DOTNET_ROOT=os.path.dirname(NET), DOTNET_DbgEnableMiniDump="0",
+               DOTNET_SYSTEM_IO_DISABLEFILELOCKING="1",      # sur un partage réseau, deux essais ne pourraient pas lire le même script
                DYLD_INSERT_LIBRARIES=CADRES + "/libOpenImageIO_UtilRH.dylib")
     return subprocess.run([NET if os.path.exists(NET) else DOTNET, construire(), os.path.abspath(script)] + [str(a) for a in arguments], env=env, **options)
 
