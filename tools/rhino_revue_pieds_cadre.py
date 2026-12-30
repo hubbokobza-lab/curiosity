@@ -9,40 +9,13 @@ travail/revue/pieds-corniches/pieds_cadre_<moteur>.txt et deux captures, puis re
 Aucune question en ligne de commande, aucune fenêtre ; la caméra de la vue est remise en place."""
 from __future__ import division, print_function, absolute_import
 import sys, os, time, io, math, traceback
-RACINE = os.environ.get("CURIOSITY_RACINE") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for d in (os.path.join(RACINE, "rhino"), RACINE):
-    if d in sys.path:
-        sys.path.remove(d)
-    sys.path.insert(0, d)
-for nom in list(sys.modules):
-    if nom.startswith("gdl") or nom in ("pieds_plan", "assises_plan", "outils_habillage"):
-        del sys.modules[nom]
-SORTIE = os.path.join(os.path.dirname(os.path.dirname(RACINE)), "travail", "revue", "pieds-corniches")
-if not os.path.isdir(SORTIE):
-    os.makedirs(SORTIE)
-MOTEUR = "ipy" if sys.platform == "cli" else "py3"
-JOURNAL = os.path.join(SORTIE, "pieds_cadre_%s.txt" % MOTEUR)
+_ICI = os.path.dirname(os.path.abspath(__file__))
+if _ICI not in sys.path:
+    sys.path.insert(0, _ICI)
+sys.modules.pop("revue_commun", None)       # relu sur le disque : Rhino garde les modules d'un script à l'autre
+import revue_commun
+from revue_commun import CREES, MOTEUR, SORTIE, dire, vivants
 CALQUE = "revue pieds cadre"
-_lignes = []
-# ce que le script a créé, et rien d'autre : identifiants d'objets, de définitions de bloc, calque
-CREES = {"objets": [], "defs": [], "calque": None, "defs_avant": None}
-
-
-def dire(txt):
-    _lignes.append(txt)
-    with io.open(JOURNAL, "w", encoding="utf-8") as f:
-        f.write(u"\n".join(_lignes) + u"\n")
-
-
-def vivants(doc):
-    import Rhino.DocObjects as rdo
-    s = rdo.ObjectEnumeratorSettings()
-    s.DeletedObjects = False
-    s.HiddenObjects = True
-    s.LockedObjects = True
-    s.IncludeLights = True
-    s.IncludeGrips = False
-    return len(list(doc.Objects.GetObjectList(s)))
 
 
 def principal():
@@ -242,55 +215,6 @@ def principal():
         vue.Redraw()
 
 
-def nettoyer():
-    """Retire les objets, blocs et calque notés à la création, et eux seuls."""
-    import scriptcontext as sc
-    doc = sc.doc
-    for oid in reversed(CREES["objets"]):
-        o = doc.Objects.FindId(oid)
-        if o is not None:
-            doc.Objects.Delete(o, True)
-    restes = []
-    for _passe in range(6):
-        for did in list(CREES["defs"]):
-            d = doc.InstanceDefinitions.FindId(did)
-            if d is None or d.IsDeleted:
-                CREES["defs"].remove(did)
-            elif not d.InUse(0) and doc.InstanceDefinitions.Delete(d.Index, True, True):
-                CREES["defs"].remove(did)
-    for did in CREES["defs"]:
-        d = doc.InstanceDefinitions.FindId(did)
-        restes.append(d.Name if d is not None else str(did))
-    avant = CREES.get("mats_avant")          # matières créées par la revue
-    if avant is not None and not restes:    # tous les blocs de la revue sont partis : plus rien ne les emploie
-        for m in [m for m in doc.Materials if m is not None and not m.IsDeleted and m.Id not in avant and (m.Name or "").startswith("Curiosity - ")]:
-            doc.Materials.DeleteAt(m.Index)
-    if CREES["calque"] is not None:
-        try:
-            lay = doc.Layers.FindId(CREES["calque"])
-            if lay is not None and not doc.Objects.FindByLayer(lay):
-                doc.Layers.Delete(lay.Index, True)
-        except Exception:
-            dire(u"Calque « %s » non retiré : %s" % (CALQUE, traceback.format_exc().splitlines()[-1]))
-    dire(u"Nettoyage : %s objets vivants avant, %d maintenant ; blocs restants : %s" % (
-        CREES.get("avant"), vivants(doc), restes))
-    if "vue" in CREES:
-        va = doc.Views.ActiveView
-        apres = (doc.RuntimeSerialNumber, va.ActiveViewport.Name, va.ActiveViewport.CameraLocation,
-                 va.ActiveViewport.CameraTarget)
-        meme = apres[:2] == CREES["vue"][:2] and apres[2].DistanceTo(CREES["vue"][2]) < 1e-6 \
-            and apres[3].DistanceTo(CREES["vue"][3]) < 1e-6
-        dire(u"Document, vue active (%s) et cadrage : %s" % (apres[1], u"inchangés" if meme else u"MODIFIÉS"))
-    doc.Views.Redraw()
-
-
-try:
-    principal()
-except Exception:
-    dire(u"ERREUR générale\n%s" % traceback.format_exc())
-try:
-    if not os.path.exists(os.path.join(SORTIE, "garder.txt")):
-        nettoyer()
-except Exception:
-    dire(u"ERREUR nettoyage\n%s" % traceback.format_exc())
-dire(u"FIN")
+if __name__ == "__main__":
+    revue_commun.ouvrir("pieds_cadre_%s.txt" % MOTEUR, CALQUE)
+    revue_commun.passer(principal)

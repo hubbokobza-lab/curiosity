@@ -15,6 +15,7 @@ with open(os.path.join(CODE, "tools", "hors_rhino", "banc.py"), "rb") as f:     
     _t = f.read()
 exec(_t[:_t.index(b"CODE, ENTREES, SORTIE")].replace(b"# -*- coding: utf-8 -*-", b""))
 
+import System
 import Rhino
 import Rhino.Geometry as rg
 sys.path[:0] = [os.path.join(CODE, "rhino"), CODE]

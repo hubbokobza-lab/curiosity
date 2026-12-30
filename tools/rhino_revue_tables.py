@@ -5,20 +5,20 @@ Pose à x = -300 m, sur le calque « revue tables ». Écrit travail/revue/pieds
 captures, puis retire ce qu'il a posé, identifiant par identifiant (même nettoyage que rhino_revue_pieds_cadre.py).
 Aucune question en ligne de commande, aucune fenêtre ; la caméra de la vue est remise en place."""
 from __future__ import division, print_function, absolute_import
-import io, os, time, traceback
+import os, sys, time, traceback
 _ICI = os.path.dirname(os.path.abspath(__file__))
-with io.open(os.path.join(_ICI, "rhino_revue_pieds_cadre.py"), encoding="utf-8") as _h:      # dire, vivants, nettoyer, CREES
-    _t = _h.read()
-_t = _t[:_t.rindex(u"\ntry:\n    principal()")]
-exec(compile(_t[_t.index(u"from __future__"):].replace(u"from __future__ import division, print_function, absolute_import\n", u""),
-             "revue_commune", "exec"))
-JOURNAL = os.path.join(SORTIE, "tables_%s.txt" % MOTEUR)
+if _ICI not in sys.path:
+    sys.path.insert(0, _ICI)
+sys.modules.pop("revue_commun", None)       # relu sur le disque : Rhino garde les modules d'un script à l'autre
+import revue_commun
+from revue_commun import CREES, MOTEUR, SORTIE, dire, vivants
 CALQUE = "revue tables"
 X0, Y0 = -300.0, 0.0
 LIBELLES = []           # (texte, boîte de l'objet), pour rhino_montrer_tables.py
 
 
-def principal():
+def principal(moteur=MOTEUR):
+    """moteur : fin du nom des captures."""
     import math
     import json
     import Rhino
@@ -233,7 +233,7 @@ def principal():
             m = Rhino.Display.DisplayModeDescription.FindByName(mode)
             taille = System.Drawing.Size(1700, 1000)
             bmp = vue.CaptureToBitmap(taille, m) if m is not None else vue.CaptureToBitmap(taille)
-            bmp.Save(os.path.join(SORTIE, "%s_%s.png" % (nom, MOTEUR)))
+            bmp.Save(os.path.join(SORTIE, "%s_%s.png" % (nom, moteur)))
         dire(u"Captures dans %s" % SORTIE)
     finally:
         vp.SetCameraLocations(camera[1], camera[0])
@@ -241,13 +241,6 @@ def principal():
         vue.Redraw()
 
 
-try:
-    principal()
-except Exception:
-    dire(u"ERREUR générale\n%s" % traceback.format_exc())
-try:
-    if not os.path.exists(os.path.join(SORTIE, "garder.txt")):
-        nettoyer()
-except Exception:
-    dire(u"ERREUR nettoyage\n%s" % traceback.format_exc())
-dire(u"FIN")
+if __name__ == "__main__":
+    revue_commun.ouvrir("tables_%s.txt" % MOTEUR, CALQUE)
+    revue_commun.passer(principal)
