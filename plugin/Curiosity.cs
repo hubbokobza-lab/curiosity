@@ -19,18 +19,22 @@ using Rhino.PlugIns;
 
 namespace Curiosity
 {
-    public class CuriosityPlugIn : PlugIn
+    public partial class CuriosityPlugIn : PlugIn
     {
         public static CuriosityPlugIn Instance { get; private set; }
         public CuriosityPlugIn() { Instance = this; }
 
         /// Les poignées (CuriosityPoignees) se rallument d'elles-mêmes à l'annulation ou après PointsOn.
-        /// Pas de chargement au démarrage : dans un fichier rouvert, elles reviennent dès la première
-        /// commande Curiosity.
+        /// Le plugin est chargé avec Rhino, pour la palette (Palette.cs) : dans un fichier rouvert, elles
+        /// sont donc disponibles tout de suite. Chaque lancement de Rhino paie cette méthode : seulement des
+        /// abonnements ; ni Python, ni réseau, ni ScriptPath (CuriosityDev : il irait lire le serveur).
         protected override LoadReturnCode OnLoad(ref string errorMessage)
         {
+            var montre = System.Diagnostics.Stopwatch.StartNew();
             Rhino.DocObjects.Custom.CustomObjectGrips.RegisterGripsEnabler(CuriosityGrips.Enabler, typeof(CuriosityGrips));
             LienCourbes.Brancher();
+            Palette.Brancher(this);
+            Palette.Chargement = montre.Elapsed.TotalMilliseconds;
             return LoadReturnCode.Success;
         }
 

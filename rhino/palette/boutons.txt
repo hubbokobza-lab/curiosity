@@ -1,0 +1,21 @@
+# Boutons de la palette, dans l'ordre. Lu par plugin/Palette.cs et rhino/gdl_palette.py.
+# clé | commande Rhino | nom | sur quoi l'outil se pose | catégorie du catalogue (clic droit)
+# L'icône est icones/<clé>.svg. Une ligne « --- » : trait de séparation. Contrôle : tools/test_palette.py
+garde-corps | CuriosityGardeCorps | Garde-corps | sur une courbe | Garde-corps
+mur-rideau | CuriosityMurRideau | Mur-rideau et boiseries | sur une surface | Murs-rideaux et fenêtres
+escalier | CuriosityPoserEscalier | Escalier | dans un rectangle, sur une courbe ouverte, ou en un point | Escaliers
+fenetre | CuriosityFenetre | Fenêtre dans un mur | dans un mur en volume fermé | Murs-rideaux et fenêtres
+moulure | CuriosityMoulure | Moulure : corniche, plinthe, cimaise | sur une courbe | Moulures et boiseries
+cuisine | CuriosityCuisine | Cuisine | sur le pied du mur, une courbe | Cuisines
+banquette | CuriosityBanquette | Banquette | sur une courbe, côté mur | Banquettes
+cadres | CuriosityCadres | Cadre | sur un rectangle, ou en un point au mur | Cadres et tableaux
+mobilier | CuriosityMobilier | Mobilier | en un point | Sélection Boîte à Part
+pieds | CuriosityPieds | Pieds de meuble | sous une courbe fermée | Pieds de meuble
+dispositions | CuriosityDispositions | Dispositions de mobilier | dans une courbe fermée | Canapés
+vegetation | CuriosityVegetation | Végétation | sur des points, des courbes ou des surfaces | Végétation
+ifc | CuriosityIFC | Importer un fichier IFC | Rhino 8 et 9 |
+---
+catalogue | Curiosity | Catalogue | tous les objets |
+modifier | CuriosityModifier | Modifier l'objet sélectionné | rouvre ses options |
+regenerer | CuriosityRegenerer | Régénérer | refait les objets dont la courbe ou un bloc a changé |
+mise-a-jour | CuriosityMiseAJour | Mise à jour | cherche la dernière version des pièces |
