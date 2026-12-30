@@ -53,6 +53,10 @@ d'office quand le bas du contour a un côté droit et horizontal d'au moins 20 c
 côté. Un rond, une goutte, une feuille ou un bas courbe n'en ont pas, une porte ou une baie qui descend au pied du mur non plus. Avec « Retourner » elle passe de l'autre côté ;
 sur un mur courbe, son nez suit la façade. Réglages : « Bavette », son débord (4 cm) et sa matière. Une fenêtre posée avant la reçoit quand elle est refaite.
 
+**Pas de bavette qui suit une courbe** (décision du 30/12/2026) : sous un rond, une goutte ou une forme libre, l'encadrement extérieur en tient lieu, avec son débord. Il
+fait alors tout le tour, bas compris, et l'onglet « Autour » le dit. Sous un bas droit qui a les deux, l'encadrement s'arrête sur la bavette, et la tôle est coupée au nu de
+ses montants, même quand ils se resserrent (mur creux) ou penchent (pied d'un triangle).
+
 ## Matières
 
 - **Cadre** : laqués et métaux, chêne clair, chêne, noyer, bois peint, teinte libre. En bois, le cadre est débité en pièces coupées d'onglet, et le fil suit la
@@ -65,7 +69,7 @@ sur un mur courbe, son nez suit la façade. Réglages : « Bavette », son débo
 
 - **Angle d'embrasure**, de 0 à 70 degrés, côté pièce et côté rue, compté depuis la perpendiculaire au mur. « Appui horizontal » garde le bas à plat.
 - L'embrasure évasée remplace le percement perpendiculaire : le trou est fait de surfaces réglées, du châssis à chaque face du mur.
-- **Encadrement** : largeur et saillie, communs aux deux côtés, autour de la baie telle qu'elle arrive au nu du mur. Il s'arrête sur la bavette et au sol.
+- **Encadrement** : largeur et débord sur le mur, communs aux deux côtés, autour de la baie telle qu'elle arrive au nu du mur. Il s'arrête sur la bavette et au sol.
 - « Retourner » échange aussi angles, parois et encadrements.
 - Refusé, avec la raison : une baie qui sort du mur ou qui se recoupe. Un contour à creux n'accepte presque pas d'embrasure ni d'encadrement large.
 
@@ -118,4 +122,4 @@ L'essai hors de Rhino ne voit pas cette erreur.
 ## Reste à faire
 
 - Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 7 et 8, Windows.
-- Largeur et saillie d'encadrement différentes dedans et dehors, si le besoin se présente.
+- Largeur et débord d'encadrement différentes dedans et dehors, si le besoin se présente.

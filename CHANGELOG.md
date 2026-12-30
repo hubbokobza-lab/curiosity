@@ -100,7 +100,8 @@ Posé et regardé dans Rhino 9 (Mac), en Ombré et en Rendu, par script ; les fe
   matière côté rue peut être différente de celle de la pièce. Teinte libre partout.
 - **Parois du trou** : comme le mur (par défaut), enduit, pierre, bois, métal, teinte libre ; le reste du mur ne change pas.
 - **Angle d'embrasure**, côté pièce et côté rue, sur toutes les formes, avec appui horizontal ou non.
-- **Encadrement** dedans, dehors ou des deux côtés : largeur, saillie, matière ; il suit la courbe, le mur courbe et l'embrasure.
+- **Encadrement** dedans, dehors ou des deux côtés : largeur, débord, matière ; il suit la courbe, le mur courbe et l'embrasure.
+  Sous un rond ou une goutte, sans bavette, il fait tout le tour et en tient lieu ; sous un bas droit, il s'arrête sur la bavette sans la traverser.
 - **Imposte et allège vitrées**, en plus de la dimension de la fenêtre : le trou s'agrandit d'autant. Autour d'un rond ou d'une goutte, elles remplissent le
   rectangle jusqu'à la courbe. Une allège vitrée affiche un rappel : protection contre la chute et vitrage de sécurité à vérifier.
 - Un réglage qui ferait sortir la baie du mur, ou la ferait se recouper, est refusé avec sa raison. Une fenêtre déjà posée ne change pas toute seule.

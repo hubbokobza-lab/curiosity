@@ -285,15 +285,32 @@ def bavette(reg, r):
                 L = B.ecarter(S, max(0.0, u * (bord(s, facade)[1] - fond(s)[1])) * tan, True)[i]
                 ev[q] = L[-q][0] - s
         s0, s1 = b0 + paroi, b1 - paroi
+        if reg["encadrement"] in ("ext", "deux"):      # un côté qui penche vers le dedans, comme au pied d'un triangle : la tôle s'arrête avant l'encadrement
+            X = C.sections(P, 1, y0 + 2.5 * TOLE)
+            s0 += max([0.0] + [q - b0 for q in X if q - b0 < 0.02])
+            s1 -= max([0.0] + [b1 - q for q in X if b1 - q < 0.02])
         S = [s0 + (s1 - s0) * i / 24 for i in range(25)]
         fond_ = [u * (bord(s, facade)[1] - fond(s)[1]) for s in S]
         if min(fond_) < -1e-6:            # le dormant sort de la façade
             continue
         Y += [bord(s, facade)[1] for s in S]
         pire = max([pire] + fond_)
-        avant = lambda s: bord(s, facade - u * d)
+
+        def nez(z):                       # bord de la tôle à la profondeur z, devant la façade
+            f = lambda s: bord(s, z)
+            if normal or g.droit or reg["encadrement"] not in ("ext", "deux"):
+                return f
+            serre = []                    # les montants de l'encadrement partent d'équerre au mur : sur un mur creux ils se resserrent devant la tôle
+            for s, i in ((s0, 1), (s1, -1)):
+                x, p, q = bord(s, facade)[0], s - 3.0, s + 3.0
+                for _i in range(50):
+                    m = (p + q) / 2
+                    p, q = (m, q) if en(m, facade)[0] < x else (p, m)
+                serre.append(i * max(0.0, i * (en(p, z)[0] - f(s)[0])))
+            return lambda s: a_x(f(s)[0] + serre[0] + (serre[1] - serre[0]) * (s - s0) / (s1 - s0), z) if any(serre) else f(s)
+        avant = nez(facade - u * d)
         out.append((bande(fond, avant, s0, s1), 0.0, TOLE))
-        out.append((bande(lambda s: bord(s, facade - u * (d - TOLE)), avant, s0, s1), -GOUTTE, 0.0))
+        out.append((bande(nez(facade - u * (d - TOLE)), avant, s0, s1), -GOUTTE, 0.0))
         for s, i in ((s0, 1), (s1, -1)):
             x = C.sections(P, 1, y0 + TOLE + RELEVE)          # un tableau qui rentre vers le haut ne laisse pas la place d'un relevé
             if max(fond_) > 0.01 and x and min((q - s) * i for q in x if abs(q - s) < 0.1 or q in (x[0], x[-1])) + paroi < 1e-3:
