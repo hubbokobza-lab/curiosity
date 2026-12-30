@@ -161,7 +161,7 @@ def _spec_du_choix(choix):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith(gdl_menuiserie.PREFIX):
         return gdl_menuiserie.spec()
-    if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier modélisé (38 pièces)
+    if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier modélisé
         return gdl_mobilier_pieces.spec_du_choix(choix)
     if choix.startswith("MAIN:"):
         cle, _s, var = choix[5:].partition("|")
