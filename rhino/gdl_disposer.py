@@ -34,6 +34,7 @@ import gdl_repartition as R
 import gdl_modulation as M
 import gdl_emprise as E
 import gdl_plan
+import gdl_luminaires
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
@@ -50,7 +51,7 @@ LETTRES = ("A", "B", "C", "D", "E")
 # Interface des éléments disposables (docs/disposition-interface.md)
 # ----------------------------------------------------------------------------
 _REGISTRE = {}
-MOBILIER = ("gdl_mobilier", "gdl_mobilier_pieces")
+MOBILIER = ("gdl_mobilier", "gdl_mobilier_pieces", "gdl_luminaires")
 MODULES = MOBILIER + ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # modules qui fournissent DISPOSABLES
 
 
@@ -94,7 +95,8 @@ def _charger_modules():
         except Exception as ex:
             print("Disposition : module %s inutilisable (%s)" % (m, ex))
             continue
-        for e in getattr(mod, "DISPOSABLES", ()) or ():
+        elements = getattr(mod, "disposables", None)       # calculés à la demande, ou liste toute faite
+        for e in (elements() if elements else getattr(mod, "DISPOSABLES", ())) or ():
             try:
                 enregistrer(**e)
                 _REGISTRE[e["nom"]]["module"] = m
@@ -250,6 +252,10 @@ PRESETS = {
     "luminaires": {"mode": "semis", "repartition": "trame", "densite": 0.25, "distance": 1.5, "marge": 0.6,
                    "suspendre": 1, "element_a": GEN + "Suspension en feutre plissé",
                    "tailles_a": "0.5x0.5", "epaisseur_a": 1.25},
+    "luminaires_ligne": {"mode": "ligne", "pas": 1.2, "marge": 0.3, "suspendre": 1, "element_a": GEN + "Suspension dôme"},
+    "luminaires_grappe": {"mode": "semis", "repartition": "aleatoire", "densite": 8.0, "distance": 0.3, "marge": 0.05, "maximum": 7,
+                          "suspendre": 1, "var_hauteur": 0.4, "element_a": GEN + "Suspension globe à filets"},
+    "appliques": {"mode": "rangee", "hauteur": 1.7, "pas": 1.2, "marge": 0.3, "element_a": GEN + "Rivage 29"},
     "vegetation": {"mode": "semis", "repartition": "aleatoire", "densite": 1.5, "distance": 0.6, "marge": 0.2,
                    "var_taille": 0.3, "var_rotation": 180.0, "tailles_a": "0.5x0.5", "epaisseur_a": 0.8,
                    "tailles_b": "0.3x0.3", "epaisseur_b": 0.4, "proportion_b": 1.0,
@@ -264,7 +270,10 @@ PRESETS = {
                 "element_b": GEN + "Fauteuil club", "proportion_b": 1.0},
 }
 VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines", "Bibliothèques dans une pièce (serré, tassé)"),
-             ("luminaires", "Luminaires sur une trame (semis)"), ("vegetation", "Végétation (semis aléatoire)"),
+             ("luminaires", "Luminaires sur une trame (semis)"),
+             ("luminaires_ligne", "Luminaires alignés le long d'une courbe"),
+             ("luminaires_grappe", "Grappe de suspensions à hauteurs variées"), ("appliques", "Rangée d'appliques sur un mur"),
+             ("vegetation", "Végétation (semis aléatoire)"),
              ("tables", "Tables et chaises en groupes (passage de 0,9 m)"),
              ("salons", "Salons : canapé et fauteuils face à face, tables rondes"),
              ("contour", "Mobilier le long des murs (canapés, fauteuils)")]
@@ -324,11 +333,14 @@ def _tabs():
         ("Emprise", [
             P("mode", "Mode", "choice", "serre", options=[("serre", "Serré : remplir sans chevaucher (cadres, vitrines, groupes)"),
                                                          ("contour", "Le long du contour : adossé au mur, face vers l'intérieur"),
-                                                         ("semis", "Semis : points répartis (luminaires, végétation)")]),
+                                                         ("semis", "Semis : points répartis (luminaires, végétation)"),
+                                                         ("ligne", "Le long d'une courbe, à pas régulier (ouverte ou fermée)"),
+                                                         ("rangee", "Rangée sur un mur, à la même hauteur (appliques)")]),
             P("marge", "Marge au bord de l'emprise", "length", 0.05, 0.0, 50.0),
             P("graine", "Tirage n° (changer pour une autre variante)", "int", 1, 0, 99999),
             P("maximum", "Nombre maximal d'éléments (0 : sans limite)", "int", 0, 0, 20000),
             P("suspendre", "Plafond : suspendre les éléments sous le plan", "bool", 0),
+            P("var_hauteur", "Suspensions : câbles de longueurs variées (±)", "length", 0.0, 0.0, 2.0),
             core.avance(P("retourner", "Poser de l'autre côté du plan (mur)", "bool", 0)),
         ]),
         ("Serré", [
@@ -339,6 +351,8 @@ def _tabs():
         ]),
         ("Contour", [
             P("pas", "Pas d'un élément au suivant (0 : largeur + écart)", "length", 0.0, 0.0, 50.0),
+            P("hauteur", "Rangée : hauteur du centre, depuis le bas du mur", "length", 1.7, 0.0, 20.0),
+            P("cote", "Le long d'une courbe : place des éléments", "choice", "axe", options=list(E.COTES)),
             P("retrait", "Retrait du mur au dos des éléments", "length", 0.0, 0.0, 5.0),
             P("passage", "Passage libre devant chaque élément", "length", 0.9, 0.0, 5.0),
         ]),
@@ -421,6 +435,9 @@ def _xf_colonnes(cx, cy, cz, o):
     return t
 
 
+OUVERTE = "La courbe est ouverte : seul le mode « Le long d'une courbe » s'y pose. Fermez-la, ou reprenez ce mode."
+PAS_UN_MUR = "Une rangée se pose sur un mur : désignez sa face, ou un contour fermé tracé dessus."
+
 _dernier = {"n": 0, "t": 0.0, "msg": "", "plan": None}   # plan : gdl_plan, pour la fenêtre d'options
 
 
@@ -429,12 +446,24 @@ def build(values):
     doc = sc.doc
     k = core.unit_factor(doc)
     _dernier.update({"n": 0, "plan": None})
+    mode = values.get("mode") or "serre"
+    ouverte = bool(values.get("ouverte"))
     try:
-        o, ex, ey, n, poly, debout = E.plan_local(values.get("emprise") or [], bool(values.get("retourner", 0)))
+        if mode == "ligne":              # la courbe elle-même, vue de dessus : pas besoin qu'elle entoure une surface
+            pts_ = [tuple(p) for p in values.get("emprise") or []]
+            o, ex, ey, n, debout = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), False
+            poly = [(p[0], p[1]) for p in pts_]
+            if len(pts_) < 2:
+                raise E.Refus("La courbe est illisible.")
+        elif ouverte:
+            raise E.Refus(OUVERTE)
+        else:
+            o, ex, ey, n, poly, debout = E.plan_local(values.get("emprise") or [], bool(values.get("retourner", 0)))
+            if mode == "rangee" and not debout:
+                raise E.Refus(PAS_UN_MUR)
     except E.Refus as ex_:
         _dernier["msg"] = str(ex_)
         return []
-    mode = values.get("mode") or "serre"
     if mode == "contour" and debout:
         _dernier["msg"] = ("Le mode « le long du contour » se pose au sol ou au plafond : sur un mur, "
                            "prenez le mode serré.")
@@ -525,6 +554,16 @@ def build(values):
 
     graine = int(values.get("graine") or 0)
     marge = _f(values, "marge", 0.05)
+    # surface découpée : rien dans les trous ni à cheval sur leur bord
+    trous = []
+    for t in values.get("trous") or []:
+        try:
+            q = [(E._dot(E._sub(tuple(p), o), ex), E._dot(E._sub(tuple(p), o), ey)) for p in t]
+        except Exception:
+            q = []
+        if len(q) >= 3:
+            trous.append(q)
+    niveaux = []     # mode ligne : hauteur de la courbe sous chaque élément
     places = []  # (indice d'élément, dims (A, B, ZZYZX), x, y, rotation°, échelle)
     if mode == "serre":
         def tirer(rng, i):
@@ -556,6 +595,26 @@ def build(values):
                                                      _f(values, "ecart", 0.05), marge, _f(values, "passage", 0.9),
                                                      graine, int(values.get("maximum") or 0), reglage):
             places.append((ke, d, cx, cy, rot, 1.0))
+    elif mode in ("ligne", "rangee"):
+        def tirer_l(rng, i):
+            ke = element(rng, bx0, by0, i, 0.0)
+            tl = elems[ke][1]
+            d = tl[rng.randrange(len(tl))]
+            return ((ke, d),) + tuple(_empreinte(d, debout))
+        pas, ecart, maxi = _f(values, "pas", 0.0), _f(values, "ecart", 0.05), int(values.get("maximum") or 0)
+        if mode == "ligne":
+            try:
+                poses = E.ligne(pts_, tirer_l, pas, ecart, marge, values.get("cote") or "axe", _f(values, "retrait", 0.0),
+                                not ouverte, graine, maxi)
+            except E.Refus as ex_:
+                _dernier["msg"] = str(ex_)
+                return []
+            for (ke, d), x, y, z, rot in poses:
+                places.append((ke, d, x, y, rot + _f(values, "rotation", 0.0), 1.0))
+                niveaux.append(z)
+        else:
+            for (ke, d), x, y, _w, _h in E.rangee(poly, tirer_l, _f(values, "hauteur", 1.7), pas, ecart, marge, graine, maxi, trous):
+                places.append((ke, d, x, y, 0.0, 1.0))
     else:
         # sans débord : le centre reste à une demi-diagonale de l'élément (le plus grand, à sa plus
         # grande taille) du bord de l'emprise, quelle que soit sa rotation
@@ -584,19 +643,11 @@ def build(values):
                          "msg": ("rien ne tient dans l'emprise avec ces passages (marge de %.2f m au bord, %s de %.2f m entre éléments) : "
                                  "réduisez-les, ou agrandissez l'emprise." % (
                                      (marge, "distance", _f(values, "distance", 0.5)) if mode == "semis" else
+                                     (marge, "pas", _f(values, "pas", 0.0)) if mode in ("ligne", "rangee") else
                                      (marge, "écart", _f(values, "ecart", 0.05)))).replace(".", ",", 2)})
         return []
-    # surface découpée : rien dans les trous ni à cheval sur leur bord
-    trous = []
-    for t in values.get("trous") or []:
-        try:
-            q = [(E._dot(E._sub(tuple(p), o), ex), E._dot(E._sub(tuple(p), o), ey)) for p in t]
-        except Exception:
-            q = []
-        if len(q) >= 3:
-            trous.append(q)
     otes = 0
-    if trous:
+    if trous and mode not in ("ligne", "rangee"):
         gardees = []
         for pl_ in places:
             ke, dims, x, y, rot, s = pl_
@@ -616,9 +667,15 @@ def build(values):
     ajuster = bool(values.get("ajuster", 0))
     suspendre = bool(values.get("suspendre", 0)) and not debout
     nvar = max(1, int(values.get("variantes") or 1))
+    vh, varies = _f(values, "var_hauteur", 0.0) if suspendre else 0.0, 0
     for i, (ke, dims, x, y, rot, s) in enumerate(places):
         src = elems[ke][0]
         nat = _nature(src)[0]
+        lim = gdl_luminaires.hauteurs(_gen(src)) if vh > 1e-6 and nat == "gen" else None
+        if lim:                     # le câble seul change ; au pas de 5 cm, pour que des suspensions se partagent un bloc
+            z = dims[2] + random.Random(graine * 7919 + i).uniform(-vh, vh)
+            dims = (dims[0], dims[1], min(lim[1], max(lim[0], round(z / 0.05) * 0.05)))
+            varies += 1
         naturel = elems[ke][4]
         # variante tirée par place (reproductible : graine et numéro), éléments de générateur seulement
         nv = max(nvar, (registre().get(_gen(src)) or {}).get("variantes", 1)) if nat == "gen" else 1
@@ -653,14 +710,15 @@ def build(values):
             else:
                 sy = s * dims[1] / g.Y if g.Y > 1e-9 else s
         ech = rg.Transform.Scale(rg.Plane.WorldXY, sx, sy, sz)
-        p = E.vers_3d(o, ex, ey, x, y)
+        p = (x, y, niveaux[i]) if niveaux else E.vers_3d(o, ex, ey, x, y)
         mn = (-n[0], -n[1], -n[2])
         axes = _xf_colonnes(ex, mn, ey, p) if debout else _xf_colonnes(ex, ey, n, p)
         tourne = rg.Transform.Rotation(math.radians(rot), rg.Vector3d(n[0], n[1], n[2]), rg.Point3d(p[0], p[1], p[2]))
         xf = core.xf_mul(tourne, axes, ech, cal)
         out.append(R.reference(d, xf, k))
     _dernier.update({"n": len(out), "t": time.time() - t0,
-                     "msg": ("%d élément(s) retiré(s) des trous de la surface" % otes) if otes else "", "defs": len(set(id(v) for v in defs.values()))})
+                     "msg": ("%d élément(s) retiré(s) des trous de la surface" % otes) if otes else
+                     "ces éléments n'ont pas de câble réglable : leurs hauteurs restent égales" if vh > 1e-6 and not varies else "", "defs": len(set(id(v) for v in defs.values()))})
     return out
 
 
@@ -696,9 +754,9 @@ def _newell(pts):
     return (nx, ny, nz)
 
 
-def lire_emprise(doc, oid, face=None):
+def lire_emprise(doc, oid, face=None, ouverte=False):
     """Emprise lue sur l'objet oid : (contour, trous, face) en mètres. Courbe fermée, surface plane
-    (trous relevés), extrusion, ou face d'une polysurface ou d'un volume (face : son indice ; sans
+    (trous relevés), ou courbe ouverte si ouverte=True, extrusion, ou face d'une polysurface ou d'un volume (face : son indice ; sans
     indice, un objet d'une seule face est pris tel quel). Lève E.Refus, avec ce qu'il faut faire."""
     k = core.unit_factor(doc)
     import System
@@ -714,7 +772,7 @@ def lire_emprise(doc, oid, face=None):
                       "document, puis relancez Curiosity.")
     g = obj.Geometry
     if isinstance(g, rg.Curve):
-        if not g.IsClosed:
+        if not g.IsClosed and not ouverte:
             raise E.Refus("La courbe n'est pas fermée : fermez-la (commande Fermer ou JoindreCourbes), "
                           "ou désignez une surface plane.")
         return _points(g, k), [], None
@@ -760,6 +818,39 @@ def lire_emprise(doc, oid, face=None):
 def emprise_de(doc, oid, face=None):
     """Points (mètres) du contour de la courbe fermée, de la surface plane ou de la face oid. Lève E.Refus."""
     return lire_emprise(doc, oid, face)[0]
+
+
+def courbe_ouverte(doc, oid):
+    obj = doc.Objects.FindId(oid)
+    return obj is not None and isinstance(obj.Geometry, rg.Curve) and not obj.Geometry.IsClosed
+
+
+def refus(doc, oid, face, mode):
+    """L'objet oid peut-il recevoir une disposition de ce mode ? Rend la raison, ou None."""
+    try:
+        pts = lire_emprise(doc, oid, face, mode == "ligne")[0]
+        if mode == "ligne":
+            E.ligne(pts, lambda r, i: (0, 0.1, 0.1), 1.0)
+        elif not E.plan_local(pts)[5] and mode == "rangee":
+            return PAS_UN_MUR
+    except E.Refus as ex:
+        return str(ex)
+    return None
+
+
+def famille(values):
+    """Ce que pose une disposition, d'après ses éléments : "cadres", "vegetation", "luminaires" ou "mobilier" ; None si rien
+    ne le dit (gabarits, blocs du dessin). Le bouton de cette famille rouvre l'objet."""
+    import gdl_coches
+    for src in [s for s, _p in gdl_coches.normaliser(values.get("coches"))] + [values.get("element_" + e) for e in ELEMENTS]:
+        nom = _gen(src)
+        if nom is not None:
+            m = (registre().get(nom) or {}).get("module")
+            return {"gdl_cadres": "cadres", "gdl_vegetation": "vegetation"}.get(m) or (
+                "luminaires" if gdl_luminaires._texte(nom) in gdl_luminaires.noms() else "mobilier")
+        if _groupe(src) is not None:
+            return "mobilier"
+    return None
 
 
 def lire_lien(texte):
@@ -835,7 +926,9 @@ def apres_options(values, doc):
     if cid:
         try:
             import System
-            pts, trous, _f2 = lire_emprise(doc, System.Guid(cid), face)
+            ligne = values.get("mode") == "ligne"
+            pts, trous, _f2 = lire_emprise(doc, System.Guid(cid), face, ligne)
+            values["ouverte"] = int(ligne and courbe_ouverte(doc, System.Guid(cid)))
             org = values.get("origine") or [0, 0, 0]
             values["emprise"] = _relatif(pts, org)
             values["trous"] = [_relatif(t, org) for t in trous]
@@ -846,12 +939,19 @@ def apres_options(values, doc):
     return values
 
 
+INVITES = {None: "Emprise : courbe fermée, surface plane ou face d'un volume à remplir",
+           "ligne": "Courbe le long de laquelle poser, ouverte ou fermée (au plafond pour des suspensions)",
+           "rangee": "Mur : cliquez sa face, ou un contour fermé tracé dessus"}
+
+
 def creer(spec_, cid=None, values=None):
     """cid : emprise déjà désignée — (id, face ou None) pour le pilotage sans fenêtre, ou l'identifiant ou le
     lien « id|face » d'un objet déjà posé (« Changer de type… ») ; sinon on la demande. values : réglages repris."""
     doc = sc.doc
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    mode = values.get("mode")
     if cid is None:
-        choix = designer(doc, "Emprise : courbe fermée, surface plane ou face d'un volume à remplir")
+        choix = designer(doc, INVITES.get(mode, INVITES[None]))
     elif isinstance(cid, (tuple, list)):
         choix = (cid[0], cid[1])
     else:
@@ -862,13 +962,15 @@ def creer(spec_, cid=None, values=None):
     if not isinstance(oid, System.Guid):    # lien relu : texte
         oid = System.Guid(str(oid))
     try:
-        pts, trous, face = lire_emprise(doc, oid, face)
+        pts, trous, face = lire_emprise(doc, oid, face, mode == "ligne")
         o = tuple(sum(p[c] for p in pts) / len(pts) for c in range(3))
-        E.plan_local(pts)
+        non = refus(doc, oid, face, mode)
+        if non:
+            raise E.Refus(non)
     except E.Refus as ex:
         rs.MessageBox("Disposition impossible : %s" % ex, 0, "Disposition dans une emprise")
         return None
-    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    values["ouverte"] = int(courbe_ouverte(doc, oid))
     values["emprise"] = _relatif(pts, o)
     values["origine"] = [round(c, 6) for c in o]
     values["trous"] = [_relatif(t, o) for t in trous]

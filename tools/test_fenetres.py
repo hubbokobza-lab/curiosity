@@ -285,7 +285,9 @@ def cotes_justes(d, nom, plan, vals):
 
 
 for t, _lab in GD.VARIANTES:
-    for contour, trous in ((MUR if t == "cadres" else SALLE, []), (SALLE, [[[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0]]])):
+    if t == "luminaires_ligne":      # sur une courbe, pas dans une emprise : plus bas
+        continue
+    for contour, trous in ((MUR, []), (MUR, [[[1, 0, 1], [2, 0, 1], [2, 0, 2.2], [1, 0, 2.2]]])) if t == "appliques" else ((MUR if t == "cadres" else SALLE, []), (SALLE, [[[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0]]])):
         s = GD.spec(t)
         d = ouvrir(s, {"emprise": contour, "trous": trous}, apercu=s["build"])
         plan = GD._dernier["plan"]
@@ -307,6 +309,21 @@ for t, _lab in GD.VARIANTES:
         regler(d, "marge", 4000.0)
         controle(not GD._dernier["n"] and phrase(d, "marge"), "%s : rien ne tient, et la marge ne le dit pas" % nom)
         controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+COURBE_ = [[0, 0, 2.5], [4, 0, 2.5], [4, 3, 2.8]]
+for ouverte in (1, 0):
+    s = GD.spec("luminaires_ligne")
+    d = ouvrir(s, {"emprise": COURBE_, "trous": [], "ouverte": ouverte}, apercu=s["build"])
+    plans["luminaires_ligne"] = plans.get("luminaires_ligne") or d
+    n_plans += 1
+    plan, n = GD._dernier["plan"], GD._dernier["n"]
+    controle(plan and len(plan["elements"]) == n == (6 if ouverte else 10), "alignement : %s posés" % n)
+    controle(plan["ferme"] == (not ouverte) and set(c[0] for c in plan["cotes"]) == set(["pas"] + ["marge"] * ouverte), "alignement : cotes %s" % (plan["cotes"],))
+    cotes_justes(d, "alignement", plan, d.values)
+    controle(d.rangs["cote"].Visible and not d.rangs["retrait"].Visible and d.rangs["var_hauteur"].Visible and not d.rangs["passage"].Visible, "alignement : réglages montrés")
+    regler(d, "cote", "gauche")
+    controle(d.rangs["retrait"].Visible, "alignement : retrait caché quand les éléments sont adossés")
+    regler(d, "mode", "semis")
+    controle(bool(GD._dernier["n"]) == (not ouverte), "courbe ouverte : un semis s'y pose")
 s = GD.spec("tables")
 d = ouvrir(s, {"emprise": SALLE, "trous": []}, apercu=s["build"])
 for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )), ("serre", ("strategie", ))):

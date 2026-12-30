@@ -342,7 +342,7 @@ courbure 0 à 2, échelle 0,2 à 3.
 
 Retour sur la 0.5.2 : le semis de plantes était au bouton « Dispositions de mobilier », et le bouton Végétation ne
 montrait qu'un arbre. Le catalogue, lui, rangeait déjà bien (catégorie « Végétation » : six familles, puis
-« Dispositions, pour remplir un contour » avec « Semis de plantes »). L'écart venait de la palette seule :
+« Dispositions, pour en poser plusieurs d'un coup » avec « Semis de plantes »). L'écart venait de la palette seule :
 `gdl_palette` trie par **préfixe du choix** et non par catégorie du catalogue. `EMPRISE:vegetation` a le préfixe des
 dispositions, donc il sortait au bouton Dispositions ; et le bouton Végétation avait un type par défaut
 (`VEGETATION:chene`), donc il le posait sans ouvrir le catalogue.
@@ -491,3 +491,5 @@ d'options (à la main), Rhino 7 et 8, Windows.
 3. Sélectionner la plantation, relancer Curiosity : la fenêtre doit rouvrir avec les réglages ;
    passer de « intermédiaire » à « silhouette » et regarder le poids du fichier.
 
+Depuis la 0.5.3, la même règle vaut pour toutes les familles : le bouton « Dispositions » est retiré, et `gdl_palette.FAMILLES`
+remplace `REDUIT` et `ECARTE` (voir `docs/palette.md`).

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Disposition dans une emprise : remplir un contour fermé d'éléments, sans Rhino (Python pur).
 
-Deux modes, pour ne plus placer les objets un par un :
+Cinq modes, pour ne plus placer les objets un par un :
 
     serre(...)  « nesting » : des rectangles de tailles variées, écart réglable, sans chevauchement ni
                 débord (cadres sur un mur, vitrines dans une pièce). Stratégies : grille, rangées
@@ -11,6 +11,8 @@ Deux modes, pour ne plus placer les objets un par un :
     semis(...)  des points répartis dans l'emprise : densité, distance minimale, mélange d'éléments
                 avec proportions, variation de taille et de rotation (luminaires, végétation).
                 Répartition aléatoire (Poisson) ou en trame (droite ou en quinconce, avec désordre).
+    ligne(...)  à pas régulier le long d'une courbe, ouverte ou fermée (suspensions, bornes).
+    rangee(...) à la même hauteur et à pas régulier sur un mur, hors de ses ouvertures (appliques).
 
 Tout se passe dans le plan de l'emprise, en mètres : plan_local() donne ce plan (x horizontal, y vers
 le haut pour un mur) et les coordonnées 2D du contour. gdl_disposer.py fait le lien avec Rhino (courbe,
@@ -475,8 +477,11 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         # trame : un point par 1/densité m² (ou à la distance minimale si elle est plus grande)
         p = max(borner("distance", distance), 1.0 / math.sqrt(max(1e-6, dmax)))
         dy = p * (math.sqrt(3) / 2.0 if repartition == "quinconce" else 1.0)
-        nx = int((bx1 - bx0) // p) + 1
-        ny = int((by1 - by0) // dy) + 1
+        # compte de rangs qui tient entre les marges : compter sur toute la boîte, puis retirer les rangs trop près du bord,
+        # laissait une suspension au milieu d'une pièce de 5 × 4 m
+        m = 2 * max([marge] + list(rayons or []))
+        nx = int(max(0.0, bx1 - bx0 - m) / p + 1e-6) + 1
+        ny = int(max(0.0, by1 - by0 - m) / dy + 1e-6) + 1
         ox = bx0 + ((bx1 - bx0) - (nx - 1) * p) / 2.0
         oy = by0 + ((by1 - by0) - (ny - 1) * dy) / 2.0
         for l in range(ny):
@@ -668,6 +673,88 @@ def contour(poly, tirer, pas=0.0, retrait=0.0, ecart=0.05, marge=0.05, passage=0
             t += p_ if p_ > 1e-9 else w + e_
         s0 += L
     return [e[:6] for e in poses]
+
+
+# ----------------------------------------------------------------------------
+# Modes ligne et rangée : à pas régulier
+# ----------------------------------------------------------------------------
+COTES = [("axe", "Centrés sur la courbe"), ("gauche", "Dos à la courbe, côté gauche"), ("droite", "Dos à la courbe, côté droit")]
+
+
+def nombre_au_pas(long_, pas, maximum=0):
+    """Combien d'éléments au pas sur une longueur, un à chaque bout du reste centré."""
+    if long_ < -1e-9:
+        return 0
+    n = int(math.floor(max(0.0, long_) / max(0.02, pas) + 1e-6)) + 1
+    return min(n, int(maximum or 0) or 20000)
+
+
+def ligne(pts, tirer, pas=1.0, ecart=0.05, marge=0.0, cote="axe", retrait=0.0, fermee=False, graine=1, maximum=0):
+    """Le long de la courbe pts (points 3D en mètres), à pas régulier mesuré sur la courbe vue de dessus.
+    tirer(rng, i) -> (type, largeur, profondeur). pas 0 : largeur du plus large de cinq tirages + écart. Courbe ouverte :
+    marge à chaque bout, reste réparti ; fermée : le pas est ajusté pour tomber juste. cote : centré, ou dos à la courbe
+    d'un côté, décalé de retrait. Rend [(type, x, y, z, rotation en degrés)]."""
+    rng = random.Random(graine)
+    pts = [tuple(float(c) for c in p) for p in pts]
+    if fermee:
+        pts = pts + pts[:1]
+    segs, L = [], 0.0
+    for a, b in zip(pts, pts[1:]):
+        l = math.hypot(b[0] - a[0], b[1] - a[1])
+        if l > 1e-9:
+            segs.append((L, l, a, b))
+            L += l
+    if not segs:
+        raise Refus("La courbe est verticale ou réduite à un point : tracez-la au plafond ou au sol.")
+    if pas <= 1e-9:
+        essai = random.Random(graine)
+        pas = max(tirer(essai, i)[1] for i in range(5)) + ecart
+    if fermee:
+        n = max(1, int(round(L / max(0.02, pas))))
+        n = min(n, int(maximum or 0) or 20000)
+        debut, pas = 0.0, L / n
+    else:
+        n = nombre_au_pas(L - 2 * marge, pas, maximum)
+        debut = (L - (n - 1) * pas) / 2.0
+    out = []
+    for i in range(n):
+        s = debut + i * pas
+        s0, l, a, b = next((q for q in segs if s <= q[0] + q[1] + 1e-9), segs[-1])
+        t = min(1.0, max(0.0, (s - s0) / l))
+        dx, dy = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+        x, y, z = [a[c] + (b[c] - a[c]) * t for c in range(3)]
+        typ, _w, d = tirer(rng, i)
+        if cote == "axe":
+            rot = math.degrees(math.atan2(dy, dx))
+            dec = 0.0
+        else:                            # le dos (+y de l'élément) contre la courbe, l'avant du côté choisi
+            sens = 1.0 if cote == "gauche" else -1.0
+            rot = math.degrees(math.atan2(-dy * sens, -dx * sens))
+            dec = sens * (retrait + d / 2.0)
+        out.append((typ, x - dy * dec, y + dx * dec, z, rot))
+    return out
+
+
+def rangee(poly, tirer, hauteur=1.7, pas=1.2, ecart=0.05, marge=0.3, graine=1, maximum=0, trous=()):
+    """Sur un mur (contour 2D, y vers le haut) : des éléments au même niveau, leur centre à hauteur du bas du contour, à
+    pas régulier et centrés sur sa largeur. Une place qui déborde du mur ou touche une ouverture reste vide, sans
+    décaler les autres. tirer(rng, i) -> (type, largeur, hauteur). Rend [(type, x, y, largeur, hauteur)]."""
+    rng = random.Random(graine)
+    x0, y0, x1, _y1 = boite(poly)
+    if pas <= 1e-9:
+        essai = random.Random(graine)
+        pas = max(tirer(essai, i)[1] for i in range(5)) + ecart
+    large = tirer(random.Random(graine), 0)[1]
+    n = nombre_au_pas(x1 - x0 - 2 * marge - large, pas)
+    debut, y, out = (x0 + x1 - (n - 1) * pas) / 2.0, y0 + hauteur, []
+    for i in range(n):
+        typ, w, h = tirer(rng, i)
+        x = debut + i * pas
+        q = rectangle(x, y, w, h, 0.0)
+        if len(out) < (int(maximum or 0) or 20000) and quad_dedans(poly, rectangle(x, y, w + 2 * marge, h, 0.0)) \
+                and not (trous and touche_trou(q, trous)):
+            out.append((typ, x, y, w, h))
+    return out
 
 
 def _lire_u(reglage, nom, x, y, i, base, u):

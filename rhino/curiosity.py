@@ -771,7 +771,8 @@ OUTILS = {
                            u"degrés (défaut : -90, vers le sud)", None)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
-    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n)",
+    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n) ; "
+                                                 u"variante « luminaires_ligne » : une courbe, ouverte ou fermée ; « appliques » : un mur",
                     poser=_poser_courbe,
                     extras=[("face", u"nombre", u"Emprise sur un volume ou une polysurface : numéro de la face à remplir "
                              u"(0 = la première)", None)],
@@ -806,11 +807,13 @@ AVEC_PIECES = ("cuisine", "garde-corps", "mur-rideau")   # assemblent des pièce
 def _pieces_mobilier():
     """[(clé, nom)] du mobilier de Curiosity, par ordre alphabétique des noms."""
     MP = _mod("gdl_mobilier_pieces")
-    return sorted([(c, p["nom"]) for d in (_mod("gdl_mobilier").PIECES, MP.PIECES) for c, p in d.items()], key=lambda x: _norm(x[1]))
+    autres = [(c + "|" + f, n) for c, f, _u, n in _mod("gdl_luminaires").AUTRES]       # un luminaire à un autre usage
+    return sorted([(c, p["nom"]) for d in (_mod("gdl_mobilier").PIECES, MP.PIECES) for c, p in d.items()] + autres, key=lambda x: _norm(x[1]))
 
 
 def _spec_mobilier(cle):
-    return _mod("gdl_mobilier").spec(cle) or _mod("gdl_mobilier_pieces").spec(cle)
+    L = _mod("gdl_luminaires")
+    return L.spec(L.PREFIX + cle) or _mod("gdl_mobilier").spec(cle) or _mod("gdl_mobilier_pieces").spec(cle)
 
 
 def _biblio():

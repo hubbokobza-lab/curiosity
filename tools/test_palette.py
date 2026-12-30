@@ -112,14 +112,29 @@ def outils(G):
              [P.OUTILS["escalier"][0], P.ESCALIER_COURBE, P.ESCALIER_TREMIE], "escalier : la sélection ne décide pas du type")
     verifier(P.choix_direct({"outil": "pieds"}, None, {"pieds": "PIEDS:boule"}) == "PIEDS:boule", "dernier type non repris")
     verifier(P.choix_direct({"outil": "pieds"}, None, {"pieds": "PIEDS:disparu"}, lambda: liste) == P.OUTILS["pieds"][0], "type retiré du catalogue encore posé")
-    # tout le végétal au bouton Végétation, dispositions comprises ; rien de végétal au bouton Dispositions
-    vegetal = set(P._u(e["choix"]) for e in liste if P._u(e["categorie"]) == u"Végétation")
-    montre = [set(P._u(e["choix"]) for e in P.reduites({"outil": b}, liste)) for b in ("vegetation", "dispositions")]
-    verifier(P.choix_direct({"outil": "vegetation"}, None, {"vegetation": "VEGETATION:lavande"}) is None, "Végétation pose un type sans montrer les autres")
-    verifier(montre[0] == vegetal, "bouton Végétation : %s en trop, %s en moins" % (sorted(montre[0] - vegetal), sorted(vegetal - montre[0])))
-    verifier(u"EMPRISE:vegetation" in montre[0] and u"VEGETATION:pelouse" in montre[0], "bouton Végétation : semis ou pelouse absents")
-    verifier(not (montre[1] & vegetal) and montre[1], "bouton Dispositions : du végétal (%s) ou plus rien" % sorted(montre[1] & vegetal))
-    verifier(all(e["image"] for e in liste if P._u(e["choix"]) in vegetal), "une entrée végétale n'a pas de vignette")
+    # chaque famille montre ses objets et ses dispositions ; aucune entrée dans deux familles, aucune disposition sans famille
+    montre = dict((b, set(P._u(e["choix"]) for e in P.reduites({"outil": b}, liste))) for b in P.FAMILLES)
+    pose = set(P._u(e["choix"]) for e in liste if P._u(e["choix"]).startswith(u"EMPRISE:"))
+    attendu = {"cadres": (u"CADRE:Baguette chêne", u"EMPRISE:cadres"), "vegetation": (u"VEGETATION:pelouse", u"EMPRISE:vegetation"),
+               "mobilier": (u"MOBILIER2:chaise_coque", u"EMPRISE:tables", u"EMPRISE:salons", u"EMPRISE:contour", u"EMPRISE:vitrines"),
+               "luminaires": (u"MOBILIER2:rivage_22", u"MOBILIER2:lanterne_papier|plafonnier", u"EMPRISE:luminaires",
+                              u"EMPRISE:luminaires_ligne", u"EMPRISE:luminaires_grappe", u"EMPRISE:appliques")}
+    verifier(set(attendu) == set(montre), "familles de la palette : %s" % sorted(montre))
+    for b, voulus in attendu.items():
+        verifier(set(voulus) <= montre[b], "bouton « %s » : il manque %s" % (b, sorted(set(voulus) - montre[b])))
+        verifier(P.choix_direct({"outil": b}, None, {b: voulus[0]}) is None, "bouton « %s » : pose un type sans montrer les autres" % b)
+        verifier(all(P.outil_du_choix(c) == b for c in montre[b]), "bouton « %s » : choix attribués à un autre" % b)
+        for autre in montre:
+            verifier(autre == b or not montre[autre] & montre[b], "« %s » et « %s » montrent les mêmes entrées" % (b, autre))
+    verifier(pose <= set().union(*montre.values()), "dispositions sans famille : %s" % sorted(pose - set().union(*montre.values())))
+    verifier(set(P._u(e["choix"]) for e in P.reduites({"outil": "dispositions"}, liste)) == pose, "ancienne commande CuriosityDispositions : il manque des dispositions")
+    verifier("dispositions" not in [x[0] for x in P.boutons() if x], "un bouton « Dispositions » à part")
+    # objet posé, puis clic sur un bouton : seul celui de sa famille rouvre ses options
+    for b in P.FAMILLES:
+        oui = lambda ident, fam=None: P.concerne({"outil": b}, ident, lambda: fam)
+        verifier(all(oui(P.EMPRISE, f) == (f == b) for f in P.FAMILLES) and oui(P.EMPRISE, None), "disposition posée : mal reconnue par « %s »" % b)
+        verifier(oui("MOBILIER2:rivage_22") == (b == "luminaires") and oui("MOBILIER2:chaise_coque") == (b == "mobilier"), "meuble ou luminaire posé : mal reconnu par « %s »" % b)
+    verifier(P.concerne({"outil": "dispositions"}, P.EMPRISE, lambda: "cadres"), "ancienne commande : ne rouvre plus une disposition")
     verifier(P.choix_direct(d, None, {"escalier": P.ESCALIER_TREMIE}) == P.OUTILS["escalier"][0], "escalier en trémie lancé sans rectangle")
     verifier(P.choix_direct({}, "ouverte", {}) is None and P.choix_direct({"catalogue": "Escaliers"}, None, {}) is None, "sélecteur sauté sans bouton d'outil")
     verifier(P.concerne({}, "PIEDS") and P.concerne({"outil": "pieds"}, "PIEDS") and not P.concerne({"outil": "pieds"}, "CADRE")
@@ -156,7 +171,7 @@ def macros(bs):
     verifier(len(set(P.normal(m["nom"]) for m in ms)) == len(ms), "deux macros du même nom")
     for m in ms:
         verifier(m["bouton"] in [b[0] for b in bs if b[4]], "macro « %s » : bouton « %s » inconnu ou sans menu" % (m["nom"], m["bouton"]))
-        verifier(P.BOUTON.get(m["outil"].partition(":")[0]) == m["bouton"], "macro « %s » : rangée sous le mauvais bouton" % m["nom"])
+        verifier(P.bouton_macro(m["outil"], m["reglages"]) == m["bouton"], "macro « %s » : rangée sous le mauvais bouton" % m["nom"])
         try:
             if m["outil"].startswith("mur-rideau"):      # sa fiche lit les pièces d'Archicad : on contrôle le nom seul
                 curiosity._variante(*m["outil"].split(":"))
@@ -179,8 +194,17 @@ def macros(bs):
     P.retenir("PIEDS:boule")
     verifier(P.lire_derniers() == {"pieds": "PIEDS:boule"}, "dernier type non retenu")
     P.retenir("VEGETATION:lavande")
-    verifier(P.lire_derniers() == {"pieds": "PIEDS:boule"}, "un type de plante retenu alors que le bouton ouvre le catalogue")
+    verifier(P.dernier({"outil": "vegetation"}) == "VEGETATION:lavande" and P.dernier({"outil": "pieds"}) is None and P.dernier({}) is None,
+             "dernier type d'une famille : non montré d'avance")
     os.remove(P._fichier("palette.json"))
+    # macros enregistrées avant la 0.5.3 sous « dispositions » : rangées avec ce qu'elles posent, ici et dans le menu du plugin
+    for outil, bouton in (("emprise:cadres", "cadres"), ("emprise:vegetation", "vegetation"), ("emprise:luminaires", "luminaires"),
+                          ("emprise:tables", "mobilier"), ("emprise", "mobilier"), ("disposition:lit", "mobilier")):
+        with io.open(P.fichier_macros(), "w", encoding="utf-8") as f:
+            f.write(u"dispositions | Vieille macro | %s | {}\n" % outil)
+        verifier(P.macro("Vieille macro")["bouton"] == bouton, "macro « dispositions | %s » : pas au bouton « %s »" % (outil, bouton))
+        cas = re.search(r'case "%s": return "([\w-]+)"' % outil, lire("plugin", "PaletteDonnees.cs"))
+        verifier((cas.group(1) if cas else "mobilier") == bouton, "PaletteDonnees.cs : « %s » pas au bouton « %s »" % (outil, bouton))
     verifier(P.reglages_utiles({"a": 1, "b": 2, "_c": 3, "d": [1], "e": None}, {"a": 1, "b": 1}) == {"b": 2}, "réglages d'une macro mal triés")
 
 

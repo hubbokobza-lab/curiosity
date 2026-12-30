@@ -521,6 +521,14 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
+    public class LuminairesCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityLuminaires";
+        protected override string Cle => "luminaires";
+    }
+
+    /// Sans bouton depuis la 0.5.3 : chaque disposition est avec ce qu'elle pose. Gardée pour les alias et les habitudes.
+    [CommandStyle(Style.ScriptRunner)]
     public class DispositionsCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityDispositions";

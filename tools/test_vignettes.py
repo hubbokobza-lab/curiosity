@@ -84,6 +84,7 @@ def entrees():
             fams.setdefault(c, {}).update(f)
     pieces = dict((m.PREFIX + c, p) for m in (import_module("gdl_mobilier"), import_module("gdl_mobilier_pieces"))
                   for c, p in m.PIECES.items())
+    pieces.update(import_module("gdl_luminaires").fiches())
     return cat, cat.entrees(fams, pieces)
 
 
@@ -118,7 +119,7 @@ def rivage(cat, liste):
             out.append("%s : sans vignette" % c)
         if not (e["nom"].startswith("Rivage") and e["dims"] and "Boîte à Part" in e["phrase"]):
             out.append("%s : fiche incomplète" % c)
-        if not e["selection"] or e["section"] != cat.MENTION or cat.CONTACT not in p["meta"]["comment"] or "Boîte à Part" not in p["meta"]["author"]:
+        if not e["selection"] or e["section"] != u"Appliques" or cat.CONTACT not in p["meta"]["comment"] or "Boîte à Part" not in p["meta"]["author"]:
             out.append("%s : sans la mention ou l'adresse de Boîte à Part" % c)
         if not os.path.exists(os.path.join(mt.IMAGES, mt.TEXTURES[lu.RIVAGE[c.rpartition("_")[2]][2]][0])):
             out.append("%s : sans l'image de son terrazzo" % c)
@@ -126,6 +127,35 @@ def rivage(cat, liste):
         out.append("la recherche « Rivage » ne donne pas les trois lampes, et elles seules")
     if sorted([e["choix"] for e in liste if e["categorie"] == u"Luminaires"][:3]) != sorted(RIVAGE):
         out.append("les lampes Rivage ne sont pas en tête des luminaires")
+    return out
+
+
+def luminaires(cat, liste):
+    """Chaque luminaire a son usage, chaque usage au moins une pièce ; un autre format ne compte pas pour une pièce de plus."""
+    import gdl_luminaires as gl
+    import gdl_mobilier_pieces as mp
+    out = ["%s : luminaire sans usage dans gdl_luminaires" % c for c, p in sorted(mp.PIECES.items()) if p["famille"] == "Luminaires" and c not in gl.USAGE]
+    out += ["%s : usage donné à une pièce qui n'existe plus" % c for c in sorted(gl.USAGE) if c not in mp.PIECES]
+    for c, f, _u, _n in gl.AUTRES:
+        q = [p for p in mp.PIECES[c]["params"] if p[0] == "format"]
+        if not q or f not in [o[0] for o in q[0][6]] or f == q[0][3]:
+            out.append("%s|%s : format inconnu, ou celui de départ" % (c, f))
+        s = gl.spec(gl.PREFIX + c + "|" + f)
+        if s is None or s["id"] != gl.PREFIX + c:
+            out.append("%s|%s : ne donne pas la fiche de la pièce" % (c, f))
+        if gl.choix_pose(gl.PREFIX + c, {"format": f}) != gl.PREFIX + c + "|" + f:
+            out.append("%s|%s : non reconnu une fois posé" % (c, f))
+    rub = [t for t, _e in cat.grille(liste, gl.CATEGORIE)]
+    if rub != list(gl.USAGES) + [cat.ENSEMBLES]:
+        out.append("rubriques des luminaires : %s" % rub)
+    if [e for e in liste if e["categorie"] in cat.MEUBLES and gl.est_luminaire(e["choix"])]:
+        out.append("un luminaire est encore rangé avec les meubles")
+    n = len([e for e in liste if e["selection"] and not e.get("format")])
+    if n != len(mp.PIECES) or dict(c for _t, cs in cat.colonnes(liste) for c in cs)[cat.SELECTION] != n:
+        out.append("sélection de Boîte à Part : %d pièces comptées, %d au catalogue" % (n, len(mp.PIECES)))
+    for v in ("luminaires", "luminaires_ligne", "luminaires_grappe", "appliques"):
+        if not [e for e in liste if e["choix"] == "EMPRISE:" + v and e["categorie"] == gl.CATEGORIE]:
+            out.append("disposition %s : pas avec les luminaires" % v)
     return out
 
 
@@ -155,7 +185,7 @@ if __name__ == "__main__":
     for c in connues:                     # une catégorie ne cache jamais un sous-menu à un seul enfant
         if c not in (cat.SELECTION,) and any(t and len(cat.grille(liste, c)) == 1 and t != cat.MENTION for t, _e in cat.grille(liste, c)):
             fautes.append("%s : rubrique unique titrée" % c)
-    fautes += rivage(cat, liste)
+    fautes += rivage(cat, liste) + luminaires(cat, liste)
     for f in fautes:
         print(f)
     if fautes:

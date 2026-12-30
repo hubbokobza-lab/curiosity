@@ -235,7 +235,7 @@ class Changeur(object):
         if o == "MOULURE" and meme and variante in ("dessine", "element") and self.entree is None:
             if not self.valeurs.get("profil_libre" if variante == "dessine" else "element"):
                 return u"la courbe d'origine n'existe plus"
-        if meme and o != "MAIN":
+        if meme and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
         sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", MUR) \
             or variante in ("courbe", "tremie")
@@ -251,13 +251,18 @@ class Changeur(object):
             return u"l'objet a été tourné à part de sa géométrie d'origine"
         if not sur_courbe and o not in ("VEGETATION", "CADRE"):
             return u"se pose en un point"
-        cle = choix if o == "MAIN" else o
+        cle = choix if o in ("MAIN", "EMPRISE") else o
         if cle not in self._vus:
             try:
                 self._vus[cle] = self._essai(o, variante)
             except Exception as ex:      # Refus d'un outil, ou géométrie qu'il ne sait pas lire
                 self._vus[cle] = u"%s" % ex or u"géométrie refusée"
         return self._vus[cle]
+
+    def _meme_courbe(self, variante):
+        """Disposition dont la courbe a été effacée : une courbe ouverte ne redevient que le même genre de disposition."""
+        ligne = _mod("gdl_disposer").PRESETS[variante]["mode"] == "ligne"
+        return ligne if self.valeurs.get("ouverte") else not ligne
 
     def _essai(self, o, variante):
         """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
@@ -269,8 +274,7 @@ class Changeur(object):
             return None if s else u" ; ".join(refus) or u"rien à planter"
         if o == "EMPRISE":
             D = _mod("gdl_disposer")
-            _mod("gdl_emprise").plan_local(D.emprise_de(doc, oid, self.face))
-            return None
+            return D.refus(doc, oid, self.face, D.PRESETS[variante]["mode"])
         if o == MUR:
             if self.nature != SURFACE:
                 return u"se pose sur une surface"
@@ -304,7 +308,7 @@ class Changeur(object):
     def actuel(self, liste):
         """Choix du sélecteur qui correspond à l'objet posé."""
         if self.choix:
-            return self.choix
+            return _mod("gdl_luminaires").choix_pose(self.choix, self.valeurs)
         choix = [e["choix"] for e in liste if prefixe(e["choix"]) == self.outil]
         if self.outil == MUR:
             return MUR + ":" + (self.valeurs.get("preset") or "Mur-rideau")
@@ -349,7 +353,8 @@ class Changeur(object):
                     v.update((n, valeurs[n]) for n in FORMAT_CADRE if n in valeurs)
             return {"spec": nouveau, "valeurs": v}
         if self.nature == POINT and self.outil in (POINT, "MAIN") and o != "VEGETATION":
-            return {"spec": dict(nouveau, choix=choix), "valeurs": reprendre(spec, valeurs, nouveau, False)}
+            return {"spec": dict(nouveau, choix=choix), "valeurs": reprendre(
+                self.spec_du_choix(actuel) if "|" in actuel and self.outil == POINT else spec, valeurs, nouveau, False)}
         return self._fait(self.reposer(choix, nouveau, valeurs))
 
     def _fait(self, oid):

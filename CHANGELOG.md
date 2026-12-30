@@ -10,8 +10,12 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
+- **Chaque famille avec ses dispositions.** Plus de bouton « Dispositions » dans la palette : Cadres, Mobilier, Luminaires et Végétation ouvrent chacun le catalogue réduit à leur famille, objets un à un puis dispositions, avec le dernier choix montré d'avance. Le bouton Cadres posait un cadre sans montrer l'accrochage. La commande `CuriosityDispositions` marche toujours, et les macros enregistrées passent au bouton de ce qu'elles posent. Pas encore vu dans Rhino.
+- **Luminaires**, nouvelle famille : son bouton, son icône, la commande `CuriosityLuminaires` et la catégorie « Éclairer » du catalogue. Les 43 luminaires y sont rangés par usage (appliques, suspensions, lampes à poser, lampadaires, plafonniers), les lampes Rivage en tête, et ne sont plus au bouton Mobilier. Quinze entrées de plus montrent les autres usages d'une même pièce (plafonnier en papier, suspension à boule de verre…). Pas encore vu dans Rhino.
+- **Trois dispositions de luminaires**, en plus de la trame : alignement à pas régulier le long d'une courbe, ouverte ou fermée ; grappe de suspensions à câbles de longueurs variées ; rangée d'appliques sur un mur, hors des ouvertures. Pas encore vu dans Rhino.
+- **Luminaires sur trame** : la trame se compte entre les marges. Dans une pièce de 5 × 4 m, l'outil posait une seule suspension au milieu ; il en pose quatre. Un semis en trame déjà posé prend ce compte quand on modifie ses réglages.
 - Fenêtres d'options : plus de barre horizontale inutile sur Mac ; cliquer une lettre du schéma fait défiler la page jusqu'à son champ et colore sa pièce, même si le curseur y était déjà. Vu dans Rhino 9.
-- **Palette : tout le végétal est au bouton Végétation.** Le bouton ouvre le catalogue réduit aux plantes : les 21 essences, de l'arbre à la pelouse, et la disposition « Semis de plantes ». Avant, il posait un chêne (ou la dernière essence choisie) sans montrer les autres, et le semis de plantes était au bouton « Dispositions de mobilier », qui ne montre plus que du mobilier. Un semis déjà posé se modifie et change de type comme avant. Vérifié par script hors de Rhino ; pas encore vu dans Rhino.
+- **Palette : tout le végétal est au bouton Végétation.** Le bouton ouvre le catalogue réduit aux plantes : les 21 essences, de l'arbre à la pelouse, et la disposition « Semis de plantes ». Avant, il posait un chêne (ou la dernière essence choisie) sans montrer les autres, et le semis de plantes était au bouton « Dispositions de mobilier ». Un semis déjà posé se modifie et change de type comme avant. Vérifié par script hors de Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 

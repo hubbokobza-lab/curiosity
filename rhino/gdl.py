@@ -30,6 +30,8 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_garde
 _reload(gdl_garde)
+import gdl_luminaires
+_reload(gdl_luminaires)
 import gdl_catalogue
 _reload(gdl_catalogue)
 import gdl_apercu
@@ -161,6 +163,8 @@ def _spec_du_choix(choix):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith(gdl_menuiserie.PREFIX):
         return gdl_menuiserie.spec()
+    if gdl_luminaires.autre(choix):            # luminaire à un autre usage
+        return gdl_luminaires.spec(choix)
     if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier modélisé
         return gdl_mobilier_pieces.spec_du_choix(choix)
     if choix.startswith("MAIN:"):
@@ -198,7 +202,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces):  # générateurs, puis mobilier modélisé
+                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return fams
@@ -207,6 +211,7 @@ def _familles():
 def _entrees():
     """Fiches du sélecteur, à plat (gdl_catalogue)."""
     pieces = dict((m.PREFIX + c, p) for m in (gdl_mobilier, gdl_mobilier_pieces) for c, p in m.PIECES.items())
+    pieces.update(gdl_luminaires.fiches())
     return gdl_catalogue.entrees(_familles(), pieces, _extra())
 
 
@@ -226,6 +231,14 @@ def changer_maillage(oid):
         gdl_core.remplacer_par(oid, r["spec"])
 
 
+def _famille_disposition(oid):
+    """Bouton d'une disposition posée, d'après ce qu'elle pose (gdl_disposer.famille)."""
+    try:
+        return gdl_disposer.famille(json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}"))
+    except ValueError:
+        return None
+
+
 def main():
     dem = gdl_palette.demande()        # bouton de la palette : outil à poser, ou catégorie à montrer ; {} sinon
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
@@ -240,7 +253,7 @@ def main():
     surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
     if sel:
         gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)
-               and gdl_palette.concerne(dem, rs.GetUserText(o, gdl_core.USER_ID))]
+               and gdl_palette.concerne(dem, rs.GetUserText(o, gdl_core.USER_ID), lambda o=o: _famille_disposition(o))]
         pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
         if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
             if len(pieces) > 1:
@@ -320,7 +333,8 @@ def main():
         return
     choix = gdl_palette.choix_direct(dem, courbe, entrees=_entrees)
     if not choix:
-        choix = gdl_picker.pick(gdl_palette.reduites(dem, _entrees()), gdl_lib.vignette, categorie=dem.get("catalogue"))
+        choix = gdl_picker.pick(gdl_palette.reduites(dem, _entrees()), gdl_lib.vignette, categorie=dem.get("catalogue"),
+                                 choix=gdl_palette.dernier(dem))
         if not choix:
             return
         gdl_palette.retenir(choix)

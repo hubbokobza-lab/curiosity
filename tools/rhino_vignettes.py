@@ -111,6 +111,12 @@ def scene(choix):
     if outil == "EMPRISE":
         if var == "cadres":                  # un mur, vu presque de face
             return "emprise:" + var, ligne((0, 0, 0.9), (1.9, 0, 0.9), (1.9, 0, 2.1), (0, 0, 2.1), (0, 0, 0.9)), {}, MUR, True
+        if var == "luminaires_ligne":        # ces trois-là se font aussi sans Rhino : tools/vignettes_mobilier.py
+            return "emprise:" + var, ligne((0, 0), (1.6, 0.5), (3.2, 0)), {"pas": 0.7, "marge": 0.1}, REGARD, True
+        if var == "luminaires_grappe":
+            return "emprise:" + var, rectangle(1.2, 1.2), {}, REGARD, True
+        if var == "appliques":
+            return "emprise:" + var, ligne((0, 0), (3.2, 0), (3.2, 0, 2.4), (0, 0, 2.4), (0, 0)), {"pas": 0.7}, MUR, True
         a, b = {"salons": (8.5, 6.0), "tables": (8.5, 5.5), "luminaires": (4.2, 3.0), "vegetation": (3.2, 2.3)}.get(var, (6.0, 4.5))
         reg = {"densite": 1.0, "distance": 1.0} if var == "luminaires" else {}
         return "emprise:" + var, rectangle(a, b), reg, rg.Vector3d(-0.55, 0.80, -0.80), True

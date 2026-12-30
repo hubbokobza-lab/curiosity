@@ -9,6 +9,7 @@ tools/test_vignettes.py échoue s'il en manque une. Ce fichier ne dépend pas de
 from __future__ import division, print_function, absolute_import
 import os
 import unicodedata
+import gdl_luminaires
 
 VIGNETTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vignettes")
 REGARD = (-0.55, 0.80, -0.48)     # axonométrie des vignettes et de l'aperçu : de l'avant droit, un peu au-dessus
@@ -24,23 +25,29 @@ RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
     (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
-                  u"Rangements", u"Lits et chevets", u"Luminaires", u"Extérieur", u"Pieds de meuble"]),
+                  u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
+    (u"Éclairer", [u"Luminaires"]),
     (u"Planter", [u"Végétation"]),
 ]
-MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]
+MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]     # sans les luminaires
 # famille d'une pièce de mobilier -> catégorie
 FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables": u"Tables et bureaux",
             u"Tables basses": u"Tables et bureaux", u"Lits": u"Lits et chevets", u"Miroirs": u"Rangements"}
 # pièce rangée ailleurs que sa famille : là où on la cherche
 AILLEURS = {"MOBILIER2:chevet": u"Lits et chevets", "MOBILIER2:console": u"Tables et bureaux"}
 # une disposition est rangée avec ce qu'elle pose, après les objets seuls, sous ce titre ; jamais de catégorie à part
-ENSEMBLES = u"Dispositions, pour remplir un contour"
-DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires",
+ENSEMBLES = u"Dispositions, pour en poser plusieurs d'un coup"
+DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires", "luminaires_ligne": u"Luminaires",
+                "luminaires_grappe": u"Luminaires", "appliques": u"Luminaires",
                 "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés"}
 
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
+
+PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
+# disposition qui se pose autrement que dans une emprise
+POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
 
 # préfixe du choix -> (catégorie, façon de poser, phrase)
 OUTILS = {
@@ -79,7 +86,10 @@ PRECISIONS = {
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),
     u"EMPRISE:cadres": (u"Accrochage de cadres", u"Plusieurs cadres serrés sur un mur. Le contour se dessine sur le mur."),
     u"EMPRISE:vitrines": (u"Bibliothèques en rangées", u"Bibliothèques serrées dans une pièce, avec le passage entre elles."),
-    u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires répartis sur une trame régulière."),
+    u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires pendus à un plafond, sur une trame régulière."),
+    u"EMPRISE:luminaires_ligne": (u"Alignement le long d'une courbe", u"Luminaires à pas régulier le long d'une courbe tracée au plafond, ouverte ou fermée."),
+    u"EMPRISE:luminaires_grappe": (u"Grappe de suspensions", u"Suspensions groupées, câbles de longueurs variées. Le contour se trace au plafond."),
+    u"EMPRISE:appliques": (u"Rangée d'appliques", u"Appliques à la même hauteur et à pas régulier sur un mur, hors des ouvertures."),
     u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
     u"EMPRISE:tables": (u"Tables avec leurs chaises", u"Plusieurs tables et leurs chaises dans une salle, passage d'un mètre."),
     u"EMPRISE:salons": (u"Salons", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
@@ -134,6 +144,8 @@ def _meuble(e, pieces):
                    u"Dessiné d'après plan coté. Réglable après la pose.")
     e["phrase"], e["tete"] = _u(p.get("phrase")) or e["phrase"], bool(p.get("tete"))
     e["dims"] = dimensions(p["taille"])
+    if gdl_luminaires.est_luminaire(e["choix"]):          # rangé par usage ; un autre format n'est pas une pièce de plus
+        e["section"], e["format"] = gdl_luminaires.usage(e["choix"]), gdl_luminaires.autre(e["choix"]) is not None
 
 
 def entrees(fams, pieces=None, extra=None):
@@ -156,6 +168,7 @@ def entrees(fams, pieces=None, extra=None):
                         e["section"] = _u(fam)
                     elif prefixe == u"EMPRISE":
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
+                        e["pose"] = POSES.get(choix.partition(u":")[2], EMPRISE)
                     elif choix == u"MUR-RIDEAU:Boiseries":
                         e["categorie"], e["section"] = OUTILS["MOULURE"][0], BOISERIES
                     elif prefixe == u"MOULURE":
@@ -174,11 +187,11 @@ def entrees(fams, pieces=None, extra=None):
         out.append({"choix": extra[nom], "nom": _u(nom), "categorie": u"Portés à la main", "section": u"", "phrase": u"",
                     "pose": POINT, "dims": u"", "selection": False, "image": None, "dossier": None, "rang": 0, "archicad": True})
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
-    sections = [MENTION, MAISON, u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
+    sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
                             99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
                             e["section"], 0 if e.get("tete") else 1,
-                            sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e["archicad"] else e["rang"]))
+                            sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e.get("format") is not None or e["archicad"] else e["rang"]))
     for e in out:
         e["cherche"] = sans_accents(u" ".join((e["nom"], e["categorie"], e["section"], e["pose"], e["phrase"])))
     return out
@@ -200,12 +213,17 @@ def meilleure(liste, recherche):
     return liste[min(range(len(liste)), key=rang)] if liste else None
 
 
+def _selection(liste):
+    """Les pièces de la sélection de Boîte à Part, chacune une fois (les autres formats d'un luminaire n'en sont pas)."""
+    return [e for e in liste if e["selection"] and not e.get("format")]
+
+
 def colonnes(liste):
     """Liste de gauche : [(titre, [(catégorie, nombre)])], sans catégorie vide ; Tout en premier."""
     n = {}
     for e in liste:
         n[e["categorie"]] = n.get(e["categorie"], 0) + 1
-    n[SELECTION] = len([e for e in liste if e["selection"]])
+    n[SELECTION] = len(_selection(liste))
     out = [(u"", [(TOUT, len(liste))])]
     connues = set()
     for titre, cats in RANGEMENT:
@@ -221,7 +239,7 @@ def grille(liste, categorie):
     if categorie == TOUT:
         cle, choisies = "categorie", liste
     elif categorie == SELECTION:
-        cle, choisies = "categorie", [e for e in liste if e["selection"]]
+        cle, choisies = "categorie", _selection(liste)
     else:
         cle, choisies = "section", [e for e in liste if e["categorie"] == categorie]
     out = []

@@ -50,7 +50,8 @@ def entrees(outil, variante, reglages):
         return [] if face is None else [((obj.Id, face.FaceIndex), {})]
     if outil == "emprise":
         import gdl_disposer
-        r = gdl_disposer.designer(sc.doc, "Emprise : courbe fermée, surface plane ou face d'un volume à remplir")
+        mode = reglages.get("mode") or gdl_disposer.PRESETS.get(variante, {}).get("mode")
+        r = gdl_disposer.designer(sc.doc, gdl_disposer.INVITES.get(mode, gdl_disposer.INVITES[None]))
         return [] if r is None else [(r[0], {} if r[1] is None else {"face": r[1]})]
     if outil == "vegetation":
         r = _objets("Points, courbes ou surfaces à planter", COURBE | SURFACE | POINT, True)
@@ -97,7 +98,7 @@ def enregistrer():
     except curiosity.Erreur as ex:
         dire(u"%s" % ex)
         return
-    bouton = gdl_palette.BOUTON.get(o["outil"])
+    bouton = gdl_palette.bouton_macro(o["outil"] + u":" + (o["variante"] or u""), o["reglages"])
     if bouton is None:
         dire(u"« %s » ne s'enregistre pas comme macro : cet outil demande un choix à chaque pose." % o["outil"])
         return

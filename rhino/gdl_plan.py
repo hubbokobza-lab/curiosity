@@ -142,6 +142,20 @@ def plan_emprise(values, poly, trous, places):
     rects = [(x, y, w, h, rot) for _r, w, h, x, y, rot in places]
     quads = [E.rectangle(*r) for r in rects]
     cotes = []
+    if mode == "ligne":
+        c = [(p[3], p[4]) for p in places]
+        if values.get("ouverte") and len(poly) > 1 and f("marge") > 1e-6:
+            cotes += cote("marge", "A", poly[0], vers(poly[0], poly[1], f("marge")))
+        cotes += cote("pas", "E", c[0], vers(c[0], c[1], f("pas"))) if len(c) > 1 and f("pas") > 1e-6 else []
+        return {"bords": [poly], "ferme": not values.get("ouverte"), "trous": [], "elements": [(q, p[0]) for q, p in zip(quads, places)],
+                "cotes": cotes}
+    if mode == "rangee":
+        x0, y0, x1, _y1 = E.boite(poly)
+        if rects:
+            cotes += cote("marge", "A", (x0, y0 + f("hauteur")), (x0 + f("marge"), y0 + f("hauteur"))) if f("marge") > 1e-6 else []
+            cotes += cote("hauteur", "F", (rects[-1][0], y0), (rects[-1][0], y0 + f("hauteur")))
+            cotes += cote_distance("pas", "E", [r[:2] for r in rects], f("pas"))
+        return {"bords": [poly], "trous": trous, "elements": [(q, p[0]) for q, p in zip(quads, places)], "cotes": cotes}
     if mode == "contour":
         a, b = poly[0], poly[1]
         cotes += cote("marge", "A", a, vers(a, b, f("marge"))) if f("marge") > 1e-6 else []
@@ -166,17 +180,24 @@ def plan_emprise(values, poly, trous, places):
 
 PLAN = "Disposition"
 DISTANCES = {"marge": "Marge au bord", "ecart": "Écart entre éléments"}
-LETTRES_EMPRISE = {"marge": "A", "ecart": "B", "distance": "B", "axe": "C", "retrait": "C", "passage": "D"}
-SERRE, CONTOUR, SEMIS = ("strategie", "alignement", "axe"), ("pas", "retrait", "passage"), (
+LETTRES_EMPRISE = {"marge": "A", "ecart": "B", "distance": "B", "axe": "C", "retrait": "C", "passage": "D", "pas": "E", "hauteur": "F"}
+SERRE, CONTOUR, LIGNE, RANGEE, SEMIS = ("strategie", "alignement", "axe"), ("pas", "retrait", "passage"), ("pas", "cote", "retrait", "rotation"), ("pas", "hauteur"), (
     "repartition", "densite", "distance", "sans_contact", "recouvrement", "var_taille", "var_rotation", "rotation", "desordre")
 
 
 def sans_effet_emprise(v):
     mode = v.get("mode") or "serre"
     s = set()
-    for m, noms in (("serre", SERRE), ("contour", CONTOUR), ("semis", SEMIS)):
-        if m != mode:
-            s.update(noms)
+    propres = {"serre": SERRE, "contour": CONTOUR, "semis": SEMIS, "ligne": LIGNE, "rangee": RANGEE}
+    for noms in propres.values():
+        s.update(n for n in noms if n not in propres[mode])
+    if mode == "ligne" and v.get("cote") in (None, "axe"):
+        s.add("retrait")
+    if mode in ("ligne", "rangee"):
+        s.update(["ecart"] if float(v.get("pas") or 0.0) > 1e-6 else [])
+        s.update(["retourner"] if mode == "ligne" else ["suspendre"])
+    if not v.get("suspendre") or mode == "rangee":
+        s.add("var_hauteur")
     if mode == "semis":
         s.add("ecart")
         s.update([] if v.get("repartition") in ("trame", "quinconce") else ["desordre"])
@@ -207,12 +228,12 @@ def habillage_emprise(dernier):
                 "Rien n'est posé", "texte": (msg[:1].upper() + msg[1:]) if msg and not champ else "",
                 "points": [{"champ": champ, "nature": H.FAUTE, "texte": (msg[:1].upper() + msg[1:]).rstrip("."), "source": ""}] if champ else []}
     slots = [n + e for e in "abcde" for n in ("element_", "proportion_", "tailles_", "epaisseur_")]
-    return {"onglets": [(PLAN, "repartition", [("", ["mode"]), ("Distances", ["marge", "ecart", "retrait", "passage", "pas"]),
+    return {"onglets": [(PLAN, "repartition", [("", ["mode"]), ("Distances", ["marge", "ecart", "retrait", "passage", "pas", "hauteur", "cote"]),
                                                ("Rangement", ["strategie", "alignement", "axe"]),
                                                ("Semis", list(SEMIS)), ("Tirage", ["graine", "maximum"]),
-                                               ("Pose", ["suspendre", "retourner"])]),
+                                               ("Pose", ["suspendre", "var_hauteur", "retourner"])]),
                         ("Éléments", "elements", [("", ["coches", "variantes"]), ("Hors de la liste", slots + ["ajuster"])])],
-            "courts": {"mode": "Mode", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
+            "courts": {"mode": "Mode", "hauteur": "Hauteur du centre", "cote": "Place", "var_hauteur": "Câbles variés (±)", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
                        "retrait": "Retrait du mur", "pas": "Pas (0 : largeur + écart)", "distance": "Distance entre deux",
                        "graine": "Tirage n°", "maximum": "Nombre maximal (0 : sans)", "axe": "Hauteur de l'axe (0 à 1)",
                        "alignement": "Alignement", "recouvrement": "Recouvrement admis", "sans_contact": "Sans contact"},
