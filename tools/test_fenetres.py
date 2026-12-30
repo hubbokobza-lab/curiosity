@@ -339,6 +339,65 @@ GV.plan(gros)
 controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
 controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
 
+# ---- schémas des autres outils : chaque cote renvoie à un champ montré, à la même lettre, et suit sa valeur
+import outils_habillage as OH
+import gdl_mur_rideau as MR
+
+
+def trame(v):
+    """Une trame de mur-rideau droite, comme gdl_mur_rideau.grille : mur de 6 x 3 m."""
+    m = float(v.get("marge") or 0) * 100
+    pu, pv = [MR._modules(l, [100 * x for x in MR.suite(v.get(n))], m)[0] for l, n in ((600.0, "largeurs"), (300.0, "hauteurs"))]
+    pu, pv = [p * 600 for p in pu], [p * 300 for p in pv]
+    return {"ni": len(pu) - 1, "nj": len(pv) - 1, "marge": m, "cadre": [(m, m), (600 - m, m), (600 - m, 300 - m), (m, 300 - m)], "traverses": [((pu[0], y), (pu[-1], y)) for y in pv[1:-1]],
+            "montants": [((x, pv[0]), (x, pv[-1])) for x in pu[1:-1]],
+            "cellules": [(i, j, OH.rect(pu[i], pv[j], pu[i + 1], pv[j + 1])) for i in range(len(pu) - 1) for j in range(len(pv) - 1)]}
+
+
+def apercu_mur(v):
+    return []
+
+
+apercu_mur.trame, apercu_mur.plane = trame, True
+apercu_mur.constat = apercu_mur.allege = lambda v: "Surface plane."
+MEUBLE = {"contour": {"pts": [[0, 0], [1.6, 0], [1.6, 0.7], [0, 0.7]], "forme": "polygone"}}
+CP = MR.composants()
+CP = CP if CP["Cadre"] and CP["Panneau"] else dict((n, ["x"]) for n in ("Cadre", "Panneau", "Porte", "Fenêtre"))
+essais, n_cotes, outils = {}, 0, {}
+for o, c, s in fiches:
+    if o in ("BANQUETTE", "PIEDS", "CADRE", "CORNICHES", "CUISINE"):
+        essais["%s %s" % (o, c)] = (s, MEUBLE if o == "PIEDS" else {})
+for n in ("Mur-rideau", "Boiseries"):
+    essais[n] = (MR.options_spec(CP, apercu_mur, None, None if n == "Mur-rideau" else n if n in MR.PRESETS else list(MR.PRESETS)[0]), {})
+for nom, (s, v) in sorted(essais.items()):
+    d = ouvrir(s, dict(s.get("valeurs_initiales") or {}, **v))
+    outils.setdefault(nom.split()[0], []).append(d)
+    controle(d.schema is not None, "%s : pas de schéma" % nom)
+    for i in range(len(d.pages)):
+        dans(d, d._ouvrir, i)
+        if d.pages[i][0] not in d.habits["schemas"]:
+            controle(not d.schema.Visible, "%s, %s : schéma d'un autre onglet" % (nom, d.pages[i][0]))
+            continue
+        controle(d.schema.Visible and d.schema.dessin, "%s, %s : schéma vide" % (nom, d.pages[i][0]))
+        cotes = [p for p in d.schema.dessin if p[0] == "c"]
+        for p in d.schema.dessin:
+            for x, y in (p[1] if p[0] != "c" else [H.centre_cote(p)]):
+                b = 9 if p[0] == "c" else 0       # la pastille entière
+                controle(b - 1 <= x <= d.O.LARGEUR + 1 - b and b - 1 <= y <= d.schema.haut + 1 - b, "%s, %s : %s hors du cadre" % (nom, d.pages[i][0], p[:3]))
+        for c in cotes:
+            n_cotes += 1
+            controle(d.habits["lettres"].get(c[1]) == c[2], "%s : %s, lettres différentes" % (nom, c[1]))
+            controle(c[1] in d.pages[i][3] and c[1] not in d.sans or c[1] in d.lettres and c[1] not in d.sans, "%s, %s : cote de %s, champ absent ou replié" % (nom, d.pages[i][0], c[1]))
+            if isinstance(d.values.get(c[1]), float):
+                avant = list(d.schema.dessin)
+                v0 = d.values[c[1]]
+                regler(d, c[1], round(v0 * 100 * 0.8, 1))
+                controle(d.schema.dessin != avant, "%s : le schéma ne suit pas %s" % (nom, c[1]))
+                regler(d, c[1], v0 * 100)
+    dans(d, d._ouvrir, 0)
+    controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+controle(n_cotes > 100, "schémas des outils : %d cotes seulement" % n_cotes)
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -362,6 +421,8 @@ if "--page" in sys.argv:
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
+    P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 3), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))

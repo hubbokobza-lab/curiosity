@@ -1,6 +1,6 @@
 # La fenêtre d'options
 
-Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a deux étages : **rangée** pour tous, **habillée** pour les outils qui le demandent (garde-corps et escalier aujourd'hui).
+Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a deux étages : **rangée** pour tous, **habillée** pour tous les générateurs qui ont plus de quelques réglages.
 
 ## Ce qu'elle montre
 
@@ -17,6 +17,8 @@ Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a de
 | `gdl_options.py` | Les contrôles dessinés : barre d'onglets, images, schéma, lettre, contrôle. |
 | `gdl_core.OptionsDialog` | L'assemblage. Les réglages (`ctrl`, `_collect`, `_push`) ne dépendent pas de l'habillage : un champ jamais montré garde sa valeur. |
 | `garde_corps_habillage.py`, `escalier_habillage.py` | L'habillage de ces deux outils. Sans Rhino. |
+| `gdl_plan.py` | Le plan coté : disposition dans une emprise, mobilier groupé, végétation. Sans Rhino. |
+| `outils_habillage.py` | Mur-rideau, banquette, pieds, cadres, corniches, cuisine. Sans Rhino. |
 
 ## Habiller un outil
 
@@ -36,6 +38,36 @@ Le module de l'outil met dans sa fiche `"habillage": f`, où `f(fiche)` rend un 
 | `regle` | le réglage placé dans le contrôle (règlement, usage) |
 | `caches` | réglages que le contrôle remplace |
 | `vides` | `{onglet: phrase}` quand il n'a plus rien à montrer |
+| `haut` | hauteur du schéma, 150 pixels sinon |
+| `hauteur` | hauteur de la colonne de droite, si la fenêtre serait trop haute (cuisine) |
+| `dessus` | réglages trop larges pour la colonne, placés au-dessus (plan du linéaire de la cuisine) |
+| `apres` | vrai : schéma et contrôle sont tirés de ce que l'aperçu vient de calculer, donc dessinés après lui |
+
+Une cote dont le champ est replié ou dans un autre onglet n'est pas dessinée ; un champ sans cote sur le dessin n'a pas de lettre.
+
+## Le plan coté
+
+`gdl_plan` dessine l'emprise réelle (une élévation, au mur) et les éléments à leur place, une couleur par élément du mélange.
+
+- **Disposition dans une emprise, mobilier groupé** : `build` range ce qu'il vient de poser dans `_dernier["plan"]`. Rien n'est calculé deux fois.
+- **Végétation** : l'aperçu ne montre qu'un sujet, le semis n'a donc pas eu lieu. `gdl_vegetation.plan` le fait, sans fabriquer les plantes, et le garde tant que les réglages qui comptent ne bougent pas. Une touffe y est tenue à l'envergure de son essence type : au bord du massif, une place peut différer de la pose. Au-delà de 2 500 sujets, pas de plan.
+- Une cote mesure le réglage, là où il agit : deux voisins face à face pour l'écart, l'élément le plus proche du bord pour la marge.
+
+## Outil par outil
+
+| Outil | Schéma | Pourquoi |
+|---|---|---|
+| Mur-rideau, boiseries | trame dépliée ; coupe d'un montant | la suite de largeurs se lit mal en chiffres |
+| Banquette | coupe | sept cotes qui dépendent les unes des autres |
+| Pieds | un pied de face ; plan | hauteur, sections, ceinture ; retrait depuis le bord |
+| Cadres | face et profil | baguette, passe-partout, dimensions hors tout ou de la feuille |
+| Corniches | profil | hauteur et saillie |
+| Cuisine | coupe | le plan du linéaire est déjà dans la fenêtre |
+| Dispositions, mobilier groupé, végétation | plan | voir plus haut |
+| Moulure | aucun | une échelle et des choix ; les formes sont en images |
+| Mobilier | aucun | deux ou trois réglages |
+
+Les silhouettes de pieds et de meubles sont simplifiées ; leurs cotes sont exactes.
 
 Moulure, pieds et végétation ont leurs images sans rien écrire : `gdl_habillage` les tire des vignettes du sélecteur.
 
@@ -48,6 +80,6 @@ Moulure, pieds et végétation ont leurs images sans rien écrire : `gdl_habilla
 
 ## Vérifier
 
-`python3 -B tools/test_fenetres.py` ouvre et manipule toutes les fenêtres sans Rhino (contrôles factices de `tools/faux_eto.py`) ; `--page dossier` les écrit en pages HTML à regarder. La mise en page est alors celle du navigateur. Dans Rhino : `tools/rhino_revue_reglages.py`.
+`python3 -B tools/test_fenetres.py` ouvre et manipule toutes les fenêtres sans Rhino (contrôles factices de `tools/faux_eto.py`) ; `--page dossier` les écrit en pages HTML à regarder. La mise en page est alors celle du navigateur. Dans Rhino : `tools/rhino_revue_reglages.py`, et `tools/rhino_revue_plans.py` (document neuf et vide) pour les plans et leur vitesse.
 
-Pas encore fait : colorer dans l'aperçu en volume la pièce qu'on règle ; schémas des autres outils.
+Pas encore fait : colorer dans l'aperçu en volume la pièce qu'on règle ; images des préréglages de banquette et de cadre.

@@ -154,6 +154,19 @@ def centre_cote(p):
     return (x1 + x2) / 2.0 + (dec if vert or abs(y1 - y2) > 0.5 else 0.0), (y1 + y2) / 2.0 + (0.0 if vert else dec)
 
 
+def loi(v):
+    """Réglages d'une variation qui ne servent pas à la loi choisie."""
+    s = set("loi_" + n for n in ("param", "type", "axe", "a", "b", "apercu", "pas", "graphe", "periodes", "x", "y", "rayon", "graine"))
+    if v.get("loi_role"):
+        t = v.get("loi_type") or "lineaire"
+        s = s & set({"graphe": (), "sinus": (), "attracteur": ("loi_axe",), "aleatoire": ("loi_axe",)}.get(t, ()))
+        for n, types in (("graphe", "graphe"), ("periodes", "sinus"), ("x", "attracteur"), ("y", "attracteur"), ("rayon", "attracteur"),
+                         ("graine", "aleatoire")):
+            if t != types:
+                s.add("loi_" + n)
+    return s
+
+
 def icone_de(titre):
     t = cat.sans_accents(titre)
     for mot, ic in _PAR_TITRE:
@@ -186,7 +199,7 @@ def images_de_type(spec):
 def pour(spec):
     """Habillage d'une fiche. Ne lève jamais : une fenêtre sans habillage vaut mieux que pas de fenêtre."""
     h = {"onglets": None, "courts": {}, "lettres": {}, "schemas": {}, "parties": {}, "images": None, "images_dans": {},
-         "sans_effet": None, "controle": None, "regle": None, "caches": (), "vides": {}, "haut": None, "apres": False}
+         "sans_effet": None, "controle": None, "regle": None, "caches": (), "vides": {}, "haut": None, "apres": False, "dessus": (), "hauteur": None}
     try:
         f = spec.get("habillage")
         if f is not None:
@@ -203,7 +216,7 @@ def pour(spec):
 def _complets(spec, h):
     """Les onglets de l'habillage, sans les réglages absents de la fiche ; ceux qu'il oublie vont dans le dernier onglet."""
     noms = [p.name for p in _params(spec)]
-    pris = set(h["caches"]) | set([h["regle"]])
+    pris = set(h["caches"]) | set(h["dessus"]) | set([h["regle"]])
     if h["images"] and h["images"]["nom"]:
         pris.add(h["images"]["nom"])
     out = []

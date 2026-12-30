@@ -49,7 +49,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
-- `gdl_habillage.py` (ce que la fenêtre d'options montre, sans Rhino) et `gdl_options.py` (ses contrôles dessinés) : onglets à icônes, types en images, schéma coté, contrôle sous l'aperçu. Voir `docs/fenetre-options.md`.
+- `gdl_habillage.py` (ce que la fenêtre d'options montre, sans Rhino) et `gdl_options.py` (ses contrôles dessinés) : onglets à icônes, types en images, schéma coté, contrôle sous l'aperçu. `gdl_plan.py` (plan coté des dispositions et de la végétation) et `outils_habillage.py` (coupes et élévations des autres outils) font les dessins, sans Rhino. Voir `docs/fenetre-options.md`.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.

@@ -28,6 +28,7 @@ import gdl_modulation as M
 import gdl_moulure as MO      # le pinceau de motif commun : blocs répétés, déformés le long de la courbe
 import gdl_repartition as R
 import banquette_plan as B
+import outils_habillage
 
 ID = "BANQUETTE"
 PREFIX = ID + ":"
@@ -638,7 +639,7 @@ def spec(preset=None):
     return {
         "id": ID, "name": "Banquette" + (" " + preset if preset else ""),
         "dialog_title": "Options de la banquette", "general": [], "tabs": tabs,
-        "constrain": constrain, "build": build, "creer": creer,
+        "constrain": constrain, "build": build, "creer": creer, "habillage": lambda s: outils_habillage.banquette(s, B),
         "version": "bq" + VERSION, "valeurs_initiales": initiales, "roles": ROLES_BLOCS,
         "texte_utilisateur": lambda values: {LIEN: values.get("courbe_id") or "",
                                              "Banquette": values.get("verif") or ""},

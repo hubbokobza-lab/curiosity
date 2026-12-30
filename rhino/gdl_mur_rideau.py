@@ -37,6 +37,7 @@ import gdl_repartition as R
 import gdl_type
 import mur_rideau_surface as MS
 import garde_corps_normes as GN
+import outils_habillage
 from gdl_maillage_leger import maillage_leger
 
 IRONPYTHON = sys.platform == "cli"
@@ -296,7 +297,8 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
             "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
                                     ("Finitions", finitions)],
-            "constrain": lambda v, c="": v, "build": apercu}
+            "constrain": lambda v, c="": v, "build": apercu,
+            "habillage": lambda s: outils_habillage.mur_rideau(s, apercu)}
 
 
 def lois(vals):
@@ -1997,7 +1999,7 @@ def _apercu(srf, k):
             return "Fenêtres : ce rang n'existe pas dans la trame."
         bas = min(srf.PointAt(u, v).Z for u in (du.Min, du.Max) for v in (dv.Min, dv.Max))     # marge comprise
         return GN.allege((min(z) - bas) / k)
-    build.constat, build.allege = constat, allege
+    build.constat, build.allege, build.trame, build.plane = constat, allege, trame, plane
     return build
 
 

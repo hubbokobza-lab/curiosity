@@ -205,6 +205,8 @@ class OptionsDialog(ef.Dialog[bool]):
         pages = []                       # [(titre, icône, contrôle, noms, hauteur estimée)]
         if h["onglets"]:
             par_nom = dict((p.name, p) for p in self._params())
+            if h["dessus"]:
+                layout.AddRow(self._section([par_nom[n] for n in h["dessus"]]))
             for titre, ic, groupes_ in h["onglets"]:
                 t = self._pile()
                 noms = [n for _g, ns in groupes_ for n in ns]
@@ -260,6 +262,7 @@ class OptionsDialog(ef.Dialog[bool]):
         nombre = max([len(p[3]) for p in pages] or [0])
         tout = self.HAUT_MAXI + (h["haut"] or 150) - 150 if h["onglets"] else min(self.HAUT_MAXI, max(self.HAUT, 60 + 30 * nombre))
         pris = (O.Onglets.HAUT + 8 if self.barre is not None else 0) + (self.schema.haut + 8 if self.schema is not None else 0)
+        tout = h["hauteur"] or tout
         self.zone, self.pris, self.tout = zone, pris, tout
         zone.Size = ed.Size(O.LARGEUR, tout - pris)
         col.AddRow(zone)
@@ -295,7 +298,14 @@ class OptionsDialog(ef.Dialog[bool]):
             self.barre.montrer(self.onglet, set(i for i, p in enumerate(self.pages) if fautes.intersection(p[3]) - self.sans))
         if self.schema is not None:
             f = h["schemas"].get(self.pages[self.onglet][0])
-            dessin = f(vals, self.O.LARGEUR, self.schema.haut) if f else []
+            try:
+                dessin = f(vals, self.O.LARGEUR, self.schema.haut) if f else []
+            except Exception as ex:      # un schéma manqué ne doit pas empêcher de changer d'onglet
+                print("habillage, schéma : %s" % ex)
+                dessin = []
+            # une cote dont le champ est dans un autre onglet, ou replié, ne mènerait nulle part
+            loin = set(n for i, p in enumerate(self.pages) if i != self.onglet for n in p[3]) | self.sans
+            dessin = [p for p in dessin if p[0] != "c" or p[1] not in loin]
             cotes = set(p[1] for p in dessin if p[0] == "c")
             vu = bool(dessin)
             if vu != self.schema.Visible:

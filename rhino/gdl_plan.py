@@ -293,9 +293,7 @@ def habillage_mobilier(t, spec, repete, dernier):
         onglets.append((titre, H.icone_de(titre), [("", [p.name for p in ps])]))
 
     def sans_effet(v):
-        s = set()
-        if not v.get("loi_role"):
-            s.update(p.name for titre, ps in spec["tabs"] if titre == "Variation" for p in ps if p.name != "loi_role")
+        s = H.loi(v)
         if not v.get(repete + "_b"):
             s.add(repete + "_motif")
         if not [n for n in v if str(v[n]).startswith("bloc:")]:

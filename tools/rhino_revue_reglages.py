@@ -26,7 +26,7 @@ import Eto.Drawing as ed
 import gdl_habillage
 
 R = sc.sticky.get("curiosity_reglages") or {}
-MONTRER = R.get("montrer", ["GARDE-CORPS:Barreaux", "MAIN:GDL_Escalier|quart_balance", "PIEDS:", "MOULURE:", "MUR-RIDEAU:Mur-rideau", "BANQUETTE:Brasserie", "CUISINE:"])
+MONTRER = R.get("montrer", ["GARDE-CORPS:Barreaux", "MAIN:GDL_Escalier|quart_balance", "PIEDS:", "MOULURE:", "MUR-RIDEAU:Mur-rideau", "BANQUETTE:Brasserie", "CUISINE:", "CADRE:"])
 DUREE = float(R.get("duree", 3.0))      # secondes par onglet
 lignes, fautes = [], []
 
