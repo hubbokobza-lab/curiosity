@@ -75,7 +75,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
 | Pieds de meuble | `gdl_pieds.py`, `pieds_plan.py` (calcul) | contour | `docs/pieds-corniches-interface.md`, `docs/generateur-pieds-corniches.md` |
 | Banquette (pinceau de motif : courant, angle, début, fin ; coussins réguliers pour une banquette neuve, `coussins_decoupe` ; une banquette déjà posée garde son garnissage continu) | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
-| Cuisine (meubles, façades et prises de main dessinés en code ; évier, plaques et hotte de la bibliothèque) | `gdl_cuisine.py`, `gdl_cuisine_plan.py`, `cuisine_facades.py` (façades, sans Rhino) | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
+| Cuisine (meubles, façades et prises de main dessinés en code ; évier, plaques et hotte de la bibliothèque) | `gdl_cuisine.py`, `gdl_cuisine_plan.py`, `cuisine_facades.py` (façades, îlot, contour du plan ; sans Rhino), `gdl_cuisine_dalle.py` (plan coupé d'onglet) | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |

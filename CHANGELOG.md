@@ -21,6 +21,8 @@ Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
 - **Teintes et matières** des façades (neuf laques, chêne clair, chêne, noyer, inox), des prises de main (comme les façades, laiton, inox, noir), du plan de travail et de la crédence (pierres, marbres, travertin, béton ciré, inox, bois, stratifié), avec leur matériau de rendu.
 - **Hauteurs réglables** : la hauteur sous le plan de travail agit enfin (elle était figée à 90 cm par les meubles de la bibliothèque) ; hauteur de la plinthe (0 : meubles jusqu'au sol), hauteur et profondeur des meubles hauts. Les colonnes s'alignent sur le dessus des meubles hauts.
 - **Nouveaux éléments** : colonne avec four, lave-vaisselle derrière une façade, étagère à la place d'un meuble haut, joue en bout de linéaire (le plan de travail la recouvre).
+- **Îlot** : sur une ligne droite, un linéaire libre sans mur, avec plaques, évier ou rien. Son dos est habillé comme les façades, d'un panneau lisse ou de la matière du plan, ou reçoit une seconde rangée de meubles ; le plan déborde à l'arrière pour des assises, de la profondeur voulue.
+- **Retombée du plan de travail jusqu'au sol**, au début, à la fin ou aux deux bouts, contre un mur ou en îlot : même épaisseur, même matière, coupe d'onglet.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.

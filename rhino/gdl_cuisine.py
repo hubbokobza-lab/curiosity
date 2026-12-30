@@ -32,6 +32,7 @@ import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
 import cuisine_facades as CF
+from gdl_cuisine_dalle import dalle_biaise as _dalle_biaise
 import gdl_matieres
 import gdl_modulation as M
 import outils_habillage
@@ -249,8 +250,12 @@ def disposition(values):
     d = values.get("modules") or None
     if d and d.get("cote") != (values.get("cote") or "droite"):
         d = None
-    d = C.accorder(d, pts, r["prof"], r["angle"])
+    sur = (values.get("sur_ilot") or "plaques") if CF.est_ilot(values, pts) else None
+    if d and (d.get("ilot") or "") != (sur or ""):      # passage en îlot ou retour au mur : linéaire recomposé
+        d = None
+    d = C.accorder(d, pts, r["prof"], r["angle"], sur)
     d = _moduler_largeurs(values, pts, d, r)
+    d["ilot"] = sur or ""
     d["cote"] = values.get("cote") or "droite"
     return d
 
@@ -449,7 +454,9 @@ def _construire(values):
     H, ep = r["H"], r["ep"]
     haut_plan = z + H + ep
     z_hauts = haut_plan + r["ecart"]
-    hauts = bool(values.get("hauts", 1))
+    ilot = CF.est_ilot(values, pts)
+    r["ilot"] = ilot
+    hauts = bool(values.get("hauts", 1)) and not ilot
     ajuster = bool(values.get("ajuster", 0))
     mods, coins = C.placements(pts, disp, r["prof"], r["angle"])
     M.remettre_bornes()
@@ -540,32 +547,16 @@ def _construire(values):
     out.reperes[out.cle] = (pts[0], C.segments(pts)[0][3], z)
     coul_plan = pose.couleurs["plan"] if pose.code else COUL_PLAN
     coul_credence = pose.couleurs["credence"] if pose.code else COUL_CREDENCE
-    joues = (values.get("joues") or "aucune") if pose.code else "aucune"
-    segs = C.segments(pts)
-    grands = [(p["s0"], p["s1"]) for p in mods if p["m"]["type"] in C.GRAND]
-    for bout, s_bout, dirn in (("debut", 0.0, segs[0][3]), ("fin", total, segs[-1][3])):
-        if joues in (bout, "deux") and not C.ferme(pts):
-            # joue au bout du tracé, hors du linéaire : le plan de travail la recouvre
-            haute = any(abs((a if bout == "debut" else b) - s_bout) < 1e-6 for a, b in grands)
-            pt = pts[0] if bout == "debut" else pts[-1]
-            ox = -CF.JOUE if bout == "debut" else 0.0
-            pose.lot(CF.joue(r, haute), (pt[0] + dirn[0] * ox, pt[1] + dirn[1] * ox), dirn, z)
-    for s0, s1 in C.intervalles_plan(pts, disp, r["prof"], r["angle"]):
-        contour = C.bande(pts, s0, s1, r["prof"] + r["deb"])
-        nc = len(contour) // 2
-        if joues in ("debut", "deux") and s0 < 1e-6 and not C.ferme(pts):
-            e = CF.JOUE + r["deb"]
-            contour[0] = (contour[0][0] - segs[0][3][0] * e, contour[0][1] - segs[0][3][1] * e)
-            contour[-1] = (contour[-1][0] - segs[0][3][0] * e, contour[-1][1] - segs[0][3][1] * e)
-        if joues in ("fin", "deux") and s1 > total - 1e-6 and not C.ferme(pts):
-            e = CF.JOUE + r["deb"]
-            contour[nc - 1] = (contour[nc - 1][0] + segs[-1][3][0] * e, contour[nc - 1][1] + segs[-1][3][1] * e)
-            contour[nc] = (contour[nc][0] + segs[-1][3][0] * e, contour[nc][1] + segs[-1][3][1] * e)
-        for g in _dalle(contour, trous, z + H, ep):
+    plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
+    for lot, o, d in lots:
+        pose.lot(lot, o, d, z)
+    for haut, bas in plans:
+        for g in (_dalle(haut, trous, z + H, ep) if bas == haut else _dalle_biaise(haut, bas, trous, z + H, ep)):
             out.append((g, coul_plan, "plan"))
-        if values.get("credence", 1):
-            hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
-            for g in _dalle(C.bande(pts, s0, s1, 0.01 if not pose.code else min(ep, 0.02)), [], haut_plan, hc):
+    if values.get("credence", 1):
+        hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
+        for contour in credences:
+            for g in _dalle(contour, [], haut_plan, hc):
                 out.append((g, coul_credence, "credence"))
     msg = M.message_bornes()
     if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
@@ -968,6 +959,14 @@ def _tabs():
             core.avance(P("hauteur_hauts", u"Hauteur des meubles hauts", "length", 0.7, 0.3, 1.6)),
             core.avance(P("profondeur_hauts", u"Profondeur des meubles hauts", "length", 0.35, 0.2, 0.6)),
         ]),
+        (u"Îlot", [
+            P("ilot", u"Îlot : linéaire libre, sans mur (sur une ligne droite)", "bool", 0),
+            P("sur_ilot", u"Sur l'îlot", "choice", "plaques",
+              options=[("plaques", u"Plaques de cuisson"), ("evier", u"Évier"), ("aucun", u"Rien")]),
+            P("dos", u"Dos de l'îlot", "choice", "facade", options=list(CF.DOS)),
+            P("profondeur_dos", u"Profondeur des meubles au dos", "length", 0.35, 0.2, 0.6),
+            P("assises", u"Débord du plan pour des assises", "length", 0.3, 0.0, 0.6),
+        ]),
         ("Meubles", [cb("bas"), cb("haut"), cb("colonne"), cb("angle_bas"), cb("angle_haut"),
                      P("ajuster", u"Ajuster les blocs à la largeur de leur case", "bool", 0)]),
         (u"Électroménager", [cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
@@ -979,6 +978,7 @@ def _tabs():
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
             P("teinte_credence", u"Matière de la crédence", "choice", CF.COMME,
               options=comme(u"Comme le plan de travail") + choix(CF.PLANS)),
+            P("jambage", u"Retombée du plan jusqu'au sol", "choice", "aucun", options=list(CF.BOUTS)),
             P("joues", u"Joues en bout de linéaire", "choice", "aucune",
               options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
                        ("deux", u"Aux deux bouts")]),

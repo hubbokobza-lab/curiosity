@@ -253,7 +253,7 @@ def depassement(troncon, longueur):
     return max(0.0, sum(float(m["l"]) for m in troncon) - longueur)
 
 
-def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0):
+def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0, ilot=None):
     """Première disposition, comme un planificateur : frigo en colonne au départ libre du tracé, évier et
     lave-vaisselle au milieu du premier tronçon, plaques sur le tronçon suivant (ou en fin s'il n'y en a
     qu'un), meubles d'angle dans les coins rentrants droits."""
@@ -269,18 +269,20 @@ def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0):
     for i, (d0, d1) in enumerate(lib):
         L = d1 - d0
         debut, milieu, fin = [], [], []
-        if i == 0 and not f:
+        if i == 0 and not f and ilot is None:
             debut.append("frigo")
-        if i == i_evier:
+        if ilot is not None:             # îlot : des meubles bas, et au plus les plaques ou l'évier
+            milieu += [ilot] if ilot in ("plaques", "evier") else []
+        elif i == i_evier:
             milieu += ["evier", "lave_vaisselle"]
-        if i == i_plaques:
+        if i == i_plaques and ilot is None:
             if i_plaques == i_evier:
                 fin.append("plaques")
             else:
                 milieu.append("plaques")
         troncons.append(ameliorer(remplir(L, debut, milieu, fin)))
     # lave-vaisselle sans place à côté de l'évier : sur le tronçon voisin, au plus près du coin
-    if n and not any(m["type"] == "lave_vaisselle" for t in troncons for m in t):
+    if ilot is None and n and not any(m["type"] == "lave_vaisselle" for t in troncons for m in t):
         for j, debut_ in ((i_evier + 1, True), (i_evier - 1, False)):
             if 0 <= j < n:
                 rangs = [k for k, m in enumerate(troncons[j]) if m["type"] == "bas" and abs(m["l"] - STANDARD) < EPS]
@@ -358,15 +360,15 @@ def signature(pts):
     return [round(s[2], 3) for s in segments(pts)] + ([1] if ferme(pts) else [])
 
 
-def accorder(disp, pts, profondeur=0.6, cote_angle=1.0):
+def accorder(disp, pts, profondeur=0.6, cote_angle=1.0, ilot=None):
     """Disposition valable pour le tracé : recalculée si le nombre de segments a changé, sinon chaque
     tronçon est recalé sur sa longueur libre (modules gardés)."""
     if not disp or not disp.get("troncons"):
-        return disposition_par_defaut(pts, profondeur, cote_angle)
+        return disposition_par_defaut(pts, profondeur, cote_angle, ilot)
     lib = libre(pts, profondeur, cote_angle)
     cs = coins_du_trace(pts, profondeur, cote_angle)
     if len(disp["troncons"]) != len(lib) or len(disp.get("coins") or []) != len(cs):
-        return disposition_par_defaut(pts, profondeur, cote_angle)
+        return disposition_par_defaut(pts, profondeur, cote_angle, ilot)
     d = copy.deepcopy(disp)
     d["troncons"] = [recalculer(t, b - a) for t, (a, b) in zip(d["troncons"], lib)]
     for c, (nat, _r0, _r1) in zip(d["coins"], cs):

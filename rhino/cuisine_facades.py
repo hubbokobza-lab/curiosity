@@ -144,6 +144,12 @@ def reglages(v, r=None):
               "hp": max(0.0, f("hauteur_plinthe", 0.1)), "rp": 0.05, "hh": f("hauteur_hauts", 0.7),
               "ph": f("profondeur_hauts", 0.35), "godet": (v.get("teinte_prises") or COMME) != COMME,
               "retrait": RETRAIT if facade == "montants" else 0.0, "mont": MONTANT if facade == "montants" else 0.0})
+    # îlot : linéaire libre ; le tracé est le dos des meubles, la face vue reste du côté « pièce »
+    r.update({"ilot": bool(v.get("ilot")) and facade != ORIGINE, "dos": v.get("dos") or "facade",
+              "pd": f("profondeur_dos", 0.35), "assises": max(0.0, f("assises", 0.3)),
+              "joues": (v.get("joues") or "aucune") if facade != ORIGINE else "aucune",
+              "jambage": v.get("jambage") or "aucun"})
+    r.setdefault("deb", 0.02)
     r["zmid"] = r["H"] + r["ep"] + r["ecart"]          # dessous des meubles hauts
     r["Hc"] = r["zmid"] + r["hh"]                      # dessus des colonnes, aligné sur les hauts
     return r
@@ -717,6 +723,119 @@ def coin_bas(r):
 def coin_haut(r):
     """Meuble haut d'angle, même repère ; z = 0 au-dessous du caisson."""
     return _coin(r, True)
+
+
+# ----------------------------------------------------------------------------
+# Îlot : dos habillé et flancs. Plan de travail : contour, jambages, joues
+# ----------------------------------------------------------------------------
+DOS = [("facade", u"Comme les façades"), ("lisse", u"Panneau lisse"), ("plan", u"Matière du plan de travail"),
+       ("meubles", u"Meubles des deux côtés")]
+BOUTS = [("aucun", u"Aucun"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"), ("deux", u"Aux deux bouts")]
+
+
+def est_ilot(v, pts):
+    """Un îlot se dessine sur une ligne droite, avec des façades dessinées."""
+    return bool(v.get("ilot")) and (v.get("facades") or ORIGINE) != ORIGINE and len(pts) == 2
+
+
+def epaisseur_dos(r):
+    """Ce que le dos d'un îlot ajoute derrière le tracé."""
+    if r["dos"] == "meubles":
+        return r["pd"]
+    return r["ep"] if r["dos"] == "plan" else E
+
+
+def dos_ilot(l, r):
+    """Dos d'un îlot derrière un meuble de largeur l, dans le repère du meuble (le dos est vers +Y)."""
+    s = Lot()
+    if r["dos"] == "meubles":
+        s = module_bas(l, dict(r, prof=r["pd"]), "portes" if r["decoupe"] == "niche" else None)
+    elif r["dos"] == "plan":
+        s.boite(0.0, l, -r["ep"], 0.0, 0.0, r["H"], "plan", "dos")
+    else:
+        rd = dict(r, prise="aucune", prof=E)
+        if r["dos"] == "lisse":
+            rd.update({"facade": "lisse", "retrait": 0.0, "mont": 0.0})
+        xa, xb, yf = _montants(s, l, rd["hp"], rd["H"], -E - rd["retrait"], rd)
+        facade(s, xa, xb, rd["hp"], rd["H"], yf, rd)
+        _plinthe(s, 0.0, l, rd)
+    # demi-tour : ce qui regardait la pièce regarde l'arrière
+    out = Lot().verse(s, 2, dx=l)
+    out.morceaux = [(S, F, mat, "dos") for S, F, mat, _p in out.morceaux]
+    return out
+
+
+def flanc(r, haute=False):
+    """Flanc d'un îlot, sur toute sa profondeur (x de 0 à JOUE)."""
+    lot = joue(r, haute)
+    lot.boite(0.0, JOUE, 0.0, epaisseur_dos(r), 0.0, r["H"], "facade", "joue")
+    return lot
+
+
+def jambage(r, bout, y0, y1):
+    """Retombée du plan de travail jusqu'au sol, coupée d'onglet avec lui. Repère posé au bout du tracé :
+    la retombée est avant x = 0 au début, après à la fin ; de y0 à y1 en profondeur."""
+    H, ep = r["H"], r["ep"]
+    if bout == "debut":
+        section = [(0.0, -ep), (0.0, 0.0), (H, 0.0), (H + ep, -ep)]        # (z, x)
+    else:
+        section = [(0.0, 0.0), (0.0, ep), (H + ep, ep), (H, 0.0)]
+    lot = Lot()
+    lot.ajoute(prisme(1, section, [(0, 1, 2, 3)], y0, y1), "plan", "jambage")
+    return lot
+
+
+def _decale(p, d, k):
+    return (p[0] + d[0] * k, p[1] + d[1] * k)
+
+
+def plan_de_travail(C, pts, disp, r):
+    """Ce qui couvre et ferme le linéaire. C : gdl_cuisine_plan.
+    Rend (plans, lots, credences) : plans [(contour du dessus, contour du dessous)], lots [(Lot, origine, direction)]
+    (joues, flancs, dos d'îlot, jambages), credences [contour]."""
+    segs = C.segments(pts)
+    total = sum(s[2] for s in segs)
+    mods, _coins = C.placements(pts, disp, r["prof"], r["angle"])
+    grands = [(p["s0"], p["s1"]) for p in mods if p["m"]["type"] in C.GRAND]
+    ilot = r["ilot"] and len(pts) == 2
+    ouvert = not C.ferme(pts)
+    intervalles = C.intervalles_plan(pts, disp, r["prof"], r["angle"])
+    bouts = (("debut", 0.0, pts[0], segs[0][3]), ("fin", total, pts[-1], segs[-1][3]))
+    haute = dict((b, any(abs((x if b == "debut" else y) - s) < 1e-6 for x, y in grands)) for b, s, _p, _d in bouts)
+    retombe = dict((b, ouvert and r["jambage"] in (b, "deux") and not haute[b] and bool(intervalles)) for b, _s, _p, _d in bouts)
+    bord = dict((b, ouvert and not retombe[b] and (ilot or r["joues"] in (b, "deux"))) for b, _s, _p, _d in bouts)
+    yb = epaisseur_dos(r) + max(r["assises"], r["deb"]) if ilot else 0.0
+    lots = []
+    if ilot:
+        for p in mods:
+            lots.append((dos_ilot(float(p["m"]["l"]), r), p["o"], p["d"]))
+    for b, _s, pt, d in bouts:
+        if bord[b]:
+            o = _decale(pt, d, -JOUE if b == "debut" else 0.0)
+            lots.append((flanc(r, haute[b]) if ilot else joue(r, haute[b]), o, d))
+        elif retombe[b]:
+            lots.append((jambage(r, b, -(r["prof"] + r["deb"]), yb), pt, d))
+    plans, credences = [], []
+    for s0, s1 in intervalles:
+        haut = C.bande(pts, s0, s1, r["prof"] + r["deb"])
+        nc = len(haut) // 2
+        if ilot:
+            n = C.droite(segs[0][3])
+            haut[0], haut[nc - 1] = _decale(haut[0], n, -yb), _decale(haut[nc - 1], n, -yb)
+        bas = list(haut)
+        for b, s, _p, d in bouts:
+            if abs((s0 if b == "debut" else s1) - s) > 1e-6:
+                continue
+            sens = -1.0 if b == "debut" else 1.0
+            for i in ((0, -1) if b == "debut" else (nc - 1, nc)):
+                if bord[b]:
+                    haut[i] = bas[i] = _decale(haut[i], d, sens * (JOUE + r["deb"]))
+                elif retombe[b]:
+                    haut[i] = _decale(haut[i], d, sens * r["ep"])
+        plans.append((haut, bas))
+        if not ilot:
+            credences.append(C.bande(pts, s0, s1, min(r["ep"], 0.02) if r["facade"] != ORIGINE else 0.01))
+    return plans, lots, credences
 
 
 def joue(r, haute=False, ep=JOUE):

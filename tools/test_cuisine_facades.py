@@ -55,6 +55,38 @@ verifie(not fautes, "%d morceaux fermés, bien orientés, en quadrilatères, cha
         % (n, " : %s" % fautes[:4] if fautes else ""))
 verifie(faces_max[0] <= 4000, "meuble le plus lourd : %d faces (%s)" % faces_max)
 
+# îlot, jambage : géométrie pure
+import gdl_cuisine_plan as C
+pts = [(0.0, 0.0), (2.4, 0.0)]
+fautes = []
+for dos, _l in F.DOS:
+    for jb, _l in F.BOUTS:
+        v = {"facades": "montants", "prise": "levre", "ilot": 1, "dos": dos, "jambage": jb, "assises": 0.3}
+        r = F.reglages(v, {"ep": 0.04, "deb": 0.02})
+        disp = C.accorder(None, pts, r["prof"], r["angle"], "plaques")
+        plans, lots, credences = F.plan_de_travail(C, pts, disp, r)
+        for lot, _o, _d in lots:
+            for S, Fa, _m, piece in lot.morceaux:
+                if F.ouvertures(S, Fa) or F.volume(S, Fa) <= 0 or any(len(f) != 4 for f in Fa):
+                    fautes.append((dos, jb, piece))
+        if credences or len(plans) != 1:
+            fautes.append((dos, jb, "plan"))
+        haut, bas = plans[0]
+        yb = F.epaisseur_dos(r) + 0.3
+        if abs(max(p[1] for p in haut) - yb) > 1e-9 or abs(min(p[1] for p in haut) + 0.62) > 1e-9:
+            fautes.append((dos, jb, "profondeur du plan", haut))
+        xh, xb = max(p[0] for p in haut), max(p[0] for p in bas)
+        if jb in ("fin", "deux") and not (abs(xh - 2.44) < 1e-9 and abs(xb - 2.4) < 1e-9):
+            fautes.append((dos, jb, "onglet", xh, xb))
+        if jb == "aucun" and abs(xh - xb) > 1e-9:
+            fautes.append((dos, jb, "bout droit"))
+verifie(not fautes, "îlot : dos, flancs et retombées fermés en quadrilatères, plan à la bonne profondeur, onglet net %s" % fautes[:3])
+types = [m["type"] for m in C.accorder(None, pts, 0.6, 1.0, "evier")["troncons"][0]]
+verifie("evier" in types and "frigo" not in types and "lave_vaisselle" not in types, "îlot composé : des meubles bas et l'évier (%s)" % types)
+mur = F.reglages({"facades": "lisse", "jambage": "fin"}, {"ep": 0.02})
+plans, lots, cred = F.plan_de_travail(C, pts, C.accorder(None, pts, 0.6, 1.0), mur)
+verifie(len(cred) == 1 and len(lots) == 1 and max(p[0] for p in plans[-1][0]) > 2.4, "linéaire contre un mur : retombée au bout, crédence gardée")
+
 r = F.reglages({"facades": "lisse", "prise": "gorge"})
 lot = F.module_bas(0.6, r, "tiroirs")
 z = sorted(set(round(min(p[2] for p in S), 4) for S, _F, mat, _p in lot.morceaux if mat == "gorge"))

@@ -345,5 +345,21 @@ verifie(len(four) == 1 and any(g[2] == "four" for g in K.build(K.appliquer(v_cod
 et = [c for c in K.choix_pour(v_code, cle) if u"Étagère" in c[0]]
 verifie(len(et) == 1 and any(g[2] == "etagere" for g in K.build(K.appliquer(v_code, et[0][1]))), "étagère à la place d'un meuble haut")
 
+# îlot et retombée du plan
+K._dalle_biaise = lambda haut, bas, trous, z0, h: [("dalle en biais", len(haut), len(list(trous)), round(z0, 3), round(h, 3))]
+v8 = K.constrain(dict(v_code, courbe=[[0, 0, 0], [2.4, 0, 0]], ilot=1, assises=0.3, jambage="fin"))
+types8 = [m["type"] for m in v8["modules"]["troncons"][0]]
+verifie("plaques" in types8 and "frigo" not in types8, "passage en îlot : linéaire recomposé, plaques sans réfrigérateur (%s)" % types8)
+geo8 = K.build(v8)
+p8 = set(g[2] for g in geo8 if isinstance(g[0], _M))
+verifie(set(["dos", "joue", "jambage", "facade"]) <= p8 and "haut" not in p8 and not [g for g in geo8 if g[2] == "credence"]
+        and not [g for g in geo8 if g[2] == "bloc" and g[0][1].startswith(("Hotte", "Armoire"))],
+        "îlot : dos, flancs, retombées ; ni hauts, ni hotte, ni crédence (%s)" % sorted(p8))
+verifie([g for g in geo8 if g[2] == "plan" and g[0][0] == "dalle en biais"], "plan de travail coupé d'onglet aux retombées")
+v9 = K.constrain(dict(v8, ilot=0, jambage="aucun"))
+verifie("frigo" in [m["type"] for m in v9["modules"]["troncons"][0]], "retour contre un mur : linéaire recomposé")
+verifie([m["type"] for m in K.constrain(dict(v_code, ilot=1))["modules"]["troncons"][0]]
+        == [m["type"] for m in v_code["modules"]["troncons"][0]], "tracé en L : pas d'îlot, la cuisine reste contre ses murs")
+
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

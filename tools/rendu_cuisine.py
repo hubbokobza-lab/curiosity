@@ -56,6 +56,11 @@ CUISINES = {
     "tasseaux": {"courbe": [(0, 0), (3.0, 0)], "facades": "tasseaux", "prise": "aucune", "teinte_facades": "chene", "teinte_plan": "quartz",
                  "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.2, "joues": "deux",
                  "modules": _disp([_m("bas", 0.6), _m("evier", 0.6), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
+    # îlot à assises, retombée du plan aux deux bouts, dos en façades
+    "ilot": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_plan": "travertin",
+             "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
+    "ilot_double": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "dos": "meubles", "sur_ilot": "evier", "assises": 0.0, "facades": "montants",
+                    "prise": "levre", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02},
 }
 
 
@@ -83,7 +88,8 @@ def composer(v):
                         "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)})
     coul = CF.couleurs(v)
     pts = C.normaliser(v["courbe"])
-    disp = C.accorder(v.get("modules"), pts, r["prof"], r["angle"])
+    r["ilot"] = CF.est_ilot(v, pts)
+    disp = C.accorder(v.get("modules"), pts, r["prof"], r["angle"], (v.get("sur_ilot") or "plaques") if r["ilot"] else None)
     mods, coins = C.placements(pts, disp, r["prof"], r["angle"])
     out = []
 
@@ -98,14 +104,14 @@ def composer(v):
         S, F, _m, _p = lot.morceaux[0]
         out.append({"v": [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z) for x, y, z in S], "f": [list(q) for q in F], "rgb": rgb})
 
-    def dalle(contour, z0, z1, rgb):
+    def dalle(contour, z0, z1, rgb, bas=None):
         n = len(contour)
-        P = [(x, y, z0) for x, y in contour] + [(x, y, z1) for x, y in contour]
+        P = [(x, y, z0) for x, y in (bas or contour)] + [(x, y, z1) for x, y in contour]
         F = [list(range(n - 1, -1, -1)), list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
         out.append({"v": P, "f": F, "rgb": rgb})
     H, ep = r["H"], r["ep"]
     haut_plan = H + ep
-    hauts = bool(v.get("hauts", 1))
+    hauts = bool(v.get("hauts", 1)) and not r["ilot"]
     for p in mods:
         m, o, d, l, t = p["m"], p["o"], p["d"], float(p["m"]["l"]), p["m"]["type"]
         if t == "fileuse":
@@ -137,30 +143,15 @@ def composer(v):
             pose(CF.coin_bas(r), c["o"], c["d_out"], 0.0)
             if hauts:
                 pose(CF.coin_haut(r), c["o"], c["d_out"], r["zmid"])
-    segs = C.segments(pts)
-    total = sum(s[2] for s in segs)
-    joues = v.get("joues") or "aucune"
-    grands = [(p["s0"], p["s1"]) for p in mods if p["m"]["type"] in C.GRAND]
-    for bout, sb, d in (("debut", 0.0, segs[0][3]), ("fin", total, segs[-1][3])):
-        if joues in (bout, "deux"):
-            haute = any(abs((a if bout == "debut" else b) - sb) < 1e-6 for a, b in grands)
-            pt = pts[0] if bout == "debut" else pts[-1]
-            ox = -CF.JOUE if bout == "debut" else 0.0
-            pose(CF.joue(r, haute), (pt[0] + d[0] * ox, pt[1] + d[1] * ox), d, 0.0)
-    for s0, s1 in C.intervalles_plan(pts, disp, r["prof"], r["angle"]):
-        contour = C.bande(pts, s0, s1, r["prof"] + r["deb"])
-        nc = len(contour) // 2
-        e = CF.JOUE + r["deb"]
-        if joues in ("debut", "deux") and s0 < 1e-6:
-            for i in (0, -1):
-                contour[i] = (contour[i][0] - segs[0][3][0] * e, contour[i][1] - segs[0][3][1] * e)
-        if joues in ("fin", "deux") and s1 > total - 1e-6:
-            for i in (nc - 1, nc):
-                contour[i] = (contour[i][0] + segs[-1][3][0] * e, contour[i][1] + segs[-1][3][1] * e)
-        dalle(contour, H, haut_plan, coul["plan"])
-        if v.get("credence", 1):
-            hc = f("hauteur_credence", 0.0) or r["ecart"]
-            dalle(C.bande(pts, s0, s1, min(ep, 0.02)), haut_plan, haut_plan + hc, coul["credence"])
+    plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
+    for lot, o, d in lots:
+        pose(lot, o, d, 0.0)
+    for haut, bas in plans:
+        dalle(haut, H, haut_plan, coul["plan"], bas)
+    if v.get("credence", 1):
+        hc = f("hauteur_credence", 0.0) or r["ecart"]
+        for contour in credences:
+            dalle(contour, haut_plan, haut_plan + hc, coul["credence"])
     for m in out:
         xs = [[p[i] for p in m["v"]] for i in range(3)]
         d = [max(x) - min(x) for x in xs]
@@ -263,13 +254,13 @@ def dans_blender(fichier):
 # ----------------------------------------------------------------------------
 # Préparation
 # ----------------------------------------------------------------------------
-def _decor(pts, mailles):
+def _decor(pts, mailles, mur=True):
     """Murs derrière le tracé et sol : pour l'échelle."""
     xs = [p[0] for m in mailles for p in m["v"]]
     ys = [p[1] for m in mailles for p in m["v"]]
     out = [{"v": [(min(xs) - 4, min(ys) - 5, 0), (max(xs) + 4, min(ys) - 5, 0), (max(xs) + 4, max(ys) + 1, 0), (min(xs) - 4, max(ys) + 1, 0)],
             "f": [[0, 1, 2, 3]], "rgb": (196, 184, 164)}]
-    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+    for i, (a, b) in enumerate(zip(pts, pts[1:]) if mur else []):
         d = math.hypot(b[0] - a[0], b[1] - a[1])
         u = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
         a2 = (a[0] - u[0] * (1.2 if i == 0 else 0.0), a[1] - u[1] * (1.2 if i == 0 else 0.0))
@@ -325,7 +316,16 @@ def preparer(noms, sortie):
                                "sortie": os.path.join(sortie, "planche_%d.png" % (k // 6 + 1))})
             continue
         mailles, pts, r = composer(CUISINES[nom])
-        decor = _decor(pts, mailles)
+        decor = _decor(pts, mailles, not r["ilot"])
+        if r["ilot"]:            # le dos, vu de l'autre côté
+            a, b = pts[0], pts[1]
+            cx, cy = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            rec = L * 0.95 + 1.2
+            images.append({"maillages": mailles + decor, "oeil": (cx - u[1] * rec + u[0] * rec * 0.45, cy + u[0] * rec + u[1] * rec * 0.45, 1.55),
+                           "cible": (cx, cy, 0.6), "focale": 32, "taille": taille, "soleil": (math.radians(50), 0.0, math.radians(150)),
+                           "sortie": os.path.join(sortie, "cuisine_%s_dos.png" % nom)})
         oeil, cible, focale = _vue(pts, mailles, len(pts) > 2)
         images.append({"maillages": mailles + decor, "oeil": oeil, "cible": cible, "focale": focale, "taille": taille, "soleil": soleil,
                        "sortie": os.path.join(sortie, "cuisine_%s.png" % nom)})

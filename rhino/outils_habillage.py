@@ -469,6 +469,8 @@ def cuisine(spec):
         ec, hc = _f(v, "ecart_hauts", 0.6), _f(v, "hauteur_credence") or _f(v, "ecart_hauts", 0.6)
         top = h + ep
         code = (v.get("facades") or CF.ORIGINE) != CF.ORIGINE
+        if code and v.get("ilot"):
+            return coupe_ilot(v, W, Ht, h, ep, deb, pr)
         hp = _f(v, "hauteur_plinthe", 0.1) if code else 0.1
         hh, ph = (_f(v, "hauteur_hauts", 0.7), _f(v, "profondeur_hauts", 0.35)) if code else (0.3, 0.35)
         formes = [("l", [(-0.05, 0.0), (pr + 0.5, 0.0)], "sol", None), ("l", [(0.0, 0.0), (0.0, top + (ec + hh + 0.04 if v.get("hauts", 1) else max(hc, 0.3) + 0.1))], "sol", None),
@@ -489,11 +491,34 @@ def cuisine(spec):
                 cotes.append(("hauteur_credence", "F", (0.0, top), (0.0, top + hc), -14, 0))
         return cadrer(formes, cotes, W, Ht)
 
+    def coupe_ilot(v, W, Ht, h, ep, deb, pr):
+        top, hp = h + ep, _f(v, "hauteur_plinthe", 0.1)
+        r = CF.reglages(v, {"H": h, "ep": ep, "deb": deb, "prof": pr})
+        dos, debord = CF.epaisseur_dos(r), max(r["assises"], deb)
+        formes = [("l", [(-0.1, 0.0), (pr + dos + debord + 0.2, 0.0)], "sol", None),
+                  ("f", rect(0.0, hp, pr, h), "bois", "hauteur_bas"), ("f", rect(0.0, 0.0, pr - 0.05, hp), "bois", "hauteur_plinthe"),
+                  ("f", rect(-dos, hp if r["dos"] != "plan" else 0.0, 0.0, h), "pierre" if r["dos"] == "plan" else "bois", "dos"),
+                  ("f", rect(-dos - debord, h, pr + deb, top), "pierre", "epaisseur")]
+        cotes = [("hauteur_bas", "A", (pr, 0.0), (pr, h), 22, 0), ("profondeur", "B", (0.0, 0.0), (pr, 0.0), 0, 12),
+                 ("epaisseur", "C", (pr + deb, h), (pr + deb, top), 10, 0), ("debord", "D", (pr, top), (pr + deb, top), 0, -8)]
+        if r["assises"] > 0.02:
+            cotes.append(("assises", "I", (-dos - debord, top), (-dos, top), 0, -8))
+        if r["dos"] == "meubles":
+            cotes.append(("profondeur_dos", "J", (-dos, 0.0), (0.0, 0.0), 0, 12))
+        return cadrer(formes, cotes, W, Ht)
+
     def sans_effet(v):
         s = set() if v.get("credence", 1) else set(["hauteur_credence", "teinte_credence"])
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
             s.update(["prise", "decoupe", "teinte_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
-                      "teinte_plan", "teinte_credence", "joues"])
+                      "teinte_plan", "teinte_credence", "joues", "ilot"])
+        if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
+            s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
+                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle"])
+            if v.get("dos") != "meubles":
+                s.add("profondeur_dos")
+        else:
+            s.update(["sur_ilot", "dos", "assises", "profondeur_dos"])
         s.update([] if v.get("hauts", 1) else ["ecart_hauts", "haut", "angle_haut", "hotte"])
         return s
     o = onglets(dict(spec, general=[]))
@@ -505,7 +530,7 @@ def cuisine(spec):
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
                             "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
             "volume": {"facades": ("facade", "montant"), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
-                       "joues": ("joue",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
+                       "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "assises": ("plan",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
-                        "hauteur_hauts": "G", "hauteur_plinthe": "H"},
-            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe}, "haut": HAUT, "sans_effet": sans_effet}
+                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J"},
+            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe}, "haut": HAUT, "sans_effet": sans_effet}
