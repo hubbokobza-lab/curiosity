@@ -87,6 +87,7 @@ VITRAGE = (215, 227, 225)
 VITRAGE_EXTRA = (233, 239, 239)
 VITRAGE_FUME = (93, 85, 77)
 VITRAGE_DEPOLI = (225, 231, 229)
+VITRAGE_REFLECHISSANT = (168, 184, 190)      # verre à couche : on voit au travers, il reflète fort (MIROIR, lui, est opaque)
 PORCELAINE = (249, 247, 243)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
@@ -166,10 +167,12 @@ MATERIAUX = {
     VITRAGE_EXTRA: ("Vitrage extra-clair", 0.0, 0.02, 0.05, 0.0),
     VITRAGE_FUME: ("Vitrage fumé", 0.0, 0.02, 0.45, 0.0),
     VITRAGE_DEPOLI: ("Vitrage dépoli", 0.0, 0.35, 0.35, 0.0),
+    VITRAGE_REFLECHISSANT: ("Vitrage réfléchissant", 0.5, 0.02, 0.30, 0.0),
 }
 
 # Verres de menuiserie : indice de réfraction, rugosité de ce qu'on voit au travers (dépoli).
-VERRES = {VITRAGE: (1.52, 0.0), VITRAGE_EXTRA: (1.52, 0.0), VITRAGE_FUME: (1.52, 0.0), VITRAGE_DEPOLI: (1.52, 0.55)}
+VERRES = {VITRAGE: (1.52, 0.0), VITRAGE_EXTRA: (1.52, 0.0), VITRAGE_FUME: (1.52, 0.0), VITRAGE_DEPOLI: (1.52, 0.55),
+          VITRAGE_REFLECHISSANT: (1.52, 0.0)}
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
 REFLET = {TOILE_SABLE: 0.0, TISSU_ANTHRACITE: 0.0, VELOURS_TAUPE: 0.0, PAILLE: 0.0, VELOURS: 0.0, VELOURS_FRONCE: 0.0, TOILE_ECRUE: 0.0, CUIR_ANTHRACITE: 0.25}

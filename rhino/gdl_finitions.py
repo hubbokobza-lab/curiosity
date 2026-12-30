@@ -2,7 +2,7 @@
 """Matières du mur-rideau et des panneaux du garde-corps : listes de choix, matériaux de rendu, calque du vitrage, fil du bois.
 
 Les matériaux sont ceux de gdl_matieres (un matériau par couleur d'objet) ; ce module n'y ajoute que ce qui manque aux façades :
-aluminium noir, acier brut, vitrage réfléchissant, laque d'une couleur libre. Rhino n'est importé qu'à la pose.
+aluminium noir, acier brut, laque rouge, laque d'une couleur libre. Rhino n'est importé qu'à la pose.
 
 Une matière absente des réglages, ou « Sans matière », laisse la pièce comme avant la 0.5.3 (couleur d'objet seule) : c'est ce que
 gardent les murs et garde-corps déjà posés."""
@@ -15,17 +15,15 @@ METAL_GDL, VERRE_GDL, PLEIN_GDL = (138, 142, 146), (184, 203, 208), (205, 208, 2
 
 ALU_NOIR = (44, 44, 46)
 ACIER = (150, 153, 156)
-VITRAGE_REFLECHISSANT = (168, 186, 194)
 LAQUE_ROUGE = (122, 44, 38)
 NEUFS = {                      # comme gdl_matieres.MATERIAUX : nom, métal, rugosité, opacité, lumière
     ALU_NOIR: (u"Aluminium anodisé noir", 1.0, 0.42, 1.0, 0.0),
     ACIER: (u"Acier brut", 1.0, 0.45, 1.0, 0.0),
-    VITRAGE_REFLECHISSANT: (u"Vitrage réfléchissant", 0.7, 0.03, 0.5, 0.0),
     LAQUE_ROUGE: (u"Laque rouge sombre", 0.0, 0.45, 1.0, 0.0),
 }
 # code, libellé, couleur (nom dans gdl_matieres, ou triplet)
 VITRAGES = [("vitrage", u"Verre clair", "VITRAGE"), ("vitrage_extra", u"Extra-clair", "VITRAGE_EXTRA"), ("vitrage_fume", u"Fumé", "VITRAGE_FUME"),
-            ("vitrage_reflechissant", u"Réfléchissant", VITRAGE_REFLECHISSANT), ("vitrage_depoli", u"Dépoli", "VITRAGE_DEPOLI")]
+            ("vitrage_reflechissant", u"Réfléchissant", "VITRAGE_REFLECHISSANT"), ("vitrage_depoli", u"Dépoli", "VITRAGE_DEPOLI")]
 METAUX = [("alu", u"Alu naturel", "ALU"), ("alu_bronze", u"Alu bronze", "ALU_BRONZE"), ("alu_noir", u"Alu noir", ALU_NOIR), ("acier", u"Acier brut", ACIER)]
 LAQUES = [("laque_blanche", u"Laqué blanc", "LAQUE_BLANCHE"), ("laque_claire", u"Laqué clair", "LAQUE_CLAIRE"),
           ("laque_anthracite", u"Laqué anthracite", "LAQUE_ANTHRACITE"), ("laque_noire", u"Laqué noir", "ACIER_NOIR"),
@@ -45,7 +43,6 @@ def _matieres():
     import gdl_matieres as GM
     for rgb, fiche in NEUFS.items():
         GM.MATERIAUX.setdefault(rgb, fiche)
-    GM.VERRES.setdefault(VITRAGE_REFLECHISSANT, (1.52, 0.0))
     return GM
 
 
