@@ -11,6 +11,7 @@ automatiquement par le plugin (événement « objet remplacé », voir plugin/Cu
 (commande CuriosityRegenerer : tous les objets dont la courbe n'a plus la même empreinte).
 
 Pour brancher un générateur : une entrée dans GENERATEURS, et dans son module
+    (ou regenerer_lien(doc, obj, crv) -> (fait, id ou raison) pour un objet en plusieurs pièces)
     relire_courbe(doc, crv, values) -> (values, origine)   # origine : Point3d (unités du document)
 qui recalcule les réglages tirés de la courbe et lève Refus(message) si l'objet est impossible ;
 et spec_lien(values) -> spec. À la pose, appeler lier(doc, attr, curve_id) avant AddInstanceObject.
@@ -34,6 +35,7 @@ MODIFIEES = "courbes_modifiees"  # doc.Strings : courbes à traiter, écrit par 
 GENERATEURS = {
     "GDL_Escalier": "escalier",
     "GARDE-CORPS": "gdl_garde_corps",
+    "CUISINE_PIECE": "gdl_cuisine",     # îlot d'après une courbe : seul son plan de travail porte l'empreinte
 }
 
 
@@ -106,6 +108,8 @@ def etat(doc, obj, lien):
     """« ok », « modifiée », « supprimée » (courbe introuvable) ou « inconnu » (générateur non branché)."""
     if _module(obj.Attributes.GetUserString(core.USER_ID)) is None:
         return "inconnu", None
+    if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
+        return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
     g = _guid(lien)
     c = doc.Objects.FindId(g) if g is not None else None
     if c is None or not isinstance(c.Geometry, rg.Curve):
@@ -147,6 +151,8 @@ def regenerer(doc, obj, crv):
     mod = _module(spec_id)
     if mod is None:
         return False, "générateur %s non branché sur le lien de courbe" % spec_id
+    if hasattr(mod, "regenerer_lien"):     # objet posé en plusieurs pièces : le générateur les refait ensemble
+        return mod.regenerer_lien(doc, obj, crv)
     values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
     try:
         values, origine = mod.relire_courbe(doc, crv, values)

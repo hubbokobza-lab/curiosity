@@ -168,7 +168,7 @@ for nom, forme, mot, large in (
 # formes au hasard : jamais d'erreur autre qu'un refus expliqué, et tout ce qui est posé est sain
 alea = random.Random(11)
 faits = refus = 0
-for k in range(int(sys.argv[1]) if len(sys.argv) > 1 else 40):
+for k in range(next((int(a) for a in sys.argv[1:] if a.isdigit()), 40)):
     m = alea.randint(4, 9)
     R = [(alea.uniform(0.7, 1.7), 2 * math.pi * (i + alea.uniform(-0.25, 0.25)) / m) for i in range(m)]
     P = [(q * math.cos(a) * 1.2, q * math.sin(a) * 0.9) for q, a in R]
@@ -180,5 +180,13 @@ for k in range(int(sys.argv[1]) if len(sys.argv) > 1 else 40):
         refus += 1
         print(u"  hasard %d refusé : %s" % (k, e))
 verifie(faits >= 4 * refus, "formes au hasard : %d faites, %d refusées" % (faits, refus))
+# les mêmes îlots posés d'après de vraies courbes, avec le vrai RhinoCommon
+import hors_rhino
+import subprocess
+if "--sans-rhinocommon" in sys.argv or hors_rhino.manque():
+    print("SAUTÉ : pose avec RhinoCommon (%s)" % (hors_rhino.manque() or "demandé"))
+else:
+    verifie(subprocess.call([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "ilot.py"), os.path.normpath(os.path.join(ICI, "..")), "-", "-"]) == 0,
+            "pose avec RhinoCommon")
 print("%d essais, %d échec(s)" % (essais[0], len(fautes)))
 sys.exit(1 if fautes else 0)

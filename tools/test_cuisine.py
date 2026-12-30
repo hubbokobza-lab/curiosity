@@ -435,5 +435,24 @@ v11 = K.constrain(dict(v_code, teinte_facades="noyer", teinte_hauts="blanc", tei
 t11 = set(g[1] for g in K.build(v11) if g[2] == "facade")
 verifie(set(CF.couleur(CF.TEINTES, t) for t in ("noyer", "blanc")) <= t11, "meubles bas et hauts chacun dans sa teinte (%d teintes)" % len(t11))
 
+# --- îlot d'après une courbe (0.5.3) : même pose que la cuisine, pièce par pièce ---
+import ilots_essai
+import cuisine_ilot as CI
+K._bord_lisse = lambda P, G: None
+rg.PolylineCurve = lambda pts: list(pts)
+si = K.spec(K.ILOT)
+vi = dict((p.name, p.default) for _t, ps in si["tabs"] for p in ps)
+for nom in ("cercle", "L", "S"):
+    w = K.constrain(dict(vi, contour=ilots_essai.FORMES[nom], sur_ilot="deux"))
+    out = K._construire(w)
+    I = CI.de_valeurs(w)[0]
+    verifie("modules" not in w and w["ilot"] == 1 and len(set(out.cles)) == 1 + len([p for p in I["pieces"] if p["genre"] != "angle"]),
+            "îlot %s : une pièce par meuble ou panneau, et le plan" % nom)
+    verifie(all(c in out.reperes and K._cle_de(K._cle_txt(c)) == c and K._libelle_piece(w, c) for c in set(out.cles)), "îlot %s : chaque pièce a sa place et son nom" % nom)
+    verifie([g[0][2] for g in out if g[2] == "plan"] == [2] and not [g for g in out if g[2] == "credence"], "îlot %s : plan percé deux fois, pas de crédence" % nom)
+    verifie(K.choix_pour(w, ("plan",)) == [] and len(K._image_du_plan(w)[0]) == 1, "îlot %s : réglages d'ensemble" % nom)
+verifie(not list(K._construire(K.constrain(dict(vi, contour=ilots_essai.FORMES["droite"], largeur_ilot=0.2)))), "îlot refusé : rien n'est construit, sans erreur")
+verifie("largeur_ilot" not in v_code and "contour" not in v_code, "une cuisine contre un mur ne prend rien de l'îlot")
+
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

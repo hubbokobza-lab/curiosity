@@ -70,6 +70,23 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 
 Calcul vérifié hors de Rhino, puis dans Rhino 9 sur Mac le 30/12/2026 : sur les faces planes, l'image est à l'échelle vraie. Seule exception, le petit coin du chant où le plan tourne dans la retombée : l'image y est déformée sur l'épaisseur du plan.
 
+## Îlot d'après une courbe (0.5.3)
+
+Entrée « Îlot de cuisine » du sélecteur (`gdl_cuisine.ILOT`). Le calcul est dans `rhino/cuisine_ilot.py` (Python pur), la pose dans `gdl_cuisine._construire_ilot`, la fenêtre dans `outils_habillage.ilot`. À ne pas confondre avec la case « Îlot droit » d'une cuisine, qui garde le linéaire à modules remplaçables.
+
+- **Entrée** : `values["contour"]` = `{"ferme": 0 ou 1, "morceaux": [["d" ou "c", points en mètres]]}`, relevé sur la courbe par `gdl_cuisine.forme_de`, relatif à son départ. Une droite reste une droite ; une courbe est coupée à ses angles vifs, puis réduite à une ligne brisée à moins de 0,5 mm (`alleger`). Fermée : le bord du plan. Ouverte : l'axe, décalé de part et d'autre (`largeur_ilot`).
+- **Principe** : la face des meubles est le bord du plan décalé du débord (`decaler`). Façade, caisson, plinthe et gorge sont des bandes entre deux décalages de cette même face, coupées aux mêmes abscisses (`Corps.bande`) : elles ne peuvent ni se croiser ni sortir du plan.
+- **Côtés** : `groupes` classe le tour en devant, derrière et bouts ; le devant est le long du plus long côté droit, sinon la grande longueur de la forme. « Devant de l'îlot » le passe de l'autre côté. Sur un tour lisse et bombé (cercle, ovale), le côté repas est coupé droit (`_dos_droit`).
+- **Découpage** : pas visé de 60 cm par côté. Un meuble demande 28 cm de large, 30 cm de profondeur libre et une façade d'au moins 45 cm de rayon ; sinon, une pièce pleine (`_ouvrants`), qui garde sa raison.
+- **Côté repas** : débord ramené à 25 puis 20 cm s'il ne reste pas 40 cm de meubles, puis abandonné ; c'est dit.
+- **Plaque et évier** (`_garnir`) : devant d'abord, entiers dans les meubles et écartés l'un de l'autre ; sinon non posés, et c'est dit. L'évier est toujours sous plan.
+- **Refus** (`Refus`) : contour qui se recoupe, courbe penchée, moins de 40 cm de large, ligne de moins de 60 cm, courbe ouverte qui revient trop près d'elle-même.
+- **Pose** : un bloc par meuble ou panneau, un pour le plan avec ses appareils. Le plan porte l'empreinte de la courbe (`gdl_lien`) ; `regenerer_lien` refait l'ensemble. `Curiosity place` note la place de chaque pièce à la pose : `ensemble` distingue ainsi une copie de l'original, et chacun est refait à sa place.
+- **Limites** : les meubles ne se remplacent pas un à un ; un plan en bois est d'une seule pièce, fil dans la longueur du devant, même en L ; pas de retombée.
+- **Essais** : `tools/test_cuisine_ilot.py` (quinze formes de `tools/ilots_essai.py`, six jeux de réglages, contours au hasard ; volumes fermés, rien hors du plan, pièces qui ne se croisent pas), puis `tools/hors_rhino/ilot.py` (neuf vraies courbes, lien, copie, refus). Planche : `python3 -B tools/rendu_cuisine.py ilots`.
+
+Pas encore vu dans Rhino.
+
 ## Hottes dessinées (0.5.3)
 
 `rhino/cuisine_hottes.py` (Python pur) dessine les hottes. **Cinq sont dans l'outil**, choisies par l'éditeur le 30/12/2026, dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein, tablette aspirante ou aspiration dans le plan (réglage `hotte_mur`) ; en îlot, coupole ou aspiration dans le plan (`hotte_ilot`). La fenêtre ne montre que celles qui conviennent. Par défaut, rien ne change : hotte encastrée de la bibliothèque contre un mur, aucune en îlot. Une cuisine aux façades de la bibliothèque garde toujours la sienne.
@@ -77,6 +94,7 @@ Calcul vérifié hors de Rhino, puis dans Rhino 9 sur Mac le 30/12/2026 : sur le
 - **Pose** (`implanter`) : dans l'axe de la plaque, sans sortir du linéaire ni entrer dans une colonne. Les meubles hauts qu'elle recouvre sont retirés ; le coffre et la tablette remplacent tous ceux du mur, d'une colonne ou d'un angle à l'autre. Un autre élément choisi au-dessus de la plaque (« Au-dessus : … ») l'emporte sur la hotte, sauf dans le plan.
 - **Réglages** : `matiere_hotte` (celle du modèle : enduit, façades, plan de travail ou laiton), `hauteur_hotte`, `largeur_hotte` (0 : celle du modèle ; voile et coupole), `plafond` (0 : inconnu, la hotte s'arrête au niveau des meubles hauts ; sinon elle ou son conduit y monte). À côté de meubles hauts, le coffre s'aligne sur leur dessous.
 - **Crédence** : à hauteur automatique, elle monte jusqu'à la tablette quand la cuisine tient sur un seul mur.
+- **Sans hotte** (`hotte_mur` = « aucune ») : rien au-dessus de la plaque qu'un meuble haut, comme ses voisins ; en îlot, rien.
 - **Dans le plan** : fente au milieu de la table de cuisson, foyers écartés ; un meuble haut prend la place de la hotte.
 
 Les cinq hottes : vues dans Rhino 9 sur Mac le 30/12/2026, posées par script (la fenêtre d'options n'y a pas été ouverte).

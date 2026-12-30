@@ -647,6 +647,12 @@ if "--page" in sys.argv:
     rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
     P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]
     P["hottes"].append((etat(E["CUISINE:Complète"], rang, dict(HO, ilot=1, hotte_ilot="coupole")), "coupole"))
+    import ilots_essai
+    fo = lambda n, **v: dict(v, contour=ilots_essai.FORMES[n])
+    P["ilot"] = [(etat(E["CUISINE:Îlot"], o, v), n) for o, v, n in (
+        (0, fo("haricot", sur_ilot="deux"), "Haricot"), (0, fo("S", sur_ilot="deux"), "S, courbe ouverte"), (0, fo("pointe", sur_ilot="deux"), "Pointe : un avis"),
+        (0, fo("L", repas="bouts"), "L, repas aux bouts"), (0, fo("droite", largeur_ilot=0.4, assises=0.0, repas="aucun"), "Trop étroit"),
+        (1, fo("cercle"), "Façades"), (2, fo("cercle"), "Plan"), (3, fo("cercle", hotte_ilot="coupole"), "Hotte"), (4, fo("cercle"), "Dimensions"))]
     P["mur-rideau"] = [(etat(MR.options_spec(CP, apercu_mur, None), o, v), n) for o, v, n in (
         (0, {"hauteurs": "100"}, "Trame"), (0, {"hauteurs": "100", "rythme_u": "aleatoire", "alternance": "u", "panneau_b_src": "plein", "decalage_u": -1.0}, "Tout déplié"),
         (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]

@@ -680,7 +680,7 @@ def _poser_cuisine(d):
     for p in _champs(d.spec):   # cette commande pose sans ouvrir la fenêtre : réglages passés par les défauts
         if p.name in d.reglages:
             p.default = d.reglages[p.name]
-    with d.avec(autres=[(CU, "_courbe_choisie", lambda doc: cid)]):
+    with d.avec(autres=[(CU, "_courbe_choisie", lambda doc, invite=None: cid)]):
         oid = CU.creer(d.spec)
         if oid is None:
             return None
@@ -778,9 +778,10 @@ OUTILS = {
                     extras=[("face", u"nombre", u"Emprise sur un volume ou une polysurface : numéro de la face à remplir "
                              u"(0 = la première)", None)],
                     variantes=lambda: _mod("gdl_disposer").VARIANTES),
-    "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur)", poser=_poser_cuisine,
+    "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur) ; Îlot : toute courbe horizontale, "
+                    u"fermée (bord du plan de travail) ou ouverte (axe)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),
-                    variantes=lambda: [(u"Complète", u"Complète"), (u"Sans hauts", u"Sans hauts")]),
+                    variantes=lambda: [(u"Complète", u"Complète"), (u"Sans hauts", u"Sans hauts"), (u"Îlot", u"Îlot")]),
     "pieds": dict(module="gdl_pieds", entree=u"une courbe fermée horizontale (dessous du meuble)", poser=_poser_courbe,
                   variantes=lambda: [(m, _mod("gdl_pieds").CATALOGUE[m]["nom"]) for m in _mod("gdl_pieds").MODELES]),
     "corniche": dict(module="gdl_corniches", entree=u"une courbe", poser=_poser_courbe,
@@ -954,7 +955,9 @@ def _outil_de(obj):
         raise Erreur(u"L'objet %s n'est pas un objet Curiosity." % obj.Id)
     vals = json.loads(a.GetUserString(core.USER_PARAMS) or "{}")
     if ident == _mod("gdl_cuisine").PIECE_ID:
-        return "cuisine", "", _mod("gdl_cuisine").spec(), vals
+        CU = _mod("gdl_cuisine")
+        ilot = CU.ILOT if vals.get("contour") else None
+        return "cuisine", ilot or "", CU.spec(ilot), vals
     if ident.startswith("MAILLAGE:"):
         return a.GetUserString("Curiosity Nom") or ident, "", {"id": ident, "maillage": "", "general": [], "tabs": []}, {}
     if ident.startswith("LIB:"):

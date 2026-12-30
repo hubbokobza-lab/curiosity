@@ -74,6 +74,7 @@ PRECISIONS = {
     u"MOULURE:element": (u"Élément répété", u"Un bloc ou un objet du dessin, répété le long de la courbe."),
     u"CUISINE:Complète": (u"Cuisine complète", None),
     u"CUISINE:Sans hauts": (u"Cuisine sans meubles hauts", None),
+    u"CUISINE:Îlot": (u"Îlot de cuisine", u"D'après une courbe : fermée, c'est le bord du plan de travail ; ouverte, c'est l'axe de l'îlot."),
     u"BANQUETTE:Vague (modulée)": (u"Vague", None),
     u"CADRE:Toile sans cadre": (None, u"Toile tendue sur châssis, sans cadre."),
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),

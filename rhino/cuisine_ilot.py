@@ -12,6 +12,7 @@ abscisse sur la face.
     I = composer(forme, r, options)      forme : {"ferme": 1, "morceaux": [["d" ou "c", [(x, y), ...]], ...]}
     I["contour"], I["pieces"], I["trous"], I["avis"] ...   ; Refus(message) si la forme est impossible"""
 from __future__ import division
+import json
 import math
 import cuisine_facades as CF
 import cuisine_hottes as CH
@@ -1006,6 +1007,39 @@ def _corps_retourne(P, G, r, repas):
     return d, donne, avis
 
 
+_DEJA = []          # derniers îlots calculés : la fenêtre demande le même pour l'aperçu, le schéma et le contrôle
+
+
+def reglages(v):
+    """Réglages de cuisine_facades pour un îlot libre ; toujours des façades dessinées par Curiosity."""
+    f = lambda k, d: float(v.get(k) if v.get(k) is not None else d)
+    v = dict(v, ilot=1)
+    if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:
+        v["facades"] = "lisse"
+    r = CF.reglages(v, {"H": f("hauteur_bas", 0.9), "ep": f("epaisseur", 0.04), "deb": f("debord", 0.02), "prof": f("profondeur", 0.6)})
+    r["ilot"] = True
+    return r
+
+
+def de_valeurs(v):
+    """(îlot de composer, réglages) d'après les réglages de l'objet, « contour » compris. Lève Refus."""
+    cle = json.dumps(v, sort_keys=True, default=str)
+    for k, res in _DEJA:
+        if k == cle:
+            break
+    else:
+        r = reglages(v)
+        try:
+            res = (composer(v["contour"], r, options(v)), r)
+        except Refus as ex:
+            res = ex
+        _DEJA.append((cle, res))
+        del _DEJA[:-6]
+    if isinstance(res, Refus):
+        raise res
+    return res
+
+
 def repere_image(I):
     """Repère de l'image du plan de travail : son origine et la direction de son fil."""
     return I["contour"][0], I["axe"]
@@ -1013,6 +1047,7 @@ def repere_image(I):
 
 def resume(I):
     """Phrase sur ce qui a été fait."""
-    m = [p for p in I["pieces"] if p["genre"] == "meuble"]
-    return u"%d meuble%s, %d pièce%s pleine%s" % (len(m), u"s" if len(m) > 1 else u"", len(I["pieces"]) - len(m),
-                                                 *((u"s", u"s") if len(I["pieces"]) - len(m) > 1 else (u"", u"")))
+    m = len([p for p in I["pieces"] if p["genre"] == "meuble"])
+    n = len(I["pieces"]) - m
+    s = lambda q: u"s" if q > 1 else u""
+    return u"%d meuble%s, %d pièce%s pleine%s" % (m, s(m), n, s(n), s(n))

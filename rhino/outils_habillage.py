@@ -717,3 +717,98 @@ def cuisine(spec):
                         "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M", "angle_fileur": "N",
                         "hauteur_hotte": "O", "largeur_hotte": "P", "plafond": "Q"},
             "schemas": {u"Électroménager": hotte, "Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, u"Angles et bouts": arrondis}, "haut": HAUT, "sans_effet": sans_effet}
+
+
+def ilot(spec):
+    """Îlot d'après une courbe : le plan vu de dessus, avec le vrai découpage, et ce qui n'a pas pu tenir."""
+    import cuisine_facades as CF
+    import cuisine_ilot as CI
+    de_cuisine = cuisine(spec)
+    vide = {"ferme": 1, "morceaux": [["d", [[0.0, 0.0], [2.4, 0.0]]], ["d", [[2.4, 0.0], [2.4, 1.0]]], ["d", [[2.4, 1.0], [0.0, 1.0]]], ["d", [[0.0, 1.0], [0.0, 0.0]]]]}
+
+    def calcul(v):
+        return CI.de_valeurs(v if v.get("contour") else dict(v, contour=vide))
+
+    def dessus(v, W, Ht):
+        try:
+            I, _r = calcul(v)
+        except CI.Refus:
+            return []
+        c, P = I["corps"], I["contour"]
+        formes = [("f", P, "pierre", "debord")]
+        for p in I["pieces"]:
+            bande = [q for _s, q in c.chaine(p["s0"], p["s1"], 0.0)] + [q for _s, q in reversed(c.chaine(p["s0"], p["s1"], 0.05))]
+            formes.append(("f", bande, "bois" if p["genre"] == "meuble" else "dessus", "rangements"))
+            if p.get("emprise") and p["genre"] == "meuble":
+                formes.append(("l", p["emprise"] + [p["emprise"][0]], "sol", None))
+        formes += [("f", t, "metal", "sur_ilot") for t in I["trous"]]
+        cotes = []
+        x, y = c.avant                     # vers le devant
+        if I["assises"] > 0.02:            # au milieu du côté repas : du corps au bord du plan
+            q = v.get("repas") or "derriere"
+            cote = [i for i in range(c.n) if c.Q[i] == q]
+            if cote:
+                i = max(cote, key=lambda j: CI._dist(c.P[j], c.P[(j + 1) % c.n]))
+                a = c.P[i] if c.G[i] == "c" else tuple((c.P[i][k] + c.P[(i + 1) % c.n][k]) / 2.0 for k in (0, 1))
+                u = c.U[i]
+                cotes.append(("assises", "I", a, (a[0] + u[1] * I["assises"], a[1] - u[0] * I["assises"]), 0, 0))
+        if v.get("contour") and not v["contour"].get("ferme"):
+            q = [i for i in range(len(P)) if abs(CI._dist(P[i], P[(i + 1) % len(P)]) - _f(v, "largeur_ilot", 1.0)) < 1e-3 and I["genres"][i] == "d"]
+            if q:                          # un bout de l'îlot
+                a, b = P[q[0]], P[(q[0] + 1) % len(P)]
+                l = CI._dist(a, b)
+                cotes.append(("largeur_ilot", "R", a, b, 14 * (b[1] - a[1]) / l, 14 * (b[0] - a[0]) / l))
+        return cadrer(formes, cotes, W, Ht)
+
+    def coupe(v, W, Ht):
+        """Coupe type : meubles, plan, débord des deux côtés."""
+        h, ep, deb, hp = _f(v, "hauteur_bas", 0.9), _f(v, "epaisseur", 0.04), _f(v, "debord", 0.02), _f(v, "hauteur_plinthe", 0.1)
+        pr = _f(v, "profondeur", 0.6)
+        ass = max(_f(v, "assises", 0.3), deb) if (v.get("repas") or "derriere") != "aucun" else deb
+        formes = [("l", [(-ass - 0.1, 0.0), (pr + deb + 0.2, 0.0)], "sol", None), ("f", rect(0.0, hp, pr, h), "bois", "hauteur_bas"),
+                  ("f", rect(0.05, 0.0, pr - 0.05, hp), "bois", "hauteur_plinthe"), ("f", rect(-ass, h, pr + deb, h + ep), "pierre", "epaisseur")]
+        cotes = [("hauteur_bas", "A", (pr, 0.0), (pr, h), 22, 0), ("profondeur", "B", (0.0, 0.0), (pr, 0.0), 0, 12),
+                 ("epaisseur", "C", (pr + deb, h), (pr + deb, h + ep), 10, 0), ("debord", "D", (pr, h + ep), (pr + deb, h + ep), 0, -8)]
+        if ass > deb:
+            cotes.append(("assises", "I", (-ass, h + ep), (0.0, h + ep), 0, -8))
+        if hp > 0.005:
+            cotes.append(("hauteur_plinthe", "H", (pr - 0.05, 0.0), (pr - 0.05, hp), -12, 0))
+        return cadrer(formes, cotes, W, Ht)
+
+    def sans_effet(v):
+        s = set() if v.get("contour") and not v["contour"].get("ferme") else set(["largeur_ilot"])
+        if (v.get("repas") or "derriere") == "aucun":
+            s.add("assises")
+        if CF.couleur(CF.TEINTES, v.get("teinte_facades")) not in CF.TEXTURES:
+            s.add("fil_facades")
+        if v.get("rangements") == "aucun":
+            s.update(["decoupe", "prise", "teinte_prises"])
+        if (v.get("sur_ilot") or "plaques") not in ("plaques", "deux"):
+            s.add("hotte_ilot")
+        modele = CF.hotte_choisie(dict(v, ilot=1))
+        if modele in ("aucune", "plan") or "hotte_ilot" in s:
+            s.update(["matiere_hotte", "hauteur_hotte", "plafond"])
+        if modele != "coupole" or "hotte_ilot" in s:
+            s.add("largeur_hotte")
+        return s
+
+    def controle(v):
+        try:
+            I, _r = calcul(v)
+        except CI.Refus as ex:
+            return {"etat": H.IMPOSSIBLE, "titre": u"Îlot impossible", "texte": (u"%s." % ex)[:1].upper() + (u"%s." % ex)[1:], "points": [], "jauges": []}
+        t = CI.resume(I)
+        return {"etat": H.NEUTRE, "titre": t, "texte": u"\n".join(a + u"." for a in I["avis"]), "points": [], "jauges": []}
+
+    o = onglets(spec)
+    d = de_cuisine
+    return {"onglets": o, "hauteur": 450, "courts": dict(d["courts"], largeur_ilot=u"Largeur de l'îlot", cote=u"Devant de l'îlot", assises=u"Débord pour s'asseoir"),
+            "images_dans": dict([(k, x) for k, x in d["images_dans"].items() if k in ("prise", "hotte_ilot")],
+                                facades=[x for x in d["images_dans"]["facades"] if x[0] != CF.ORIGINE]),
+            "volume": dict((k, x) for k, x in d["volume"].items() if k in ("facades", "fil_facades", "prise", "decoupe", "hauteur_plinthe", "hotte_ilot", "matiere_hotte",
+                                                                          "hauteur_hotte", "largeur_hotte", "plafond", "assises", "epaisseur", "debord")),
+            "lettres": dict([(k, x) for k, x in d["lettres"].items() if k in ("hauteur_bas", "profondeur", "epaisseur", "debord", "hauteur_plinthe", "assises",
+                                                                             "hauteur_hotte", "largeur_hotte", "plafond")], largeur_ilot="R"),
+            "schemas": {u"Îlot": dessus, u"Façades": coupe, "Plan de travail": coupe, "Dimensions": coupe,
+                        u"Électroménager": lambda v, W, Ht: d["schemas"][u"Électroménager"](dict(v, ilot=1), W, Ht)},
+            "haut": HAUT, "sans_effet": sans_effet, "controle": controle}

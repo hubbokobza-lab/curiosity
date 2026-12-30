@@ -15,6 +15,8 @@ d'insertion).
 """
 from __future__ import division, print_function, absolute_import
 import copy
+import json
+import math
 import os
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -33,6 +35,8 @@ import gdl_repartition as R
 import gdl_cuisine_plan as C
 import cuisine_facades as CF
 import cuisine_hottes as CH
+import cuisine_ilot as CI
+import gdl_lien
 from gdl_cuisine_dalle import dalle_biaise as _dalle_biaise
 import gdl_matieres
 import gdl_modulation as M
@@ -263,6 +267,8 @@ def disposition(values):
 
 def constrain(values, changed=""):
     v = dict(values)
+    if CF.est_libre(v):                    # îlot d'après une courbe : pas de linéaire à composer
+        return dict(v, ilot=1)
     mod = v.get("modulation")
     if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("liens") \
             and not mod.get("cables"):  # onglet laissé tel quel : même cuisine que sans lui
@@ -411,7 +417,7 @@ def _rect(c, d, n, w, p):
 def _dalle(contour, trous, z0, h):
     """Solide plan (contour 2D, trous) de z0 à z0 + h."""
     tol = 1e-5
-    crv = rg.PolylineCurve([rg.Point3d(p[0], p[1], 0.0) for p in contour + [contour[0]]])
+    crv = contour if isinstance(contour, rg.Curve) else rg.PolylineCurve([rg.Point3d(p[0], p[1], 0.0) for p in contour + [contour[0]]])
     crvs = [crv] + list(trous)
     breps = rg.Brep.CreatePlanarBreps(crvs, tol)
     if not breps:
@@ -443,11 +449,76 @@ def build(values):
     return list(_construire(values))
 
 
+def _bord_lisse(P, G):
+    """Contour du plan d'un îlot : droites, et courbes continues par les sommets du calcul (à moins d'un millimètre du
+    tracé). None si Rhino n'en fait pas une courbe fermée."""
+    n = len(P)
+    U, T = CI._virages(P)
+    p3 = lambda i: rg.Point3d(P[i % n][0], P[i % n][1], 0.0)
+    coupe = [i for i in range(n) if abs(T[i]) > CI.COIN or G[i] != G[i - 1] or G[i] == "d"]
+    if not coupe:
+        return rg.Curve.CreateInterpolatedCurve([p3(i) for i in range(n + 1)], 3, rg.CurveKnotStyle.ChordPeriodic)
+    bouts = []
+    for a, b in zip(coupe, coupe[1:] + [coupe[0] + n]):
+        if b - a == 1:
+            bouts.append(rg.LineCurve(p3(a), p3(b)))
+            continue
+        # tangent à la droite voisine quand le tracé l'était
+        t = []
+        for i, voisin in ((a, (a - 1) % n), (b % n, b % n)):
+            u = U[voisin]
+            t.append(rg.Vector3d(u[0], u[1], 0.0) if G[voisin] == "d" and abs(T[i]) < CI.COIN else rg.Vector3d.Unset)
+        bouts.append(rg.Curve.CreateInterpolatedCurve([p3(i) for i in range(a, b + 1)], 3, rg.CurveKnotStyle.Chord, t[0], t[1]))
+    if None in bouts:
+        return None
+    j = rg.Curve.JoinCurves(bouts, 1e-5)
+    return j[0] if j is not None and len(j) == 1 and j[0].IsClosed else None
+
+
+def _cles_ilot(I):
+    """Clé de pose de chaque pièce de l'îlot ; une pièce d'angle va avec sa voisine."""
+    cles, k = [], None
+    premier = next((i for i, p in enumerate(I["pieces"]) if p["genre"] != "angle"), 0)
+    for i, p in enumerate(I["pieces"]):
+        if p["genre"] != "angle" or k is None:
+            k = max(i, premier)
+        cles.append(("i", k))
+    return cles
+
+
+def _construire_ilot(values, out):
+    """Îlot d'après une courbe quelconque (cuisine_ilot) : une pièce par meuble, puis le plan de travail avec ses appareils."""
+    try:
+        I, r = CI.de_valeurs(values)
+    except CI.Refus as ex:                 # la raison est dans la fenêtre (outils_habillage.ilot) et à la pose (refus_ilot)
+        print(u"Curiosity : îlot impossible : %s." % ex)
+        return out
+    pose = _Pose(sc.doc, out, dict(values, facades=values.get("facades") if (values.get("facades") or CF.ORIGINE) != CF.ORIGINE else "lisse"))
+    pose.r = r
+    for p, cle in zip(I["pieces"], _cles_ilot(I)):
+        out.cle = cle
+        if cle not in out.reperes or p["genre"] != "angle":
+            out.reperes[cle] = (p["o"], p["d"], 0.0)
+        pose.lot(p["lot"], p["o"], p["d"], 0.0)
+    out.cle = ("plan",)
+    out.reperes[out.cle] = ((0.0, 0.0), (1.0, 0.0), 0.0)
+    for lot, o, d in I["appareils"]:
+        pose.lot(lot, o, d, 0.0)
+    trous = [rg.PolylineCurve([rg.Point3d(x, y, 0.0) for x, y in list(t) + [t[0]]]) for t in I["trous"]]
+    bord = _bord_lisse(I["contour"], I["genres"])
+    plan = (_dalle(bord, trous, r["H"], r["ep"]) if bord is not None else None) or _dalle(I["contour"], trous, r["H"], r["ep"])
+    for g in plan:
+        out.append((g, pose.couleurs["plan"], "plan"))
+    return out
+
+
 def _construire(values):
     """Éléments de la cuisine ; la sortie garde, pour chacun, la pièce à laquelle il appartient
     (out.cles) et le repère de chaque pièce (out.reperes : clé -> (origine, direction) en m)."""
     out = _Sortie()
     out.reperes = {}
+    if CF.est_libre(values):
+        return _construire_ilot(values, out)
     pts, z = trace(values)
     if len(pts) < 2:
         return out
@@ -1041,7 +1112,7 @@ def _tabs():
             core.avance(P("profondeur_hauts", u"Profondeur des meubles hauts", "length", 0.35, 0.2, 0.6)),
         ]),
         (u"Îlot", [
-            P("ilot", u"Îlot : linéaire libre, sans mur (sur une ligne droite)", "bool", 0),
+            P("ilot", u"Îlot droit : linéaire sans mur (autre forme : « Îlot de cuisine » dans le sélecteur)", "bool", 0),
             P("sur_ilot", u"Sur l'îlot", "choice", "plaques",
               options=[("plaques", u"Plaques de cuisson"), ("evier", u"Évier"), ("aucun", u"Rien")]),
             P("dos", u"Dos de l'îlot", "choice", "facade", options=list(CF.DOS)),
@@ -1093,6 +1164,31 @@ def _tabs():
     ]
 
 
+def _tabs_ilot():
+    """Réglages d'un îlot d'après une courbe : ceux de la cuisine qui y ont un sens, et les siens."""
+    garder = {u"Façades": ("facades", "prise", "decoupe", "teinte_facades", "fil_facades", "teinte_prises", "hauteur_plinthe"),
+              u"Électroménager": ("hotte_ilot", "matiere_hotte", "hauteur_hotte", "largeur_hotte", "plafond"),
+              "Plan de travail": ("teinte_plan", "epaisseur", "debord"), "Dimensions": ("hauteur_bas", "profondeur")}
+    d = dict((t, [p for p in ps if p.name in garder[t]]) for t, ps in _tabs() if t in garder)
+    for p in d[u"Façades"]:
+        if p.name == "facades":
+            p.options = list(CF.FACADES)
+    for p in d["Dimensions"]:
+        if p.name == "hauteur_bas":
+            p.label = u"Hauteur sous le plan de travail"
+    return [
+        (u"Îlot", [
+            P("largeur_ilot", u"Largeur de l'îlot (la courbe ouverte est son axe)", "length", 1.0, CI.LARGE_MINI, 2.5),
+            P("cote", u"Devant de l'îlot", "choice", "droite", options=[("droite", u"D'un côté"), ("gauche", u"De l'autre")]),
+            P("rangements", u"Meubles", "choice", "tous", options=list(CI.RANGEMENTS)),
+            P("repas", u"Côté repas", "choice", "derriere", options=list(CI.REPAS)),
+            P("assises", u"Débord du plan pour s'asseoir", "length", 0.3, 0.0, 0.6),
+            P("sur_ilot", u"Sur l'îlot", "choice", "plaques", options=list(CI.SUR)),
+        ]),
+        (u"Façades", d[u"Façades"]), ("Plan de travail", d["Plan de travail"]), (u"Électroménager", d[u"Électroménager"]),
+        ("Dimensions", d["Dimensions"])]
+
+
 def _general():
     return [
         plan_cuisine("modules", u"Plan du linéaire"),
@@ -1121,6 +1217,12 @@ def apres_options(values, doc):
 
 
 def spec(preset=None):
+    if preset == ILOT:
+        return {
+            "id": ID, "name": u"Îlot de cuisine", "dialog_title": u"Options de l'îlot", "general": [], "tabs": _tabs_ilot(), "preset": ILOT,
+            "constrain": constrain, "build": build, "creer": creer, "roles": (), "apres_options": lambda values, doc: values,
+            "habillage": lambda s: outils_habillage.ilot(s),
+            "meta": {"source": u"Meubles, façades et appareils dessinés par Curiosity", "licence": u"Curiosity"}}
     tabs = _tabs()
     general = _general()
     if preset == "Sans hauts":
@@ -1141,9 +1243,12 @@ def spec(preset=None):
 # ----------------------------------------------------------------------------
 # Sélecteur et pose
 # ----------------------------------------------------------------------------
+ILOT = u"Îlot"
+
+
 def familles():
     d = gdl_lib.dossier_piece("Meuble bas bloc 27")
-    fam = [(nom, PREFIX + nom, d, "Essentiel", "Curiosity") for nom in (u"Complète", u"Sans hauts")]
+    fam = [(nom, PREFIX + nom, d, "Essentiel", "Curiosity") for nom in (u"Complète", u"Sans hauts", ILOT)]
     return {CATEGORIE: {u"Cuisine sur un tracé": fam}}
 
 
@@ -1158,7 +1263,8 @@ def _spec_preset(choix):
 PIECE_ID = "CUISINE_PIECE"           # GDL_ID d'une pièce de cuisine (module, coin, plan de travail)
 T_CUISINE = "Curiosity cuisine"      # identifiant de la cuisine (commun à ses pièces)
 T_COURBE = "Curiosity courbe"        # id de la courbe d'origine (régénération future)
-T_CLE = "Curiosity position"         # m:<tronçon>:<rang>, c:<coin>, plan
+T_CLE = "Curiosity position"         # m:<tronçon>:<rang>, c:<coin>, i:<rang> (îlot), plan
+T_PLACE = "Curiosity place"          # îlot : place de la pièce à la pose (x, y, z en unités du document, cosinus et sinus)
 T_ORIGINE = "Curiosity origine"      # premier sommet du tracé (unités du document)
 STICKY_COURBE = "Curiosity cuisine courbe"
 
@@ -1171,12 +1277,20 @@ def _cle_de(txt):
     parts = (txt or "").split(":")
     if parts[0] == "m" and len(parts) == 3:
         return ("m", int(parts[1]), int(parts[2]))
-    if parts[0] == "c" and len(parts) == 2:
-        return ("c", int(parts[1]))
+    if parts[0] in ("c", "i") and len(parts) == 2:
+        return (parts[0], int(parts[1]))
     return ("plan",)
 
 
 def _libelle_piece(values, cle):
+    if CF.est_libre(values):
+        if cle[0] != "i":
+            return u"Plan de travail de l'îlot"
+        try:
+            p = CI.de_valeurs(values)[0]["pieces"][cle[1]]
+        except (CI.Refus, IndexError):
+            return u"Îlot"
+        return u"%s %g cm" % ({"meuble": u"Meuble bas", "panneau": u"Panneau"}.get(p["genre"], u"Pièce pleine"), round((p["s1"] - p["s0"]) * 100, 1))
     d = values.get("modules") or {}
     if cle[0] == "m":
         try:
@@ -1216,7 +1330,57 @@ def refus_courbe(crv, doc):
     return None
 
 
-def _courbe_choisie(doc):
+def forme_de(crv, doc):
+    """(forme pour cuisine_ilot, origine en unités du document) d'une courbe ; lève CI.Refus. Les droites restent des droites,
+    les courbes deviennent des points serrés, coupées à leurs angles."""
+    if not isinstance(crv, rg.Curve):
+        raise CI.Refus(u"l'objet choisi n'est pas une courbe")
+    k, tol = core.unit_factor(doc), doc.ModelAbsoluteTolerance
+    bb = crv.GetBoundingBox(True)
+    if bb.Max.Z - bb.Min.Z > 0.005 * k:
+        raise CI.Refus(u"la courbe doit être à plat, à hauteur constante")
+    o = crv.PointAtStart
+    ferme = crv.IsClosed or crv.PointAtStart.DistanceTo(crv.PointAtEnd) < 0.001 * k
+    ici = lambda p: (round((p.X - o.X) / k, 6), round((p.Y - o.Y) / k, 6))
+    parts = list(crv.DuplicateSegments() or []) or [crv]
+    morceaux = []
+    for c in parts:
+        t0, t1 = c.Domain.T0, c.Domain.T1
+        bornes = [t0]
+        while len(bornes) < 200:           # angles vifs au milieu d'une courbe d'un seul tenant
+            ok, t = c.GetNextDiscontinuity(rg.Continuity.G1_locus_continuous, bornes[-1], t1)
+            if not ok or not bornes[-1] < t < t1:
+                break
+            bornes.append(t)
+        bornes.append(t1)
+        for a, b in zip(bornes, bornes[1:]):
+            s = c.Trim(a, b) if len(bornes) > 2 else c
+            if s is None:
+                continue
+            brut = [s.PointAt(s.Domain.ParameterAt(i / 64.0)) for i in range(65)]
+            longueur = sum(p.DistanceTo(q) for p, q in zip(brut, brut[1:])) / k
+            if longueur < 1e-4:
+                continue
+            if s.IsLinear(max(tol, 1e-4 * k)):
+                morceaux.append(["d", [ici(s.PointAtStart), ici(s.PointAtEnd)]])
+                continue
+            n = int(min(3000, max(240, 24 * s.SpanCount, longueur / 0.004)))
+            morceaux.append(["c", CI.alleger([ici(s.PointAt(s.Domain.ParameterAt(i / float(n)))) for i in range(n + 1)])])
+    if ferme and morceaux:                 # refermé exactement
+        morceaux[-1][1][-1] = morceaux[0][1][0]
+    return {"ferme": int(bool(ferme)), "morceaux": [[g, [list(p) for p in P]] for g, P in morceaux]}, o
+
+
+def refus_ilot(crv, doc, values=None):
+    """Raison pour laquelle cette courbe ne peut pas porter un îlot (None : elle convient)."""
+    try:
+        CI.de_valeurs(dict(values or core.defaults_of(_tabs_ilot(), []), contour=forme_de(crv, doc)[0]))
+    except CI.Refus as ex:
+        return u"%s" % ex
+    return None
+
+
+def _courbe_choisie(doc, invite=None):
     """Courbe déjà sélectionnée (ou retenue par la commande avant le sélecteur), sinon demandée."""
     import System as _S
     cid = sc.sticky.get(STICKY_COURBE)
@@ -1226,7 +1390,7 @@ def _courbe_choisie(doc):
     sel = [o for o in (rs.SelectedObjects() or []) if rs.IsCurve(o)]
     if sel:
         return sel[0]
-    return rs.GetObject(u"Tracé de la cuisine : la ligne du mur, contre laquelle se posent les meubles",
+    return rs.GetObject(invite or u"Tracé de la cuisine : la ligne du mur, contre laquelle se posent les meubles",
                         rs.filter.curve, preselect=True)
 
 
@@ -1301,6 +1465,9 @@ T_BRANCHE = "curiosity_branche"      # sur un morceau de plan en bois, le temps 
 def _image_du_plan(values):
     """Repères de l'image du plan de travail, dans celui de sa pièce (premier sommet du tracé, premier segment en X) : un
     par mur, puis celui d'un plan d'un seul morceau."""
+    if CF.est_libre(values):
+        I, r = CI.de_valeurs(values)
+        return [CI.repere_image(I)], r["H"] + r["ep"]
     pts, _z = trace(values)
     d = C.segments(pts)[0][3]
     axes = [CF.repere_plan(pts, i)[1] for i in list(range(len(pts) - 1)) + [None]]
@@ -1308,10 +1475,21 @@ def _image_du_plan(values):
     return [((0.0, 0.0), (x * d[0] + y * d[1], y * d[0] - x * d[1])) for x, y in axes], r["H"] + r["ep"]
 
 
-def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):
+def _mouvement(o):
+    """Déplacement d'une pièce d'îlot depuis sa pose (copie, objet déplacé ou tourné à la main) ; identité par défaut."""
+    t = o.Attributes.GetUserString(T_PLACE)
+    if not t:
+        return rg.Transform.Identity
+    x, y, z, c, s = [float(q) for q in t.split(",")]
+    pose = rg.Transform.Multiply(rg.Transform.Translation(x, y, z), rg.Transform.Rotation(math.atan2(s, c), rg.Vector3d.ZAxis, rg.Point3d.Origin))
+    return rg.Transform.Multiply(o.InstanceXform, pose.TryGetInverse()[1])
+
+
+def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouvement=None):
     """Pose la cuisine en pièces (une instance par module, coin et plan de travail). origine : premier
-    sommet du tracé, unités du document. Renvoie {clé: id}."""
+    sommet du tracé, unités du document. mouvement : îlot déplacé depuis sa courbe. Renvoie {clé: id}."""
     import json
+    libre = CF.est_libre(values)
     k = core.unit_factor(doc)
     ids = {}
     vtxt = json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON)
@@ -1333,6 +1511,12 @@ def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):
         a.SetUserString(T_COURBE, str(courbe_id or ""))
         a.SetUserString(T_CLE, _cle_txt(cle))
         a.SetUserString(T_ORIGINE, "%r,%r,%r" % tuple(origine))
+        if libre:
+            a.SetUserString(T_PLACE, "%r,%r,%r,%r,%r" % (xf[0, 3], xf[1, 3], xf[2, 3], xf[0, 0], xf[1, 0]))
+            if cle == ("plan",) and courbe_id:         # le plan porte le lien : un seul rappel par îlot
+                gdl_lien.lier(doc, a, System.Guid(str(courbe_id)))
+            if mouvement is not None:
+                xf = rg.Transform.Multiply(mouvement, xf)
         ids[cle] = doc.Objects.AddInstanceObject(idx, xf, a)
     return ids
 
@@ -1342,14 +1526,40 @@ def pieces_de(doc, cuisine_id):
             and o.Attributes.GetUserString(core.USER_ID) == PIECE_ID]
 
 
-def regenerer(doc, cuisine_id, values, cle_a_selectionner=None):
+def ensemble(doc, obj):
+    """Pièces du même exemplaire que obj : un îlot copié garde l'identifiant de l'original, pas sa place."""
+    ps = pieces_de(doc, obj.Attributes.GetUserString(T_CUISINE))
+    if not obj.Attributes.GetUserString(T_PLACE):
+        return ps
+    m, eps = _mouvement(obj), 0.001 * core.unit_factor(doc)
+
+    def pareil(o):
+        q = _mouvement(o)
+        return all(abs(q[i, j] - m[i, j]) < (eps if j == 3 else 1e-5) for i in range(3) for j in range(4))
+    return [o for o in ps if pareil(o)] or [obj]
+
+
+def regenerer_lien(doc, obj, crv):
+    """Îlot refait d'après sa courbe modifiée (appelé par gdl_lien) : (True, id) ou (False, raison)."""
+    values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    try:
+        values["contour"], o = forme_de(crv, doc)
+        CI.de_valeurs(values)              # rien n'est effacé si la nouvelle forme est refusée
+    except CI.Refus as ex:
+        return False, u"%s" % ex
+    return True, regenerer(doc, obj.Attributes.GetUserString(T_CUISINE), values, ("plan",), ensemble(doc, obj), (o.X, o.Y, o.Z))
+
+
+def regenerer(doc, cuisine_id, values, cle_a_selectionner=None, anciens=None, origine=None):
     """Remplace toutes les pièces de la cuisine par celles de `values` (même origine, même courbe,
-    même calque). Renvoie l'id de la pièce `cle_a_selectionner` (ou None)."""
-    anciens = pieces_de(doc, cuisine_id)
+    même calque). Renvoie l'id de la pièce `cle_a_selectionner` (ou None). anciens : les pièces à remplacer (sinon toutes) ;
+    origine : nouveau départ de la courbe."""
+    anciens = anciens or pieces_de(doc, cuisine_id)
     if not anciens:
         return None
     a0 = anciens[0].Attributes
-    origine = [float(x) for x in a0.GetUserString(T_ORIGINE).split(",")]
+    origine = origine or [float(x) for x in a0.GetUserString(T_ORIGINE).split(",")]
+    mouvement = _mouvement(anciens[0]) if a0.GetUserString(T_PLACE) else None
     courbe = a0.GetUserString(T_COURBE)
     calque = a0.LayerIndex
     defs = set()
@@ -1358,7 +1568,7 @@ def regenerer(doc, cuisine_id, values, cle_a_selectionner=None):
         doc.Objects.Delete(o, True)
     for i in defs:
         core.effacer_bloc(doc, doc.InstanceDefinitions[i])
-    ids = poser_pieces(doc, values, origine, cuisine_id, courbe, calque)
+    ids = poser_pieces(doc, values, origine, cuisine_id, courbe, calque, mouvement)
     doc.Views.Redraw()
     return ids.get(cle_a_selectionner) if cle_a_selectionner else None
 
@@ -1388,6 +1598,8 @@ def creer(spec_, cid=None, values=None):
     s'ouvre ensuite en sélectionnant le plan de travail puis Curiosity."""
     import time, uuid
     doc = sc.doc
+    if spec_.get("preset") == ILOT:
+        return _creer_ilot(spec_, cid, values)
     cid = cid or _courbe_choisie(doc)
     if not cid:
         return None
@@ -1415,6 +1627,32 @@ def creer(spec_, cid=None, values=None):
     return ids.get(("plan",))
 
 
+def _creer_ilot(spec_, cid=None, values=None):
+    """Îlot posé d'après une courbe : fermée, c'est le bord du plan de travail ; ouverte, c'est l'axe."""
+    import time, uuid
+    doc = sc.doc
+    cid = cid or _courbe_choisie(doc, u"Courbe de l'îlot : fermée, le bord du plan de travail ; ouverte, son axe")
+    if not cid:
+        return None
+    obj = doc.Objects.FindId(cid)
+    t0 = time.time()
+    values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    try:
+        values["contour"], o = forme_de(obj.Geometry if obj is not None else None, doc)
+        values = constrain(values)
+        I, _r = CI.de_valeurs(values)
+    except CI.Refus as ex:
+        print(u"Curiosity : îlot impossible : %s." % ex)
+        rs.MessageBox(u"Îlot impossible : %s." % ex, 0, u"Curiosity")
+        return None
+    ids = poser_pieces(doc, values, (o.X, o.Y, o.Z), uuid.uuid4(), cid, doc.Layers.CurrentLayerIndex)
+    doc.Views.Redraw()
+    print(u"Îlot posé : %s, en %.1f s. Il suit sa courbe ; pour le régler, sélectionnez-le puis lancez Curiosity." % (CI.resume(I), time.time() - t0))
+    for a in I["avis"]:
+        print(u"Curiosity : %s." % a)
+    return ids.get(("plan",))
+
+
 def _resume(values, n, duree):
     d = values["modules"]
     nmod = sum(len(t) for t in d["troncons"]) + sum(1 for c in d["coins"] if c.get("type") in ("angle", "transition"))
@@ -1438,6 +1676,8 @@ def _resume(values, n, duree):
 # -- remplacement d'un module sélectionné ---------------------------------------------------------
 def choix_pour(values, cle):
     """Remplaçants proposés pour la pièce : [(libellé, fonction(values) -> values)]."""
+    if CF.est_libre(values):
+        return []
     d = values["modules"]
     out = []
     if cle[0] == "m":
@@ -1558,9 +1798,11 @@ def changer(oid, choisir_type=None):
     if not rep:
         return None
     if rep == REGLAGES:
-        values.setdefault("angles", "meuble")      # cuisine d'avant l'angle de transition : ses coins restent
-        values.setdefault("facades", CF.ORIGINE)   # cuisine d'avant la 0.5.3 : ses façades restent tant qu'on n'en choisit pas d'autres
-        spec_ = spec()
+        libre = CF.est_libre(values)
+        if not libre:
+            values.setdefault("angles", "meuble")      # cuisine d'avant l'angle de transition : ses coins restent
+            values.setdefault("facades", CF.ORIGINE)   # cuisine d'avant la 0.5.3 : ses façades restent tant qu'on n'en choisit pas d'autres
+        spec_ = spec(ILOT if libre else None)
         spec_, v, remplacee = core.options_ou_type(spec_, values, doc, choisir_type)
         if v is None:
             return remplacee
@@ -1568,10 +1810,19 @@ def changer(oid, choisir_type=None):
         if v is None:
             return None
         v = constrain(v)
+        if libre:
+            try:
+                CI.de_valeurs(v)
+            except CI.Refus as ex:         # l'îlot posé reste tel quel
+                rs.MessageBox(u"Îlot impossible avec ces réglages : %s." % ex, 0, u"Curiosity")
+                return None
     else:
         v = appliquer(values, choix[libelles.index(rep)][1])
     cle = cle_choisie(v, cle)
-    nid = regenerer(doc, cid, v, cle)
+    nid = regenerer(doc, cid, v, cle, ensemble(doc, o))
+    if nid is None and cle != ("plan",):   # îlot : le découpage a changé, la pièce choisie n'existe plus
+        restes = pieces_de(doc, cid)
+        nid = restes[0].Id if restes else None
     if nid:
         rs.SelectObject(nid)
     print(u"Cuisine : %s -> %s." % (titre, rep))
