@@ -105,8 +105,8 @@ def balayer(profil, chemin):
             b.Append(rg.NurbsSurface.CreateFromCorners(A[k - 1], A[k], B[k], B[k - 1]).ToBrep())
     if not SOUDER:
         return [b]
-    b.JoinNakedEdges(gdl_scene.TOL)
-    return [gdl_scene._cap(b)]
+    # JoinNakedEdges laisse ici des bords ouverts, en nombre variable d'un lancement à l'autre ; le bouchage les doublait de pans
+    return [gdl_scene._cap(j) for j in rg.Brep.JoinBreps([b.Faces[i].DuplicateFace(False) for i in range(b.Faces.Count)], gdl_scene.TOL)]
 
 
 def index_pret():

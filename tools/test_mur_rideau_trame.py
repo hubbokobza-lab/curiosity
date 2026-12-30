@@ -88,6 +88,7 @@ def cas():
     L.append({"nom": "onde_uv plein", "surface": "onde_uv", "reglages": dict(H, panneau_src="plein")})
     for n, r in (("garde-corps", {}), ("garde-corps sans matiere", {"vitrage": ""})):
         L.append({"nom": n, "outil": "garde-corps:Panneaux", "surface": "droite", "reglages": r})
+    L.append({"nom": "garde-corps en facettes", "outil": "garde-corps:Barreaux", "surface": "arc", "reglages": {"sur_courbe": "facettes"}})
     return L
 
 
@@ -212,6 +213,10 @@ def juger(L, r):
         verifie(mats("plan laque libre", cadres) == set([u"Curiosity - Laque 3C5A78"]), "couleur libre", mats("plan laque libre", cadres))
     if bon("plan sans matiere"):
         verifie(mats("plan sans matiere", cadres + ("panneau",)) == set([""]), "sans matière : la couleur d'objet seule", mats("plan sans matiere", cadres + ("panneau",)))
+    if bon("garde-corps en facettes"):
+        (n, neuf), (_n, ancien) = r["garde-corps en facettes"]["aplomb"]
+        verifie(n > 20 and neuf < 0.03, "garde-corps en facettes : barreaux à l'aplomb de la main courante", (n, neuf))
+        verifie(ancien > 0.05, "garde-corps posé avant la 0.5.2 : sa main courante ne bouge pas", ancien)
     if bon("garde-corps") and bon("garde-corps sans matiere"):
         m = r["garde-corps"]["pieces"][0]["mats"]
         verre = [q for q in m if q[3] == u"Curiosity - Vitrage clair"]

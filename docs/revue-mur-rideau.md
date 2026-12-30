@@ -227,6 +227,20 @@ Vérifié hors Rhino par `tools/test_mur_rideau_trame.py` : plan, onde en u, ond
 ### Panneau plein et boiseries
 
 - **Panneau plein** (`PLEIN`) : la bibliothèque n'en a pas. Curiosity dessine la plaque (`_plaque`), en bloc sur un mur plan, en volume suivi (`mur_rideau_surface.panneau`, décalé par `milieu`) sur une surface courbe. Face au nu du verre moins le retrait, et toujours 3 mm derrière la face des cadres.
-- **« Panneau Boîte MR 27 »** est une vitrine de 60 cm (`panelDepth`). Il servait de panneau aux boiseries depuis leur création ; leur vignette le montre et reste à refaire dans Rhino (`rhino/vignettes/mur_rideau_boiseries.jpg`).
+- **« Panneau Boîte MR 27 »** est une vitrine de 60 cm (`panelDepth`). Il servait de panneau aux boiseries depuis leur création ; leur vignette a été refaite dans Rhino le 30/12 (posée telle quelle : mise à plat, elle perdait le sens du fil).
 - **Traits noirs des boiseries** dans les rendus du 30/12 : l'ombre des 3 cm laissés entre deux coffres. Ce n'était pas un joint voulu.
 - **Coins noirs** dans les mêmes rendus : le banc hors Rhino ne fait pas les coupes d'onglet, les deux cadres s'y recouvraient. Les vues prises dans Rhino montrent des angles nets. Le banc relève maintenant les plans de coupe demandés (`coupes`) ; l'essai vérifie que les deux cadres d'un angle ont le même, et les rendus les appliquent.
+
+### Passage dans Rhino 9.2 (Mac, Python 3), 30/12/2026
+
+Pose par `curiosity.poser` dans un document neuf ; captures en Ombré et en Rendu. Aucun solide ouvert ni invalide, aucune face sans maillage.
+
+| Cas (6 x 3 m) | Pose |
+|---|---|
+| Plat : témoin, décalages u, v, u et v, damier, trois types | 0,11 à 0,31 s |
+| Plat, rythme aléatoire (24 panneaux) | 0,52 s |
+| Boiseries : joint creux, à cadres, sur onde | 0,24 à 0,36 s |
+| Surface ondulée en u et v : témoin, décalée, panneaux pleins | 0,91 à 1,09 s |
+| Garde-corps sur courbe ouverte | 0,05 à 0,36 s |
+
+Vu : angles nets, panneau plein dans la trame, joint creux, fil du bois vertical. Non vu : fenêtre d'options (bouton « Un autre tirage »), Rhino 7 et 8, Windows.

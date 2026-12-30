@@ -52,7 +52,7 @@ CATEGORIE = "Garde-corps"
 #     propre aux pièces (maillage_leger).
 # 7 : main courante et lisses rondes sur une ligne brisée : un cylindre par tronçon, coupé d'onglet.
 # 8 : dernier poteau toujours au bout du tracé (gdl_repartition.le_long) ; un objet refermé est refait quand on le valide.
-VERSION = "8"
+VERSION = "9"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -822,6 +822,13 @@ def _build(values, pts, tr):
         pose.poser(nom, src_, rg.Transform.Multiply(R.repere(a3, v), pente),
                    bloc=_bloc_lisse(Lh, nom == "main courante"))
 
+    # Facettes : lisses et main courante vont droit d'un poteau à l'autre, comme les panneaux et les barreaux. Un garde-corps posé
+    # avant la 0.5.2 (sans « courbe_exacte ») garde les siennes, qui suivaient le découpage de la courbe.
+    ligne = pts
+    if tr is None and "courbe_exacte" in values and len(posts) > (2 if _ferme(pts) else 1):
+        droites = _travees(pts, posts)
+        ligne = [droites[0][0]] + [b for _a, b in droites]
+
     def lisse(source, z, kind, nom):
         if variable and nom == "main courante":  # hauteur modulée : la main courante suit les poteaux
             q = [(p.X, p.Y, p.Z + h_poteaux[(round(p.X, 6), round(p.Y, 6))]) for p, _d in posts]
@@ -850,7 +857,7 @@ def _build(values, pts, tr):
                     rates.append("%s" % ex)
             if R.nature(source)[1] not in COMPOSANTS:      # autre objet : il ne lit pas la ligne, il reste à son origine
                 monte = rg.Transform.Identity
-            q = [(p.X, p.Y, p.Z) for p in pts]
+            q = [(p.X, p.Y, p.Z) for p in ligne]
             pose.poser(nom, source, monte, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
@@ -862,7 +869,7 @@ def _build(values, pts, tr):
                         bloc=_bloc_lisse(f.longueur, nom == "main courante"), cintrage=f)):
                     lisse_bloc(source, nom, t.a + dz, t.b + dz)
             return
-        for a, b in zip(pts, pts[1:]):
+        for a, b in zip(ligne, ligne[1:]):
             lisse_bloc(source, nom, a + dz, b + dz)
 
     src_mc = source(values, "main_courante")
