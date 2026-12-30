@@ -13,7 +13,9 @@ Rangs. Un rang est une courbe à distance constante de la scène, mesurée face 
              placé dans l'axe, à « rayon » derrière elle ;
   parallele  parallèle à la ligne de scène elle-même, prolongée droit à ses deux bouts.
 Une allée centrale est une bande droite, perpendiculaire aux rangs : elle garde sa largeur d'un bout à l'autre.
-Un siège est ôté s'il sort de la salle, touche un poteau, mord sur une allée ou s'approche de la scène de moins que le recul."""
+Un siège est ôté s'il sort de la salle, touche un poteau, mord sur une allée ou s'approche de la scène de moins que le recul. Un morceau
+de rang plus court que « par_morceau » est ôté en entier : pas de chaise seule au bout d'un rang.
+Une place PMR donne sur une allée, ou sur un passage libre d'au moins PASSAGE qui rejoint l'allée (_Reseau) ; sinon c'est signalé."""
 from __future__ import division, print_function, absolute_import
 import math
 
@@ -24,7 +26,7 @@ PMR_NOMBRE = [("texte", "D'après le nombre de places"), ("choisi", "Choisi")]
 PMR_PLACE = [("allees", "En bout de rang, au bord des allées"), ("devant", "Au premier rang"), ("fond", "Au dernier rang"),
              ("transversale", "Le long de l'allée transversale")]
 DEFAUT = {"forme": "droit", "recul": 2.0, "rayon": 8.0, "retourner": 0, "largeur": 0.5, "profondeur": 0.55, "entraxe": 0.55, "entre_rangs": 0.95,
-          "nb_rangs": 0, "par_rang": 0, "quinconce": 0, "centrales": 1, "centrale": 1.4, "laterales": "deux", "laterale": 1.4,
+          "nb_rangs": 0, "par_rang": 0, "par_morceau": 3, "quinconce": 0, "centrales": 1, "centrale": 1.4, "laterales": "deux", "laterale": 1.4,
           "transversales": 0, "transversale": 1.4, "fond": 1.4, "pmr_nombre": "texte", "nb_pmr": 2, "pmr_place": "allees",
           "pmr_largeur": 0.8, "pmr_profondeur": 1.3}
 
@@ -365,7 +367,33 @@ def _remplir(rg, d, r, sal, allees, v):
             out.append((s, re_, k))
     if v["par_rang"] > 0:
         out = sorted(out, key=lambda x: abs(x[0]))[:v["par_rang"]]
-    return li, sorted(out, key=lambda x: x[0])
+    return li, _sans_isoles(sorted(out, key=lambda x: x[0]), v)
+
+
+def _sans_isoles(rang, v):
+    """Les sièges d'un rang, triés [(s, Rect, bloc)], sans les morceaux trop courts. Un morceau s'arrête à une allée ou au vide d'un siège."""
+    mini = min(v["par_morceau"], v["par_rang"] or v["par_morceau"])
+    if mini < 2:
+        return rang
+    vide = 2.0 * max(v["entraxe"], v["largeur"]) - 0.01
+    out, cours = [], []
+    for x in rang + [None]:
+        if cours and (x is None or x[2] != cours[-1][2] or x[0] - cours[-1][0] > vide):
+            out += cours if len(cours) >= mini else []
+            cours = []
+        cours.append(x)
+    return out
+
+
+def _nettoyer(sieges, v):
+    """De même, pour les sièges de plusieurs rangs, donnés dans l'ordre des rangs."""
+    rangs, out = {}, []
+    for s in sieges:
+        rangs.setdefault(s["rang"], []).append(s)
+    for r in sorted(rangs):
+        garde = set(id(x[1]) for x in _sans_isoles([(s["s"], s["r"], s["bloc"]) for s in rangs[r]], v))
+        out += [s for s in rangs[r] if id(s["r"]) in garde]
+    return out
 
 
 def _ecarter(bloc, li, w, h, allees, largeur):
@@ -415,7 +443,7 @@ def _regles(reglages):
         v[k] = max(0.0, float(v[k]))
     for k in ("largeur", "profondeur", "entraxe", "entre_rangs", "rayon", "pmr_largeur", "pmr_profondeur"):
         v[k] = max(0.05, float(v[k]))
-    for k in ("nb_rangs", "par_rang", "centrales", "transversales", "nb_pmr"):
+    for k in ("nb_rangs", "par_rang", "par_morceau", "centrales", "transversales", "nb_pmr"):
         v[k] = max(0, int(v[k]))
     v["entre_rangs"] = max(v["entre_rangs"], v["profondeur"] + 0.01)
     return v
@@ -466,6 +494,7 @@ def calculer(salle, poteaux, scene, reglages=None):
             grille.setdefault(c, []).append(re_)
             sieges.append({"r": re_, "rang": r, "bloc": k, "s": s})
     bandes = [b for i, b in enumerate(bandes) if sorted(_coupures(n, v["transversales"]))[i] < plein - 1]
+    sieges = _nettoyer(sieges, v)
     sieges, pmr = _placer_pmr(sieges, rg, sal, allees, bandes, [l for l, _q in rangs[:plein]], v)
     return _rendre(sieges, pmr, rg, sal, allees, bandes, v, (o, u, w), S, [r for r in sorted(_coupures(n, v["transversales"])) if r < plein - 1])
 
@@ -507,32 +536,167 @@ def sal_largeur(sal):
     return max(abs(p[0]) for p in sal.poly) * 1.6 + 1.0
 
 
+PASSAGE = 0.90      # largeur que suit le contrôle : le moins qu'admette, sur faible longueur, l'art. 2 cité dans REGLES
+
+
+class _Reseau(object):
+    """Le sol où circule un fauteuil roulant : points dont PASSAGE / 2 autour est libre, et qui rejoignent une allée.
+    Trame de points ; lie(p) dit si l'on entre dans l'emplacement p par une de ses faces depuis ce réseau."""
+
+    def __init__(self, sieges, pmr, rg, sal, allees, bandes, v):
+        xs, ys = [p[0] for p in sal.poly], [p[1] for p in sal.poly]
+        self.x0, self.y0 = min(xs), max(min(ys), sal.y0)
+        large, haut = max(xs) - self.x0, max(max(ys) - self.y0, 0.1)
+        self.pas = pas = 0.1 if large * haut < 450 else 0.15
+        self.nx, self.ny = int(large / pas) + 2, int(haut / pas) + 2
+        self.ray = PASSAGE / 2.0 - pas / 2.0         # un passage juste assez large garde ainsi une file de points
+        self.libre = [bytearray(self.nx) for _j in range(self.ny)]
+        for j in range(self.ny):                      # l'intérieur de la salle, ligne par ligne
+            y = self.y0 + j * pas + 1e-7
+            c = sorted((b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] for a, b in sal.bords if (a[1] > y) != (b[1] > y))
+            for g, d in zip(c[::2], c[1::2]):
+                for i in range(max(0, int(math.ceil((g - self.x0) / pas))), min(self.nx, int((d - self.x0) / pas) + 1)):
+                    self.libre[j][i] = 1
+        for a, b in sal.bords + sal.scene + [s for q in sal.poteaux for s in q[1]]:
+            self._trait(a, b)
+        for q, _s, _x, _y in sal.poteaux:
+            for i, j in self._cases([p[0] for p in q], [p[1] for p in q], 0.0):
+                if self.libre[j][i] and dedans(q, self.x0 + i * pas, self.y0 + j * pas):
+                    self.libre[j][i] = 0
+        for r in [s["r"] for s in sieges] + list(pmr):
+            self._rect(r)
+        self._relier(self._departs(rg, sal, allees, bandes, v))
+
+    def _cases(self, xs, ys, r):
+        i0, i1 = int((min(xs) - r - self.x0) / self.pas), int((max(xs) + r - self.x0) / self.pas) + 1
+        j0, j1 = int((min(ys) - r - self.y0) / self.pas), int((max(ys) + r - self.y0) / self.pas) + 1
+        return [(i, j) for j in range(max(0, j0), min(self.ny, j1 + 1)) for i in range(max(0, i0), min(self.nx, i1 + 1))]
+
+    def _trait(self, a, b):
+        n = int(math.hypot(b[0] - a[0], b[1] - a[1]) / 1.0) + 1        # par morceaux : un long mur en biais ne balaie pas toute la salle
+        for m in range(n):
+            p, q = [(a[0] + (b[0] - a[0]) * k / float(n), a[1] + (b[1] - a[1]) * k / float(n)) for k in (m, m + 1)]
+            for i, j in self._cases((p[0], q[0]), (p[1], q[1]), self.ray):
+                if self.libre[j][i] and _dps(self.x0 + i * self.pas, self.y0 + j * self.pas, p, q) < self.ray:
+                    self.libre[j][i] = 0
+
+    def _rect(self, r):
+        w, h, lim = r.w / 2.0, r.h / 2.0, self.ray * self.ray
+        for i, j in self._cases([p[0] for p in r.coins], [p[1] for p in r.coins], self.ray):
+            if self.libre[j][i]:
+                dx, dy = self.x0 + i * self.pas - r.x, self.y0 + j * self.pas - r.y
+                a = max(abs(dx * r.t[0] + dy * r.t[1]) - w, 0.0)
+                b = max(abs(dx * r.n[0] + dy * r.n[1]) - h, 0.0)
+                if a * a + b * b < lim:
+                    self.libre[j][i] = 0
+
+    @staticmethod
+    def _departs(rg, sal, allees, bandes, v):
+        """Points des allées : dans l'axe, transversales et latérales ; le passage du fond seulement s'il n'y a aucune allée."""
+        out, fond, fin = [], [], max(rg.profondeur(p) for p in sal.poly)
+        for a, d in allees:
+            out += [(a[0] + d[0] * (v["recul"] + 0.2 * k), a[1] + d[1] * (v["recul"] + 0.2 * k)) for k in range(int(max(0.0, fin - v["recul"]) / 0.2) + 1)]
+        for m, n in bandes:
+            li = Ligne(rg.ligne((m + n) / 2.0))
+            for k in range(int((li.s[-1] - li.s[0]) / 0.2) + 1):
+                q = li.a(li.s[0] + 0.2 * k)
+                out += [q[0]] if q else []
+        for a, b in sal.bords:
+            l = math.hypot(b[0] - a[0], b[1] - a[1])
+            if l < 1e-6:
+                continue
+            m = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+            gx, gy = [rg.profondeur((m[0] + x, m[1] + y)) - rg.profondeur((m[0] - x, m[1] - y)) for x, y in ((0.01, 0.0), (0.0, 0.01))]
+            g = math.hypot(gx, gy) or 1.0
+            d = sal.degagement(a, b, (gy / g, -gx / g))
+            if d <= 0:
+                continue
+            nx, ny = -(b[1] - a[1]) / l * sal.sens, (b[0] - a[0]) / l * sal.sens
+            u = nx * gy / g - ny * gx / g             # vers le dedans, mesuré le long du rang
+            ou = out if abs(u) > 0.7071 else fond
+            ou += [(a[0] + (b[0] - a[0]) * k * 0.2 / l + nx * d / 2.0, a[1] + (b[1] - a[1]) * k * 0.2 / l + ny * d / 2.0) for k in range(int(l / 0.2) + 1)]
+        return out or fond
+
+    def _relier(self, departs):
+        """Marque 2 le plus grand ensemble de points libres d'un seul tenant qui touche une allée."""
+        vus, mieux = [bytearray(self.nx) for _j in range(self.ny)], []
+        for x, y in departs:
+            i, j = int(round((x - self.x0) / self.pas)), int(round((y - self.y0) / self.pas))
+            for i, j in ((i, j), (i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if not (0 <= i < self.nx and 0 <= j < self.ny) or not self.libre[j][i] or vus[j][i]:
+                    continue
+                vus[j][i] = 1
+                pile, tout = [(i, j)], []
+                while pile:
+                    a, b = pile.pop()
+                    tout.append((a, b))
+                    for c, d in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)):
+                        if 0 <= c < self.nx and 0 <= d < self.ny and self.libre[d][c] and not vus[d][c]:
+                            vus[d][c] = 1
+                            pile.append((c, d))
+                if len(tout) > len(mieux):
+                    mieux = tout
+        for i, j in mieux:
+            self.libre[j][i] = 2
+
+    def lie(self, p):
+        for (dx, dy), demi, (tx, ty), long_ in ((p.t, p.w / 2.0, p.n, p.h), (p.n, p.h / 2.0, p.t, p.w)):
+            for s in (1.0, -1.0):
+                for k in (0.0, -0.25, 0.25):
+                    x = p.x + dx * s * (demi + PASSAGE / 2.0) + tx * k * long_
+                    y = p.y + dy * s * (demi + PASSAGE / 2.0) + ty * k * long_
+                    i, j = int((x - self.x0) / self.pas), int((y - self.y0) / self.pas)
+                    if [1 for a in (i, i + 1) for b in (j, j + 1) if 0 <= a < self.nx and 0 <= b < self.ny and self.libre[b][a] == 2]:
+                        return True
+        return False
+
+
 def _placer_pmr(sieges, rg, sal, allees, bandes, lignes, v):
-    """Remplace des sièges par les emplacements demandés. Rend (sièges restants, emplacements)."""
+    """Remplace des sièges par les emplacements demandés : d'abord au bord des allées, par groupes de deux. Rend (sièges restants, emplacements)."""
     if not sieges or (v["pmr_nombre"] == "choisi" and v["nb_pmr"] <= 0):
         return sieges, []
     cand = _candidats(sieges, rg, sal, allees, bandes, lignes, v)
+    serre = v["pmr_place"] in ("devant", "fond")      # tous dans le même rang : côte à côte plutôt que de le couper en morceaux
+    prof = [s for s in sieges if [1 for c in cand if s["r"].touche(c)]] if serre else []
+    prof = [s for s in sieges if s["rang"] in set(x["rang"] for x in prof)]
 
     def poser(n):
         pris, reste = [], list(cand)
         while reste and len(pris) < n:
-            # un emplacement le plus loin possible de ceux déjà posés ; à égalité, celui qui ôte le moins de sièges
-            def note(c):
-                loin = min([math.hypot(c.x - p.x, c.y - p.y) for p in pris] or [0.0])
-                return (-round(min(loin, 6.0), 1), c.ote, round(abs(c.x), 2), c.x)
+            if serre:
+                perte = lambda c: len(prof) - len(_nettoyer([s for s in prof if not [1 for q in pris + [c] if s["r"].touche(q)]], v))
+                note = lambda c: (c.classe, perte(c), round(abs(c.x), 2), c.x)
+            elif len(pris) % 2:           # le second d'un groupe : près du premier, en ôtant le moins de sièges
+                p = pris[-1]
+                note = lambda c: (c.classe, math.hypot(c.x - p.x, c.y - p.y) > 3.0, c.ote, round(math.hypot(c.x - p.x, c.y - p.y), 2), c.x)
+            else:                       # un groupe nouveau : loin des autres
+                note = lambda c: (c.classe, -round(min(min([math.hypot(c.x - q.x, c.y - q.y) for q in pris] or [0.0]), 6.0), 1), c.ote, round(abs(c.x), 2), c.x)
             c = min(reste, key=note)
             pris.append(c)
             reste = [q for q in reste if q is not c and not q.touche(c)]
-        return [s for s in sieges if not [1 for p in pris if s["r"].touche(p)]], pris
-    if v["pmr_nombre"] == "choisi":
-        return poser(v["nb_pmr"])
-    n = pmr_exigees(len(sieges))
-    gardes, pris = poser(n)
-    while n > 1:           # des sièges sont partis : peut-être moins d'emplacements suffisent-ils
-        g, p = poser(n - 1)
-        if len(p) < pmr_exigees(len(g) + len(p)):
+        return _nettoyer([s for s in sieges if not [1 for p in pris if s["r"].touche(p)]], v), pris
+
+    def compter():
+        if v["pmr_nombre"] == "choisi":
+            return poser(v["nb_pmr"])
+        n = pmr_exigees(len(sieges))
+        gardes, pris = poser(n)
+        while n > 1:           # des sièges sont partis : peut-être moins d'emplacements suffisent-ils
+            g, p = poser(n - 1)
+            if len(p) < pmr_exigees(len(g) + len(p)):
+                break
+            n, gardes, pris = n - 1, g, p
+        return gardes, pris
+    for _tour in range(8):     # un emplacement sans accès passe en dernier choix, et on recommence
+        gardes, pris = compter()
+        res = _Reseau(gardes, pris, rg, sal, allees, bandes, v) if pris else None
+        for p in pris:
+            p.relie = res.lie(p)
+        rates = [p for p in pris if not p.relie and p.classe < 2]
+        if not rates:
             break
-        n, gardes, pris = n - 1, g, p
+        for p in rates:
+            p.classe = 2
     return gardes, pris
 
 
@@ -551,7 +715,9 @@ def _candidats(sieges, rg, sal, allees, bandes, lignes, v):
     else:
         rangs = range(pre, der + 1)
     lateral = [sal.lat[0] > 0, sal.lat[1] > 0]
-    out = []
+    out, par_rang = [], {}
+    for s in sieges:
+        par_rang.setdefault(s["rang"], []).append(s)
     for r in rangs:
         du = [s for s in sieges if s["rang"] == r]
         blocs = sorted(set(s["bloc"] for s in du))
@@ -576,8 +742,14 @@ def _candidats(sieges, rg, sal, allees, bandes, lignes, v):
                     ps = [rg.profondeur(p) for p in c.coins + [(c.x, c.y)]]
                     if [1 for m, n in bandes if min(ps) < n - 1e-3 and max(ps) > m + 1e-3]:
                         continue
-                    c.ote = sum(1 for z in sieges if c.touche(z["r"]))
+                    pris = [z for z in sieges if c.touche(z["r"])]
+                    rs = set(z["rang"] for z in pris)
+                    du_rang = [z for x in rs for z in par_rang[x]]
+                    c.ote = len(du_rang) - len(_nettoyer([z for z in du_rang if z not in pris], v))       # avec les sièges qu'il laisserait isolés
                     c.rang, c.bloc = r, k
+                    borde = v["centrale"] >= PASSAGE and _dans_allee(c, allees, v["centrale"] + 0.02) or \
+                        v["transversale"] >= PASSAGE and [1 for m, n in bandes if abs(min(ps) - n) < 0.06 or abs(max(ps) - m) < 0.06]
+                    c.classe = 0 if borde else 1
                     if meilleur is None or c.ote < meilleur.ote:
                         meilleur = c
                 if meilleur is not None:
@@ -595,7 +767,7 @@ def _rendre(sieges, pmr, rg, sal, allees, bandes, v, repere, scene, devant):
         return dict(k, x=x, y=y, rotation=math.degrees(math.atan2(r.t[1], r.t[0])) + tourne, largeur=r.w, profondeur=r.h,
                     coins=[mon(p) for p in r.coins])
     out = {"sieges": [place(s["r"], rang=s["rang"], bloc=s["bloc"]) for s in sieges],
-           "pmr": [place(p, rang=p.rang, bloc=p.bloc) for p in pmr], "reglages": v, "rangs": len(set(s["rang"] for s in sieges))}
+           "pmr": [place(p, rang=p.rang, bloc=p.bloc, relie=p.relie) for p in pmr], "reglages": v, "rangs": len(set(s["rang"] for s in sieges))}
     fin = max(rg.profondeur(p) for p in sal.poly)
     out["allees"] = [[mon((a[0] + s * d[1] * v["centrale"] / 2.0 + d[0] * l, a[1] - s * d[0] * v["centrale"] / 2.0 + d[1] * l))
                       for s, l in ((1, v["recul"]), (1, fin), (-1, fin), (-1, v["recul"]))] for a, d in allees]
@@ -677,6 +849,10 @@ def constat(plan):
     if p < exige:
         out.append({"champ": "nb_pmr" if v["pmr_nombre"] == "choisi" else "pmr_place", "source": REGLES[0]["source"],
                     "texte": "%d place%s PMR pour %d places : %s%d" % (p, "s" if p > 1 else "", n, "au moins " if n > 1000 else "il en faut ", exige)})
+    seules = len([1 for x in plan["pmr"] if not x["relie"]])
+    if seules:
+        out.append({"champ": "pmr_place", "source": REGLES[1]["source"],
+                    "texte": "%s sans accès : aucun passage libre de 0,90 m n'y mène depuis une allée" % pluriel(seules, "place PMR", "places PMR")})
     etroits = [(nom, l) for nom, l in plan["acces_pmr"] if nom and l < 1.2 - 1e-9]
     for nom, l in etroits:
         out.append({"champ": nom, "source": REGLES[1]["source"],

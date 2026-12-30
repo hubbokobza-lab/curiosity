@@ -172,7 +172,7 @@ def habillage(dernier):
     """dernier : {"plan", "calcul", "msg"} de la dernière construction de l'aperçu."""
     dessin = lambda v, W, Ht: GP.dessiner(dernier.get("plan"), W, Ht)
     onglets = [("Salle", "contour", [("Face à la scène", ["recul", "retourner"]), ("Forme des rangs", ["forme", "rayon"])]),
-               ("Rangs", "repartition", [("", ["entre_rangs", "entraxe", "quinconce"]), ("Limites", ["nb_rangs", "par_rang"])]),
+               ("Rangs", "repartition", [("", ["entre_rangs", "entraxe", "quinconce"]), ("Limites", ["nb_rangs", "par_rang", "par_morceau"])]),
                ("Allées", "trace", [("Dans l'axe", ["centrales", "centrale"]), ("Le long des murs", ["laterales", "laterale", "fond"]),
                                     ("Entre les rangs", ["transversales", "transversale"])]),
                ("Sièges", "meuble", [("", ["siege", "largeur", "profondeur"])]),
@@ -180,11 +180,11 @@ def habillage(dernier):
     return {"onglets": onglets, "lettres": LETTRES, "haut": GP.HAUT, "apres": True, "schemas": dict((t, dessin) for t, _i, _g in onglets),
             "courts": {"recul": "Recul du premier rang", "centrales": "Nombre d'allées", "centrale": "Largeur", "laterales": "Allées",
                        "laterale": "Largeur", "fond": "Passage derrière", "transversales": "Nombre d'allées", "transversale": "Largeur",
-                       "nb_rangs": "Rangs (0 : tous)", "par_rang": "Places par rang (0 : toutes)", "pmr_nombre": "Nombre", "nb_pmr": "Places PMR",
+                       "nb_rangs": "Rangs (0 : tous)", "par_rang": "Places par rang (0 : toutes)", "par_morceau": "Sièges au moins par morceau", "pmr_nombre": "Nombre", "nb_pmr": "Places PMR",
                        "pmr_place": "Position", "pmr_largeur": "Largeur", "pmr_profondeur": "Profondeur"},
             "parties": {"recul": "scene", "retourner": "scene", "centrales": "centrale", "centrale": "centrale", "transversales": "transversale",
                         "transversale": "transversale", "laterales": "emprise", "laterale": "emprise", "fond": "emprise", "entre_rangs": "siege",
-                        "entraxe": "siege", "largeur": "siege", "profondeur": "siege", "siege": "siege", "nb_pmr": "pmr", "pmr_nombre": "pmr",
+                        "entraxe": "siege", "largeur": "siege", "profondeur": "siege", "siege": "siege", "par_morceau": "siege", "nb_pmr": "pmr", "pmr_nombre": "pmr",
                         "pmr_place": "pmr", "pmr_largeur": "pmr", "pmr_profondeur": "pmr", "pmr": "pmr"},
             "volume": dict((n, ("pmr",)) for n in ("pmr_nombre", "nb_pmr", "pmr_place", "pmr_largeur", "pmr_profondeur")),
             "sans_effet": sans_effet, "controle": lambda v: controle(dernier.get("calcul"), dernier.get("msg") or "")}

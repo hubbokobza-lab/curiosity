@@ -382,6 +382,7 @@ def _tabs():
         ("Rangs", [P("entre_rangs", "Entre-rangs, d'axe en axe", L, 0.95, 0.3, 5.0), P("entraxe", "Entraxe des sièges", L, round(l + 0.05, 3), 0.3, 5.0),
                    P("quinconce", "Quinconce : un rang sur deux décalé", "bool", 0),
                    P("nb_rangs", "Nombre de rangs (0 : autant que possible)", "int", 0, 0, 400),
+                   P("par_morceau", "Sièges au moins par morceau de rang", "int", PP.DEFAUT["par_morceau"], 1, 50),
                    P("par_rang", "Places par rang (0 : autant que possible)", "int", 0, 0, 1000)]),
         ("Allées", [P("centrales", "Allées perpendiculaires aux rangs", "int", d["centrales"], 0, 12), P("centrale", "Largeur de ces allées", L, d["centrale"], 0.0, 10.0),
                     P("laterales", "Allées latérales", "choice", d["laterales"], options=list(PP.LATERALES)), P("laterale", "Largeur des allées latérales", L, d["laterale"], 0.0, 10.0),

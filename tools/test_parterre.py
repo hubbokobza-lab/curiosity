@@ -101,6 +101,36 @@ def controler(nom, salle, poteaux, scene, reg):
             for p in bord(x["coins"], 3):
                 d = [min(au_segment(p[0], p[1], a, c) for a, c in zip(l, l[1:])) for l in m]
                 verifier(not (max(d) < v["transversale"] - 0.02), "%s : une place dans une allée transversale" % nom)
+    # morceaux de rang : deux voisins ont leurs milieux à moins de deux entraxes ; aucun morceau sous le minimum
+    mini, pas = min(v["par_morceau"], v["par_rang"] or 99), 2 * max(v["entraxe"], v["largeur"]) - 0.02
+    files = {}
+    for x in pl["sieges"]:
+        files.setdefault((x["rang"], x["bloc"]), []).append(x)
+    for f in files.values():
+        reste = list(f)
+        while reste:
+            m = [reste.pop()]
+            for x in m:
+                pres = [y for y in reste if math.hypot(x["x"] - y["x"], x["y"] - y["y"]) < pas]
+                m += pres
+                reste = [y for y in reste if y not in pres]
+            verifier(len(m) >= mini, "%s : %d siège(s) isolé(s) en (%.1f, %.1f)" % (nom, len(m), m[0]["x"], m[0]["y"]))
+    # une place PMR dite reliée a devant une de ses faces 0,80 m de sol libre ; les autres sont signalées
+    for x in pl["pmr"]:
+        if x["relie"]:
+            c, bon = x["coins"], False
+            for a, b, d in ((c[0], c[1], c[3]), (c[1], c[2], c[0]), (c[2], c[3], c[1]), (c[3], c[0], c[2])):
+                l = math.hypot(d[0] - a[0], d[1] - a[1])
+                hors = [(a[i] - d[i]) / l for i in (0, 1)]
+                m = ((a[0] + b[0]) / 2 + hors[0] * 0.42, (a[1] + b[1]) / 2 + hors[1] * 0.42)
+                cote = ((b[0] - a[0]) / math.hypot(b[0] - a[0], b[1] - a[1]), (b[1] - a[1]) / math.hypot(b[0] - a[0], b[1] - a[1]))
+                for g in (0.0, -0.33, 0.33):
+                    q = (m[0] + cote[0] * g, m[1] + cote[1] * g)
+                    bon = bon or dans(salle, q[0], q[1]) and not [1 for y in tout if y is not x and math.hypot(y["x"] - q[0], y["y"] - q[1]) < 2
+                                                                  and min(au_segment(q[0], q[1], e, f) for e, f in zip(y["coins"], y["coins"][1:] + y["coins"][:1])) < 0.33]
+            verifier(bon, "%s : place PMR dite reliée, sans sol libre devant (%.1f, %.1f)" % (nom, x["x"], x["y"]))
+    seules = [x for x in pl["pmr"] if not x["relie"]]
+    verifier(bool(seules) == bool([c for c in P.constat(pl) if "sans accès" in c["texte"]]), "%s : place PMR sans accès, pas signalée" % nom)
     n = len(tout)
     verifier(P.compte(pl).startswith("%d place" % n) and (not pl["pmr"] or P.compte(pl).endswith("dont %d PMR" % len(pl["pmr"]))), "%s : compteur « %s »" % (nom, P.compte(pl)))
     if v["pmr_nombre"] == "texte":
@@ -147,6 +177,25 @@ verifier(not P.constat(controler("conforme", RECT, [], [(4, 1.5), (10, 1.5)], {}
 for pot, dit in ((carre(7, 9, 0.4), ["centrale"]), (carre(3.5, 9, 0.4), [])):        # poteau dans l'allée, ou parmi les sièges
     c = [x["champ"] for x in P.conseils(controler("poteau", RECT, [pot], [(4, 1.5), (10, 1.5)], {}))]
     verifier(c == dit, "poteau en %s : %s" % (pot[0], c))
+# sièges isolés : ôtés par défaut, gardés si l'on demande 1 ; places PMR devant : côte à côte, sans vider le rang
+PETITE = {"largeur": 0.48, "profondeur": 0.49, "entraxe": 0.53, "quinconce": 1, "centrales": 2}
+for f, salle, scene in (("arc", TRAPEZE, [(6, 1.5), (12, 1.5)]), ("arc", RECT[:2] + [(14, 16), (0, 16)], arc(7, -4, 6.5, 125, 55, 24))):
+    a, b, c = [len(controler("morceaux de %d" % m, salle, [], scene, dict(PETITE, forme=f, par_morceau=m, pmr_nombre="choisi", nb_pmr=0))["sieges"]) for m in (1, 3, 6)]
+    verifier(a > b > c, "morceaux de 1, 3, 6 : %d, %d, %d sièges" % (a, b, c))
+pl = controler("PMR devant", [(0, 0), (8.5, 0), (8.5, 11), (0, 11)], [], [(2, 1), (6.5, 1)], {"nb_rangs": 7, "par_rang": 10, "centrales": 0, "pmr_place": "devant"})
+verifier(pl["rangs"] == 7 and len(pl["pmr"]) == 3, "PMR devant : %d rangs, %d PMR" % (pl["rangs"], len(pl["pmr"])))
+# accès des places PMR : au bord de l'allée quand il y en a une, signalées quand rien n'y mène
+pl = controler("accès", RONDE, [], [(5.5, 2.2), (12.5, 2.2)], {"forme": "arc"})
+q = pl["allees"][0]
+verifier(all(min(au_segment(p[0], p[1], a, b) for p in x["coins"] for a, b in zip(q, q[1:] + q[:1])) < 0.1 for x in pl["pmr"]), "ronde : une place PMR loin de l'allée")
+for nom, reg, n in (("sans aucune allée", {"centrales": 0, "laterales": "aucune", "fond": 0.0}, 9), ("allée de 0,70 m", {"centrale": 0.7, "laterales": "aucune", "fond": 0.0, "recul": 0.5}, 9),
+                    ("allée de 0,95 m", {"centrale": 0.95, "laterales": "aucune", "fond": 0.0}, 0), ("latérales seules", {"centrales": 0}, 0)):
+    pl = controler(nom, RECT, [], [(4, 1.5), (10, 1.5)], reg)
+    s = len([1 for x in pl["pmr"] if not x["relie"]])
+    verifier(s == min(n, len(pl["pmr"])), "%s : %d places PMR sans accès sur %d" % (nom, s, len(pl["pmr"])))
+# allée coupée par un poteau en son milieu : le reste rejoint encore le tour de la salle ; sans tour, une moitié est signalée
+pl = controler("allée coupée", RECT, [carre(7, 9, 1.2)], [(4, 1.5), (10, 1.5)], {"laterales": "aucune", "fond": 0.0})
+verifier(all(x["y"] < 9 for x in pl["pmr"] if x["relie"]) or all(x["y"] > 9 for x in pl["pmr"] if x["relie"]), "allée coupée : des places reliées des deux côtés")
 # quinconce : deux rangs qui se suivent sont décalés d'un demi-entraxe
 pl = controler("quinconce", RECT, [], [(4, 1.5), (10, 1.5)], {"quinconce": 1, "pmr_nombre": "choisi", "nb_pmr": 0})
 xs = [sorted(s["x"] for s in pl["sieges"] if s["rang"] == r) for r in (0, 1)]
