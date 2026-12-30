@@ -5,8 +5,9 @@
     python3 -B tools/test_quads.py --avant c648d1a    # compare aussi à un commit : boîte, aire, volume, arêtes de l'aperçu, images
     python3 -B tools/test_quads.py --seulement MOBILIER2:gueridon
 
-Seuls les maillages comptent : le maillage de rendu d'un solide (Brep) est fait par Rhino, il ne se juge que dans Rhino. Hors de
-Rhino, les balayages et les booléens ne marchent pas : le garde-corps, le mur-rideau et la fenêtre sont donc annoncés « hors banc »."""
+Pour un solide (Brep), le mailleur hors de Rhino est factice : on vérifie seulement qu'il est passé par gdl_maillage_leger.finir, qui
+lui donne ses quadrilatères ; leur nombre se mesure dans Rhino (tools/rhino_quads_solides.py). Le banc remplace les balayages, qui ne
+marchent pas hors de Rhino (tools/hors_rhino/banc.py). La fenêtre demande la bibliothèque FRA-SUI : sans elle, « hors banc »."""
 from __future__ import print_function
 import concurrent.futures
 import json
@@ -99,6 +100,29 @@ def comparer(a, b, jeu=0.0):
     return out
 
 
+def essai_coins():
+    """gdl_quads.coins : une face plane coupée en morceaux retrouve ses coins, et rien d'autre n'est simplifié."""
+    import math
+    sys.path.insert(0, os.path.join(RACINE, "rhino"))
+    import gdl_quads as Q
+    n = 400
+    arc = [(math.cos(i * 0.2 / n), math.sin(i * 0.2 / n), 0) for i in range(n + 1)] + [(0, 0.2, 0), (0, 0, 0)]
+    carre = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0), (1, 1, 0)]
+    cas = [("carré, point sur un côté", carre, [(0, 1, 5), (1, 2, 5), (2, 3, 5), (3, 4, 5), (4, 0, 5)], [0, 2, 3, 4]),
+           ("triangle", [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 2, 0)], [(0, 1, 3), (1, 2, 3)], [0, 2, 3]),
+           ("arc coupé très fin", arc, [(n + 2, i, i + 1) for i in range(n)] + [(n + 2, n, n + 1)], None),
+           ("équerre", [(0, 0, 0), (2, 0, 0), (2, 1, 0), (1, 1, 0), (1, 2, 0), (0, 2, 0)], [(0, 1, 2, 3), (0, 3, 4, 5)], None),
+           ("coin rentrant", [(0, 0, 0), (2, 0, 0), (0.5, 0.5, 0), (0, 2, 0)], [(0, 1, 2), (0, 2, 3)], None),
+           ("trou", [(0, 0, 0), (3, 0, 0), (3, 3, 0), (0, 3, 0), (1, 1, 0), (2, 1, 0), (2, 2, 0), (1, 2, 0)],
+            [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], None)]
+    out = []
+    for nom, P, F, attendu in cas:
+        q = Q.coins(lambda k: P[k], F)
+        if (sorted(q) if q else None) != attendu:
+            out.append("coins, %s : %s au lieu de %s" % (nom, q, attendu))
+    return out
+
+
 def main():
     if hors_rhino.manque():
         print("test_quads : non passé, introuvable sur ce poste : " + hors_rhino.manque())
@@ -127,7 +151,7 @@ def main():
     if "--json" in arg:
         with open(arg[arg.index("--json") + 1], "w", encoding="utf-8") as f:
             json.dump({"avant": avant, "apres": apres}, f, ensure_ascii=False)
-    fautes, hors, total = [], [], [0, 0, 0, 0]
+    fautes, hors, total, solides = essai_coins(), [], [0, 0, 0, 0], 0
     for c in liste:
         r = apres[c]
         if "arret" in r or "echec" in r:
@@ -135,6 +159,10 @@ def main():
             if c in avant and "pieces" in avant[c]:
                 fautes.append("%s : ne se pose plus : %s" % (c, r.get("echec", "arrêt net")[-200:]))
             continue
+        s = [p["passe"] for p in r["pieces"] if "passe" in p]
+        solides += len(s)
+        if not all(s):
+            fautes.append("%s : %d solide(s) sur %d posé(s) sans passer par gdl_maillage_leger.finir" % (c, s.count(False), len(s)))
         t, q = somme(r)
         a = somme(avant[c]) if "pieces" in avant.get(c, {}) else (0, 0)
         total = [x + y for x, y in zip(total, a + (t, q))]
@@ -149,8 +177,8 @@ def main():
         print("FAUTE " + f)
     if hors:
         print("Hors banc (%d) : %s" % (len(hors), ", ".join(hors)))
-    print("%d entrées, %d triangles et %d quadrilatères%s, %d faute(s)" % (
-        len(liste) - len(hors), total[2], total[3], " (avant : %d et %d)" % tuple(total[:2]) if avant else "", len(fautes)))
+    print("%d entrées, %d solides, %d triangles et %d quadrilatères%s, %d faute(s)" % (
+        len(liste) - len(hors), solides, total[2], total[3], " (avant : %d et %d)" % tuple(total[:2]) if avant else "", len(fautes)))
     return 1 if fautes else 0
 
 

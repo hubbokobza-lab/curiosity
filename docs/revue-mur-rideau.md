@@ -1,3 +1,5 @@
+Note historique du 30/12/2026.
+
 # Revue qualité — branche mur-rideau (5 décembre 2026, soir)
 
 Générateur de mur-rideau (`rhino/gdl_mur_rideau.py`, commande Mur-rideau) : trame sur une face de surface quelconque (plane, cintrée, à double courbure, détourée), avec des montants, des traverses, des cadres de bord, des panneaux, une porte, des fenêtres et une loi de variation.

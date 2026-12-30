@@ -10,6 +10,7 @@ from __future__ import division, print_function, absolute_import
 import math, os, random, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rhino"))
 import escalier_plan as ep
+import escalier_mains as em
 import escalier_tremie as et
 
 fautes = []
@@ -85,8 +86,8 @@ def regles():
     dire("palier" in cles(v, ep.plan(v)), "palier de demi-tour moins profond que la largeur")
     # hélice : les limites tombent où dit le calcul. Fût de 40 cm au plus : 1,10 m ; au-delà : 1,20 m
     for rayon, W, bon in ((0.20, 1.10, True), (0.20, 1.09, False), (0.21, 1.10, False)):
-        res = dict(fut=(0, 0, rayon))
-        dire((W >= ep.passage_mini(ep.regle("collectif"), res) - 1e-9) == bon, "passage %.2f autour d'un fût de rayon %.2f" % (W, rayon))
+        res = dict(fut=(0, 0, rayon), largeur=W)
+        dire((em.libre(dict(reglement="collectif"), res) >= em.exige(dict(reglement="collectif"), res) - 1e-9) == bon, "passage %.2f autour d'un fût de rayon %.2f" % (W, rayon))
     # lieu de mesure
     r = ep.regle("collectif")
     dire(abs(ep.distance_foulee(r, 1.3, ep.JOUR60) - 0.60) < 1e-9 and abs(ep.distance_foulee(r, 1.3) - 0.80) < 1e-9, "lieu de mesure, collectif")
@@ -146,7 +147,7 @@ def verifier(E, v, a, b):
     dire(min(len(x) for x in suites) >= 3, qui + "moins de 3 marches de suite")
     for mc in m:                                      # passage remesuré : au plus près, du jour au mur
         l = min(math.hypot(p[0] - q[0], p[1] - q[1]) for p in mc["gauche"] for q in mc["droite"])
-        dire(l >= ep.passage_mini(r, E) - v.get("jeu", 0) * 2 - 2e-3, qui + "passage de %.3f à la marche %d" % (l, mc["niveau"]))
+        dire(l >= (r["l_fut"] if em.fut_fin(E) and r.get("l_fut") else r["lmin"]) - v.get("jeu", 0) * 2 - 2e-3, qui + "passage de %.3f à la marche %d" % (l, mc["niveau"]))
     if E["type_tremie"] in (et.HELICE, et.HELICE_J):  # giron remesuré : arc à la distance de la foulée
         f = ep.distance_foulee(r, E["largeur"], v["mesure_giron"])
         dire((E["fut_rayon"] + f) * E["alpha"] >= r["gmin"] - 1e-3, qui + "giron de l'hélice")

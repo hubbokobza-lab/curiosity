@@ -170,11 +170,17 @@ class _Sommets(_Liste):
         self.l.append(Point3d(*a))
         return len(self.l) - 1
 
+    def Point3dAt(self, i):
+        return self.l[i]
+
     def SetVertex(self, i, *a):
         self.l[i] = Point3d(*a)
 
     def ToPoint3dArray(self):
         return list(self.l)
+
+    def ToFloatArray(self):
+        return [c for p in self.l for c in (p.X, p.Y, p.Z)]
 
     def CombineIdentical(self, _n=True, _c=True):
         vus, idx, pts = {}, [], []
@@ -215,6 +221,27 @@ class _Faces(_Liste):
 
     def __getitem__(self, i):
         return _Face(self.l[i])
+
+
+    @property
+    def TriangleCount(self):
+        return sum(len(f) == 3 for f in self.l)
+
+    @property
+    def QuadCount(self):
+        return sum(len(f) == 4 for f in self.l)
+
+    def ToIntArray(self, _en_triangles):
+        return [i for f in self.l for i in (f[0], f[1], f[2], f[-1])]
+
+    def SetFace(self, i, *f):
+        self.l[i] = tuple(f)
+        return True
+
+    def DeleteFaces(self, indices):
+        morts = set(indices)
+        self.l = [f for i, f in enumerate(self.l) if i not in morts]
+        return len(morts)
 
 
 class _Normales(_Liste):
@@ -512,6 +539,12 @@ class CurveKnotStyle(object):
 # ----------------------------------------------------------------------------
 # Le reste de Rhino, Eto, System : des objets vides
 # ----------------------------------------------------------------------------
+class _Tableau(object):
+    """System.Array[type](liste) rend la liste."""
+    def __getitem__(self, _type):
+        return list
+
+
 class _Meta(type):
     def __getattr__(cls, n):
         if n.startswith("__"):
@@ -575,3 +608,5 @@ def installer():
     for d in (racine, os.path.join(racine, "rhino")):
         if d not in sys.path:
             sys.path.insert(0, d)
+    import System
+    System.Array = _Tableau()

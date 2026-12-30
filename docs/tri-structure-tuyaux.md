@@ -1,3 +1,5 @@
+Note historique du 06/12/2026.
+
 # Modules de structure et tuyaux : comptage et générateurs possibles
 
 Comptage du 06/12/2026 sur le périmètre de la branche `catalogue`, fusionnée avec `recette` (667 objets paramétriques, sans les modèles figés Poly Haven). Tous les objets ci-dessous sont au niveau **Avancé**. C'est une proposition : rien n'est codé.

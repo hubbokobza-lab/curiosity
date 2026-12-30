@@ -18,6 +18,8 @@ import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import garde_corps_plan as GP
+import gdl_maillage_leger
+import gdl_quads
 import gdl_repartition as R
 
 VERSION = "1"
@@ -215,7 +217,7 @@ class Cintrage(object):
 
     def bloc(self, doc, d, xf, k):
         """Définition cintrée du bloc d, d'abord ajusté par xf (mètres). Attributs des pièces gardés."""
-        nom = "%s%s cintré %s" % (R.PREFIXE_DEF, d.Name, _hash([d.Name, _empreinte(d), _matrice(xf), self.cle]))
+        nom = "%s%s cintré %s" % (R.PREFIXE_DEF, d.Name, _hash([d.Name, _empreinte(d), _matrice(xf), self.cle, gdl_quads.VERSION]))
         deja = doc.InstanceDefinitions.Find(nom)
         if deja is not None:
             return deja
@@ -230,6 +232,7 @@ class Cintrage(object):
             out.append(c)
         if not out:
             raise Echec("le bloc « %s » n'a rien qui se cintre (ni surface, ni maillage, ni courbe)" % d.Name)
+        gdl_maillage_leger.finir(doc, out, attrs)
         idx = doc.InstanceDefinitions.Add(nom, "Bloc « %s » cintré" % d.Name, rg.Point3d.Origin, out, attrs)
         return doc.InstanceDefinitions[idx] if idx >= 0 else None
 

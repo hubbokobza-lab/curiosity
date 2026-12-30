@@ -136,6 +136,7 @@ def essai(titre, entree, poser, suites, lien=None):
             rs.UnselectAllObjects()
             rs.SelectObject(oid)
             avant, b0 = set(vivants()), boite([oid])
+            mr = "MUR-RIDEAU" if doc.Objects.FindId(oid).Attributes.GetUserString("Curiosity Mur-rideau") else ""
             vu = commande(actions)
             neufs = [i for i in vivants() if i not in avant]
             partis = [i for i in avant if i not in vivants()]

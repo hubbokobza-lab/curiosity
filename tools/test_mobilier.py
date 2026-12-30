@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Construit hors de Rhino chaque pièce de mobilier relevée sur plan coté, à chacun de ses réglages, et contrôle :
-maillages fermés et orientés, emprise et hauteur égales aux cotes annoncées, posée au sol, 8 000 faces au plus.
+maillages fermés et orientés, emprise et hauteur égales aux cotes annoncées, posée au sol, 8 000 faces au plus. Puis, si Rhino 9
+est installé (il n'est pas ouvert, voir tools/hors_rhino.py), les mêmes constructions passent par le vrai RhinoCommon : maillages
+acceptés par Rhino, fermés, et 8 % de triangles au plus.
 
     python3 -B tools/test_mobilier.py                   toutes les pièces à fiche (gdl_mobilier_outils)
     python3 -B tools/test_mobilier.py -v table_cage     ces pièces-là, avec le détail
@@ -13,6 +15,8 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faux_rhino
+import hors_rhino
+from test_quads import SEUIL
 faux_rhino.installer()
 import gdl_mobilier_pieces as mp
 
@@ -69,6 +73,38 @@ def piece(cle):
     return cle, out
 
 
+def vrai_rhino(cles):
+    """[(clé, réglages, problème)] vus par le vrai RhinoCommon, ou None s'il manque sur ce poste."""
+    import concurrent.futures
+    import json
+    import subprocess
+    import tempfile
+    if hors_rhino.manque():
+        return None
+    hors_rhino.construire()
+    essais, out = [(c, reg) for c in cles for reg in variantes(mp.PIECES[c])], []
+    with tempfile.TemporaryDirectory() as d:
+        def part(i):
+            e, s = os.path.join(d, "e%d.json" % i), os.path.join(d, "s%d.json" % i)
+            with open(e, "w", encoding="utf-8") as f:
+                json.dump(essais[i::4], f)
+            r = hors_rhino.lancer(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hors_rhino", "mobilier.py"), hors_rhino.RACINE, e, s,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if r.returncode or not os.path.exists(s):
+                raise RuntimeError(r.stdout.decode("utf-8", "replace")[-2000:])
+            with open(s, encoding="utf-8") as f:
+                return json.load(f)
+        with concurrent.futures.ThreadPoolExecutor(4) as ex:
+            faits = [x for l in ex.map(part, range(min(4, len(essais)))) for x in l]
+    if len(faits) != len(essais):
+        raise RuntimeError("%d constructions relevées sur %d" % (len(faits), len(essais)))
+    for cle, reg, pb, t, q in faits:
+        if t > SEUIL / 100.0 * (t + q):
+            pb = pb + ["%.1f %% de triangles" % (100.0 * t / (t + q))]
+        out += [(cle, reg, x) for x in pb]
+    return out
+
+
 def main():
     import multiprocessing
     bavard = "-v" in sys.argv
@@ -82,6 +118,14 @@ def main():
                 if pb or bavard:
                     print("%s %s %s %s : %s" % ("RATÉ" if pb else "ok  ", cle, reg or "", detail, " ; ".join(pb) or "%d faces, %.2f s, %.3f x %.3f x %.3f" % mesure))
     print("%d pièces, %d constructions, %d ratée(s)" % (len(cles), n, rates))
+    vus = vrai_rhino(cles)
+    if vus is None:
+        print("RhinoCommon : non passé, introuvable sur ce poste : " + hors_rhino.manque())
+    else:
+        for cle, reg, pb in vus:
+            print("RATÉ %s %s RhinoCommon : %s" % (cle, reg or "", pb))
+        print("RhinoCommon : %d problème(s)" % len(vus))
+        rates += len(vus)
     return 1 if rates else 0
 
 

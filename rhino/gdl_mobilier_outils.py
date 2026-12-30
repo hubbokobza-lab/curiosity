@@ -131,6 +131,7 @@ def galette(contour, z0, z1, r=0.003, n=2, bas=None, pose=None, paires=False, ar
     for i in range(n + 1 if r > 0 and n else 1):
         t = PI / 2 * i / n if r > 0 and n else 0.0
         niv.append((r * (1 - math.cos(t)), z1 - r * (1 - math.sin(t))) if r > 0 and n else (0.0, z1))
+    niv = [q for i, q in enumerate(niv) if not i or abs(q[0] - niv[i - 1][0]) + abs(q[1] - niv[i - 1][1]) > 1e-6]     # arrondis qui se touchent
     p3 = pose or (lambda x, y, z: rg.Point3d(x, y, z))
     an = [[p3(x + u * d, y + v * d, z) for (x, y), (u, v) in zip(contour, nor)] for d, z in niv]
     if not paires:
@@ -155,6 +156,30 @@ def galette(contour, z0, z1, r=0.003, n=2, bas=None, pose=None, paires=False, ar
     if arete:
         m.Unweld(math.radians(arete), True)
     return m
+
+
+def boule(cx, cy, cz, r, aplati=1.0, n=24):
+    """Boule en quadrilatères, sans pôle : un cube gonflé, n divisions par demi-tour (arrondi au multiple de 4)."""
+    k = max(2, 2 * int(round(n / 4.0)))
+    m, ind = rg.Mesh(), {}
+
+    def sommet(c):
+        if c not in ind:
+            q = [math.tan(PI / 4 * (2.0 * t / k - 1)) for t in c]
+            l = math.sqrt(sum(t * t for t in q))
+            ind[c] = m.Vertices.Add(rg.Point3d(cx + r * q[0] / l, cy + r * q[1] / l, cz + aplati * r * q[2] / l))
+        return ind[c]
+    for a in range(3):
+        for bout in (0, k):
+            for i in range(k):
+                for j in range(k):
+                    f = []
+                    for u, v in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
+                        c = [0, 0, 0]
+                        c[a], c[(a + 1) % 3], c[(a + 2) % 3] = bout, u, v
+                        f.append(sommet(tuple(c)))
+                    m.Faces.AddFace(*(f if bout else f[::-1]))
+    return _fini(m, souder=False)
 
 
 def cadre(dehors, dedans, z0, z1, pose=None, arete=35):
@@ -383,7 +408,10 @@ class Etabli(object):
         return self.pose(couronne(cx, cy, profil, self.pair(pas, 12), arete), mat)
 
     def tube(self, pts, r, mat, cotes=12, ferme=False):
-        return self.pose(tube([q if isinstance(q, rg.Point3d) else rg.Point3d(*q) for q in pts], r, max(5, int(cotes * (0.5 + 0.5 * self.k))), ferme), mat)
+        P = [q if isinstance(q, rg.Point3d) else rg.Point3d(*q) for q in pts]
+        if not isinstance(r, (list, tuple)):     # deux cintres qui se touchent donnent deux fois le même point
+            P = [q for i, q in enumerate(P) if not i or q.DistanceTo(P[i - 1]) > 1e-6]
+        return self.pose(tube(P, r, max(5, int(cotes * (0.5 + 0.5 * self.k))), ferme), mat)
 
     def fer(self, sommets, r, mat, cotes=10, pas=70):
         """Tube cintré par des sommets [(point, recul, tension)] ou des points seuls."""
@@ -428,5 +456,4 @@ class Etabli(object):
         return self.pose(bloc_mou(x0, x1, y0, y1, z0, z1, n, gonfle, creux, pose or (lambda x, y, z: rg.Point3d(x, y, z)))[0], mat)
 
     def globe(self, cx, cy, cz, r, mat, n=24, aplati=1.0):
-        n = self.nb(n, 6)
-        return self.tour(cx, cy, [(r * math.sin(PI * i / n) if 0 < i < n else 0.0, cz - aplati * r * math.cos(PI * i / n)) for i in range(n + 1)], mat, 2 * n, None)
+        return self.pose(boule(cx, cy, cz, r, aplati, self.nb(n, 6)), mat)

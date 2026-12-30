@@ -25,6 +25,8 @@ VERSION = "2"
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
+import gdl_maillage_leger
+import gdl_quads
 import pieds_plan as PL
 import outils_habillage
 try:
@@ -486,7 +488,7 @@ def repartir(c, modele="fuseau", retrait=None, portee=None, intermediaires="auto
 # ----------------------------------------------------------------------------
 def _cle(modele, vals, local, longueur):
     geo = sorted((n, vals[n]) for n in GEOMETRIQUES if n in vals)
-    txt = json.dumps([modele, geo, round(local, 4), round(longueur, 4) if longueur else 0, VERSION])
+    txt = json.dumps([modele, geo, round(local, 4), round(longueur, 4) if longueur else 0, VERSION, gdl_quads.VERSION])
     return hashlib.md5(txt.encode("utf-8")).hexdigest()[:10]
 
 
@@ -512,6 +514,7 @@ def definition(doc, modele, vals, local=0.0, longueur=None):
         attrs.append(a)
     if not geoms:
         return None
+    gdl_maillage_leger.finir(doc, geoms, attrs)
     idx = doc.InstanceDefinitions.Add(nom, "Pied %s" % CATALOGUE[modele]["nom"], rg.Point3d.Origin, geoms, attrs)
     return doc.InstanceDefinitions[idx] if idx >= 0 else None
 

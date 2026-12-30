@@ -1,8 +1,17 @@
-# Générateur de cadres — rapport de la branche `cadres`
+# Générateur de cadres
 
-Branche `cadres`, partie de `recette` le 06/12/2026. Rien n'est fusionné dans `main`, rien n'est publié.
+Rapport du 07/12/2026, mis à jour le 30/12/2026 (plugin 0.5.2).
 
-## Décision attendue d'Hubert : mise en ligne de la banque d'images
+## État au 30/12/2026 (plugin 0.5.2)
+
+- L'outil est dans le plugin depuis la 0.4 : catégorie « Cadres et tableaux », 11 modèles et la disposition « Accrochage de cadres » ; commande directe `CuriosityCadres`.
+- **Fenêtre** : schéma coté (face et profil : baguette, passe-partout, dimensions hors tout ou de la feuille). L'onglet Modulation est retiré de l'interface : la section « Modulateurs » décrit un code toujours présent mais caché.
+- **Accrochage sur la face d'un volume** : l'emprise de la disposition peut être la face d'un mur, les cadres regardent vers l'extérieur du volume ([generateur-dispositions.md](generateur-dispositions.md)).
+- « Changer de type… » remplace un cadre par un autre sur son rectangle. Maillages en quadrilatères.
+- **Banque d'images** : la décision ci-dessous est celle du 07/12. Cette note ne dit pas si la Release `images-1` a été publiée ; le paquet contient la liste `data/images/sources.csv`, pas les images.
+- Les nouveautés de la 0.5.2 sont vérifiées hors Rhino ; la revue du 07/12 ci-dessous reste le dernier passage dans Rhino consigné ici.
+
+## Banque d'images : décision à prendre (07/12)
 
 La banque compte **63 images, 24 Mo**, rangées en 7 motifs (photographie 8, peinture 9, abstrait 12,
 cinéma 8, architecture 10, botanique 8, affiche 8). Elles sont dans `travail/images/` (non versionné) ;
@@ -19,7 +28,7 @@ adresse d'origine**, la première fois qu'un cadre la montre. Cela marche sans r
 dépend de deux sites tiers, et Wikimedia limite le débit (deux refus « 429 » pendant la constitution
 de la banque).
 
-La publication proposée, à décider par Hubert :
+La publication proposée, à décider par l'éditeur :
 
 ```bash
 gh release create images-1 travail/images/*.jpg --repo hubbokobza-lab/curiosity --title "Banque d'images des cadres" --notes-file data/images/sources.csv
@@ -128,7 +137,7 @@ Les quatre réglages modulables sont déclarés par `gdl_cadres.cibles()` avec `
 **Ces cibles ne sont branchées à aucun onglet aujourd'hui** : un cadre seul n'a rien de répété, et la
 disposition commune ne sait pas encore les transmettre (point 2 ci-dessus).
 
-## Revue dans Rhino 9 (07/12, 6 h 15 à 6 h 19)
+## Revue dans Rhino 9 (07/12/2026, par script)
 
 Un créneau, deux passages de `tools/rhino_revue_cadres.py` dans Rhino 9.1 (document « Sans titre », en
 centimètres) : un en Python 3, un en IronPython 2.7 (le moteur de Rhino 7). Tout est posé à 120 m sous
@@ -178,7 +187,7 @@ Corrigé pendant le créneau, puis revu au second passage :
 - Le téléchargement d'une image sur un poste sans `travail/images/` (ici toutes étaient sur place).
 - Un document en millimètres ou en mètres (revue faite en centimètres).
 
-### (d) Tests pour Hubert
+### (d) Essais à la main
 
 1. **Cadre sur un rectangle.** Vue de face : commande `Rectangle`, tracer 50 × 70 cm sur un mur.
    Sélectionner le rectangle, lancer Curiosity, catégorie « Cadres et tableaux », « Baguette chêne », OK.

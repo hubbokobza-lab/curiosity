@@ -1,7 +1,17 @@
-# Générateur de pieds et de corniches — rapport
+# Générateur de pieds et de corniches
 
-Branche `pieds-corniches`, 06/12/2026. Interface pour les autres branches :
+Rapport du 06/12/2026, mis à jour le 30/12/2026 (plugin 0.5.2). Interface pour les autres outils :
 [pieds-corniches-interface.md](pieds-corniches-interface.md).
+
+## État au 30/12/2026 (plugin 0.5.2)
+
+- **Catalogue** : les pieds ont leur catégorie, « Pieds de meuble » (14 modèles, une vignette chacun). Les corniches sont devenues l'outil Moulure, catégorie « Moulures et boiseries » ([moulure.md](moulure.md)) ; `gdl_corniches.py` lui sert de moteur de balayage et reste disponible par script (outil `corniche`). La catégorie « Pieds et corniches » n'existe plus.
+- **Cadre sous le plateau** : « Cadre sous le plateau : aucun / ceinture », en tête des options. La ceinture relie les pieds en retrait du bord, coupée d'onglet aux angles ; elle s'arrête sur la face des pieds carrés et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont en réglages avancés ; elle est de la matière du pied. Proposée d'office pour le fuseau, le compas, le sabre, le tourné, la gaine, le rond et le bloc ; pas pour l'épingle, les gradins et la boule.
+- **Pieds intermédiaires** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. **Traverse centrale** entre les deux longs côtés d'une grande table : automatique, aucune ou toujours.
+- Calcul dans `rhino/pieds_plan.py` (Python pur), essai `python3 -B tools/test_pieds.py` (positions, pieds intermédiaires, ceinture, traverse) ; revue à lancer dans Rhino : `tools/rhino_revue_pieds_cadre.py` (et `_py3.py`). Par script : `pied_cadre`, `pied_intermediaires`, `pied_nombre`, `pied_traverse` ([piloter-curiosity.md](piloter-curiosity.md)).
+- **Fenêtre** : modèles en images, schéma coté (un pied de face, plan), ceinture et pied en bleu quand on les règle ; commande directe `CuriosityPieds`. L'onglet Modulation est retiré de l'interface : la section « Modulateurs » décrit un code toujours présent mais caché.
+- Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre. Une courbe introuvable et une courbe ouverte donnent deux messages différents.
+- Les nouveautés de la 0.5.2 sont vérifiées hors Rhino ; la revue du 07/12 ci-dessous porte sur les pieds et les corniches d'alors.
 
 ## Ce qui est livré
 
@@ -10,50 +20,51 @@ Branche `pieds-corniches`, 06/12/2026. Interface pour les autres branches :
 - `rhino/gdl_corniches.py` : 12 profils de moulure, balayés le long d'une courbe ouverte ou fermée
   (`corniche`), onglets exacts aux angles, retours en bout, quatre emplois (corniche, couronnement,
   plinthe, cimaise).
-- Sélecteur : catégorie « Pieds et corniches », familles **Pieds** (14 variantes) et **Corniche**
-  (12 variantes), fenêtre d'options commune avec aperçu et onglet Modulation.
+- Sélecteur (au 06/12) : catégorie « Pieds et corniches », familles **Pieds** (14 variantes) et **Corniche**
+  (12 variantes), fenêtre d'options commune avec aperçu et onglet Modulation. Voir l'état ci-dessus.
 - `tools/rhino_revue_pieds_corniches.py` (et `_py3.py`) : la revue rejouable dans Rhino.
 
-## Références des modèles par défaut
+## Styles des modèles par défaut
+
+Les modèles sont des archétypes, décrits par leur forme. Aucun ne reproduit une pièce, un modèle ni un fabricant précis.
 
 ### Pieds
 
-| modèle | style | référence |
+| modèle | style | forme |
 |---|---|---|
-| Fuseau conique à sabot | années 50 | pieds fuselés à sabot de laiton des meubles italiens des années 50 (Gio Ponti, Ico Parisi) |
-| Compas | années 50 | table Compas de Jean Prouvé (1953), jambe en tôle d'acier pliée |
-| Sabre | années 30 | pieds sabre d'André Arbus (années 30-40), d'après le klismos grec |
-| Tourné à bagues | bohème | tournage en chapelet (« bobbin ») du mobilier anglais du XVIIe siècle |
-| Gaine à sabot | Art déco | pieds en gaine à sabot de bronze de Jules Leleu et d'É.-J. Ruhlmann (années 20-30) |
-| Gradins | Art déco | meubles « Skyscraper » de Paul T. Frankl (1926) |
-| Épingle en fil d'acier | années 50 | pied épingle (« hairpin leg ») de Henry P. Glass, 1941 |
-| Rond droit | japandi | buffets de Børge Mogensen (années 50) ; série Hiroshima de Naoto Fukasawa pour Maruni (2008) |
-| Boule | années 30, bohème | pieds boule de Jean Royère (canapé Ours polaire, 1947) |
-| Bloc massif | années 70 | piètements en orme massif de Pierre Chapo (années 60-70) |
-| Tulipe (pied central) | années 50, 70 | piètement Pedestal d'Eero Saarinen pour Knoll (1957) |
-| Piètement en X | années 30, 70 | tabouret Barcelona de Mies van der Rohe (1929) ; Maison Jansen (années 70) |
-| Patin (cadre en fer plat) | années 70 | cadres de fer plat chromé de Milo Baughman pour Thayer Coggin |
-| Plinthe en retrait | Art déco, années 70 | socles en retrait de Ruhlmann ; tables de Willy Rizzo (années 70) |
+| Fuseau conique à sabot | années 50 | pied fuselé, écarté vers l'extérieur, sabot de laiton |
+| Compas | années 50 | jambe en tôle d'acier pliée, large en haut, fine au sol |
+| Sabre | années 30 | pied courbé vers l'extérieur, d'après le siège grec antique |
+| Tourné à bagues | bohème | tournage en chapelet |
+| Gaine à sabot | Art déco | pied carré effilé vers le bas, sabot de bronze |
+| Gradins | Art déco | ressauts successifs |
+| Épingle en fil d'acier | années 50 | fil d'acier plié en épingle |
+| Rond droit | japandi | cylindre droit en bois |
+| Boule | années 30, bohème | sphère |
+| Bloc massif | années 70 | bloc de bois massif à fleur du contour |
+| Tulipe (pied central) | années 50, 70 | fût central évasé sur un socle rond |
+| Piètement en X | années 30, 70 | deux cadres de fers plats croisés |
+| Patin (cadre en fer plat) | années 70 | cadre de fer plat posé au sol |
+| Plinthe en retrait | Art déco, années 70 | socle plein en retrait du bord |
 
 ### Corniches et moulures
 
-| profil | style | référence |
+| profil | style | forme |
 |---|---|---|
-| Doucine | bohème | doucine (cyma recta) des ordres classiques d'après Vignole ; staff parisien du XIXe |
-| Talon | bohème | talon (cyma reversa) des ordres classiques ; moulures de lambris |
-| Quart-de-rond | années 50 | ove classique ; chants arrondis du mobilier de série des années 50 |
-| Cavet | années 30 | cavet classique ; corniches creuses simplifiées des années 30 |
-| Gorge | années 30 | gorges de plafond à éclairage indirect des intérieurs « paquebot » |
-| Gradins | Art déco | Paul T. Frankl ; couronnement du Chrysler Building (William Van Alen, 1930) |
-| Paquebot | années 30 | immeuble de Pierre Patout, boulevard Victor à Paris (1934) |
-| Bandeau plat | japandi | nageshi, le bandeau de bois qui file autour de la pièce japonaise |
-| Biseau | années 50, japandi | chants en sifflet des enfilades scandinaves ; corniches du mobilier Shaker |
-| Tore | années 70 | tore des bases classiques ; gros chants arrondis de Pierre Paulin et Joe Colombo |
-| Joncs | Art déco, années 70 | frises de joncs (« reeding ») Regency, reprises par l'Art déco |
-| Corniche composée | bohème | corniches de staff haussmanniennes (bandeau, doucine, filet, cavet) |
+| Doucine | bohème | doucine des ordres classiques, staff du XIXe siècle |
+| Talon | bohème | talon des ordres classiques, moulures de lambris |
+| Quart-de-rond | années 50 | ove, chant arrondi |
+| Cavet | années 30 | cavet, corniche creuse simplifiée |
+| Gorge | années 30 | gorge de plafond à éclairage indirect |
+| Gradins | Art déco | ressauts successifs |
+| Paquebot | années 30 | bandeaux arrondis du style « paquebot » |
+| Bandeau plat | japandi | bandeau de bois qui file autour de la pièce |
+| Biseau | années 50, japandi | chant en sifflet |
+| Tore | années 70 | tore, gros chant arrondi |
+| Joncs | Art déco, années 70 | frise de joncs |
+| Corniche composée | bohème | corniche de staff haussmannienne (bandeau, doucine, filet, cavet) |
 
-Les cotes par défaut sont des proportions plausibles, pas des relevés : aucune cote n'a été prise sur
-un original.
+Les cotes par défaut sont des proportions plausibles, pas des relevés.
 
 ## Modulateurs
 
@@ -66,9 +77,9 @@ est suivie : cibles déclarées par `M.cible` (bornes et pas) dans `PI.cibles()`
 - Corniche, rôle « corniche », le long de la courbe : hauteur et saillie du profil (sections tous les
   5 cm, surfaces lissées).
 
-## (a) Ce qui marche — vu dans Rhino 9 le 07/12 (6 h 02 – 6 h 05, verrou tenu)
+## (a) Ce qui marche — vu dans Rhino 9 le 07/12/2026, par script
 
-Script `tools/rhino_revue_pieds_corniches.py`, lancé par Almond en IronPython (le moteur de Rhino 7)
+Script `tools/rhino_revue_pieds_corniches.py`, lancé en IronPython (le moteur de Rhino 7)
 puis en Python 3. Document vide, calque « revue pieds-corniches » vidé et retiré en partant, aucune
 définition laissée. Rapports `travail/revue/pieds-corniches/rapport_ipy.txt` et `rapport_py3.txt`,
 28 captures d'ensemble (`pieds_*`, `corniches_*`, `couronnements_*`).
@@ -113,8 +124,8 @@ bloc : une définition par modèle et jeu de réglages.
   plateau que par `PI.pietement` sans réglage `bas`.
 - Pas de contrôle d'auto-intersection d'une corniche quand la saillie dépasse le rayon d'un creux.
 - Régénération quand la courbe change : l'objet garde l'identifiant de sa courbe (`Curiosity Courbe`)
-  et ses réglages, mais rien ne le relance encore (mécanisme commun attendu de `escaliers`).
-- Vignettes du sélecteur : aucune pour ces deux familles.
+  et ses réglages, mais rien ne le relance : le lien de `rhino/gdl_lien.py` ne sert qu'à l'escalier et au
+  garde-corps.
 
 ## (c) Non vérifié
 
@@ -123,9 +134,9 @@ bloc : une définition par modèle et jeu de réglages.
   souris, Ctrl+Z. Les fenêtres ont été construites sans être montrées (pas de fenêtre modale en revue).
 - Les captures sont des vues d'ensemble : pas de gros plan sur chaque onglet ni chaque retour.
 - Un document en millimètres (l'essai était en centimètres).
-- Les proportions face aux originaux (aucune cote relevée).
+- Les proportions (aucune cote relevée).
 
-## (d) Tests pour Hubert
+## (d) Essais à la main (écrits le 07/12 : les noms de catégories ont changé depuis)
 
 1. **Pieds par défaut.** Tracer un rectangle de 90 × 45 cm à 18 cm du sol, le sélectionner, lancer
    `Curiosity` › Pieds et corniches › Pieds › « Fuseau conique à sabot », OK. On doit voir quatre pieds

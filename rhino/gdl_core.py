@@ -15,6 +15,7 @@ import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
 import gdl_garde
+import gdl_quads
 from gdl_garde import protege
 IRONPYTHON = sys.platform == "cli"  # Rhino 7 : json et accents, voir gdl/library.py
 import System
@@ -1033,6 +1034,7 @@ def _def_name(obj_id, values, version=""):
     txt = json.dumps(values, sort_keys=True, ensure_ascii=not IRONPYTHON)
     if version:
         txt += "|" + version
+    txt += "|" + gdl_quads.VERSION
     h = hashlib.md5(txt.encode("utf-8")).hexdigest()[:10]
     return "%s_%s" % (obj_id, h)
 
@@ -1141,7 +1143,8 @@ def geometries(doc, spec, values):
                     pass
         geoms.append(g)
         attrs.append(a)
-    return geoms, attrs
+    import gdl_maillage_leger
+    return gdl_maillage_leger.finir(doc, geoms, attrs)
 
 
 def _tag(attr, spec, values):

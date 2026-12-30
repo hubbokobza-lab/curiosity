@@ -4,7 +4,7 @@ Le principe : on sépare le **code** (plugin Rhino) des **données** (objets GDL
 
 | Quoi | Où | Mise à jour chez l'utilisateur |
 |---|---|---|
-| Code : `gdl/`, `rhino/` | Rhino Package Manager (Yak) | Le Gestionnaire de paquets signale la nouvelle version. L'utilisateur clique sur « Mettre à jour ». |
+| Code : `gdl/`, `rhino/`, `plugin/` (commandes, palette), vignettes et matières du mobilier | Rhino Package Manager (Yak) | Le Gestionnaire de paquets signale la nouvelle version. L'utilisateur clique sur « Mettre à jour ». |
 | Pièces d'Archicad de la cuisine, du garde-corps et du mur-rideau (0.5 et suivants) | Release GitHub `pieces-AAAA.MM.JJ` (2,5 Mo) | Automatique, à la première utilisation d'un de ces outils, puis vérifiée au plus une fois par heure. |
 | Bibliothèque complète (0.4 et précédents) | Release GitHub `objets-AAAA.MM.JJ` | Automatique, au lancement. |
 | Objets Archicad (.gsm Rivage) | Même Release GitHub | Téléchargement manuel. Dans l'agence, on peut lier la bibliothèque à un dossier partagé ou synchronisé. |
@@ -27,7 +27,9 @@ La cuisine, le garde-corps et le mur-rideau assemblent 46 objets d'Archicad et l
 
 Sans Release `pieces-…`, les trois outils préviennent, sur un poste neuf, qu'il leur manque des pièces : la publier avant le paquet.
 
-### Ordre pour la 0.5.0
+### Ordre pour une version 0.5
+
+Fait pour la 0.5.0, le 28/12/2026 (Release `pieces-2026.12.28`). À refaire seulement si l'inventaire a changé : `tools/pieces.py --verifier` le dit (46 objets et 87 macros à la 0.5.2). Sinon, passer à l'étape 4.
 
 Depuis le dossier principal (celui qui contient `hsf/`), sur `main` à jour. Si l'archive change le même jour, ajouter `-2` au nom de la Release.
 
@@ -44,7 +46,7 @@ python3 -B tools/pieces.py --archive
 2. La publier :
 
 ```bash
-gh release create pieces-2026.12.28 dist/pieces.zip --repo hubbokobza-lab/curiosity --target main --latest=false --title "Pièces d'Archicad 2026.12.28" --notes "Pièces employées par la cuisine, le garde-corps et le mur-rideau de Curiosity 0.5. Objets Archicad (c) GRAPHISOFT, CC BY 4.0, convertis en HSF."
+gh release create pieces-AAAA.MM.JJ dist/pieces.zip --repo hubbokobza-lab/curiosity --target main --latest=false --title "Pièces d'Archicad AAAA.MM.JJ" --notes "Pièces employées par la cuisine, le garde-corps et le mur-rideau de Curiosity 0.5. Objets Archicad (c) GRAPHISOFT, CC BY 4.0, convertis en HSF."
 ```
 
 3. Vérifier que `objets-2026.12.04-2` est toujours là avec `objets.zip`, et que la nouvelle contient `pieces.zip` :
@@ -86,17 +88,23 @@ Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtr
 
 Le paquet est compatible Rhino 7, 8 et 9 :
 - **le code Python** est compatible Python 2.7 (Rhino 7, IronPython) et Python 3 (Rhino 8 et 9) ;
-- **le lanceur** `plugin/Curiosity.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes `Curiosity`, `GDL` et `CuriosityMiseAJour` et exécute le code Python installé à côté (`python/`).
+- **le lanceur** `plugin/Curiosity.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, une commande par outil, `CuriosityPalette`…) et la palette, et exécute le code Python installé à côté (`python/`). Depuis la 0.5.2, il est chargé au démarrage de Rhino, sans rien lancer ni télécharger.
 
 Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon de Rhino 7, puis on empaquette avec le `yak` de Rhino 7.
 
-**Construire** (version lue dans `plugin/manifest.yml`) :
+**Avant de construire**, sur la branche à publier :
+
+1. relire `AGENTS.md` et `README.md` contre le code, dater la section de la version dans `CHANGELOG.md` ;
+2. lancer les essais hors Rhino (`AGENTS.md`, §7) ; `tools/paquet.sh` relance lui-même `verif_py27.py`, `test_gestionnaires.py`, `test_vignettes.py` et `test_palette.py`, et s'arrête au premier échec ;
+3. vérifier que la Release `pieces-…` existe (section 2).
+
+**Construire** (version lue dans `plugin/manifest.yml`, recopiée dans `plugin/Curiosity.csproj`) :
 
 ```bash
 tools/paquet.sh
 ```
 
-Le paquet est produit dans `dist/paquet/curiosity-<version>-rh7_38-any.yak`.
+Le paquet est produit dans `dist/paquet/curiosity-<version>-rh7_38-any.yak`. Il contient le lanceur, le code Python (`gdl/`, `rhino/`), les vignettes du sélecteur, les matières du mobilier, la palette (boutons, icônes, macros) et la liste de la banque d'images des cadres.
 
 **Publier** (compte McNeel, `yak login` fait une fois) :
 
@@ -114,8 +122,9 @@ tools/paquet.sh --public
 **Essayer la version de test dans Rhino** : `_PackageManager`, roue dentée *Sources*, ajouter `https://test.yak.rhino3d.com/`, puis chercher `curiosity` en cochant « Inclure les préversions ».
 
 **Nouvelle version du code** :
-1. incrémenter `version:` dans `plugin/manifest.yml` (`0.3.0`…) ;
-2. lancer `tools/paquet.sh --public`.
+1. incrémenter `version:` dans `plugin/manifest.yml` (`0.5.2`…) et mettre sa description à jour (nombre de pièces de mobilier, outils) ;
+2. lancer `tools/paquet.sh --test`, essayer le paquet dans Rhino ;
+3. lancer `tools/paquet.sh --public`.
 
 Une version publiée ne peut pas être remplacée. Le Package Manager signale la mise à jour aux utilisateurs.
 
@@ -135,5 +144,7 @@ Les **pièces d'Archicad** ne passent pas par ce paquet (section 2).
 2. ~~`tools/release.py` et la synchronisation des objets dans le plugin.~~ Fait.
 3. ~~Paquet Yak 0.1.1 publié sur yak.rhino3d.com (Rhino 7, 8, 9).~~ Fait.
 4. ~~Passage à **Rhinothèque** : dépôt renommé, paquet `rhinotheque` 0.2.0 public, ancien paquet `gdl-rhino` retiré.~~ Fait le 04/12/2026.
-5. Passage à **Curiosity** (0.3.0) et modèles Poly Haven : dépôt renommé, Release `maillages-1` publiée (fait). Reste : `tools/release.py --publier` (nouvelle Release d'objets avec les fiches), `tools/paquet.sh --test` puis `--public`, et retrait de `rhinotheque` : `yak yank rhinotheque 0.2.0`.
-6. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
+5. ~~Passage à **Curiosity** (0.3.0) et modèles Poly Haven : dépôt renommé, Release `maillages-1`, Release d'objets avec les fiches, paquet public.~~ Fait. À vérifier : le retrait de `rhinotheque` (`yak yank rhinotheque 0.2.0`).
+6. ~~Versions 0.4.0, 0.4.1, 0.5.0 et 0.5.1 sur le serveur de test (28 et 29/12/2026) ; Release `pieces-2026.12.28`.~~ Fait.
+7. **0.5.2, première version 0.5 publique (30/12/2026)** : fusion d'`integration` dans `main`, `tools/paquet.sh --test`, essai dans Rhino, puis `tools/paquet.sh --public`. Ne pas supprimer la Release `objets-…` : la 0.3.0 publique s'en sert encore.
+8. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).

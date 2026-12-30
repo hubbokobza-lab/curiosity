@@ -132,6 +132,7 @@ def _meuble(e, pieces):
     e["phrase"] = (u"Dessiné par Curiosity. Réglable après la pose." if not e["selection"] else
                    u"Modelé d'après photo. Réglable après la pose." if p.get("params") is None else
                    u"Dessiné d'après plan coté. Réglable après la pose.")
+    e["phrase"], e["tete"] = _u(p.get("phrase")) or e["phrase"], bool(p.get("tete"))
     e["dims"] = dimensions(p["taille"])
 
 
@@ -176,7 +177,7 @@ def entrees(fams, pieces=None, extra=None):
     sections = [MENTION, MAISON, u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
                             99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
-                            e["section"],
+                            e["section"], 0 if e.get("tete") else 1,
                             sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e["archicad"] else e["rang"]))
     for e in out:
         e["cherche"] = sans_accents(u" ".join((e["nom"], e["categorie"], e["section"], e["pose"], e["phrase"])))

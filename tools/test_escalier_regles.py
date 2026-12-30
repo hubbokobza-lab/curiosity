@@ -15,6 +15,7 @@ TV.entrees()
 import escalier as e
 import escalier_construction as ec
 import escalier_fiche as ef
+import escalier_mains as em
 import escalier_plan as ep
 import escalier_tremie as et
 import gdl_core as core
@@ -101,7 +102,7 @@ def hors_norme():
 
 
 def fiches():
-    veut = {"individuel": ["au moins entre deux murs"], "collectif": ["de chaque côté", "bande d'éveil", "2,20 m"],
+    veut = {"individuel": ["d'un côté : côté jour (sur garde-corps)"], "collectif": ["de chaque côté", "bande d'éveil", "2,20 m"],
             "collectif_existant": ["ce qu'on modifie"], "erp": ["CO 36", "2 unités de passage", "sur 3 cm"],
             "erp_existant": ["celles d'origine", "1 unité de passage"], "travail": ["R. 4227-10", "janvier 2027", "2 unités de passage"]}
     for u in USAGES:

@@ -265,7 +265,7 @@ TRAVAIL_LARGEUR = "code du travail, R. 4216-5" + AVANT_2027
 # noyau ou au jour) ; gext : giron au mur, strictement inférieur ; blondel : nature de l'écart sur 2h + g ;
 # vmin vaut 3 partout : exigé par un texte en ERP et au travail, règle de l'agence ailleurs, paliers compris ;
 # palier : nature de l'écart sur les paliers ; src : (nature, source) de chaque valeur ;
-# l_norme : (passage normal, condition pour descendre jusqu'à lmin) ; bouts : hauteur minimale de la première et de la dernière
+# l_norme : (passage normal entre mains courantes, condition pour descendre sous lui) ; bouts : hauteur minimale de la première et de la dernière
 # contremarche, qui sont obligatoires ; recouvre : recouvrement des marches quand il n'y a pas de contremarche ;
 # continu : un escalier tournant est balancé en continu, sans palier intermédiaire.
 REGLES = [
@@ -284,7 +284,7 @@ REGLES = [
     # Mêmes chiffres que le neuf pour ce qu'on modifie ; l'art. 4 admet 0,80 m entre mains courantes, soit 1,00 m entre murs, quand un
     # élément porteur l'impose.
     ("collectif_existant", "Parties communes existantes (travaux)",
-     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, l_norme=(1.20, "admis seulement si un mur, un poteau ou une poutre porteuse l'impose"),
+     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, l_norme=(1.00, "admis seulement si un mur, un poteau ou une poutre porteuse l'impose"),
           nez=0.01, vmin=3, vmax=None, foulee=0.60, gext=None, blondel=CONSEIL, palier=CONSEIL, bouts=0.10, src=dict(
               hmax=(TEXTE, EXISTANT), gmin=(TEXTE, EXISTANT), lmin=(TEXTE, EXISTANT), bouts=(TEXTE, EXISTANT),
               nez=(METIER, "« débord excessif » interdit sans chiffre par l'art. 6.1 ; 1 cm : plaquette FIB"), palier=ART))),
@@ -308,7 +308,7 @@ REGLES = [
     # 1,00 m entre mains courantes, soit 1,20 m entre murs ; une seule main courante si la seconde fait passer sous 1,00 m : 1,10 m.
     # L'arrêté de 2014 ne limite pas le débord du nez.
     ("erp_existant", "ERP existant (travaux)",
-     dict(hmin=0.13, hmax=0.17, gmin=0.28, gmax=None, lmin=1.10, l_norme=(1.20, "une seule main courante, sur le mur extérieur"),
+     dict(hmin=0.13, hmax=0.17, gmin=0.28, gmax=None, lmin=1.10, 
           nez=None, recouvre=0.05, vmin=3, vmax=25, foulee=0.60, gext=0.42, continu=1, blondel=CONSEIL, palier=TEXTE, bouts=0.10, src=dict(
               hmin=(METIER, FIB), hmax=(TEXTE, ERP_EXISTANT), gmin=(TEXTE, ERP_EXISTANT), lmin=(TEXTE, ERP_EXISTANT),
               bouts=(TEXTE, ERP_EXISTANT), recouvre=(TEXTE, "règlement ERP, CO 51"), continu=(TEXTE, "règlement ERP, CO 56"),
@@ -359,14 +359,6 @@ def ligne_giron(r, W, mesure=MESURE_DEFAUT):
 
 def distance_foulee(r, W, mesure=MESURE_DEFAUT):
     return ligne_giron(r, W, mesure)[0]
-
-
-def passage_mini(r, res):
-    """Passage exigé : une seule main courante suffit autour d'un fût rond de 40 cm au plus (parties communes)."""
-    fut = res.get("fut")
-    if fut and r.get("l_fut") and 2 * fut[2] <= r["fut_max"] + TOL:
-        return r["l_fut"]
-    return r["lmin"]
 
 
 def volees_de(marches):
@@ -469,7 +461,9 @@ def adapter(v, courbe=False):
     if not r:
         return v
     import escalier_construction as ec
-    v["largeur"] = max(float(v["largeur"]), r["lmin"] + ec.emprise(v))
+    import escalier_mains as em
+    em.proposer(v)
+    v["largeur"] = max(float(v["largeur"]), round(em.largeur_proposee(v) + 4e-5, 4))
     if v.get("forme") in (PALIER, DEMI) and v.get("long_palier", v["largeur"]) < v["largeur"]:
         v["long_palier"] = v["largeur"]
     if r["nez"] is not None and "nez" in v:
@@ -589,15 +583,18 @@ def alertes(v, res=None):
         if r.get("continu") and (len(pivot) > 1 or any(m["type"] == "palier" for m in marches)):
             dire("balancement", src["continu"][0], src["continu"][1], len(pivot), 0,
                  "un escalier tournant se balance en continu, sans marches rayonnantes ni palier intermédiaire")
-    pm = passage_mini(r, res)
-    if W < pm - TOL:
+    import escalier_mains as em
+    X, pm, ou = em.libre(v, res), em.exige(v, res), "entre mains courantes" if v.get("reglement") in em.ENTRE else "entre murs"
+    if X < pm - TOL:
         n_, s_ = src["lmin"]
-        if W < r.get("l_texte", 0) - TOL:      # sous le minimum du texte lui-même
+        if X < r.get("l_texte", 0) - TOL:      # sous le minimum du texte lui-même
             n_, s_ = TEXTE, "%s : %s au moins ; %s : %s" % (TRAVAIL_LARGEUR, _cm(r["l_texte"]), _cm(pm), s_)
-        dire("passage", n_, s_, W, pm, "passage trop étroit : %s entre murs, %s au moins" % (_cm(W), _cm(pm)))
-    elif r.get("l_norme") and W < r["l_norme"][0] - TOL:
-        dire("passage réduit", CONSEIL, src["lmin"][1], W, r["l_norme"][0],
-             "passage de %s au lieu de %s : %s" % (_cm(W), _cm(r["l_norme"][0]), r["l_norme"][1]))
+        dire("passage", n_, s_, X, pm, "passage trop étroit : %s %s, %s au moins" % (_cm(X), ou, _cm(pm)))
+    elif r.get("l_norme") and X < r["l_norme"][0] - TOL:
+        dire("passage réduit", CONSEIL, src["lmin"][1], X, r["l_norme"][0],
+             "passage de %s %s au lieu de %s : %s" % (_cm(X), ou, _cm(r["l_norme"][0]), r["l_norme"][1]))
+    elif v.get("reglement") == "erp_existant" and em.exigees(v, res) == [em.MUR] and not res.get("fut"):
+        dire("passage réduit", CONSEIL, src["lmin"][1], X, pm, "une seule main courante, sur le mur : la seconde ferait passer sous 1 m")
     ouvert = ec.sans_contremarche(v, s) and not res.get("perron")
     if ouvert and r.get("bouts"):
         dire("contremarches", src["bouts"][0], src["bouts"][1], 0.0, r["bouts"],
@@ -907,8 +904,8 @@ def remede_ligne(v):
     P, W = _nettoie(v["_foulee"]), v["largeur"]
     if r is None:
         return ""
-    import escalier_construction as ec
-    larg = max(W, r["lmin"] + ec.emprise(v)) if W < r["lmin"] + ec.emprise(v) - TOL else W
+    import escalier_mains as em
+    larg = max(W, em.largeur_mini(v))
     phrase = "passer à %s de large" % _cm(larg) if larg > W else ""
     for i in range(0, 31):
         x = 0.1 * i

@@ -187,10 +187,10 @@ def canape_arc(e):
         rm = r + ep / 2.0
     if f == "quart":                         # un simple rouleau debout dans l'angle
         q = e.nb(10, 4)
-        P = [(0, hs - 0.02), (0.20, hs - 0.02), (0.225, hs + 0.03)] + [(0.225 * math.cos(PI / 2 * i / q), Z - 0.10 + 0.10 * math.sin(PI / 2 * i / q)) for i in range(q)] + [(0, Z)]
+        P = [(0, hs - 0.02), (0.20, hs - 0.02), (0.225, hs + 0.03)] + [(0.225 * math.cos(PI / 2 * i / q), Z - 0.10 + 0.10 * math.sin(PI / 2 * i / q)) for i in range(q + 1)]
         N = e.nb(12, 5)
         W = [PI / 2 * i / N for i in range(N + 1)]
-        an = [[rg.Point3d(max(0.012, p[0]) * math.cos(w), -max(0.012, p[0]) * math.sin(w), p[1]) for w in W] + [rg.Point3d(0.006, -0.006, p[1])] for p in P]
+        an = [[rg.Point3d(max(0.012, p[0]) * math.cos(w), -max(0.012, p[0]) * math.sin(w), p[1]) for w in W] + [rg.Point3d(t, -t, p[1])] for p, t in zip(P, [0.007] + [0.006] * (len(P) - 2) + [0.007])]
         m = grille_fermee([[L[i] for i in range(len(L) - 1, -1, -1)] for L in an])
         m.Unweld(math.radians(50), True)
         e.pose(m, et)

@@ -8,39 +8,57 @@ Trois façons de poser, une seule fenêtre de résultat :
 
 Sur une courbe ou dans un rectangle, l'escalier suit : modifier la courbe le régénère.
 
-Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier_fiche.py` (le règlement point par point), `rhino/escalier.py` (pose, géométrie). Tout sauf le dernier se teste sans Rhino : `python3 -B tools/test_escalier.py`, `tools/test_escalier_construction.py` et `tools/test_escalier_regles.py` (la vraie fenêtre, avec des doublures de Rhino).
+Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier_mains.py` (mains courantes et garde-corps), `rhino/escalier_fiche.py` (le règlement point par point), `rhino/escalier_habillage.py` (onglets, schémas cotés, contrôle), `rhino/escalier.py` (pose, géométrie). Tout sauf le dernier se teste sans Rhino : `python3 -B tools/test_escalier.py`, `tools/test_escalier_construction.py`, `tools/test_escalier_mains.py` et `tools/test_escalier_regles.py` (la vraie fenêtre, avec des doublures de Rhino).
+
+Commandes : `Curiosity` (catégorie « Escaliers », sept entrées), `CuriosityEscalier` (ligne de foulée) et `CuriosityPoserEscalier` (bouton de la palette : la sélection décide entre trémie, ligne de foulée et point).
+
+## La fenêtre (0.5.2)
+
+Huit onglets : Marches, Trémie, Tournant, Construction, Rampe, Mains courantes, Règlement, Aspect. L'aperçu en volume reste à gauche, avec le règlement choisi et le contrôle dessous. Chaque onglet de cotes a son schéma, où la cote porte la lettre de son champ ; une faute s'écrit sous le champ qui la cause, avec sa source. Les réglages sans effet sur la forme ou la construction choisie ne sont pas montrés. La pièce qu'on règle (marches, limons, main courante…) passe en bleu dans l'aperçu, sauf quand tout l'objet est concerné. Détail : [fenetre-options.md](fenetre-options.md). Pas encore vue dans Rhino.
 
 ## Construction
 
-Réglage « Construction », en tête de la fenêtre, pour toutes les formes. Source de méthode : Compagnons du Devoir, *La maçonnerie et la taille de pierre*, tome 8, chapitre « Les escaliers », p. 237 et suivantes ; principes et proportions seulement, dits ici avec nos mots.
+Réglage « Construction », dans l'onglet du même nom, pour toutes les formes. Source de méthode : Compagnons du Devoir, *La maçonnerie et la taille de pierre*, tome 8 ; principes et proportions seulement, dits ici avec nos mots.
 
-| Construction | Ce qui est dessiné | Réglages propres | Pages |
-|---|---|---|---|
-| Paillasse béton | dalle pliée, sous-face lissée sous les marches tournantes ; la sous-face d'une volée file jusqu'à celle du palier | épaisseur, d'équerre à la pente (10 cm au moins) | 262-263, 290-297 |
-| Béton sur crémaillères | une ou deux nervures découpées au profil des marches | nombre, largeur | 241, 339 |
-| Limons droits | deux limons minces, marches et contremarches | hauteur, épaisseur | |
-| Marches massives en pierre | un bloc par marche, qui recouvre le précédent ; dessous délardé, à ressauts, ou dalles en porte-à-faux | recouvrement, épaisseur, prise dans le mur | 265, 344-353, 360 |
-| Massif | marches en pierre sur une maçonnerie pleine jusqu'au sol | recouvrement | 264, 343, 358 |
-| Voûte sarrasine | voûte mince continue qui tourne avec l'escalier, droite en travers | épaisseur, débord côté jour | 272-273 |
-| Voûte algérienne | la même, haute côté jour, retombant vers le mur et plus encore dans les angles | retombées | 271-272 |
-| Voûte catalane | un demi-berceau par volée, le palier pris dans la voûte | épaisseur | 269-271 |
-| Vis sur voûte rampante | berceau rampant entre le noyau et le mur | cintre | 274-276, 346-347 |
+| Construction | Ce qui est dessiné | Réglages propres |
+|---|---|---|
+| Paillasse béton | dalle pliée, sous-face lissée sous les marches tournantes ; la sous-face d'une volée file jusqu'à celle du palier | épaisseur, d'équerre à la pente (10 cm au moins) |
+| Béton sur crémaillères | une ou deux nervures découpées au profil des marches | nombre, largeur |
+| Limons droits | deux limons minces, marches et contremarches | hauteur, épaisseur |
+| Marches massives en pierre | un bloc par marche, qui recouvre le précédent ; dessous délardé, à ressauts, ou dalles en porte-à-faux | recouvrement, épaisseur, prise dans le mur |
+| Massif | marches en pierre sur une maçonnerie pleine jusqu'au sol | recouvrement |
+| Voûte sarrasine | voûte mince continue qui tourne avec l'escalier, droite en travers | épaisseur, débord côté jour |
+| Voûte algérienne | la même, haute côté jour, retombant vers le mur et plus encore dans les angles | retombées |
+| Voûte catalane | un demi-berceau par volée, le palier pris dans la voûte | épaisseur |
+| Vis sur voûte rampante | berceau rampant entre le noyau et le mur | cintre |
 
 Les marches des voûtes et des crémaillères sont rapportées (marche, contremarche, nez) ; le vide entre elles et la voûte est rempli marche par marche. En bas, un socle plein descend au sol jusqu'à la naissance de la voûte.
 
-**Voûtes en brique : sous-face enduite au plâtre** (sarrasine, algérienne, catalane, vis sur voûte rampante). Réglage « Sous-face des voûtes en brique », en tête de la fenêtre : « Enduite au plâtre » par défaut, ou « Brique apparente ». L'enduit (1,5 cm, réglable) est une seule couche lisse du départ à l'arrivée, paliers et ressauts entre volées compris ; il couvre aussi le bout du socle, celui de l'arrivée, les deux rives sous les marches (on ne sait pas s'il y a un mur : contre un mur, il ne se voit pas) et, sans contremarches, la face des marches. L'essai `couvertes()` vérifie qu'on ne voit la brique de nulle part. L'aperçu de la fenêtre montre alors l'escalier en facettes, sans calculer la brique cachée ; la pose la calcule. L'épaisseur de la voûte est celle de la brique seule ; l'enduit s'ajoute dessous et compte dans l'échappée. Le débord des marches côté jour se mesure à la face finie. Le massif est en moellons, sans sous-face : il n'est pas concerné.
+**Voûtes en brique : sous-face enduite au plâtre** (sarrasine, algérienne, catalane, vis sur voûte rampante). Réglage « Sous-face des voûtes en brique », onglet « Construction » : « Enduite au plâtre » par défaut, ou « Brique apparente ». L'enduit (1,5 cm, réglable) est une seule couche lisse du départ à l'arrivée, paliers et ressauts entre volées compris ; il couvre aussi le bout du socle, celui de l'arrivée, les deux rives sous les marches (on ne sait pas s'il y a un mur : contre un mur, il ne se voit pas) et, sans contremarches, la face des marches. L'essai `couvertes()` vérifie qu'on ne voit la brique de nulle part. L'aperçu de la fenêtre montre alors l'escalier en facettes, sans calculer la brique cachée ; la pose la calcule. L'épaisseur de la voûte est celle de la brique seule ; l'enduit s'ajoute dessous et compte dans l'échappée. Le débord des marches côté jour se mesure à la face finie. Le massif est en moellons, sans sous-face : il n'est pas concerné.
 
-**Limon et rampe** (p. 241, 266-269, 314). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
+**Limon et rampe** (onglet « Rampe »). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
 
-**Perron** (forme ; p. 244-245, 353-354) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
+**Perron** (une forme) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
 
-**Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet sont grisés.
+**Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet ne sont pas montrés.
 
 **Tracé.** Le quart tournant balancé posé en un point est maintenant balancé (collets d'au moins 10 cm si la place le permet, girons égaux sur la foulée) au lieu de faire rayonner trois marches d'un même angle ; « Rayonnant » redonne l'ancien tracé. Les objets déjà posés ne changent pas.
 
+## Mains courantes et garde-corps
+
+Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barreaux**, **fixée au mur**, ou **aucune**. Un usage qui en demande deux propose le garde-corps côté jour et la main courante au mur de l'autre côté ; en logement, seulement le côté jour. Un escalier déjà posé reste sans main courante tant qu'on n'en choisit pas. Calcul : `rhino/escalier_mains.py` ; essai : `tools/test_escalier_mains.py`.
+
+- **Hauteur** : 90 cm à l'aplomb des nez, réglable. Les arrêtés veulent 80 cm à 1 m ; la NF P01-012 (5.2) veut 90 cm au moins quand elle couronne un garde-corps. Sur palier, le garde-corps monte à 1 m (5.1.4) quand le palier est assez long.
+- **Continuité** : une seule ligne, de niveau sur les paliers, coudée dans les tournants.
+- **Prolongement** : un giron à l'horizontale en bas et en haut, selon le règlement, toujours ou jamais. Les bouts d'une main courante murale reviennent au mur : c'est un usage, aucun des textes lus ne le demande. Dans une cage fermée, un prolongement qui sort par le mur est signalé.
+- **Prise en main** : 4 cm de diamètre, 5 cm derrière. Les textes disent « préhensible » sans donner de chiffre. Le dégagement vient du NF DTU 36.3 P3 (6.9), écrit pour les escaliers en bois : 3 cm en maison, 5 cm ailleurs. Il ne sort qu'en conseil.
+- **Vides** : barreaux verticaux, 10 cm au plus entre eux, posés sur les marches ou dans le limon. Il n'y a donc de vide ni en pied, ni entre la rive des marches et le garde-corps. Pas de lisse basse : posée sur les nez, elle laisserait passer 12 cm dans l'angle d'une marche ordinaire, contre 11 cm admis. En trémie, un jeu de plus de 5 cm avec le mur est signalé.
+- **Rampe maçonnée** : la main courante s'y fixe, par-dessus le débord du chaperon. **Noyau** : aucune main courante de ce côté.
+- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Il faudrait décaler les volées d'une marche ; la fiche le rappelle.
+
 ## Dans une trémie
 
-Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Types possibles » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
+Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Trémie » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
 
 Dix types : droit ; quart tournant, demi-tour, deux quarts tournants avec paliers ; paliers d'angle autour d'un jour ; quart tournant et demi-tour balancés (autour d'un jour, ou d'un mur d'échiffre) ; hélicoïdal à noyau ou à jour.
 
@@ -77,7 +95,7 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 | ERP existant (travaux) | 17 cm au plus | 28 cm au moins | 120 cm ; 110 cm avec une seule main courante | 3 à 25 marches | arrêté du 08/12/2014, art. 7 ; CO 35, 55, 56 |
 | Lieux de travail | 13 à 17 cm (conseil : 16 sans ascenseur) | 28 à 36 cm | 140 cm (deux unités de passage) ; le code en admet une, 90 cm, à petit effectif | 3 à 25 marches | code du travail, R. 4216-5 et R. 4216-12 ; chiffres : plaquette FIB |
 
-- **Passage** : les arrêtés donnent 1,00 m ou 1,20 m *entre mains courantes*. On ajoute 10 cm par main courante. Autour d'un fût de 40 cm au plus, une seule est exigée.
+- **Passage** : les arrêtés le donnent *entre mains courantes* (1,20 m, 1,00 m, ou 0,80 m admis dans les parties communes existantes). Il est mesuré ainsi : largeur moins ce que prennent le garde-corps et la main courante dessinés, ou 10 cm pour une main courante exigée mais retirée. En logement, il se compte entre murs, sauf main courante de plus de 10 cm (art. 12). La largeur proposée garde 10 cm par main courante.
 - **Giron d'un tournant** : à 60 cm du jour ou du noyau en ERP et au travail (CO 56, R. 4216-12), avec **moins de 42 cm** au mur. En logement, à 35 à 50 cm du mur selon la largeur. Dans les parties communes, l'arrêté ne dit pas où mesurer : 50 cm du mur par défaut (circulaire du 30/11/2007, annexe 8, et plaquette FIB) ; 60 cm ou 50 cm du jour en réglage avancé. La cage type de la plaquette (2,80 × 2,80 m, noyau de 30 cm) sert d'essai.
 - **2h + g entre 60 et 64 cm** : règle de l'art ; bloquante au travail, où le code renvoie aux règles de l'art ; conseil ailleurs.
 - **Volée** : jamais moins de 3 marches de suite, y compris entre deux paliers. Un texte l'exige en ERP (CO 35) et au travail (R. 4216-12) ; ailleurs la plaquette admet 1 ou 2 marches, mais l'éditeur ne le veut pas : même règle partout. Sans règlement choisi, c'est un conseil, sauf en trémie où l'outil ne le propose pas. On compte les marches seulement ; ni le palier ni le plancher d'arrivée ne comptent.
@@ -97,11 +115,11 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 
 | Règle | Texte, article | Valeur | Dans l'outil |
 |---|---|---|---|
-| Main courante, nombre | 24/12/2015 art. 6.1 et 12 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 ; CO 51 ; R. 4227-10 et R. 4216-6 | chaque côté ; une seule autour d'un noyau de 40 cm au plus, ou en logement entre deux murs ; au travail, chaque côté dès deux unités de passage | rappelé |
-| Main courante, position | mêmes arrêtés | 80 cm à 1 m, continue, prolongée d'une marche ou d'un giron en bas et en haut | rappelé, avec la longueur à garder libre |
+| Main courante, nombre | 24/12/2015 art. 6.1 et 12 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 ; CO 51 ; R. 4227-10 et R. 4216-6 | chaque côté ; une seule autour d'un noyau de 40 cm au plus, ou en logement entre deux murs ; au travail, chaque côté dès deux unités de passage | dessinée ; si elle est retirée, rappelée |
+| Main courante, position | mêmes arrêtés | 80 cm à 1 m, continue, prolongée d'une marche ou d'un giron en bas et en haut | dessinée et contrôlée ; la place à laisser au prolongement est rappelée |
 | Main courante intermédiaire | CO 55 | au-delà de quatre unités de passage | rappelé |
 | Unités de passage | CO 36, R. 4216-5 | 0,90 m, 1,40 m, puis 0,60 m chacune | comptées ; le nombre exigé dépend de l'effectif |
-| Garde-corps du rampant | NF P01-012 (nov. 2024) 5.1, 5.2, 6.2 | 90 cm aux nez, 1 m sur palier, moins de 11 cm entre barreaux | rampe maçonnée contrôlée ; sinon rappelé, outil Garde-corps |
+| Garde-corps du rampant | NF P01-012 (nov. 2024) 5.1, 5.2, 6.2 | 90 cm aux nez, 1 m sur palier, moins de 11 cm entre barreaux | dessiné et contrôlé ; sans garde-corps, rappelé |
 | Bande d'éveil | 24/12/2015 art. 6.1 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 | à 50 cm de la première marche, en haut ; en ERP, sur chaque palier aussi | rappelé |
 | Nez et contremarches contrastés | mêmes arrêtés | 3 cm sur le nez ; 10 cm sur la première et la dernière contremarche | rappelé |
 | Dessous de l'escalier | art. 2 des mêmes arrêtés | sous 2,20 m : fermé ou signalé | rappelé |
@@ -116,11 +134,11 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
 - Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.
-- Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'ouvrage la place à 50 cm du jour ; la distance se règle.
+- Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'usage la place à 50 cm du jour ; la distance se règle.
 - Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
 - Les marches s'arrêtent au nu du mur, sauf réglage « prise dans le mur » ; le mur lui-même n'est pas entaillé.
 - Dans l'angle de la cage, la règle des 42 cm est vérifiée sur l'arc ; la longueur de la marche contre le mur est signalée en conseil quand elle dépasse.
-- Pas de calcul de structure ni de garde-corps (outil Garde-corps). Désenfumage, nombre d'issues et bandes d'éveil ne sont pas contrôlés.
+- Pas de calcul de structure. Le garde-corps de l'étage, autour de la trémie, reste à poser avec l'outil Garde-corps. Désenfumage, nombre d'issues et bandes d'éveil ne sont pas contrôlés.
 - Le contrôle aide à dessiner ; il ne remplace pas la vérification du projet.
 
 ## Vérifié
@@ -128,3 +146,5 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
 Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).
+
+Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

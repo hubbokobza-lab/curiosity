@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Revue de la branche cuisine (05/12/2026, soir)
 
 Consigne : `CONSIGNE-REVUE.md`. Branche à jour de `origin/main` (fusion e92e289 : conflits dans

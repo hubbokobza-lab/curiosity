@@ -1,3 +1,5 @@
+Note historique du 28/12/2026.
+
 # Revue de la branche fenetres-portes (05/12/2026, repris le 06/12 et le 08/12)
 
 Périmètre : les portes et fenêtres de la bibliothèque 27 (dossiers 1.2 Portes 27 et 1.3 Fenêtres 27).

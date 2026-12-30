@@ -1,6 +1,6 @@
 # Piloter Curiosity par script
 
-Pour poser, lire et modifier tout objet Curiosity sans fenêtre ni clic, depuis un agent ou un script Python. Une seule entrée : `rhino/curiosity.py`, cinq fonctions. Elle appelle le même code que les commandes ; un objet posé ainsi se rouvre normalement avec la commande `Curiosity`.
+Pour poser, lire et modifier tout objet Curiosity sans fenêtre ni clic, depuis un agent ou un script Python. Une seule entrée : `rhino/curiosity.py`, six fonctions. Elle appelle le même code que les commandes ; un objet posé ainsi se rouvre normalement avec la commande `Curiosity`.
 
 ## À lire d'abord : les unités
 
@@ -45,7 +45,7 @@ def ligne(*pts):
 
 Le paquet contient `curiosity.py` à partir de la première version publiée après la 0.4.0 ; avant, donner un dossier de développement.
 
-## 2. Les cinq fonctions
+## 2. Les six fonctions
 
 | Fonction | Rôle |
 |---|---|
@@ -182,4 +182,19 @@ Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Ch
 open "/Applications/Rhino 7.app" --args -nosplash -runscript "-_RunPythonScript <dossier sans espace>/tools/rhino_fumee.py"
 ```
 
-État au 28/12/2026 : tous les outils passent dans Rhino 9 (Python 3 et IronPython) et dans Rhino 7.38, sauf l'IFC, qui ne va pas sous IronPython. Les fenêtres d'options et le sélecteur se construisent sous Rhino 7 ; personne ne les y a encore utilisés à la main. Rhino 8 : syntaxe contrôlée avec Python 3.9, aucun essai.
+Réglages ajoutés en 0.5.2 (vérifiés hors Rhino, par les essais `tools/test_escalier_mains.py`, `tools/test_banquette.py`, `tools/test_garde_corps_normes.py`) :
+
+```python
+# Escalier : une main courante de chaque côté. "garde_corps" (barreaux), "mur" (fixée au mur) ou "aucune".
+ids = curiosity.poser("escalier:droit", pt(0, 70), mc_jour="garde_corps", mc_mur="mur", h_mc=0.9)
+# Banquette : coussins réguliers (défaut d'une banquette neuve) ou garnissage continu.
+ids = curiosity.poser("banquette:Art déco cannelée", ligne((0, 80), (4, 80)), coussins_decoupe="continu")
+# Garde-corps : retirer un élément, ici la main courante (« <rôle>_src »).
+ids = curiosity.poser("garde-corps:Barreaux", ligne((0, 90), (4, 90)), main_courante_src="aucun")
+# Après avoir retouché un bloc du dessin : refaire ce qui en dépend.
+print(curiosity.mettre_a_jour()["phrase"])
+```
+
+`reglages(outil)` donne les valeurs possibles de chacun. Le contrôle de norme du garde-corps et le règlement de l'escalier ne bloquent rien : ils s'écrivent en ligne de commande.
+
+État au 28/12/2026 (dernier passage de `rhino_fumee.py` consigné ici ; pas relancé pour la 0.5.2) : tous les outils passent dans Rhino 9 (Python 3 et IronPython) et dans Rhino 7.38, sauf l'IFC, qui ne va pas sous IronPython. Les fenêtres d'options et le sélecteur se construisent sous Rhino 7 ; personne ne les y a encore utilisés à la main. Rhino 8 : syntaxe contrôlée avec Python 3.9, aucun essai.

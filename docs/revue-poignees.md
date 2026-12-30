@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Revue de la branche `poignees` (5 décembre 2026)
 
 Prototype : les poignées roses d'Archicad (HOTSPOT éditables du script GDL) deviennent des

@@ -25,6 +25,7 @@ import math
 import Rhino.Geometry as rg
 import os
 import gdl_mobilier
+import gdl_quads
 from gdl_mobilier import tube, anneau, _fini, DETAILS
 from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, BOULE,
                           METAL, OPALE, CHENE_CLAIR, CERISIER, NOYER_FONCE, TISSU_GRIS, INOX,
@@ -34,7 +35,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp22"
+VERSION = "mobp25"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -64,9 +65,39 @@ def _au_milieu(p, anneau):
     return n.Unitize() and max(abs((q - a) * n) for q in (b, p)) < 1e-5
 
 
+def _eventail(p, C):
+    """L'éventail autour de p se réunit-il tout entier en quadrilatères ? Vrai pour un disque, faux pour un contour allongé."""
+    n = len(C)
+    a, b, c = C[0], C[n // 3], C[2 * n // 3]
+    k = gdl_quads._normale(a, b, c)
+    return n % 2 == 0 and k is not None and any(
+        all(gdl_quads._convexe([p, C[i], C[(i + 1) % n], C[(i + 2) % n]], k) for i in range(d, n, 2)) for d in (0, 1))
+
+
+def _bouchon(p, anneau):
+    """Faces [(i, j, k, l)] d'un bouchon plat cousu d'un bord à l'autre, ou None s'il faut garder le pôle p : bouchon bombé,
+    contour rond (l'éventail y est déjà bon) ou creux. Les bandes les plus courtes, en travers de la pièce, sont préférées."""
+    n = len(anneau)
+    if n < 6 or n % 2:
+        return None
+    C, o = [(q.X, q.Y, q.Z) for q in anneau], (p.X, p.Y, p.Z)
+    k = gdl_quads._normale(C[0], C[n // 3], C[2 * n // 3])
+    if k is None or max(abs(sum((q[i] - o[i]) * k[i] for i in range(3))) for q in C) > 1e-5 or _eventail(o, C):
+        return None
+
+    def bandes(s):
+        return [((s + i) % n, (s + i + 1) % n, (s - 2 - i) % n, (s - 1 - i) % n) for i in range(n // 2 - 1)]
+    essais = sorted((sum(math.sqrt(sum((x - y) ** 2 for x, y in zip(C[f[1]], C[f[2]]))) for f in bandes(s)), s) for s in range(n // 2))
+    for _l, s in essais:
+        F = bandes(s)
+        if all(gdl_quads._convexe([C[i] for i in f], k) for f in F):
+            return F
+    return None
+
+
 def grille_fermee(anneaux, bas=None, haut=None):
     """Maillage fermé d'une pile d'anneaux de même nombre de points ; bas et haut : points des
-    deux pôles. Sans pôles, le dernier anneau se raccorde au premier (corps creux)."""
+    deux pôles, laissés de côté quand le bouchon plat se coud en quadrilatères (_bouchon). Sans pôles, le dernier anneau se raccorde au premier (corps creux)."""
     m = rg.Mesh()
     n = len(anneaux[0])
     for a in anneaux:
@@ -82,11 +113,16 @@ def grille_fermee(anneaux, bas=None, haut=None):
         m.Faces.AddFace(3, 2, 1, 0)          # quatre coins : une seule face, sans point au milieu
         m.Faces.AddFace(4 * k - 4, 4 * k - 3, 4 * k - 2, 4 * k - 1)
     elif bas is not None:
-        b, h = m.Vertices.Add(bas), m.Vertices.Add(haut)
-        for j in range(n):
-            j2 = (j + 1) % n
-            m.Faces.AddFace(b, j2, j)
-            m.Faces.AddFace(h, (k - 1) * n + j, (k - 1) * n + j2)
+        for p, a, d, sens in ((bas, anneaux[0], 0, -1), (haut, anneaux[-1], (k - 1) * n, 1)):
+            F = _bouchon(p, a)
+            if F is None:
+                p = m.Vertices.Add(p)
+                F = [(p, j, (j + 1) % n) for j in range(n)]
+                for f in F:
+                    m.Faces.AddFace(*(f[0], d + f[1], d + f[2]) if sens > 0 else (f[0], d + f[2], d + f[1]))
+            else:
+                for f in F:
+                    m.Faces.AddFace(*[d + i for i in f[::sens]])
     return _fini(m, souder=False)
 
 
@@ -548,7 +584,7 @@ def bloc(x0, x1, y0, y1, z0, z1, r, n, rc=None, pose=None, nz=1):
         b, h = pose(b.X, b.Y, b.Z), pose(h.X, h.Y, h.Z)
     m = grille_fermee(an, b, h)
     if n and pose is None:                   # normales exactes : faces planes, arêtes douces
-        for i, q in enumerate(nor + [(0, 0, -1), (0, 0, 1)]):
+        for i, q in enumerate((nor + [(0, 0, -1), (0, 0, 1)])[:m.Vertices.Count]):
             m.Normals.SetNormal(i, q[0], q[1], q[2])
     elif not n:
         m.Unweld(math.radians(20), True)
@@ -3173,7 +3209,7 @@ def spec(cle):
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
         "build": lambda values: construire(cle, values), "habiller": habiller,
         "apercu": lambda values: gdl_mobilier.apercu(lambda v: construire(cle, v), values),
-        "meta": {"source": "Modelé d'après photo" if p.get("params") is None else "Modelé d'après plan coté", "licence": "Curiosity"},
+        "meta": p.get("meta") or {"source": "Modelé d'après photo" if p.get("params") is None else "Modelé d'après plan coté", "licence": "Curiosity"},
     }
 
 

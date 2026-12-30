@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Revue qualité : dispositions de mobilier et fenêtres communes (05/12)
 
 Branche `dispositions`. `origin/main` y est intégré (fusion `592b0ee`). Le seul conflit était dans `gdl/library.py` : le cache de l'index venant de main et les objets « maître seul » des garde-corps venant de la branche. Les deux sont gardés : `has_3d` reconnaît aussi ces objets, et le cache se refait tout seul puisque sa signature change avec `library.py`.

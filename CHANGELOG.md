@@ -8,110 +8,114 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## Plugin 0.5.2 (à venir)
+## Plugin 0.5.3 (à venir)
 
-### Ajouté
-- **Fenêtres d'options refaites, pour tous les outils.** L'aperçu reste visible à gauche, les réglages sont rangés à droite en onglets à icônes, l'unité est à côté du champ. Moulures, pieds et végétation se choisissent en images. Pas encore vu dans Rhino.
-- **Garde-corps et escalier : schéma coté.** Chaque cote du schéma porte la même lettre que son champ ; cliquer la cote mène au champ. Un réglage sans effet disparaît. Une faute s'écrit sous le champ qui la cause, avec sa source, et le contrôle reste sous l'aperçu. Pas encore vu dans Rhino.
-- **Dispositions et végétation : le plan dans la fenêtre.** L'onglet Disposition montre l'emprise dessinée et chaque élément à sa place, avec les cotes : marge, écart, passage, entraxe. Le plan change à chaque réglage et à chaque tirage. Les réglages d'un autre mode disparaissent. Pas encore vu dans Rhino.
-- **La pièce qu'on règle passe en bleu dans l'aperçu en volume** : main courante, poteaux, marches, limons, dossier, socle, ceinture… (garde-corps, escalier, mur-rideau, banquette, pieds). Vu dans Rhino 9 pour le garde-corps et l'escalier.
-- **Fenêtres d'options** : plus de barre horizontale inutile sur Mac ; cliquer une lettre du schéma fait défiler la page jusqu'à son champ.
-- **Mur-rideau, banquette, pieds, cadres, cuisine : schéma coté** (trame, coupe, face ou profil), et réglages sans effet retirés. Pas encore vu dans Rhino.
-- **Garde-corps : la norme dans le dessin.** Sous l'aperçu, un encadré dit si la hauteur, les vides et les appuis vont avec la NF P01-012 (novembre 2024) et, sinon, quoi corriger et pourquoi. La hauteur et l'écart des barreaux sont calculés d'après l'usage du bâtiment, un muret ou une marche proche ; un chiffre tapé à la main est toujours gardé. Le type « À lisses » est maintenant conforme par défaut : neuf lisses, serrées jusqu'à 60 cm. Un garde-corps déjà posé garde ses réglages. Détail : `docs/normes-garde-corps.md`. Pas encore vu dans Rhino.
-- **Garde-corps, mur-rideau et moulure suivent les blocs dont ils sont faits.** Après avoir modifié un bloc du dessin employé comme élément, la commande `CuriosityRegenerer` refait les objets concernés, avec leurs réglages : tailles recalées, éléments cintrés redessinés. Curiosity dit quel bloc a changé, ou que rien n'a changé ; si le bloc n'existe plus, l'objet reste tel quel. Les options de ces objets et de la banquette ont le même bouton : « Mettre à jour depuis le bloc ». Pas encore vu dans Rhino.
-- **Palette Curiosity.** Un panneau ancrable avec un bouton par outil, installé et désinstallé avec le paquet. Il s'ouvre seul une fois ; `CuriosityPalette` le montre ou le cache. Un clic lance l'outil sur la sélection, sans passer par le catalogue ; un clic droit ouvre le catalogue sur la bonne catégorie et propose des macros. On ajoute les siennes en enregistrant un objet déjà réglé. Chaque outil a maintenant sa commande (`CuriosityGardeCorps`, `CuriosityMoulure`…), utilisable en alias. Le plugin se charge désormais au démarrage de Rhino, sans rien lancer ni télécharger ; décocher « Ouvrir la palette avec Rhino » (clic droit) l'évite. Détail : `docs/palette.md`. Pas encore vue dans Rhino.
-- **Garde-corps : retirer un élément.** Poteaux, barreaux, panneaux, main courante et lisses ont chacun « Aucun » dans leur liste (onglet Éléments). Sans poteaux, un barreau prend la place de chacun. Sans main courante, barreaux et panneaux montent jusqu'en haut. La phrase sur la norme tient compte de ce qui manque ; tout retirer est refusé. Pas encore vu dans Rhino.
-- **Mur-rideau : retirer un élément.** « Aucun » pour le panneau, les montants, les traverses et les cadres de bord. Les cadres qui restent ne s'interrompent plus à la place du cadre retiré, et les panneaux s'y rejoignent, à 1 cm. Pas encore vu dans Rhino.
+- Fenêtres d'options : plus de barre horizontale inutile sur Mac ; cliquer une lettre du schéma fait défiler la page jusqu'à son champ et colore sa pièce, même si le curseur y était déjà. Vu dans Rhino 9.
+
+## Plugin 0.5.2 (2026-12-30)
+
+Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
+
+### Pour tous les outils
+
+- **Palette Curiosity.** Un panneau ancrable avec un bouton par outil, installé et désinstallé avec le paquet. Il s'ouvre seul une fois ; `CuriosityPalette` le montre ou le cache. Un clic lance l'outil sur la sélection, sans passer par le catalogue ; un clic droit ouvre le catalogue sur la bonne catégorie et propose des macros. On ajoute les siennes en enregistrant un objet déjà réglé. Chaque outil a maintenant sa commande (`CuriosityGardeCorps`, `CuriosityMoulure`…), utilisable en alias. Le plugin se charge désormais au démarrage de Rhino, sans rien lancer ni télécharger ; décocher « Ouvrir la palette avec Rhino » (clic droit) l'évite. Détail : `docs/palette.md`.
+- **Fenêtres d'options refaites.** L'aperçu reste visible à gauche, les réglages sont rangés à droite en onglets à icônes, l'unité est à côté du champ. Moulures, pieds et végétation se choisissent en images. Détail : `docs/fenetre-options.md`.
+- **Schéma coté.** Garde-corps et escalier : chaque cote du schéma porte la même lettre que son champ, et cliquer la cote mène au champ ; un réglage sans effet disparaît ; une faute s'écrit sous le champ qui la cause, avec sa source, et le contrôle reste sous l'aperçu. Mur-rideau, banquette, pieds, cadres et cuisine ont aussi leur schéma coté (trame, coupe, face ou profil), et leurs réglages sans effet sont retirés.
+- **Le plan dans la fenêtre**, pour les dispositions et la végétation : l'onglet Disposition montre l'emprise dessinée et chaque élément à sa place, avec les cotes (marge, écart, passage, entraxe). Le plan change à chaque réglage et à chaque tirage. Les réglages d'un autre mode disparaissent.
+- **La pièce qu'on règle passe en bleu dans l'aperçu en volume** : main courante, poteaux, marches, limons, dossier, socle, ceinture… (garde-corps, escalier, mur-rideau, banquette, pieds).
+- Les « Réglages avancés » sont dépliés par défaut. Un onglet qui n'avait que des réglages avancés les montre directement, sans titre ni flèche : « Forme » et « Garnissage » de la banquette, « Variation » et « Finitions » du mur-rideau et des boiseries.
+- L'aperçu ne dessine plus une à une les facettes d'un arrondi, ce qui l'allège.
+- **Changer de type** : le bouton « Changer de type… » est dans les options de tous les objets posés, sauf la fenêtre dans un mur (un seul type, dont la forme se règle dans ses options). Un objet se change en tout ce qui se pose sur la même géométrie : un garde-corps en moulure, en banquette ou en cuisine sur sa courbe, un cadre en un autre cadre sur son rectangle, un escalier droit en quart tournant, un meuble en un autre meuble ou en une plante. Le sélecteur ne montre que ce qui est possible. Le nouvel objet garde la place, le calque et le lien à la courbe ; les dimensions changées à la main sont reprises quand elles existent dans le nouveau type. Annuler la fenêtre ne change rien.
+- **Sélecteur mieux rangé** : la catégorie « Dispositions » disparaît. Chaque disposition est avec ce qu'elle pose, après les objets seuls : semis de plantes avec la végétation, accrochage avec les cadres, tables avec leurs chaises avec les tables, salons et assises le long des murs avec les canapés, bibliothèques en rangées avec les rangements, luminaires sur trame avec les luminaires. Boiseries avec les moulures, pieds de meuble avec le mobilier, chevet avec les lits, console avec les tables et bureaux.
+- **Les objets suivent les blocs dont ils sont faits** (banquette, garde-corps, moulure, mur-rideau). Après avoir modifié un bloc du dessin employé comme élément, la commande `CuriosityRegenerer` refait les objets concernés, avec leurs réglages : tailles recalées, éléments cintrés redessinés. Curiosity dit quel bloc a changé, ou que rien n'a changé ; si le bloc n'existe plus, l'objet reste tel quel. Les options de ces objets ont le même bouton : « Mettre à jour depuis le bloc ». Par script : `curiosity.mettre_a_jour()`.
 - **Blocs dans un garde-corps ou un mur-rideau** : la règle d'orientation est réécrite et accompagnée d'un petit schéma des axes.
-- **Mur-rideau : allège des fenêtres.** Les options donnent la hauteur des fenêtres au-dessus du bas du mur et disent quand une protection à 1,00 m est demandée. Pas encore vu dans Rhino.
-- **Mobilier : 170 pièces de plus** dans la sélection de Boîte à Part, dessinées d'après des plans cotés : 48 tables, bureaux, tablettes et bancs, 67 sièges, canapés et meubles d'extérieur, 36 luminaires, 19 rangements, miroirs et accessoires. Les tailles d'un même meuble sont un réglage « Format » (une table bistrot en 60, 70 ou 80 cm, une lanterne de papier en onze versions), avec le bois, le métal, la pierre ou le tissu. La hauteur des suspensions se règle, câble compris. Vérifié par calcul (cotes, maillages fermés) et sur images ; pas encore posé dans Rhino.
-- **Pieds de meuble : cadre sous le plateau.** Une ceinture relie les pieds sous le contour, en retrait du bord : « Cadre sous le plateau : aucun / ceinture », en tête des options. Elle est coupée d'onglet aux angles, s'arrête sur la face des pieds carrés, et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont dans les réglages avancés ; la ceinture est de la matière du pied. Elle est proposée d'office pour les pieds fuseau, compas, sabre, tourné, gaine, rond et bloc, pas pour l'épingle, les gradins et la boule.
-- **Végétation : planter sur une seule face d'un volume.** Quand Curiosity demande où planter, un clic sur un volume fermé prend la face cliquée (le dessus d'une dalle, d'un socle, d'une jardinière) au lieu du volume entier. Un volume sélectionné avant de lancer la commande est toujours pris en entier, vu de dessus. La plantation retient la face : après une modification du volume, rouvrir ses réglages la relit. Par script : `face=n`. Pas encore essayé dans Rhino.
-- **Pieds intermédiaires au choix** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. Pour une grande table, une **traverse centrale** relie les deux longs côtés au droit des pieds intermédiaires (automatique, aucune ou toujours).
-- Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre.
-
-### Corrigé
-- **Dessin en mètres ou en pieds** : les longueurs des fenêtres d'options gardent le millimètre. Elles étaient arrondies à une décimale (une épaisseur de 0,18 m devenait 0,2 m).
-- **Un bloc dessiné par l'utilisateur n'est plus jamais effacé.** Changer un réglage d'un mur-rideau dont le panneau, le montant ou la traverse est un bloc du dessin pouvait faire disparaître ce bloc et les panneaux. Tous les outils passent maintenant par la même règle : seul un bloc fabriqué par Curiosity, posé nulle part et contenu dans aucun autre, est retiré. Pas encore vérifié dans Rhino.
-- **Mur-rideau, facettes planes sur une surface gauche** : chaque panneau est centré entre ses quatre coins ; avant, il partait de son premier coin et sortait du mur de plus du double de l'écart annoncé. La fenêtre donne aussi la distance entre les panneaux et la surface. Pas encore vérifié dans Rhino.
-- **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code, pas encore vérifiée dans Rhino.
-- Pieds : une courbe introuvable et une courbe ouverte donnent deux messages différents.
-- **Dispositions dans une emprise** (cadres au mur, bibliothèques, luminaires, végétation, tables, salons, mobilier le long des murs) : l'emprise peut être la **face d'un volume ou d'une polysurface**, par exemple le dessus d'une dalle ou la face d'un mur. On clique la face quand Curiosity demande l'emprise, ou on la sélectionne avant par Ctrl+Maj+clic. Avant, tout volume était refusé. Sur la face d'un mur, les cadres regardent vers l'extérieur du volume. Pas encore vérifié dans Rhino.
-- **Tables, salons : la pièce est remplie.** Dans une pièce de 8 × 6 m, « Tables et chaises » ne posait qu'une table et « Salons » un seul salon, dans un coin. Les passages par défaut étaient trop larges pour des groupes qui comptent déjà leurs chaises : recul au bord 0,5 m (au lieu de 0,9 et 0,6), passage entre groupes 0,9 m (au lieu de 1,0 et 1,2). Attendu maintenant, d'après le calcul : quatre tables, deux ou trois groupes de salon. L'ensemble est centré dans la pièce.
-- Pièce en L ou de biais : la grille de tables se replie sur des rangées quand ses cases tombent sur le bord (avant : aucune table dans un L).
-- Quand rien ne tient dans l'emprise, Curiosity le dit, avec les passages en cause.
-- Surface plane découpée : rien n'est posé dans ses trous ni à cheval sur leur bord, et Curiosity dit combien d'éléments il a retirés.
-- Surface non plane : le message dit que l'emprise doit être une courbe fermée plane ou une surface plane. Tous les refus de l'emprise parlent maintenant de « courbe fermée ou surface plane ».
-- L'objet posé retient la face désignée : après une modification du volume, rouvrir ses options relit la face ; si elle a disparu, le contour d'origine est gardé.
-- « Changer de type… » d'une disposition posée sur la face d'un volume : la face est gardée. Elle était perdue, et l'outil disait que la géométrie d'origine n'existait plus. Pas encore vérifié dans Rhino.
-- « Changer de type… » d'un jeu de pieds : la ceinture reste dans l'axe des pieds du nouveau modèle, et un jeu posé avant l'arrivée du cadre prend celui du nouveau modèle.
-- « Changer de type… » d'un perron vers un escalier : l'escalier reprend une hauteur d'étage au lieu de garder celle du perron.
-- Mur-rideau et boiseries : plus de message « vignette : … Point3d » dans la ligne de commande ; l'aperçu du panneau par défaut, resté vide, doit s'afficher. Pas encore vérifié dans Rhino.
-- Végétation : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
-- **Végétation, massif dans une courbe fermée** : le bord du massif est garni. Un rang de plants suit le contour, avec un plant dans chaque angle, et l'intérieur est rempli régulièrement ; avant, les plants étaient tirés au hasard et laissaient des plages nues, parfois tout un côté. Le nombre de plants ne change pas. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
-- **Végétation sur une surface** : plus rien ne dépasse de la surface. Une touffe (pelouse, graminées, vivaces, buis, hortensia) reste à son rayon du bord et des trous ; avant, la pelouse débordait de 20 à 40 cm. Un arbre ou un arbuste a son pied dans l'emprise, sa couronne peut la dépasser. Dans une emprise plus étroite que la touffe, les plants sont réduits et la ligne de commande le dit. Même réserve : pas encore vu dans Rhino.
-- Végétation : le contour d'une surface découpée ou arrondie est suivi exactement, au lieu d'une grille qui laissait une bande vide le long des bords en biais. Le réglage avancé « retrait depuis le bord » s'applique aussi aux surfaces.
-- Une plantation déjà posée garde son dessin ; rouvrir ses réglages la replante avec la nouvelle répartition.
-- Disposition dans une emprise : si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
-
-- Mur-rideau et boiseries : l'aperçu du panneau par défaut s'affiche dans les options (message « vignette : 'list' value cannot be converted… »). Pas encore vérifié dans Rhino.
-
-### Modifié
-- Cuisine : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus. Pas encore mesuré dans Rhino.
+- **Des quadrilatères plutôt que des triangles.** Les maillages écrits par Curiosity (mobilier, cadres, banquettes, végétation) sont en quadrilatères, sans déplacer un sommet ni changer une arête : les dessus de table, tablettes et lattes n'ont plus de triangles en étoile autour de leur centre. Les volumes aussi : garde-corps, escalier, cuisine, moulure, pieds, mur-rideau et cadres. Le garde-corps en fonte ornée passe de 257 000 triangles à 3 400 et s'affiche cinq fois plus vite ; le poser prend environ un dixième de seconde de plus. L'aspect ne change pas. Un objet déjà posé garde son maillage tant qu'on ne rouvre pas ses réglages. Les volumes ont été vus dans Rhino 9 sur Mac.
+- Corrigé — **dessin en mètres ou en pieds** : les longueurs des fenêtres d'options gardent le millimètre. Elles étaient arrondies à une décimale (une épaisseur de 0,18 m devenait 0,2 m).
+- Corrigé — **un bloc dessiné par l'utilisateur n'est plus jamais effacé.** Changer un réglage d'un mur-rideau dont le panneau, le montant ou la traverse est un bloc du dessin pouvait faire disparaître ce bloc et les panneaux. Tous les outils passent maintenant par la même règle : seul un bloc fabriqué par Curiosity, posé nulle part et contenu dans aucun autre, est retiré.
+- Corrigé — **Mac, plusieurs documents ouverts** : Curiosity travaille maintenant toujours dans le document actif, celui de la fenêtre où l'on vient de cliquer. Avant, il pouvait chercher l'objet désigné, ou poser, dans un autre document ouvert : « L'emprise n'existe plus dans le modèle » (disposition de cadres), « la courbe doit être fermée » sur une courbe fermée (pieds), meubles et plantes qui ne se posaient pas. Correction préparée à la lecture du code.
 - `CuriosityDev` : le code lu sur un serveur est copié sur le poste, et les pièces d'Archicad installées sur le poste sont préférées à celles du serveur. La cuisine y gelait 15 à 20 s.
-- Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
-- Un onglet qui n'avait que des réglages avancés les montre directement, sans titre ni flèche : « Forme » et « Garnissage » de la banquette, « Variation » et « Finitions » du mur-rideau et des boiseries. Pas encore vérifié dans Rhino.
 
-### Mur-rideau, ajouté
+### Garde-corps
+
+- **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.
+- Réglage « Sur une courbe, panneaux et lisses » (onglet Cotes) : « Suivent la courbe (cintrés) », par défaut, ou « Facettes droites entre poteaux », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure. Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
+- **La norme dans le dessin.** Sous l'aperçu, un encadré dit si la hauteur, les vides et les appuis vont avec la NF P01-012 (novembre 2024) et, sinon, quoi corriger et pourquoi. La hauteur et l'écart des barreaux sont calculés d'après l'usage du bâtiment, un muret ou une marche proche ; un chiffre tapé à la main est toujours gardé. Le type « À lisses » est maintenant conforme par défaut : neuf lisses, serrées jusqu'à 60 cm. Un garde-corps déjà posé garde ses réglages. Détail : `docs/normes-garde-corps.md`.
+- **Retirer un élément.** Poteaux, barreaux, panneaux, main courante et lisses ont chacun « Aucun » dans leur liste (onglet Éléments). Sans poteaux, un barreau prend la place de chacun. Sans main courante, barreaux et panneaux montent jusqu'en haut. La phrase sur la norme tient compte de ce qui manque ; tout retirer est refusé.
+- **Pièces plus légères** : les ronds sont de vrais cylindres et non plus des polygones à 36 côtés, et les faces planes ne sont plus recoupées. Sur 4 m, la fonte ornée devrait passer de 1 278 000 à environ 46 000 faces, les barreaux de 56 000 à 3 000 (calculé).
+- **Pose plus rapide sur une courbe** : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
+- **Changer la hauteur va plus vite, surtout sur une courbe en facettes** : la main courante et les lisses ne sont plus refaites, seulement montées. Une main courante ronde y est faite de vrais cylindres coupés d'onglet : 25 faces au lieu de 900 sur un arc de 4 m (calculé, pas encore mesuré dans Rhino).
+- Corrigé : sur une courbe, les barreaux s'alignaient sur la corde entre deux poteaux et sortaient de l'aplomb de la main courante.
+
+### Mur-rideau et boiseries
+
 - **Le mur-rideau suit une surface ondulée**, dans un sens ou dans les deux. Montants, traverses et cadres de bord sont balayés le long de la trame ; les panneaux sont découpés dans la surface et épaissis. Deux réglages en tête de l'onglet Trame : « Surface courbe : cadres » (suivent la surface, ou droits d'un nœud à l'autre) et « Surface courbe : panneaux » (cintrés, facettes triangulées si besoin, ou une facette plane par maille).
-- Avec des facettes, la fenêtre affiche l'écart de planéité maximal, le nombre de panneaux concernés, et conseille la triangulation quand un vitrage plan ne passe pas par ses quatre coins.
+- Avec des facettes, la fenêtre affiche l'écart de planéité maximal, le nombre de panneaux concernés, la distance entre les panneaux et la surface, et conseille la triangulation quand un vitrage plan ne passe pas par ses quatre coins.
 - Le pas de la trame se règle en longueur réelle, le long des lignes de la surface.
 - La surface peut être la face d'un volume, cliquée ou prise avant par Ctrl+Maj+clic.
 - Un bloc du dessin reste possible comme panneau ou montant : il est posé droit dans chaque maille, tourné selon la surface.
-- Un mur-rideau déjà posé garde sa pose, et une surface plane donne le même mur qu'avant. Vérifié par calcul, pas encore dans Rhino.
+- Un mur-rideau déjà posé garde sa pose, et une surface plane donne le même mur qu'avant.
+- **Retirer un élément.** « Aucun » pour le panneau, les montants, les traverses et les cadres de bord. Les cadres qui restent ne s'interrompent plus à la place du cadre retiré, et les panneaux s'y rejoignent, à 1 cm.
+- **Allège des fenêtres.** Les options donnent la hauteur des fenêtres au-dessus du bas du mur et disent quand une protection à 1,00 m est demandée.
+- Corrigé — facettes planes sur une surface gauche : chaque panneau est centré entre ses quatre coins ; avant, il partait de son premier coin et sortait du mur de plus du double de l'écart annoncé.
+- Corrigé : l'aperçu du panneau par défaut, resté vide, s'affiche dans les options ; plus de message « vignette : … Point3d » ni « vignette : 'list' value cannot be converted… » dans la ligne de commande.
 
-### Garde-corps, ajouté
-- **Le garde-corps suit la courbe dessinée.** Sur un arc ou une courbe libre, les panneaux sont cintrés, la main courante et les lisses glissent sur la vraie courbe, et un bloc du dessin employé comme panneau, main courante ou lisse est déformé avec elle, pente comprise. Poteaux et barreaux restent droits et verticaux, posés sur la courbe et tournés selon elle.
-- Réglage « Sur une courbe, panneaux et lisses » (onglet Tracé) : « Suivent la courbe (cintrés) », par défaut, ou « Facettes droites entre poteaux », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
+### Escalier
 
-### Garde-corps, modifié
-- **Changer la hauteur va plus vite, surtout sur une courbe en facettes** : la main courante et les lisses ne sont plus refaites, seulement montées. Une main courante ronde y est faite de vrais cylindres coupés d'onglet : 25 faces au lieu de 900 sur un arc de 4 m. Vérifié par calcul, pas encore mesuré dans Rhino.
-- Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
-- Pose plus rapide sur une courbe : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
-
-- **Pièces plus légères** : les ronds sont de vrais cylindres et non plus des polygones à 36 côtés, et les faces planes ne sont plus recoupées. Sur 4 m, la fonte ornée devrait passer de 1 278 000 à environ 46 000 faces, les barreaux de 56 000 à 3 000. Calculé, pas encore vérifié dans Rhino.
-- Aperçu des fenêtres d'options, pour tous les outils : les facettes d'un arrondi n'y sont plus dessinées une à une, ce qui l'allège. Pas encore vérifié dans Rhino.
-
-### Garde-corps, corrigé
-- Sur une courbe, les barreaux s'alignaient sur la corde entre deux poteaux et sortaient de l'aplomb de la main courante.
-
-### Ajouté
-- **Changer de type** : le bouton « Changer de type… » est dans les options de tous les objets posés, sauf la fenêtre dans un mur (un seul type, dont la forme se règle dans ses options). Un objet se change en tout ce qui se pose sur la même géométrie : un garde-corps en moulure, en banquette ou en cuisine sur sa courbe, un cadre en un autre cadre sur son rectangle, un escalier droit en quart tournant, un meuble en un autre meuble ou en une plante. Le sélecteur ne montre que ce qui est possible.
-- Le nouvel objet garde la place, le calque et le lien à la courbe ; les dimensions changées à la main sont reprises quand elles existent dans le nouveau type. Annuler la fenêtre ne change rien.
-
-### Modifié
-- **Sélecteur mieux rangé** : la catégorie « Dispositions » disparaît. Chaque disposition est avec ce qu'elle pose, après les objets seuls : semis de plantes avec la végétation, accrochage avec les cadres, tables avec leurs chaises avec les tables, salons et assises le long des murs avec les canapés, bibliothèques en rangées avec les rangements, luminaires sur trame avec les luminaires.
-- Boiseries avec les moulures, pieds de meuble avec le mobilier, chevet avec les lits, console avec les tables et bureaux.
-
-### Ajouté
-- **Escalier : neuf constructions**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre (dessous délardé, à ressauts, ou en porte-à-faux), massif plein, voûtes sarrasine, algérienne et catalane en brique, vis sur voûte rampante. Quand une forme ne permet pas la construction choisie, la fenêtre dit pourquoi. D'après La maçonnerie et la taille de pierre, tome 8 (Compagnons du Devoir).
-- **Escalier** : limon en pierre ou en béton, rampe d'appui maçonnée avec chaperon et pilier de départ, mur d'échiffre.
+- **Neuf constructions**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre (dessous délardé, à ressauts, ou en porte-à-faux), massif plein, voûtes sarrasine, algérienne et catalane en brique, vis sur voûte rampante. Quand une forme ne permet pas la construction choisie, la fenêtre dit pourquoi. Source de méthode : *La maçonnerie et la taille de pierre*, tome 8 (Compagnons du Devoir).
+- Limon en pierre ou en béton, rampe d'appui maçonnée avec chaperon et pilier de départ, mur d'échiffre.
 - **Perron** : une forme de plus dans la fenêtre de l'escalier, avec six dispositions de montées.
 - **Escaliers sur voûte en brique** : sous-face, rives et bout de l'arrivée enduits au plâtre par défaut (1,5 cm, réglable, compté dans l'échappée) ; « Brique apparente » est au choix. Calcul de l'aperçu quatre à six fois plus court pour la voûte algérienne et la vis sur voûte (hors Rhino).
+- **Mains courantes et garde-corps.** De chaque côté, au choix : sur un garde-corps à barreaux, fixée au mur avec ses supports, ou aucune. Hauteur, prolongement d'un giron en bas et en haut, vides entre barreaux et passage entre mains courantes suivent l'usage choisi et sont contrôlés dans l'onglet « Règlement ». Un escalier déjà posé garde son aspect.
+- **Onglet « Règlement »**, point par point pour l'usage choisi : ce qui n'est pas respecté, ce qui l'est, et ce qui reste à prévoir (mains courantes, garde-corps, bande d'éveil, unités de passage), avec la référence du texte. Un usage de plus : ERP existant. Rien n'empêche de poser un escalier hors norme.
+- Une hauteur de marche hors règle, voulue, est gardée et signalée. Elle était ramenée au maximum dès qu'on touchait un autre réglage.
+- Choisir un usage tient compte de la rampe et du limon dans la largeur, remet les contremarches exigées et une rampe d'au moins 90 cm.
+- Le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.
+- Les réglages sans effet sur la construction ou la forme choisie ne sont plus montrés.
+- Corrigé — escalier dans une trémie : un volume plein remplissait le jour sur toute la hauteur. Le jour est vide ; un mur d'échiffre de 15 cm est au choix. Un escalier déjà posé se corrige quand on rouvre ses réglages.
+- Corrigé — escalier sur une ligne à angle vif : le tournant avait un giron trop court (« À revoir »). Les marches sont balancées sur toute la ligne, et le résultat dit quoi changer quand la ligne est trop courte. Les escaliers déjà posés gardent leur tracé.
+- Corrigé — escalier tournant en ERP et au travail : une marche dépassait 42 cm au mur dans l'angle. Les marches sont mieux réparties côté mur.
+- Corrigé — escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
+- Corrigé — « Changer de type… » d'un perron vers un escalier : l'escalier reprend une hauteur d'étage au lieu de garder celle du perron.
 
-- **Escalier : onglet « Règlement »**, point par point pour l'usage choisi : ce qui n'est pas respecté, ce qui l'est, et ce qui reste à prévoir (mains courantes, garde-corps, bande d'éveil, unités de passage), avec la référence du texte. Un usage de plus : ERP existant. Rien n'empêche de poser un escalier hors norme.
+### Banquette
 
-### Modifié
-- Escalier : une hauteur de marche hors règle, voulue, est gardée et signalée. Elle était ramenée au maximum dès qu'on touchait un autre réglage.
-- Escalier : choisir un usage tient compte de la rampe et du limon dans la largeur, remet les contremarches exigées et une rampe d'au moins 90 cm.
-- Escalier : le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.
-- Escalier : les réglages sans effet sur la construction ou la forme choisie sont grisés.
+- **Coussins réguliers.** L'assise et le dossier d'une banquette neuve sont découpés en coussins rectangulaires, tous de la même longueur sur une portion droite et séparés par un joint ; un coussin d'angle aux angles vifs, des coussins à joints rayonnants sur un arc ample. Réglage « Coussins d'assise et de dossier » (onglet Garnissage), avec la longueur visée d'un coussin et le joint ; « Garnissage continu le long de la courbe » redonne l'ancien dessin. Une banquette déjà posée garde son garnissage continu. Détail : `docs/generateur-banquette.md`.
 
-### Corrigé
-- Escalier dans une trémie : un volume plein remplissait le jour sur toute la hauteur. Le jour est vide ; un mur d'échiffre de 15 cm est au choix. Un escalier déjà posé se corrige quand on rouvre ses réglages.
-- Escalier sur une ligne à angle vif : le tournant avait un giron trop court (« À revoir »). Les marches sont balancées sur toute la ligne, et le résultat dit quoi changer quand la ligne est trop courte. Les escaliers déjà posés gardent leur tracé.
-- Escalier tournant en ERP et au travail : une marche dépassait 42 cm au mur dans l'angle. Les marches sont mieux réparties côté mur.
-- Escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
+### Pieds de meuble
+
+- **Cadre sous le plateau.** Une ceinture relie les pieds sous le contour, en retrait du bord : « Cadre sous le plateau : aucun / ceinture », en tête des options. Elle est coupée d'onglet aux angles, s'arrête sur la face des pieds carrés, et suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait sont dans les réglages avancés ; la ceinture est de la matière du pied. Elle est proposée d'office pour les pieds fuseau, compas, sabre, tourné, gaine, rond et bloc, pas pour l'épingle, les gradins et la boule.
+- **Pieds intermédiaires au choix** : automatiques (un pied de plus quand l'écart entre deux pieds dépasse la portée, 1,60 m avec une ceinture), aucun, ou un nombre imposé par grand côté. Pour une grande table, une **traverse centrale** relie les deux longs côtés au droit des pieds intermédiaires (automatique, aucune ou toujours).
+- Un jeu de pieds déjà posé garde son aspect ; rouvrir ses options permet d'y ajouter le cadre.
+- Corrigé : une courbe introuvable et une courbe ouverte donnent deux messages différents.
+- Corrigé — « Changer de type… » d'un jeu de pieds : la ceinture reste dans l'axe des pieds du nouveau modèle, et un jeu posé avant l'arrivée du cadre prend celui du nouveau modèle.
+
+### Cuisine
+
+- Les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus (pas encore mesuré dans Rhino).
+
+### Dispositions
+
+- **L'emprise peut être la face d'un volume ou d'une polysurface** (cadres au mur, bibliothèques, luminaires, végétation, tables, salons, mobilier le long des murs), par exemple le dessus d'une dalle ou la face d'un mur. On clique la face quand Curiosity demande l'emprise, ou on la sélectionne avant par Ctrl+Maj+clic. Avant, tout volume était refusé. Sur la face d'un mur, les cadres regardent vers l'extérieur du volume.
+- L'objet posé retient la face désignée : après une modification du volume, rouvrir ses options relit la face ; si elle a disparu, le contour d'origine est gardé.
+- Corrigé — **tables, salons : la pièce est remplie.** Dans une pièce de 8 × 6 m, « Tables et chaises » ne posait qu'une table et « Salons » un seul salon, dans un coin. Les passages par défaut étaient trop larges pour des groupes qui comptent déjà leurs chaises : recul au bord 0,5 m (au lieu de 0,9 et 0,6), passage entre groupes 0,9 m (au lieu de 1,0 et 1,2). Attendu maintenant, d'après le calcul : quatre tables, deux ou trois groupes de salon. L'ensemble est centré dans la pièce.
+- Corrigé — pièce en L ou de biais : la grille de tables se replie sur des rangées quand ses cases tombent sur le bord (avant : aucune table dans un L).
+- Corrigé — surface plane découpée : rien n'est posé dans ses trous ni à cheval sur leur bord, et Curiosity dit combien d'éléments il a retirés.
+- Corrigé — « Changer de type… » d'une disposition posée sur la face d'un volume : la face est gardée. Elle était perdue, et l'outil disait que la géométrie d'origine n'existait plus.
+- Messages : quand rien ne tient dans l'emprise, Curiosity le dit, avec les passages en cause. Sur une surface non plane, le message dit que l'emprise doit être une courbe fermée plane ou une surface plane ; tous les refus de l'emprise parlent maintenant de « courbe fermée ou surface plane ». Si l'emprise est vraiment introuvable, le message dit quoi faire (la retracer, ou cliquer dans la fenêtre du bon document).
+
+### Végétation
+
+- **Planter sur une seule face d'un volume.** Quand Curiosity demande où planter, un clic sur un volume fermé prend la face cliquée (le dessus d'une dalle, d'un socle, d'une jardinière) au lieu du volume entier. Un volume sélectionné avant de lancer la commande est toujours pris en entier, vu de dessus. La plantation retient la face : après une modification du volume, rouvrir ses réglages la relit. Par script : `face=n`.
+- Corrigé — **massif dans une courbe fermée** : le bord du massif est garni. Un rang de plants suit le contour, avec un plant dans chaque angle, et l'intérieur est rempli régulièrement ; avant, les plants étaient tirés au hasard et laissaient des plages nues, parfois tout un côté. Le nombre de plants ne change pas.
+- Corrigé — **sur une surface** : plus rien ne dépasse de la surface. Une touffe (pelouse, graminées, vivaces, buis, hortensia) reste à son rayon du bord et des trous ; avant, la pelouse débordait de 20 à 40 cm. Un arbre ou un arbuste a son pied dans l'emprise, sa couronne peut la dépasser. Dans une emprise plus étroite que la touffe, les plants sont réduits et la ligne de commande le dit.
+- Corrigé : le contour d'une surface découpée ou arrondie est suivi exactement, au lieu d'une grille qui laissait une bande vide le long des bords en biais. Le réglage avancé « retrait depuis le bord » s'applique aussi aux surfaces.
+- Corrigé : un support introuvable dans le document est signalé au lieu d'être ignoré sans un mot.
+- Une plantation déjà posée garde son dessin ; rouvrir ses réglages la replante avec la nouvelle répartition.
+
+### Mobilier
+
+- **Lampes Rivage de retour** : Rivage 29, Rivage 22 et Rivage 20x50 (plaque orientable), en tête des luminaires de la sélection. Elles étaient sorties du sélecteur en 0.5.0 avec la bibliothèque d'Archicad ; elles sont maintenant dessinées en code, aux cotes de fabrication, sans téléchargement. Leur terrazzo de coquillages est refait d'après les photos : les fragments sont serrés autour de l'ampoule et se raréfient en s'en éloignant. Le globe a son col et avance de 10 cm devant l'abat-jour (saillie 16 cm). L'adresse de prescription est dans chaque objet.
+- **170 pièces de plus** dans la sélection de Boîte à Part, dessinées d'après des plans cotés : 48 tables, bureaux, tablettes et bancs, 67 sièges, canapés et meubles d'extérieur, 36 luminaires, 19 rangements, miroirs et accessoires. Le catalogue compte 211 pièces de mobilier. Les tailles d'un même meuble sont un réglage « Format » (une table bistrot en 60, 70 ou 80 cm, une lanterne de papier en onze versions), avec le bois, le métal, la pierre ou le tissu. La hauteur des suspensions se règle, câble compris. Vérifié par calcul (cotes, maillages fermés) et sur images ; pas encore posé dans Rhino.
 
 ## Plugin 0.5.1 (2026-12-29)
 

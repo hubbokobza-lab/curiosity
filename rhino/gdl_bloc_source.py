@@ -176,7 +176,7 @@ def _elements(doc, defn, xf=None, pile=()):
         for p in pts + [bb.Min, bb.Max]:
             nombres += [p.X, p.Y, p.Z]
         c = o.Attributes.DrawColor(doc)
-        out.append((type(g).__name__, nombres, (c.R, c.G, c.B), extra))
+        out.append((type(g).__name__, nombres, (int(c.R), int(c.G), int(c.B)), extra))     # IronPython : json refuse un System.Byte
     return out
 
 
