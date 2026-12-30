@@ -12,6 +12,11 @@ ICI = os.path.join(sys.argv[1], "tools", "hors_rhino", "banc.py")
 exec(compile(open(ICI).read().split("def longueur(")[0].replace("# -*- coding: utf-8 -*-", ""), ICI, "exec"))
 
 import json
+import Rhino
+import Rhino.DocObjects as rdo
+import Rhino.Geometry as rg
+import scriptcontext as sc
+import System
 import gdl_core as core
 import gdl_cuisine as K
 import gdl_lien
