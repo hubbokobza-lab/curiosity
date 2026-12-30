@@ -81,6 +81,8 @@ Calcul vérifié hors de Rhino, puis dans Rhino 9 sur Mac le 30/12/2026 : sur le
 
 Les cinq hottes : vues dans Rhino 9 sur Mac le 30/12/2026, posées par script (la fenêtre d'options n'y a pas été ouverte).
 
+Hotte encastrée de la bibliothèque (`hotte_mur` = « origine ») : `cuisine_facades.sur_hotte` pose au-dessus un meuble raccourci dont la façade descend au bandeau de la hotte ; `corps_de_hotte` règle la profondeur du corps (`depthCabinet`) pour qu'il tienne derrière. Pas de meuble ajouté dans une cuisine d'avant la 0.5.3, ni au-dessus d'un bloc ou d'un autre élément choisi à cette place. Vérifié hors de Rhino ; pas encore vu dans Rhino.
+
 Les cinq autres (`demi_colonne`, `feuille`, `disque`, `barre`, `plafond`) sont dans le module et la planche, mais pas proposées.
 
 | Clé | Nom | Où | Cotes de départ |

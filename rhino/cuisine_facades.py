@@ -835,6 +835,26 @@ def _corps(lot, l, y0, z0, z1):
     lot.boite(l - FLANC, l, y0, 0.0, z0, z1, "facade", "joue")
 
 
+BANDEAU, CORPS_HOTTE = 0.13, 0.20      # hotte encastrée de la bibliothèque : dessus de son bandeau saillant, dessus de son corps
+
+
+def sur_hotte(l, r):
+    """Meuble haut raccourci au-dessus d'une hotte encastrée ; z = 0 au-dessous des meubles hauts voisins, dont il a le dessus
+    et la façade. La façade descend au bandeau et cache le corps de la hotte ; le caisson commence au-dessus."""
+    lot = Lot()
+    hh, r = r["hh"], _en_haut(r)
+    xa, xb, yf = _montants(lot, l, BANDEAU, hh, -r["ph"], r)
+    if hh - CORPS_HOTTE > 0.05:
+        _corps(lot, l, yf + E + VIDE, CORPS_HOTTE + VIDE, hh)
+    _portes(lot, xa, xb, BANDEAU, hh, yf, r, "bas")
+    return lot
+
+
+def corps_de_hotte(r):
+    """Profondeur du corps de la hotte encastrée, pour qu'il tienne derrière la façade du meuble qui le cache."""
+    return round(max(0.1, r["ph"] - (r["retrait"] if r.get("mont") else 0.0) - E - 2 * VIDE), 4)
+
+
 def module_haut(l, r, decoupe=None):
     """Meuble haut de largeur l ; z = 0 au-dessous du caisson."""
     lot = Lot()

@@ -204,8 +204,10 @@ def composer(v):
             elif h == "etagere":
                 pose(CF.teinter(CF.etagere(l, r), "hauts"), o, d, r["zmid"])
             elif h == "hotte":
-                boite(o, d, 0.0, l, -0.5, 0.0, r["zmid"], r["zmid"] + 0.06, coul["inox"])
-                boite(o, d, l / 2.0 - 0.13, l / 2.0 + 0.13, -0.3, 0.0, r["zmid"] + 0.06, r["zmid"] + r["hh"], coul["inox"])
+                rh = CF.pour(r, "hauts")
+                boite(o, d, 0.0, l, -0.5, 0.0, r["zmid"], r["zmid"] + CF.BANDEAU - 0.003, coul["inox"])
+                boite(o, d, 0.0, l, -CF.corps_de_hotte(rh), 0.0, r["zmid"] + CF.BANDEAU - 0.003, r["zmid"] + CF.CORPS_HOTTE, coul["inox"])
+                pose(CF.teinter(CF.sur_hotte(l, rh), "hauts"), o, d, r["zmid"])
     for c in coins:
         if c["nature"] in C.RELIEE and c["m"].get("type") == "transition":
             pose(CF.coin_transition(r, c, CF.decoupe_voisine(r, disp, c)), c["o"], c["d_out"], 0.0)

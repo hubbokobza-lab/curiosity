@@ -313,26 +313,26 @@ class _Pose(object):
             m.Transform(xf)
             self.out.append((m, self.couleurs.get(mat, CF.CAISSON), piece))
 
-    def definition(self, source, largeur=None, angle=None, profondeur=None):
+    def definition(self, source, largeur=None, angle=None, profondeur=None, plus=None):
         t, nom = R.nature(source)
         if t == "gdl":
-            par = _parametres(nom, largeur, angle, profondeur)
+            par = dict(_parametres(nom, largeur, angle, profondeur), **(plus or {}))
             return R.definition(self.doc, source, lambda n: _run(n, par), sorted(par.items()))
         if t == "bloc":
             return R.definition(self.doc, source)
         return None
 
-    def module(self, source, o, d, l, z, sommet=False, ajuster=False):
+    def module(self, source, o, d, l, z, sommet=False, ajuster=False, plus=None):
         """Pose un élément dans la case du module : meuble Archicad par son repère (dos sur le mur),
         tout autre élément centré dans la case, face avant vers la pièce. z : bas de l'élément, ou
-        dessus de l'élément si sommet (évier, plaques affleurant le plan de travail)."""
+        dessus de l'élément si sommet (évier, plaques affleurant le plan de travail) ; plus : autres réglages de la pièce."""
         t, nom = R.nature(source)
         if t is None:
             return None
         meuble = t == "gdl" and _meuble(nom)
         defn = self.definition(source, l if meuble or nom in ELECTROMENAGER else None,
                                self.r["angle"] if meuble else None,
-                               self.r["prof"] if meuble or nom in ELECTROMENAGER else None)
+                               self.r["prof"] if meuble or nom in ELECTROMENAGER else None, plus)
         if defn is None:
             return None
         bb = _boite_xf(defn, self.k)
@@ -551,6 +551,10 @@ def _construire(values):
                     pose.lot(CF.teinter(CF.etagere(l, r), "hauts"), o, d, zh)
                 elif h == "haut" and pose.dessine(src):
                     pose.lot(CF.teinter(CF.module_haut(l, CF.pour(r, "hauts")), "hauts"), o, d, zh)
+                elif h == "hotte" and src == DEFAUT["hotte"] and pose.dessine(pose.source("haut")):
+                    rh = CF.pour(r, "hauts")        # la hotte encastrée : un meuble raccourci au-dessus d'elle
+                    pose.module(src, o, d, l, zh, plus={"depthcabinet": CF.corps_de_hotte(rh)})
+                    pose.lot(CF.teinter(CF.sur_hotte(l, rh), "hauts"), o, d, zh)
                 else:
                     pose.module(src, o, d, l, zh, ajuster=ajuster)
     for c in coins:

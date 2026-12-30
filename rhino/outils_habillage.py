@@ -562,7 +562,9 @@ def cuisine(spec):
         if modele == "plan":
             formes.append(("f", rect(-0.055, top + 0.02, 0.055, top + 0.05), "el0", "hotte_mur"))
         elif modele == "origine":
-            formes.append(("f", rect(-L / 2.0, z0, L / 2.0, z0 + 0.12), "metal", "hotte_mur"))
+            formes.append(("f", rect(-L / 2.0, z0, L / 2.0, z0 + CF.BANDEAU), "metal", "hotte_mur"))
+            if hauts and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:         # le meuble raccourci qui la cache
+                formes.append(("f", rect(-L / 2.0, z0 + CF.BANDEAU, L / 2.0, z0 + hh), "bois", None))
         elif modele != "aucune":
             formes.append(("f", _hotte_silhouette(modele, L, z0, zp, -1.2, 1.2), "bois", "hotte_mur"))
             if not (modele == "coffre" and hauts):

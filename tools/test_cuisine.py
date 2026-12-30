@@ -391,6 +391,21 @@ for cle_h in ("voile", "coffre", "tablette", "plan"):
 verifie(hot(dict(v8, hotte_ilot="coupole", plafond=2.6)) and not hot(dict(v8, hotte_mur="voile")), "îlot : coupole posée, voile d'enduit ignoré")
 verifie(not hot(dict(vieux, hotte_mur="voile")) and len(bib(vieux)) == 1, "cuisine posée avant la 0.5.3 : sa hotte reste")
 
+# hotte encastrée : un meuble haut raccourci au-dessus d'elle, sur un mur droit comme dans un angle
+for titre, courbe in (("mur droit", [[0, 0, 0], [4.2, 0, 0]]), ("cuisine en L", v_code["courbe"])):
+    vq = K.constrain(dict(v_code, courbe=courbe, modules=None))
+    avec = K.build(vq)
+    ote = CF.sur_hotte
+    CF.sur_hotte = lambda l, r: CF.Lot()
+    sans = K.build(vq)
+    CF.sur_hotte = ote
+    n_f = [len([g for g in q if isinstance(g[0], _M) and g[2] == "facade"]) for q in (avec, sans)]
+    verifie(len([g for g in avec if g[2] == "bloc" and g[0][1].startswith("Hotte")]) == 1 and n_f[0] > n_f[1], "hotte encastrée, %s : fermée au-dessus par un meuble (%s)" % (titre, n_f))
+ote, CF.sur_hotte = CF.sur_hotte, None
+verifie(len(bib(vieux)) == 1 and not hot(vieux), "cuisine posée avant la 0.5.3 : rien n'est ajouté au-dessus de sa hotte")
+verifie(K.build(dict(v_code, hauts=0)), "sans meubles hauts : ni hotte ni meuble au-dessus")
+CF.sur_hotte = ote
+
 v10 = dict(v_code, bouts_arrondis="fin", angles_arrondis=1, rayon_credence=0.1, rayon_plan=0.1)
 v10 = K.constrain(v10)
 geo10 = K.build(v10)

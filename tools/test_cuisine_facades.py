@@ -29,6 +29,7 @@ def verifie(ok, texte):
 def meubles(r):
     out = [("bas %s %g" % (d, l), F.module_bas(l, r, d), l) for d, _l in F.DECOUPES + [("integre", "")] for l in (0.3, 0.45, 0.6, 0.9, 1.2)]
     out += [("haut %g" % l, F.module_haut(l, r), l) for l in (0.3, 0.6, 0.9)]
+    out += [("sur hotte %g" % l, F.sur_hotte(l, r), l) for l in (0.6, 0.9)]
     out += [("colonne %g four %d" % (l, f), F.module_colonne(l, r, f), l) for l in (0.45, 0.6, 0.9) for f in (0, 1)]
     out += [("fileuse", F.fileuse(0.07, r), 0.07), ("coin bas", F.coin_bas(r), None), ("coin haut", F.coin_haut(r), None),
             ("étagère", F.etagere(0.6, r), 0.6), ("joue", F.joue(r), F.JOUE)]
@@ -54,6 +55,19 @@ for fa, _l in F.FACADES:
                             fautes.append((fa, pr, nom, "hors de sa case", a, b))
 verifie(not fautes, "%d morceaux fermés, bien orientés, en quadrilatères, chaque meuble dans sa case%s"
         % (n, " : %s" % fautes[:4] if fautes else ""))
+fautes = []
+for fa, _l in F.FACADES:                   # hotte encastrée : le meuble au-dessus continue ses voisins et cache le corps de la hotte
+    for hh in (0.4, 0.7, 1.0):
+        for ph in (0.3, 0.35, 0.45):
+            r = F.reglages({"facades": fa, "hauteur_hauts": hh, "profondeur_hauts": ph})
+            (a, b), (va, vb) = F.sur_hotte(0.6, r).boite_hors_tout(), F.module_haut(0.6, r).boite_hors_tout()
+            dos = max(max(p[1] for p in S) for S, _F, m_, _p in F.sur_hotte(0.6, r).morceaux if m_ == "facade" and _p != "joue")
+            if abs(b[2] - vb[2]) > 0.002 or abs(a[1] - va[1]) > 1e-6 or not F.BANDEAU <= a[2] < F.BANDEAU + 0.005 or dos > -F.corps_de_hotte(r):
+                fautes.append((fa, hh, ph, a, b, va, vb, dos))
+            bas = min(min(p[2] for p in S) for S, _F, m_, _p in F.sur_hotte(0.6, r).morceaux if _p in ("caisson", "joue"))
+            if bas < F.CORPS_HOTTE:
+                fautes.append((fa, hh, ph, "caisson dans la hotte", bas))
+verifie(not fautes, "meuble au-dessus de la hotte encastrée : même dessus et même façade que ses voisins, corps de la hotte caché%s" % (" : %s" % (fautes[:2],) if fautes else ""))
 verifie(faces_max[0] <= 4000, "meuble le plus lourd : %d faces (%s)" % faces_max)
 
 # îlot, jambage : géométrie pure
