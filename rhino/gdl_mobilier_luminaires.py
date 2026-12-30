@@ -229,6 +229,15 @@ def suspension_tube(e):
     fil(e, 0, 0, 0.215, 0.0035)
 
 
+def suspension_ligne(e):
+    """Tube horizontal lumineux par-dessous, deux bagues de bout, deux câbles jusqu'au plafond."""
+    m, a, r = METAUX[e.v["acier"]], e.A / 2.0, 0.0125
+    e.tube([(-a, 0, r + 0.001), (a, 0, r + 0.001)], r, m, 24)
+    e.bloc(-a + 0.030, a - 0.030, -0.007, 0.007, 0.0, 0.006, OPALE, 0.001)
+    for s in (-1, 1):
+        fil(e, s * (a - 0.055), 0, 2 * r - 0.002, 0.0015, 0.0125)
+
+
 def suspension_borne(e):
     m = METAUX[e.v["acier"]]
     abat(e, 0, 0, [(0.055, 0), (0.0548, 0.003), (0.031, 0.128), (0.030, 0.130), (0.004, 0.131)], m, 0.002, 48)
@@ -850,6 +859,7 @@ PIECES = {
     "suspension_jupe": _p("Suspension à bord en vague", suspension_jupe, (0.135, 0.135, 0.70), [METAL_J, cable(0.70)]),
     "suspension_tube": _p("Suspension à cordon noué", suspension_tube, (0.063, 0.063, 0.70), [METAL_L, cable(0.70)]),
     "suspension_borne": _p("Petite suspension conique", suspension_borne, (0.11, 0.11, 0.70), [METAL_L, cable(0.70)]),
+    "suspension_ligne": _p("Suspension en tube horizontal", suspension_ligne, (1.35, 0.025, 1.20), [longueur("A", "Longueur", 1.35, 0.60, 3.00), METAL_L, cable()]),
     "suspension_opale": _p("Suspension en verre opale", suspension_opale, (0.45, 0.45, 1.20), [METAL_J, cable()]),
     "suspension_tressee": _p("Suspension tressée", suspension_tressee, (0.544, 0.544, 1.50), [choix("format", "Forme", ("poire", "Poire, Ø 54"), ("toupie", "Toupie, Ø 61"), ("cloche", "Cloche, Ø 47"), ("fut", "Fût, Ø 28"), ("seau", "Seau, Ø 27")), TRESSE, cable(1.50, 0.75)], dims=_haut(dict((k, (d, d)) for k, d in TRESSEES.items()))),
     "lampe_boule": _p("Luminaire à boule de verre", lampe_boule, (0.22, 0.20, 0.41), [choix("format", "Format", ("table", "Lampe à poser"), ("suspension", "Suspension"), ("rampe", "Rampe de quatre boules"), ("potence", "Applique à potence"), ("applique", "Applique ou plafonnier")), METAL_J, cable()], dims=_haut(BOULE)),

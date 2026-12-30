@@ -34,7 +34,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp19"
+VERSION = "mobp21"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 

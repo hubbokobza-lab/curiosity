@@ -304,7 +304,7 @@ def lit_repos(e):
         e.tube([(x, 0.045, Z - 0.21), (x, B - 0.045, Z - 0.21)], 0.009, m)
 
 
-GALBE = {"4": (2.573, 0.80, 0.77), "module": (1.353, 1.042, 0.773)}
+GALBE = {"4": (2.573, 0.80, 0.77), "lounge": (2.069, 1.0715, 0.773), "module": (1.353, 1.042, 0.773)}
 
 
 def canape_galbe(e):
@@ -313,7 +313,7 @@ def canape_galbe(e):
     A, B, Z = GALBE[f]
     et, a = ETOFFES[e.v["etoffe"]], A / 2.0
     h, z0, ep = 0.424, 0.045, 0.185
-    r = 0.42 if f == "4" else 0.46
+    r = 0.42 if f != "module" else 0.46
     yb = B - ep / 2.0
     n = e.nb(20, 6)
 
@@ -321,10 +321,10 @@ def canape_galbe(e):
         P = []
         for i in range(n + 1):
             w = math.radians(-26 + 116.0 * i / n)
-            P.append((s * (a - r - ep / 2.0 * 0) - s * 0.0 + s * (r - ep / 2.0) * math.cos(w), yb - (r - 0.02) + (r - 0.02) * math.sin(w)))
+            P.append((s * (a - r) + s * (r - ep / 2.0) * math.cos(w), yb - (r - 0.02) + (r - 0.02) * math.sin(w)))
         return P
     G = bout(-1)
-    if f == "4":
+    if f != "module":
         axe = G + bout(1)[::-1]
     else:
         axe = G + [(a - 0.002, yb)]
@@ -340,14 +340,14 @@ def canape_galbe(e):
         lng.append(lng[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
 
     def haut(t):
-        d = min(t, 1 - t if f == "4" else 1.0) * lng[-1]
+        d = min(t, 1 - t if f != "module" else 1.0) * lng[-1]
         return Z - z0 - 0.10 * max(0.0, 1 - d / 0.65) ** 1.6
     e.saucisse([(x, y, z0 + haut(l / lng[-1]) / 2.0) for (x, y), l in zip(ax2, lng)], ep, haut, et, 22, 3.0, bout=0.085)
     yf = 0.0
-    x0, x1 = -a + ep * 0.55, (a - ep * 0.55) if f == "4" else a - 0.002
+    x0, x1 = -a + ep * 0.55, (a - ep * 0.55) if f != "module" else a - 0.002
     rr = 0.30
     C = rect(x0, x1, yf, B - ep * 0.6, rr, e.nb(12, 3))
-    if f != "4":
+    if f == "module":
         C = [(x if y > 0.0 and x < x1 - rr or x < 0 else x1 - (x1 - x) * 0.02, y) for x, y in C]
         C = [(x, y) for x, y in rect(x0, x1 + rr, yf, B - ep * 0.6, rr, e.nb(12, 3))]
         C = [(min(x, x1), y) for x, y in C]
@@ -424,6 +424,36 @@ def pouf_carre(e):
 
 
 TRONC = {"rond": (0.60, 0.60, 0.42), "ovale": (0.89, 0.70, 0.42)}
+
+
+GALET = {"long": (1.467, 0.753, 0.37), "rond": (0.60, 0.60, 0.37)}
+
+
+def pouf_galbe(e):
+    """Pouf très arrondi, long ou rond, socle en retrait et petits patins ; assorti au canapé et au fauteuil galbés."""
+    A, B, Z = GALET[e.v["format"]]
+    a, b, c, z0 = A / 2.0, B / 2.0, B / 2.0, 0.0665
+    et = ETOFFES[e.v["etoffe"]]
+    n = e.pair(72, 20)
+    C = ellipse(0, c, a, b, n) if A == B else rect(-a, a, 0, B, b - 0.0005, e.nb(16, 5))
+    d = 0.150 if A > B else 0.140            # largeur de l'arrondi, en plan
+    k = e.nb(10, 4)
+    an = []
+    for i in range(2 * k + 1):
+        w = -PI / 2 + PI * i / (2.0 * k)
+        t = d * (1 - math.cos(w) ** 0.75) if i not in (0, 2 * k) else d
+        z = z0 + (Z - 0.008 - z0) * (0.5 + 0.5 * math.sin(w))
+        L = []
+        for x, y in C:                       # recul vers l'axe du pouf, constant tout autour
+            ax = max(-a + b, min(a - b, x))
+            g = 1 - t / b
+            L.append(rg.Point3d(ax + (x - ax) * g, c + (y - c) * g, z))
+        an.append(L)
+    e.pose(grille_fermee(an, rg.Point3d(0, c, z0), rg.Point3d(0, c, Z)), et)
+    e.galette([(x * (1 - 0.17 * b / a), c + (y - c) * 0.83) for x, y in C], 0.010, z0 + 0.004, PIED_FONCE, 0)
+    for s in (-1, 1):
+        for y in (0.30 * B, 0.70 * B):
+            e.tour(s * (a - 0.62 * b), y, [(0, 0), (0.020, 0), (0.020, 0.012), (0, 0.012)], PIED_FONCE, 20)
 
 
 def pouf_tronc(e):
@@ -795,11 +825,12 @@ PIECES = {
     "canape_coussins": fiche("Canapé à coussins libres", "Canapés", canape_coussins, (2.28, 0.88, 0.72), [choix("format", "Format", ("3", "Trois places"), ("2", "Deux places"), ("1", "Fauteuil")), etoffe("gris", "lin", "boucle", "anthracite", "taupe")], TABLE(MOLLE), True),
     "canape_voile": fiche("Canapé à assise relevée", "Canapés", canape_voile, (2.16, 1.06, 0.92), [etoffe("gris", "anthracite", "cuir", "taupe"), METAL], None, True),
     "canape_ailes": fiche("Canapé à dossier enveloppant", "Canapés", canape_ailes, (2.55, 0.77, 0.84), [choix("format", "Format", ("3", "Trois places"), ("2", "Deux places")), etoffe("gris", "boucle", "anthracite", "cuir"), ESSENCE], TABLE(AILES), True),
-    "canape_galbe": fiche("Canapé galbé à bourrelet", "Canapés", canape_galbe, (2.573, 0.80, 0.77), [choix("format", "Format", ("4", "Quatre places"), ("module", "Module d'angle")), COTE, etoffe("boucle", "gris", "taupe", "lin")], TABLE(GALBE), True),
+    "canape_galbe": fiche("Canapé galbé à bourrelet", "Canapés", canape_galbe, (2.573, 0.80, 0.77), [choix("format", "Format", ("4", "Quatre places"), ("lounge", "Profond, 207 × 107"), ("module", "Module d'angle")), COTE, etoffe("boucle", "gris", "taupe", "lin")], TABLE(GALBE), True),
     "canape_corbeille": fiche("Canapé bas en corbeille tressée", "Canapés", canape_corbeille, (1.636, 0.758, 0.77), [TRESSE, ESSENCE], None, True),
     "lit_repos": fiche("Lit de repos", "Canapés", lit_repos, (1.80, 0.80, 0.41), [etoffe("cuir", "noir", "gris", "anthracite"), ESSENCE, METAL], None, True),
     "banc_galets": fiche("Banc à dossiers galets", "Canapés", banc_pastilles, (2.698, 0.563, 0.827), [longueur("A", "Longueur", 2.698, 1.35, 4.05), etoffe("gris", "boucle", "anthracite", "taupe"), METAL], None, True),
     "pouf_carre": fiche("Pouf carré", "Tabourets", pouf_carre, (0.86, 0.86, 0.405), [choix("format", "Format", ("86", "86 cm"), ("75", "75 cm"), ("96", "96 cm")), etoffe("gris", "boucle", "anthracite", "taupe")], TABLE(POUF), True),
+    "pouf_galbe": fiche("Pouf galbé", "Tabourets", pouf_galbe, (1.467, 0.753, 0.37), [choix("format", "Format", ("long", "Long, 147 × 75"), ("rond", "Rond, Ø 60")), etoffe("boucle", "gris", "taupe", "lin")], TABLE(GALET), True),
     "pouf_tronc": fiche("Pouf évasé", "Tabourets", pouf_tronc, (0.60, 0.60, 0.42), [choix("format", "Format", ("rond", "Rond, Ø 60"), ("ovale", "Ovale, 89 × 70")), etoffe("gris", "boucle", "taupe", "cuir")], TABLE(TRONC), True),
     "repose_pieds": fiche("Repose-pieds", "Tabourets", repose_pieds, (0.74, 0.555, 0.40), [
         choix("format", "Forme", ("rouleaux", "Gros coussin, 74 × 55"), ("coquille", "Ovale, 56 × 44"), ("corolle", "Trois pieds, 46 × 41"), ("selle", "Selle, 75 × 45"), ("bloc", "Bloc, 51 × 42")), etoffe("boucle", "peau", "cuir", "noir", "gris"), ESSENCE], TABLE(REPOSE), True),

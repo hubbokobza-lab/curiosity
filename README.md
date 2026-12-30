@@ -16,7 +16,7 @@ Curiosity s'est appelée gdl-rhino (0.1), puis Curiosity (0.2).
 ## Ce que fait Curiosity
 
 - **Des outils de dessin** : on trace une courbe, une surface ou un volume, et l'outil pose l'objet dessus (voir plus bas).
-- **206 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
+- **208 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
 - **Quelques pièces d'Archicad** (46) pour la cuisine, le garde-corps et le mur-rideau. Un objet Archicad (GDL) est un petit programme qui dessine l'objet selon ses paramètres ; Curiosity le lit avec son propre interpréteur, écrit en Python.
 
 Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. Elle n'est plus ni téléchargée ni montrée ; le code reste, et la variable d'environnement `CURIOSITY_ARCHICAD=1` la remontre sur un poste où elle est installée.
