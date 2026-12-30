@@ -536,7 +536,7 @@ def cuisine(spec):
         if (v.get("bouts_arrondis") or "aucun") == "aucun" and not v.get("angles_arrondis"):
             s.add("rayon_meubles")
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
-            s.update(["prise", "decoupe", "teinte_facades", "fil_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
+            s.update(["prise", "decoupe", "teinte_facades", "fil_facades", "evier_pose", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
                       "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles",
                       "facades_hauts", "teinte_hauts", "facades_colonnes", "teinte_colonnes"])
         if not any(CF.couleur(CF.TEINTES, v.get(q)) in CF.TEXTURES for q in ("teinte_facades", "teinte_hauts") if v.get(q)):
@@ -559,7 +559,7 @@ def cuisine(spec):
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
                             "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
             "volume": {"facades": ("facade", "montant"), "fil_facades": ("facade",), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
-                       "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
+                       "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "evier_pose": ("evier",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
                         "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M"},
             "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, "Arrondis": arrondis}, "haut": HAUT, "sans_effet": sans_effet}

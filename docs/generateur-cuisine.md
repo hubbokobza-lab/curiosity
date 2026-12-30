@@ -38,11 +38,13 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py
 
 **Fil du bois** (`fil_facades`, onglet des façades). La règle est commune à tous les outils et sans Rhino : `gdl_fil.poser(S, F, sens, decal, travers, cadre)` rend les coordonnées d'image, en mètres, d'un morceau dessiné en code. Sans `sens`, le fil suit le plus grand côté. Elle s'applique morceau par morceau, avant que `Lot.habille` ne les réunisse par matière. `sens_du_fil` décide pour la cuisine : façades selon le réglage, colonnes, cannelures et tasseaux toujours debout, cadre à montants debout et traverses couchées. `decal`, la place du meuble le long du mur, fait continuer l'image d'un meuble au suivant ; une façade cintrée est déroulée. Images : `tools/textures_placage.py` (2 m de côté). Le plan en bois est un solide : `gdl_matieres.coordonner_solide` pose ses coordonnées sur son maillage de rendu, à vérifier dans Rhino.
 
+**Évier sous plan** (`evier_pose`, onglet « Plan de travail ») : `evier_sous_plan` dessine la cuve, la bonde et le mitigeur, `cuve` donne la découpe du plan, et le caisson du meuble s'ouvre sous elle. La découpe elle-même est percée par Rhino : à vérifier là.
+
 Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 3 mm, gorge de 30 mm, jour de 20 mm au-dessus d'un chant profilé, poignée incrustée ronde de 48 mm ou oblongue de 102 × 30 mm, creuse de 12 mm, montant de 25 mm, lèvre de 24 mm.
 
 **Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier, les plaques et la hotte y sont des volumes simples.
 
-**Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble ; sens du fil du bois au choix (il suit aujourd'hui la plus grande dimension de la façade).
+**Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble.
 
 ## Comment ça marche
 

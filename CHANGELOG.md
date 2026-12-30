@@ -26,6 +26,7 @@ Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
 - **Arrondis**, à rayon réglable : bouts du plan de travail, angle supérieur de la crédence, meuble bas en bout de linéaire et meubles d'angle à façades cintrées. Le plan et la plinthe suivent.
 - **Une façade et une teinte par groupe** : meubles hauts et colonnes peuvent quitter celles des meubles bas, qu'ils suivent par défaut. Un îlot, posé à part, a ses propres réglages.
 - **Fil du bois** : il suit le plus grand côté de chaque morceau, vertical sur les montants, les joues et les colonnes, horizontal sur les traverses, les plinthes, les lèvres et les plans. Sur les façades il se règle, vertical ou horizontal, et se continue de l'une à l'autre. Placages de chêne clair, de chêne et de noyer redessinés à l'échelle réelle, noyer plus sombre.
+- **Évier sous plan** : cuve en inox accrochée sous le plan, avec bonde et mitigeur, au choix à la place de l'évier posé.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.

@@ -34,7 +34,7 @@ def _disp(*troncons):
 CUISINES = {
     # linéaire bas en noyer : panneaux entre montants, lèvre filante, deux grands tiroirs par meuble, pierre fine, crédence basse
     "noyer": {"courbe": [(0, 0), (3.3, 0)], "hauts": 0, "facades": "montants", "prise": "levre", "decoupe": "casseroliers",
-              "teinte_facades": "noyer", "fil_facades": "horizontal", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38, "rayon_credence": 0.05,
+              "teinte_facades": "noyer", "fil_facades": "horizontal", "evier_pose": "sous_plan", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38, "rayon_credence": 0.05,
               "joues": "fin", "hauteur_plinthe": 0.09,
               "modules": _disp([_m("evier", 0.6, decoupe="casseroliers"), _m("plaques", 0.9), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
     "gorge": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.4)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair",
@@ -115,6 +115,18 @@ def composer(v):
         S, F, _m, _p = lot.morceaux[0]
         out.append({"v": [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z) for x, y, z in S], "f": [list(q) for q in F], "rgb": rgb})
 
+    trous = []
+
+    def percer(contour, trou, z0, z1, rgb):
+        """Dalle droite percée d'un trou : la découpe est rejointe au contour par un trait de scie sans épaisseur."""
+        i, j = min(((i, j) for i in range(len(contour)) for j in range(len(trou))),
+                   key=lambda q: math.hypot(contour[q[0]][0] - trou[q[1]][0], contour[q[0]][1] - trou[q[1]][1]))
+        aire = lambda P: sum(P[k - 1][0] * P[k][1] - P[k][0] * P[k - 1][1] for k in range(len(P)))
+        if aire(contour) * aire(trou) > 0:
+            trou = trou[::-1]
+            j = len(trou) - 1 - j
+        return contour[:i + 1] + trou[j:] + trou[:j + 1] + contour[i:]
+
     def dalle(contour, z0, z1, rgb, bas=None):
         n = len(contour)
         P = [(x, y, z0) for x, y in (bas or contour)] + [(x, y, z1) for x, y in contour]
@@ -143,10 +155,14 @@ def composer(v):
         elif t == "lave_vaisselle":
             pose(CF.module_bas(l, r, "integre"), o, d, 0.0)
         elif C.ROLE.get(t):
-            pose(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None)), o, d, 0.0)
+            pose(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None), evier=t == "evier" and r["sous_plan"]), o, d, 0.0)
         if t == "plaques":         # volumes simples : dans Rhino, les objets de la bibliothèque
             boite(o, d, 0.04, l - 0.04, -r["prof"] + 0.06, -0.08, haut_plan, haut_plan + 0.004, CF.VERRE_NOIR)
-        if t == "evier":
+        if t == "evier" and r["sous_plan"]:
+            pose(CF.evier_sous_plan(l, r), o, d, 0.0)
+            x0, x1, y0, y1 = CF.cuve(l, r)
+            trous.append([(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
+        elif t == "evier":
             boite(o, d, 0.08, l - 0.08, -r["prof"] + 0.1, -0.14, haut_plan, haut_plan + 0.002, coul["inox"])
             S, F = CF.tour([(0.012, haut_plan), (0.012, haut_plan + 0.28)], 2, 8, 0.0, (l / 2.0, -0.07))
             out.append({"v": [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z) for x, y, z in S], "f": [list(q) for q in F], "rgb": coul["inox"]})
@@ -169,7 +185,10 @@ def composer(v):
     for lot, o, d in lots:
         pose(lot, o, d, 0.0)
     for haut, bas, rayons in plans:
-        dalle(CF.arrondir(haut, rayons), H, haut_plan, coul["plan"], CF.arrondir(bas, rayons))
+        haut, bas = CF.arrondir(haut, rayons), CF.arrondir(bas, rayons)
+        for t in trous if haut == bas else []:
+            haut = bas = percer(haut, t, H, haut_plan, None)
+        dalle(haut, H, haut_plan, coul["plan"], bas)
     if v.get("credence", 1):
         hc = f("hauteur_credence", 0.0) or r["ecart"]
         for contour, arrondis in credences:

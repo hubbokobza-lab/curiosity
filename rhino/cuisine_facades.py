@@ -182,6 +182,7 @@ def reglages(v, r=None):
     if facade != ORIGINE:
         r["groupes"] = dict((g, _modele(v.get("facades_" + g), prise)) for g, _lab in GROUPES
                             if (v.get("facades_" + g) or COMME) not in (COMME, ORIGINE))
+    r["sous_plan"] = facade != ORIGINE and v.get("evier_pose") == "sous_plan"
     r["fil"] = v.get("fil_facades") or "vertical"
     r.update({"decoupe": v.get("decoupe") or "portes",
               "hp": max(0.0, f("hauteur_plinthe", 0.1)), "rp": 0.05, "hh": f("hauteur_hauts", 0.7),
@@ -644,8 +645,40 @@ PARTS = {"tiroirs": (("tiroir", 0.4), ("tiroir", 0.4), ("tiroir", 0.2)),
          "integre": (("tiroir", 1.0),)}          # une seule façade, prise en haut : lave-vaisselle intégré
 
 
-def module_bas(l, r, decoupe=None, cote=None):
-    """Meuble bas de largeur l. decoupe : une des DECOUPES, celle de la cuisine à défaut."""
+CUVE = 0.20         # profondeur d'un évier sous plan
+EVIERS = [("pose", u"Posé sur le plan (bibliothèque)"), ("sous_plan", u"Sous plan, cuve en inox")]
+
+
+def cuve(l, r):
+    """Découpe du plan pour un évier sous plan, dans le repère du meuble : (x0, x1, y0, y1)."""
+    w, p = min(l - 0.10, 0.70), min(0.40, r["prof"] - 0.17)
+    y0 = -r["prof"] + 0.07
+    return (l - w) / 2.0, (l + w) / 2.0, y0, y0 + p
+
+
+def evier_sous_plan(l, r):
+    """Cuve en inox accrochée sous le plan, un peu plus grande que sa découpe, bonde et mitigeur ; z = 0 au sol."""
+    lot = Lot()
+    x0, x1, y0, y1 = cuve(l, r)
+    H, e, d = r["H"], 0.002, 0.003
+    a, b, c, f = x0 - d, x1 + d, y0 - d, y1 + d
+    z = H - CUVE
+    lot.boite(a - e, b + e, c - e, f + e, z - e, z, "inox", "evier")
+    lot.boite(a - e, a, c - e, f + e, z, H, "inox", "evier")
+    lot.boite(b, b + e, c - e, f + e, z, H, "inox", "evier")
+    lot.boite(a, b, c - e, c, z, H, "inox", "evier")
+    lot.boite(a, b, f, f + e, z, H, "inox", "evier")
+    xm, ym, zp = l / 2.0, (y1 - 0.02) / 2.0, H + r["ep"]
+    lot.ajoute(tour([(0.045, z), (0.045, z + 0.003)], 2, 16, 0.0, (xm, (y0 + y1) / 2.0)), "inox", "evier")
+    lot.ajoute(tour([(0.022, zp), (0.022, zp + 0.008), (0.012, zp + 0.008), (0.012, zp + 0.30)], 2, 12, 0.0, (xm, ym)), "inox", "evier")
+    lot.boite(xm - 0.010, xm + 0.010, ym - 0.20, ym + 0.010, zp + 0.30, zp + 0.318, "inox", "evier")
+    lot.boite(xm + 0.012, xm + 0.060, ym - 0.005, ym + 0.005, zp + 0.05, zp + 0.06, "inox", "evier")
+    return lot
+
+
+def module_bas(l, r, decoupe=None, cote=None, evier=False):
+    """Meuble bas de largeur l. decoupe : une des DECOUPES, celle de la cuisine à défaut ; evier : le caisson
+    s'arrête sous la cuve d'un évier sous plan."""
     lot = Lot()
     decoupe = decoupe or r["decoupe"]
     H, hp, yf = r["H"], r["hp"], -r["prof"]
@@ -655,7 +688,15 @@ def module_bas(l, r, decoupe=None, cote=None):
         return lot
     xa, xb, yf = _montants(lot, l, hp, H, yf, r)
     yc = yf + E + VIDE
-    lot.boite(0.0, l, yc, 0.0, hp, H, "caisson", "caisson")
+    if evier:                             # caisson ouvert : fond sous la cuve, côtés, bandeau avant
+        zc = max(hp + 0.02, H - CUVE - 0.01)
+        lot.boite(0.0, l, yc, 0.0, hp, zc, "caisson", "caisson")
+        lot.boite(0.0, 0.018, yc, 0.0, zc, H, "caisson", "caisson")
+        lot.boite(l - 0.018, l, yc, 0.0, zc, H, "caisson", "caisson")
+        lot.boite(0.018, l - 0.018, yc, yc + 0.018, zc, H, "caisson", "caisson")
+        lot.boite(0.018, l - 0.018, -0.018, 0.0, zc, H, "caisson", "caisson")
+    else:
+        lot.boite(0.0, l, yc, 0.0, hp, H, "caisson", "caisson")
     haut = H - _dessus(r)
     gorge = r["prise"] == "gorge"
     if gorge:

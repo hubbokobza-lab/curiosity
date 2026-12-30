@@ -505,12 +505,18 @@ def _construire(values):
             elif pose.dessine(src) and t in C.GRAND:
                 pose.lot(CF.teinter(CF.module_colonne(l, CF.pour(r, "colonnes"), t == "four"), "colonnes"), o, d, z)
             elif pose.dessine(src):
-                pose.lot(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None)), o, d, z)
+                pose.lot(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None),
+                                       evier=t == "evier" and r["sous_plan"]), o, d, z)
             else:
                 pose.module(src, o, d, l, z, ajuster=ajuster and t not in C.GRAND)
         # élément dans le plan de travail
         role_plan = C.SUR_PLAN.get(t)
-        if role_plan:
+        if role_plan == "evier" and r["sous_plan"] and pose.dessine(pose.source("bas", m.get("src"))):
+            pose.lot(CF.evier_sous_plan(l, r), o, d, z)
+            x0, x1, y0, y1 = CF.cuve(l, r)
+            xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            trous.append(_rect((o[0] + d[0] * xm + n[0] * -ym, o[1] + d[1] * xm + n[1] * -ym), d, n, x1 - x0, y1 - y0))
+        elif role_plan:
             src = pose.source(role_plan, m.get("src_plan"))
             defn = pose.module(src, o, d, l, haut_plan, sommet=True)
             if defn is not None and role_plan == "evier":
@@ -996,6 +1002,7 @@ def _tabs():
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
             P("teinte_credence", u"Matière de la crédence", "choice", CF.COMME,
               options=comme(u"Comme le plan de travail") + choix(CF.PLANS)),
+            P("evier_pose", u"Évier", "choice", "pose", options=list(CF.EVIERS)),
             P("jambage", u"Retombée du plan jusqu'au sol", "choice", "aucun", options=list(CF.BOUTS)),
             P("joues", u"Joues en bout de linéaire", "choice", "aucune",
               options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),

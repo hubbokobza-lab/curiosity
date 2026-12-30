@@ -165,6 +165,17 @@ verifie(abs(fa - 0.6) < 0.03 and abs(fb - 0.6) < 0.03, "fil horizontal : l'image
 verifie(F.sens_du_fil(r, "facade_colonnes", "facade")[0] == gdl_fil.DEBOUT and F.sens_du_fil(r, "facade", "facade")[0] == gdl_fil.COUCHE
         and F.sens_du_fil(r, "facade", "montant")[0] is None, "colonnes toujours debout, montants selon leur longueur")
 
+# évier sous plan : cuve fermée, dans le meuble, sous une découpe plus petite qu'elle
+r = F.reglages({"facades": "lisse", "prise": "gorge", "evier_pose": "sous_plan"}, {"ep": 0.02})
+for l in (0.45, 0.6, 0.8, 1.2):
+    lot, bas = F.evier_sous_plan(l, r), F.module_bas(l, r, "portes", evier=True)
+    x0, x1, y0, y1 = F.cuve(l, r)
+    a, b = lot.boite_hors_tout()
+    coupe = [1 for S_, _F, m_, _p in bas.morceaux if m_ == "caisson" and max(p[2] for p in S_) > r["H"] - F.CUVE
+             and max(p[0] for p in S_) > x0 and min(p[0] for p in S_) < x1 and max(p[1] for p in S_) > y0 and min(p[1] for p in S_) < y1]
+    verifie(r["sous_plan"] and not sains(lot) and not sains(bas) and not coupe and 0 < a[0] and b[0] < l and x1 - x0 > 0.3 and y1 < -0.05
+            and a[2] > r["H"] - 0.21, "évier sous plan, meuble de %g cm : cuve libre, morceaux fermés" % (l * 100))
+
 # une façade et une teinte par groupe
 v = {"facades": "lisse", "prise": "cuvette", "teinte_facades": "noyer", "facades_hauts": "cannelee", "teinte_hauts": "blanc", "teinte_colonnes": "sauge"}
 r, coul = F.reglages(v), F.couleurs(v)
