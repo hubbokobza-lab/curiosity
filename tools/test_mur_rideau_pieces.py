@@ -256,6 +256,32 @@ controle(ecart < 5.0, "blocs de panneau : tournés selon la normale de leur mail
 
 c = compte(poser("onde UV", panneau_gdl=u"gdl:Panneau Boîte MR 27", bord="gdl:Autre cadre 27")[0])
 controle(c["panneau", "déformé"] == len(devs) and ("bord", "volume") not in c, "autres composants : déformés sur la surface %s" % c)
+# éléments retirés (« Aucun »)
+import gdl_repartition as R
+for surface, genre in (("plan", "bloc"), ("onde UV", "volume")):
+    tout = compte(poser(surface)[0])
+    for reglage, role in (("montant_src", "montant"), ("traverse_src", "traverse"), ("panneau_src", "panneau"), ("bord", "bord")):
+        out, _an = poser(surface, **{reglage: "" if reglage == "bord" else R.SANS})
+        c = compte(out)
+        autres = set(r for r, _g in tout if r != role)
+        controle(set(r for r, _g in c) == autres and c["panneau", genre] == tout["panneau", genre] if role != "panneau" else
+                 set(r for r, _g in c) == autres, "%s, sans %s : le reste est posé %s" % (surface, role, c))
+out, _an = poser("onde UV", montant_src=R.SANS)
+controle(compte(out)["traverse", "volume"] == 1, "sans montant : la traverse est d'un seul tenant")
+
+
+def largeurs(role, cle, **reglages):
+    return sorted(set(round(v[cle], 3) for _c, _n, v, _x, r, _m, _e in poser("plan", **reglages)[0] if r.startswith(role)))
+
+
+controle(largeurs("traverse", "ZZYZX") == [1.14] and largeurs("traverse", "ZZYZX", montant_src=R.SANS)[-1] == 1.2,
+         "plan, sans montant : traverses bout à bout, plus de vide à la place du montant %s" % largeurs("traverse", "ZZYZX", montant_src=R.SANS))
+controle(largeurs("panneau", "A") == [1.17] and largeurs("panneau", "A", montant_src=R.SANS) == [1.18, 1.19],
+         "plan, sans montant : panneaux joints à 1 cm %s" % largeurs("panneau", "A", montant_src=R.SANS))
+controle(largeurs("panneau", "B", montant_src=R.SANS) == largeurs("panneau", "B"), "sans montant : hauteur des panneaux inchangée")
+controle(all(MR._apercu(SURF["plan"], 100.0).constat(dict(core.defaults_of(sp["tabs"], []), panneau_src=x)).startswith(t)
+             for x, t in ((R.SANS, "Aucun panneau"), ("", "Surface plane"))), "constat : panneaux retirés")
+
 c = compte(poser("onde UV", porte="gdl:Porte MR 27")[0])
 controle(c["porte", "bloc"] == 1 and c["panneau", "volume"] == len(devs) - 1, "porte : plane dans sa maille")
 c = compte(poser("onde U", decalage=2)[0])

@@ -58,6 +58,7 @@ POTEAUX = [("Poteau de garde-corps 27", "Poteau de garde-corps"), ("Poteau fer c
 LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée")]
 PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur")]
 AUCUN = ""
+SANS = R.SANS       # « Aucun » dans la liste d'un élément : retiré, quel que soit le composant par défaut
 COMPOSANTS = set(n for n, _l in POTEAUX + LISSES + PANNEAUX)
 ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
 # N'importe quel bloc à la place du composant : réglage « <rôle>_src » (Par défaut, un bloc du fichier,
@@ -104,7 +105,22 @@ def _vignette(role):
 def source(values, role):
     """Élément posé pour un rôle : le bloc choisi (« <rôle>_src »), sinon le composant par défaut."""
     s = values.get(role + "_src") or ""
+    if s == SANS:
+        return AUCUN
     return s if R.nature(s)[0] == "bloc" else (values.get(role) or "")
+
+
+def retire(values, role):
+    return values.get(role + "_src") == SANS
+
+
+TOUT_RETIRE = "Tous les éléments du garde-corps sont retirés : il ne reste rien à poser. En garder au moins un (onglet Éléments)."
+
+
+def _rien(values):
+    """Vrai si aucun rôle ne laisse d'élément à poser (un bloc encore à désigner compte)."""
+    return not any(not retire(values, r) and (values.get(r + "_src") or values.get(r))
+                   and (r != "lisse" or int(values.get("nb_lisses") or 0) > 0) for r in ROLES)
 
 
 def _source_variee(values):
@@ -112,7 +128,7 @@ def _source_variee(values):
 
 
 def _choix_source(role, libelle, blocs):
-    opts = [("", "Par défaut")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
+    opts = [("", "Par défaut"), (SANS, "Aucun")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
     opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
     return P(role + "_src", libelle, "choice", "", options=opts)
 
@@ -142,8 +158,10 @@ def _tabs():
             A(P("marche_d", "Marche ou estrade proche : distance", "length", 0.0, 0.0, 10.0)),
         ]),
         ("Éléments", [_choix_source(r, lab, blocs) for r, lab in SOURCES] + [
-            P("aide_bloc", AB.CONVENTION + ". Main courante ou lisse : la plus grande dimension (Z ou X) "
-              "devient la longueur.", "title"),
+            P("aide_bloc", AB.CONVENTION + ". X suit la courbe, dans le sens où elle est tracée ; Y va vers sa gauche.", "title"),
+            P("aide_bloc_long", "Main courante, lisse : dessiner le profil couché, longueur selon X. Il est étiré sur toute sa "
+              "portion, d'un angle à l'autre, puis cintré sur la courbe : un ornement s'allonge avec lui.", "title"),
+            F.schema_bloc("schema_bloc", "Axes du bloc", "poteau, barreau, panneau", "main courante, lisse"),
             P("repartition", "Barreaux et lisses", "choice", NORME,
               options=[(NORME, "Espacés d'après les vides admis"), (MAIN, "Réglés à la main")]),
             P("nb_lisses", "Nombre de lisses intermédiaires", "int", 0, 0, 40),
@@ -363,14 +381,22 @@ def _sections(values, doc):
     return out, reserves
 
 
+def _retrait_haut(values):
+    """Jour laissé au-dessus des panneaux : aucun quand la main courante est retirée."""
+    return 0.0 if retire(values, "main_courante") else float(values.get("panneau_retrait") or 0.0)
+
+
 def _seules(values):
-    """Vrai si les lisses remplissent seules le garde-corps (ni panneau, ni barreau)."""
+    """Vrai si les lisses remplissent seules le garde-corps (ni panneau, ni barreau). Un remplissage que l'utilisateur vient de
+    retirer n'est pas remplacé par des lisses : il a demandé un vide, le constat le dit."""
+    if any(retire(values, r) and values.get(r) for r in ("panneau", "barreau")):
+        return False
     return bool(int(values.get("nb_lisses") or 0) > 0 and R.nature(source(values, "lisse"))[0]
                 and not R.nature(source(values, "panneau"))[0] and not R.nature(source(values, "barreau"))[0])
 
 
 def hauteurs_lisses(values, h, sections):
-    """Hauteurs des lignes de lisses au-dessus du tracé."""
+    """Hauteurs des lignes de lisses au-dessus du tracé. Main courante retirée : la lisse du haut la remplace."""
     n, z0 = int(values.get("nb_lisses") or 0), float(values.get("z_lisses") or 0.0)
     if n <= 0 or "lisse" not in sections:
         return []
@@ -380,7 +406,10 @@ def hauteurs_lisses(values, h, sections):
     libre = h - (mc[0] if mc else 0.0)
     if _seules(values):
         dessous, dessus, _p = sections["lisse"]
-        return GN.lisses_serrees(libre, dessous, dessus, float(values.get("support") or 0.0))
+        sol = float(values.get("support") or 0.0)
+        if mc:
+            return GN.lisses_serrees(libre, dessous, dessus, sol)
+        return GN.lisses_serrees(h - dessous - dessus, dessous, dessus, sol) + [round(h - dessus, 4)]
     return GN.lisses_egales(n, z0, libre)
 
 
@@ -404,14 +433,20 @@ def mesurer(values, h=None):
     longueurs, pentes = _longueurs(values, _points(values))
     mc, poteau, barreau = s.get("main_courante"), s.get("poteau", (0.0, 0.04)), s.get("barreau")
     zl = hauteurs_lisses(values, h, s)
-    bas, haut = float(values.get("panneau_bas") or 0.0), h - float(values.get("panneau_retrait") or 0.0)
+    bas, haut = float(values.get("panneau_bas") or 0.0), h - _retrait_haut(values)
     b = None
     if barreau:
         pied = float(values.get("z_lisses") or 0.0) if zl else bas
-        vide = GN.vide_barreaux(longueurs or [1.5], max(0.05, float(values.get("espacement") or 0.11)), barreau[0], poteau[0])
+        pas = max(0.05, float(values.get("espacement") or 0.11))
+        vide = GN.vide_barreaux(longueurs or [1.5], pas, barreau[0], barreau[0] if retire(values, "poteau") else poteau[0])
+        if "poteau" not in s and not retire(values, "poteau") and len(longueurs) > 1:     # rien à la place du poteau
+            vide = max([vide] + [2.0 * L / (int(L / pas) + 1) - barreau[0] for L in longueurs])
         b = (vide, pied, h - (mc[0] if mc else 0.0))
     if M.lire(values.get("modulation"))["actif"] or lois(values):
         reserves.append("les éléments modulés")
+    if not mc:       # la protection s'arrête en haut de ce qui reste
+        hauts = [z + s["lisse"][1] for z in zl] + ([haut] if "panneau" in s and haut > bas else []) + ([b[2]] if b else [])
+        h = max(hauts) if hauts else h
     return GN.Mesures(
         h, values.get("usage", GN.HABITATION), mc, [(z - s["lisse"][0], z + s["lisse"][1]) for z in zl],
         (bas, haut) if "panneau" in s and haut > bas else None, b,
@@ -425,7 +460,8 @@ def _calcules(values):
     s = _sections(v, sc.doc)[0]
     if v.get("repartition") == NORME and "barreau" in s:
         lisse = float(v.get("z_lisses") or 0.0) + s["lisse"][1] if "lisse" in s else None
-        out["espacement"] = GN.pas_barreaux(s["barreau"][0], s.get("poteau", (0.0,))[0], lisse)
+        voisin = s["barreau"][0] if retire(v, "poteau") else s.get("poteau", (0.0,))[0]
+        out["espacement"] = GN.pas_barreaux(s["barreau"][0], voisin, lisse)
     v.update(out)
     if v.get("hauteur_mode") == NORME:
         sol = float(v.get("support") or 0.0)
@@ -442,7 +478,10 @@ CALCULE = "calcule"        # derniers réglages calculés, gardés avec l'objet 
 def appliquer_norme(values, changed=""):
     """Réglages calculés mis à jour. Un chiffre tapé par l'utilisateur est gardé : son réglage passe « à la main »."""
     v = dict(values)
-    v.pop("constat", None)
+    for c in ("constat", "schema_bloc"):
+        v.pop(c, None)               # affichage, pas des réglages
+    if changed in ("poteau", "main_courante") and not v.get(changed) and not v.get(changed + "_src"):
+        v[changed + "_src"] = SANS       # « Aucun » choisi dans les réglages avancés : même effet que dans la liste
     avant, k = v.get(CALCULE) or {}, core.unit_factor(sc.doc)
     departs = [p for p in PRESETS.values()]
 
@@ -468,6 +507,8 @@ def appliquer_norme(values, changed=""):
 
 def constat(values):
     """La phrase affichée au-dessus des onglets."""
+    if _rien(values):
+        return TOUT_RETIRE
     if not values.get("usage", GN.HABITATION):
         return GN.phrase(GN.bilan(GN.Mesures(1.0, GN.SANS)))
     return GN.phrase(GN.bilan(mesurer(values)))
@@ -773,14 +814,14 @@ def _build(values, pts, tr):
     src_mc = source(values, "main_courante")
     if R.nature(src_mc)[0]:
         lisse(src_mc, h, hote.RAILING_TOPRAIL, "main courante")
-    n = int(values.get("nb_lisses") or 0)
     src_l = source(values, "lisse")
+    n = int(values.get("nb_lisses") or 0) if R.nature(src_l)[0] else 0
     for z in hauteurs_lisses(values, h, _sections(values, doc)[0]) if n > 0 else []:
         lisse(src_l, z, hote.RAILING_RAIL, "lisse")
 
     # Panneaux et barreaux, travée par travée
     zb = float(values.get("panneau_bas") or 0.0)
-    zh = h - float(values.get("panneau_retrait") or 0.0)
+    zh = h - _retrait_haut(values)
     travees = [(t.a, t.b, t) for t in tr.troncons()] if tr is not None else \
         [(a, b, None) for a, b in _travees(pts, posts)]
     src = source(values, "panneau")
@@ -805,7 +846,7 @@ def _build(values, pts, tr):
             if L < 0.05:
                 continue
             milieu = a + v * 0.5
-            zh = min(h_travee(a, b, 0.0), h_travee(a, b, 1.0)) - float(values.get("panneau_retrait") or 0.0)
+            zh = min(h_travee(a, b, 0.0), h_travee(a, b, 1.0)) - _retrait_haut(values)
             if zh <= zb:
                 continue
             # tracé en pente : le panneau suit la pente de sa travée (cisaillement vertical), au lieu de
@@ -827,14 +868,21 @@ def _build(values, pts, tr):
         # du bas jusque sous la main courante. Le haut d'un barreau orné (poteau fer coulé : bouton,
         # chapiteau) dépassait d'une main courante profilée et faisait une bosse à chaque barreau.
         hb = h - zbas - _epaisseur_mc(doc, src_mc, pose)
+        # poteaux retirés : un barreau prend la place de chacun, bouts compris ; l'écart reste le même sur toute la travée
+        tous, faits = retire(values, "poteau"), set()
         if hb > 0.05:
             for a, b, t in travees:
                 v = b - a
                 # un barreau reste droit et vertical : sur une courbe, il est posé dessus et tourné selon elle
-                places = [tr.point(s) for s in GP.barreaux(t.s0, t.s1, esp)] if t is not None else None
-                m = len(places) if places is not None else int(v.Length / esp)
-                for j in range(1, m + 1):
-                    p, v = places[j - 1] if places is not None else (a + v * (j / (m + 1)), v)
+                places = [tr.point(s) for s in [t.s0] + GP.barreaux(t.s0, t.s1, esp) + [t.s1]] if t is not None else None
+                m = len(places) - 2 if places is not None else int(v.Length / esp)
+                for j in range(0, m + 2) if tous else range(1, m + 1):
+                    p, v = places[j] if places is not None else (a + v * (j / (m + 1)), v)
+                    if tous:
+                        ici = (round(p.X, 4), round(p.Y, 4), round(p.Z, 4))
+                        if ici in faits:
+                            continue
+                        faits.add(ici)
                     hbp = h_travee(a, b, j / (m + 1)) - zbas if variable else hb
                     if hbp <= 0.05:
                         continue
@@ -887,8 +935,11 @@ def _designer_bloc(doc, role):
 
 
 def apres_options(values, doc):
-    """Après OK : « Bloc du dessin… » -> bloc (désigné ou créé), puis « Géométrie à désigner » des
+    """Tout retirer est refusé. Après OK : « Bloc du dessin… » -> bloc (désigné ou créé), puis « Géométrie à désigner » des
     composants par défaut. None si l'utilisateur annule."""
+    if _rien(values):
+        rs.MessageBox(TOUT_RETIRE, 0, "Curiosity")
+        return None
     for role, _lab in SOURCES:
         if (values.get(role + "_src") or "").startswith(R.SELECTION):
             src = _designer_bloc(doc, role)

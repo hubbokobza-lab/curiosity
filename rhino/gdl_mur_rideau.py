@@ -142,6 +142,8 @@ def _composant(noms, cherche):
 
 
 SOURCES = ("panneau", "montant", "traverse")
+JOINT = 0.01        # m, entre deux panneaux qui se touchent, sans cadre entre eux
+TOUT_RETIRE = "Tous les éléments du mur-rideau sont retirés : il ne reste rien à poser. En garder au moins un (onglet Éléments)."
 
 
 def sources(opt):
@@ -150,7 +152,7 @@ def sources(opt):
     for role in SOURCES:
         if role + "_src" in opt:
             src = opt.get(role + "_src") or ""
-            opt[role] = src if src else opt.get(role + "_gdl", opt.get(role, ""))
+            opt[role] = "" if src == R.SANS else src if src else opt.get(role + "_gdl", opt.get(role, ""))
     return opt
 
 
@@ -243,20 +245,22 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     blocs = R._blocs_du_modele(doc) if doc is not None else []
 
     def source(role, libelle):
-        opts = [("", "Par défaut")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
+        opts = [("", "Par défaut"), (R.SANS, "Aucun")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
         opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
         return P(role + "_src", libelle, "choice", "", options=opts)
     elements = [
         source("panneau", "Panneau"),
         source("montant", "Montant"),
         source("traverse", "Traverse"),
-        P("aide_bloc", AB.CONVENTION + ". Montant ou traverse : la plus grande dimension (Z ou X) "
-          "devient la longueur.", "title"),
+        P("aide_bloc", AB.CONVENTION + " ; Y négatif : l'extérieur.", "title"),
+        P("aide_bloc_long", "Montant, traverse : la plus grande dimension, X ou Z, devient la longueur. Le bloc est étiré sur "
+          "elle : un ornement s'allonge avec lui.", "title"),
+        F.schema_bloc("schema_bloc", "Axes du bloc", "panneau", "montant, traverse"),
     ] + [A(x) for x in [
         P("ajustement", "Bloc de panneau dans sa case", "choice", AB.ETIRER, options=list(AB.MODES)),
         F.choix_bloc("montant_gdl", "Montant par défaut", lst(comp["Cadre"]), _vignette("montant"), None, defaut(comp["Cadre"])),
         F.choix_bloc("traverse_gdl", "Traverse par défaut", lst(comp["Cadre"]), _vignette("traverse"), None, defaut(comp["Cadre"])),
-        F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), None, defaut(comp["Cadre"])),
+        F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), "Aucun cadre de bord", defaut(comp["Cadre"])),
         F.choix_bloc("panneau_gdl", "Panneau par défaut", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau", panneau0),
         P("ecart", "Écart de planéité admis", "length", 0.005, 0.0001, 1.0),
         P("analyse", "Colorer les panneaux selon leur écart de planéité", "bool", base.get("analyse", 1)),
@@ -1229,7 +1233,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                 a, b, i, j, c0, c1, _continu = s
                 for t0, t1 in region.decoupe(a, b):
                     pa, pb = lerp(a, b, t0), lerp(a, b, t1)
-                    c0_, c1_ = c0 or region.au_bord(pa), c1 or region.au_bord(pb)
+                    c0_, c1_ = arret(c0, region.au_bord(pa), role), arret(c1, region.au_bord(pb), role)
                     troncon = (pa, pb, i, j, c0_, c1_, _continu)
                     if chaines and not c0_ and not chaines[-1]["c1"] and _proche(chaines[-1]["pts"][-1], pa, region.eps * 100):
                         chaines[-1]["pts"].append(pb)
@@ -1246,7 +1250,13 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                     ajoute_volume(v, cat, role, c["i"], c["j"])
         return reste
 
+    def arret(court, au_bord, role):
+        """Un cadre s'arrête-t-il là, contre un autre ? Non si cet autre est retiré : il continue jusqu'au bout."""
+        return bool(opt["bord"]) if au_bord else bool(court and opt["traverse" if role == "montant" else "montant"])
+
     def familles(segs, nom, cat, role):
+        if not opt["traverse" if role == "montant" else "montant"]:      # plus rien ne coupe ces cadres : bout à bout
+            segs = [s[:6] + (True,) for s in segs]
         if suivre and nom:
             segs = suivies(segs, nom, cat, role)
         suites = {}
@@ -1254,10 +1264,13 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             for t0, t1 in region.decoupe(a, b):
                 pa, pb = lerp(a, b, t0), lerp(a, b, t1)
                 b0, b1 = region.au_bord(pa), region.au_bord(pb)
+                if not continu:
+                    c0_, c1_ = arret(c0, b0, role), arret(c1, b1, role)
+                b0, b1 = b0 and bool(opt["bord"]), b1 and bool(opt["bord"])
                 if continu:
                     suites.setdefault(j if role == "traverse" else i, []).append((pa, pb, i, j, b0, b1))
                 else:
-                    cadre(nom, pa, pb, cat, role, i, j, c0 or b0, c1 or b1)
+                    cadre(nom, pa, pb, cat, role, i, j, c0_, c1_)
         for chaine in suites.values():
             chaine.sort(key=lambda e: (e[0][0], e[0][1]) if role == "traverse" else (e[0][1], e[0][0]))
             for q, (pa, pb, i, j, b0, b1) in enumerate(chaine):
@@ -1407,13 +1420,28 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             return
         ajoute(_panneau(nom, Q, nc, opt, k, cat, det), role, i, j, s, t, False, None, extra)
 
+    def elargie(cell):
+        """Maille agrandie du côté où le cadre intérieur est retiré : le panneau va jusqu'au joint, au lieu de s'arrêter à la
+        feuillure d'un cadre absent. Au bord du mur, le panneau garde son retrait."""
+        gain = hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k - JOINT / 2.0 * k
+        if gain <= 0:
+            return cell
+        out_ = [list(p) for p in cell]
+        sx, sy, _pre = en_W(sum(p[0] for p in cell) / 4.0, sum(p[1] for p in cell) / 4.0)
+        for a, b, absent, axe, d in ((0, 3, not opt["montant"], 0, -gain / sx), (1, 2, not opt["montant"], 0, gain / sx),
+                                     (0, 1, not opt["traverse"], 1, -gain / sy), (3, 2, not opt["traverse"], 1, gain / sy)):
+            if absent and not region.au_bord(lerp(cell[a], cell[b], 0.5)):
+                out_[a][axe] += d
+                out_[b][axe] += d
+        return [tuple(p) for p in out_]
+
     for i, j, cell in G["cellules"]:
         if True:  # noqa (indentation de l'ancienne double boucle)
             etat = region.etat(cell)
             if etat == "vide":
                 continue
             if etat == "plein":
-                polys = [cell]
+                polys = [elargie(cell)]
             else:
                 polys = region.decoupe_cellule(cell, region.eps * 10)
                 if not polys:
@@ -1902,6 +1930,8 @@ def _apercu(srf, k):
         return out
 
     def constat(opt):
+        if not sources(dict(opt)).get("panneau"):
+            return "Aucun panneau."
         if plane:
             return "Surface plane : tous les panneaux sont plans."
         if opt.get("forme") == FORME_CINTRES:
@@ -1914,6 +1944,8 @@ def _apercu(srf, k):
     def allege(opt):
         """Hauteur des fenêtres au-dessus du bas du mur, et ce que la norme demande."""
         if not opt.get("fenetre"):
+            if not sources(dict(opt)).get("panneau"):
+                return "Aucun panneau : devant un vide, un garde-corps est à prévoir."
             return "Aucune fenêtre. Un vitrage fixe devant un vide sert de garde-corps : sa résistance est à justifier."
         G, rang = trame(opt), (opt.get("fenetreRang") or 1) - 1
         z = [min(p3(G, q).Z for q in cell) for _i, j, cell in G["cellules"] if j == rang]
@@ -2056,9 +2088,13 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                 continue
             if vals is None:
                 return
-            for c in ("constat", "constat_allege"):
-                vals.pop(c, None)      # mesures affichées, pas des réglages
+            for c in ("constat", "constat_allege", "schema_bloc"):
+                vals.pop(c, None)      # affichage, pas des réglages
             sources(vals)
+            if not any(vals.get(r) for r in ROLES):
+                rs.MessageBox(TOUT_RETIRE, 0, "Curiosity")
+                base = vals
+                continue
             for role in SOURCES:
                 if (vals.get(role) or "").startswith(R.SELECTION):
                     src = _designer_bloc(doc, role)

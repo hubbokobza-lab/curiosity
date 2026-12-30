@@ -19,8 +19,8 @@ import Rhino.Geometry as rg
 
 ETIRER, PROPORTIONS = "etirer", "proportions"
 MODES = [(ETIRER, "Étirer à la taille de la case"), (PROPORTIONS, "Garder ses proportions, centré dans la case")]
-CONVENTION = ("Bloc dessiné en vue de face : origine = coin bas gauche, X = largeur, Z = hauteur, "
-              "Y = épaisseur (Y = 0 : plan des panneaux)")
+CONVENTION = ("Dessiner le bloc debout, vu de face : X = largeur, Z = hauteur, Y = épaisseur. L'épaisseur est gardée, et Y = 0 "
+              "se place sur la ligne de pose. X et Z sont mis à la taille voulue, où que soit l'origine du bloc")
 
 
 def boite(idef):

@@ -41,6 +41,7 @@ Les bornes des réglages laissent sortir de la norme, et c'est voulu (existant, 
 - Réglages avancés : muret ou seuil sous le tracé, marche ou estrade proche (hauteur, distance).
 - Un tracé à plus de 30 % est lu comme un escalier : 0,90 m au-dessus du tracé, **à condition que la courbe passe par les nez de marche**. S'il a un palier, 1,00 m partout.
 - Un garde-corps déjà posé garde ses réglages (tout « à la main »), avec le constat.
+- **Élément retiré** (« Aucun ») : les vides se jugent sans lui et, sans main courante, la hauteur se prend en haut de ce qui reste. Poteaux retirés : un barreau à la place de chacun, l'écart reste conforme. Un remplissage retiré n'est pas remplacé : le vide est signalé.
 - **Mur-rideau** : la hauteur des fenêtres au-dessus du bas du mur, et ce qu'elle demande.
 
 ## Ce qui reste au dessinateur

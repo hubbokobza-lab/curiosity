@@ -307,6 +307,55 @@ def constat(nom, libelle, texte_de, largeur=300):
     return _p(nom, libelle, lambda dlg, p, v: Constat().configurer(texte_de, largeur), None, pleine_ligne=True)
 
 
+class SchemaBloc(ef.Drawable):
+    """Comment dessiner un bloc : un élément debout et un élément long, avec leurs axes. N'est pas un réglage."""
+    def configurer(self, debout, couche):
+        self.debout, self.couche = debout, couche
+        self.Size = ed.Size(300, 118)
+        self.Paint += gdl_garde.protege(self._paint, muet=True)
+        return self
+
+    def valeur(self):
+        return None
+
+    def definir(self, v):
+        pass
+
+    def actualiser(self, vals):
+        pass
+
+    def _paint(self, sender, e):
+        g, police = e.Graphics, ed.Fonts.Sans(8)
+        g.AntiAlias = True
+        g.FillRectangle(GRIS, 0, 0, self.Width, self.Height)
+        trait, axe = ed.Pen(TRAIT, 1.0), ed.Pen(ACCENT, 1.6)
+
+        def boite(x, y, l, h, p):
+            """Boîte vue de face, coin bas gauche en (x, y), fuyantes vers le haut à droite."""
+            for a, b, c, d in ((0, 0, l, 0), (l, 0, l, h), (l, h, 0, h), (0, h, 0, 0), (0, h, p, h + p), (l, h, l + p, h + p),
+                               (l, 0, l + p, p), (p, h + p, l + p, h + p), (l + p, h + p, l + p, p)):
+                g.DrawLine(trait, x + a, y - b, x + c, y - d)
+
+        def fleche(x, y, dx, dy, lettre):
+            n = math.hypot(dx, dy)
+            ux, uy = dx / n, dy / n
+            bx, by = x + dx, y + dy
+            g.DrawLine(axe, x, y, bx, by)
+            for s in (1, -1):
+                g.DrawLine(axe, bx, by, bx - 6 * ux + 3 * s * uy, by - 6 * uy - 3 * s * ux)
+            g.DrawText(police, ACCENT, bx + (4 if dx else -4), by - (14 if not dx else 7), lettre)
+        for x, l, h, texte in ((16, 34, 48, self.debout), (150, 92, 10, self.couche)):
+            boite(x, 84, l, h, 8)
+            fleche(x, 84, l + 26, 0, "X")
+            fleche(x, 84, 0, -h - 16, "Z")
+            fleche(x + l, 84, 20, -20, "Y")
+            g.DrawText(police, TRAIT, x - 8, 98, texte)
+
+
+def schema_bloc(nom, libelle, debout, couche):
+    return _p(nom, libelle, lambda dlg, p, v: SchemaBloc().configurer(debout, couche), None, pleine_ligne=True)
+
+
 # ----------------------------------------------------------------------------
 # Paramètre qui varie
 # ----------------------------------------------------------------------------

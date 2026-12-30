@@ -62,9 +62,14 @@ ROLE = "Rôle "                      # texte utilisateur : « Rôle poteau » = 
 # ----------------------------------------------------------------------------
 # Sources
 # ----------------------------------------------------------------------------
+SANS = "aucun"      # élément retiré par l'utilisateur (réglages « <rôle>_src » du garde-corps et du mur-rideau)
+
+
 def nature(source):
     """("gdl", nom) | ("bloc", nom) | (None, "")"""
     s = source or ""
+    if s == SANS:
+        return None, ""
     if s[:len(BLOC)].lower() == BLOC:  # « bloc: » ou « BLOC: » (mur-rideau)
         return "bloc", s[len(BLOC):]
     if s.startswith(GDL):

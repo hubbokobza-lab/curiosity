@@ -217,6 +217,62 @@ for t1 in sorted(GC.PRESETS):
         verifie(v["repartition"] == v["hauteur_mode"] == GC.NORME and "À corriger" not in GC.constat(v), "%s -> %s : %s" % (t1, t2, GC.constat(v)))
         v = f2["constrain"](T.reprendre(f1, regle(t1, D, hauteur=1.15), f2, True), "")
         verifie(v["hauteur"] == 1.15, "%s -> %s : hauteur tapée perdue (%s)" % (t1, t2, v["hauteur"]))
+# éléments retirés (« Aucun » dans la liste) : ce qui reste est posé, réparti, et jugé
+S = GC.SANS
+for nom, courbe in sorted(TRACES.items()):
+    v = regle("Barreaux", courbe, poteau_src=S)
+    lisses, debout = releve(v)
+    verifie("À corriger" not in GC.constat(v), "%s, sans poteaux : %s" % (nom, GC.constat(v)))
+    q = sorted(debout, key=lambda p: (p[0] + p[1], p[0]) if nom != "arc" else p[0])
+    pire = max(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(q, q[1:])) - 0.04
+    verifie(len(set(q)) == len(q) and pire < 0.11, "%s, sans poteaux : vide posé %.3f, %d barreaux" % (nom, pire, len(q)))
+    verifie(all(min(math.hypot(p[0] - c[0], p[1] - c[1]) for p in q) < 1e-6 for c in (courbe[0], courbe[-1])), "%s : un barreau à chaque bout" % nom)
+    for preset in sorted(GC.PRESETS):
+        t = GC.constat(regle(preset, courbe, main_courante_src=S))
+        attendu = nom.startswith("rampant")
+        verifie(("sans main courante" in t) == attendu and ("À corriger" in t) == attendu, "%s, %s, sans main courante : %s" % (preset, nom, t))
+for preset in ("Panneaux", "Lisses"):
+    a, b = releve(regle(preset, D)), releve(regle(preset, D, poteau_src=S))
+    verifie(a[0] == b[0] and len(b[1]) < len(a[1]), "%s, sans poteaux : le reste ne bouge pas" % preset)
+    verifie("À corriger" not in GC.constat(regle(preset, D, poteau_src=S)), "%s, sans poteaux : constat" % preset)
+# hauteurs demandées aux pièces quand la main courante est retirée
+import gdl.hote as H
+poteau_, panneau_, demandes = H.poteau, H.panneau, []
+H.poteau = lambda h, *a: demandes.append(("debout", round(h, 4))) or poteau_(h, *a)
+H.panneau = lambda L, bas, haut: demandes.append(("panneau", round(haut, 4))) or panneau_(L, bas, haut)
+for preset, avec, sans in (("Barreaux", 0.89, 0.93), ("Panneaux", 0.9, 1.0)):
+    genre = "panneau" if preset == "Panneaux" else "debout"
+    for v, attendu in ((regle(preset, D), avec), (regle(preset, D, main_courante_src=S), sans)):
+        del demandes[:]
+        GC._epaisseur_mc = lambda doc, src, pose: 0.04 if src else 0.0
+        GC.build(v)
+        verifie((genre, attendu) in demandes, "%s, main courante %s : %s" % (preset, v["main_courante_src"], sorted(set(demandes))))
+H.poteau, H.panneau = poteau_, panneau_
+v = regle("Lisses", D, main_courante_src=S)
+verifie(abs(max(releve(v)[0]) + 0.02 - v["hauteur"]) < 1e-9, "sans main courante : la lisse du haut arrive à la hauteur du garde-corps")
+v = regle("Barreaux", D, lisse_src=S)
+verifie(len(releve(v)[0]) == 1 and "À corriger" not in GC.constat(v), "sans lisse : %s" % GC.constat(v))
+for preset, role in (("Panneaux", "panneau"), ("Barreaux", "barreau"), ("Lisses", "lisse")):
+    v = regle(preset, D, **{role + "_src": S})
+    verifie("vide de" in GC.constat(v), "%s sans %s : %s" % (preset, role, GC.constat(v)))
+    verifie(v["nb_lisses"] == regle(preset, D)["nb_lisses"], "%s sans %s : rien n'est ajouté à la place" % (preset, role))
+v = regle("Panneaux", D, main_courante_src=S, hauteur=0.9)
+verifie("hauteur 0,90 m" in GC.constat(v), "la hauteur se juge sur le haut des panneaux : %s" % GC.constat(v))
+v = regle("Barreaux", D, poteau=GC.AUCUN)
+verifie(v["poteau_src"] == S, "« Aucun poteau » des réglages avancés : même effet")
+# garde-corps posé sans poteaux avant ce choix : mêmes barreaux, et le trou est signalé
+v = dict(regle("Barreaux", D), poteau=GC.AUCUN)
+verifie(len(releve(v)[1]) == len(releve(regle("Barreaux", D))[1]) - 4 and "entre barreaux" in GC.constat(v), "posé avant, sans poteaux : %s" % GC.constat(v))
+# tout retirer : refusé
+v = regle("Panneaux", D, **dict((r + "_src", S) for r in GC.ROLES))
+dits = []
+GC.rs.MessageBox = lambda t, *a: dits.append(t)
+verifie(GC.constat(v) == GC.TOUT_RETIRE and GC.spec()["apres_options"](v, None) is None and dits == [GC.TOUT_RETIRE], "tout retiré : %s" % dits)
+verifie(not GC._rien(regle("Panneaux", D, panneau_src=S, main_courante_src=S)), "poteaux seuls : acceptés")
+v = regle("Barreaux", D, poteau_src=S)
+w = GC.spec("Lisses")["constrain"](T.reprendre(GC.spec("Barreaux"), v, GC.spec("Lisses"), True), "")
+verifie(w["poteau_src"] == S and "À corriger" not in GC.constat(w), "changer de type : les poteaux restent retirés")
+
 # élément dont la section n'est pas connue (bloc, poteau par révolution) : pas de verdict sur ses vides, une réserve
 v = regle("Barreaux", D, barreau=GC.G + "Poteau par révolution 27")
 verifie("À vérifier : vides et appuis propres aux éléments choisis (barreaux)" in GC.constat(v), "élément inconnu : %s" % GC.constat(v))
