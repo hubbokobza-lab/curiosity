@@ -51,7 +51,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Escalier : neuf constructions**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre (dessous délardé, à ressauts, ou en porte-à-faux), massif plein, voûtes sarrasine, algérienne et catalane en brique, vis sur voûte rampante. Quand une forme ne permet pas la construction choisie, la fenêtre dit pourquoi. D'après La maçonnerie et la taille de pierre, tome 8 (Compagnons du Devoir).
 - **Escalier** : limon en pierre ou en béton, rampe d'appui maçonnée avec chaperon et pilier de départ, mur d'échiffre.
 - **Perron** : une forme de plus dans la fenêtre de l'escalier, avec six dispositions de montées.
-- **Escaliers sur voûte en brique** : sous-face et rive côté jour enduites au plâtre par défaut (1,5 cm, réglable, compté dans l'échappée) ; « Brique apparente » est au choix.
+- **Escaliers sur voûte en brique** : sous-face, rives et bout de l'arrivée enduits au plâtre par défaut (1,5 cm, réglable, compté dans l'échappée) ; « Brique apparente » est au choix. Calcul de l'aperçu quatre à six fois plus court pour la voûte algérienne et la vis sur voûte (hors Rhino).
 
 ### Modifié
 - Escalier : le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.

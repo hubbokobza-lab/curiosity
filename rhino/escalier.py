@@ -465,10 +465,22 @@ def _teintes(v, s):
     return t
 
 
-def _solides(volumes, teintes):
+def _facettes(faces):
+    """Le même volume en maillage, pour l'aperçu."""
+    pts, Q = ec.maillage(faces)
+    m = rg.Mesh()
+    for p in pts:
+        m.Vertices.Add(p[0], p[1], p[2])
+    for a, b, c, d in Q:
+        m.Faces.AddFace(a, b, c, d)
+    m.Normals.ComputeNormals()
+    return m
+
+
+def _solides(volumes, teintes, apercu=False):
     out = []
     for x in volumes:
-        g = _prisme(x["prisme"], x["z0"], x["z1"]) if "prisme" in x else _corps(x["faces"])
+        g = _prisme(x["prisme"], x["z0"], x["z1"]) if "prisme" in x else (_facettes if apercu else _corps)(x["faces"])
         out.append((g, teintes[x["role"]], "solid"))
     return out
 
@@ -639,18 +651,40 @@ def _fleche(r):
     return out
 
 
-def build(v):
+_VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
+TEXTES = ("verif", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "matiere", "foulee")
+
+
+def _volumes(v, r, apercu):
+    """ec.volumes(), refait seulement si un réglage qui change la géométrie a changé."""
+    cle = repr(sorted((k, v[k]) for k in v if k not in TEXTES))
+    if not _VOLUMES or _VOLUMES[0] != cle:
+        _VOLUMES[:] = [cle, {}]
+    faits, out = _VOLUMES[1], []
+    for part in (ec.VU,) if apercu else (ec.VU, ec.CACHE):
+        if part not in faits:
+            faits[part] = ec.volumes(r, v, part)
+        out += faits[part]
+    return out
+
+
+def apercu(v):
+    """Ce que montre la fenêtre : l'escalier en facettes, sans la brique que l'enduit couvre toute."""
+    return build(v, True)
+
+
+def build(v, apercu=False):
     if v.get("forme") == ep.TREMIE:
-        return _build_tremie(v)
+        return _build_tremie(v, apercu)
     if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
         return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
-    return _pieces(v, ep.plan(v))
+    return _pieces(v, ep.plan(v), apercu)
 
 
-def _pieces(v, r):
+def _pieces(v, r, apercu=False):
     s = ec.MASSIF if r.get("perron") else ec.retenue(v, r)
     teintes = _teintes(v, s)
-    out = _solides(ec.volumes(r, v), teintes)
+    out = _solides(_volumes(v, r, apercu), teintes, apercu)
     if s == LIMONS:
         out += _limons(r, v, v["c_marches"], v["c_structure"])
     elif s == BETON and not any(m["type"] == "balancee" for m in r["marches"]):
@@ -671,7 +705,7 @@ def _build_tremie(v, apercu=False):
         out = [_cadre_tremie(v)]                  # impossible : seulement la trémie
     else:
         r = ep.plan(v)
-        out = _pieces(v, r)
+        out = _pieces(v, r, apercu)
         if r.get("noyau") and (v.get("mur_jour") or r["type_tremie"] == et.DEMI_FUT):   # sinon le jour est vide
             teinte = _teintes(v, ec.retenue(v, r))["appui"]
             out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "solid") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
@@ -713,6 +747,7 @@ SPEC = {
     "tabs": TABS,
     "constrain": constrain,
     "build": build,
+    "apercu": apercu,
     "invite_point": "Départ de l'escalier (coin gauche de la première marche)",
     "invite_direction": "Direction de la montée (Entrée = vers x)",
     # sélecteur : catégorie, famille et variantes (valeur du paramètre « forme »)
@@ -861,7 +896,6 @@ TABS_TREMIE = [
 def spec_tremie():
     s = dict(SPEC)
     s["general"], s["tabs"], s["creer"] = GENERAL_TREMIE, TABS_TREMIE, creer_dans_tremie
-    s["apercu"] = lambda v: _build_tremie(v, True)
     return s
 
 

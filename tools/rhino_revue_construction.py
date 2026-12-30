@@ -56,6 +56,8 @@ CAS += [                                               # voûtes en brique : end
     ("sarrasine-apparente", "escalier:quart_balance", dict(structure="sarrasine", enduit="apparente")),
     ("catalane-apparente", "escalier:demi", dict(structure="catalane", enduit="apparente")),
     ("algerienne-demi", "escalier:demi", dict(structure="algerienne")),
+    ("berceau-arrivee", "escalier:quart_balance", dict(structure="berceau", nb_hauteurs=22)),      # bout de la voûte et deux rives enduits
+    ("sarrasine-sans-contremarche", "escalier:quart_balance", dict(structure="sarrasine", contremarches=0)),
     ("sarrasine-enduit-4cm", "escalier:quart_balance", dict(structure="sarrasine", ep_enduit=0.04)),
     ("sarrasine-tremie", "tremie 4 2", dict(structure="sarrasine", hauteur=2.8)),
     ("algerienne-ligne-L", "ligne 0,0 3,0 3,3", dict(structure="algerienne", hauteur=2.8)),
@@ -161,7 +163,7 @@ def main():
                 ok = n > 0 and not ouvertes and (prevu is None or (abs(vol / m ** 3 / prevu - 1) < 0.03 and n == len(calcul)))
                 couches = len([q for q in calcul if q.get("role") == "enduit"])
                 platre = ec.ep_enduit(dict(v, structure=ec.retenue(v, r))) > 0
-                ok = ok and couches == (0 if not platre else 1 if v["rampe"] != "aucun" else 2)      # sous-face, et rive si rien ne la couvre
+                ok = ok and (couches >= 3 if platre else not couches)       # sous-face et bout de l'arrivée, puis une rive de chaque côté
                 if reg.get("reglement"):               # cas relevés : conforme d'office, et mur seulement si on l'a demandé
                     ok = ok and u"À revoir" not in v["verif"] and bool(mur) == nom.endswith("-mur")
                 bilan.append((nom, ok))
