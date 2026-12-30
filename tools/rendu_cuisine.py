@@ -85,6 +85,12 @@ CUISINES = {
              "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
     "ilot_double": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "dos": "meubles", "sur_ilot": "evier", "assises": 0.0, "facades": "montants",
                     "prise": "levre", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02},
+    # îlots d'après une courbe (formes : ilots_essai.py) ; « ilots » : toutes les formes sur une planche
+    "haricot": {"contour": "haricot", "ilot": 1, "facades": "cannelee", "prise": "aucune", "teinte_facades": "noyer", "teinte_plan": "pierre_claire",
+                "epaisseur": 0.03, "sur_ilot": "deux"},
+    "rond": {"contour": "cercle", "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_plan": "quartz", "epaisseur": 0.03},
+    "ilot_L": {"contour": "L", "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "vert", "teinte_plan": "chene", "epaisseur": 0.04, "sur_ilot": "deux"},
+    "ilot_S": {"contour": "S", "ilot": 1, "facades": "lisse", "prise": "levre", "decoupe": "casseroliers", "teinte_facades": "chene_clair", "teinte_plan": "quartz", "epaisseur": 0.03},
     "sans_hotte": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_hauts": "blanc", "teinte_plan": "quartz",
                    "epaisseur": 0.02, "hotte_mur": "aucune"},
     # les cinq hottes dessinées, plafond à 2,60 m
@@ -127,6 +133,17 @@ def composer(v):
                         "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)})
     coul = CF.couleurs(v)
     bois = set(mat for mat, rgb in coul.items() if rgb in CF.TEXTURES)
+    libre = v.get("contour")
+    if libre and not isinstance(libre, dict):
+        import ilots_essai
+        libre = ilots_essai.FORMES[libre]
+    if libre:                              # îlot d'après une courbe : cuisine_ilot, et une ligne le long du devant pour l'image
+        import cuisine_ilot as CI
+        I = CI.composer(libre, r, CI.options(v))
+        P, (dx, dy) = I["contour"], I["axe"]
+        cx, cy = [(min(p[q] for p in P) + max(p[q] for p in P)) / 2.0 for q in (0, 1)]
+        h = max(abs((p[0] - cx) * dx + (p[1] - cy) * dy) for p in P)
+        v = dict(v, courbe=[(cx - dx * h, cy - dy * h), (cx + dx * h, cy + dy * h)], ilot=1, contour=None)
     pts = C.normaliser(v["courbe"])
     r["ilot"] = CF.est_ilot(v, pts)
     disp = C.accorder(v.get("modules"), pts, r["prof"], r["angle"], (v.get("sur_ilot") or "plaques") if r["ilot"] else None)
@@ -165,6 +182,16 @@ def composer(v):
         out.append({"v": P, "f": F, "rgb": rgb, "uv": uv})
     H, ep = r["H"], r["ep"]
     haut_plan = H + ep
+    if libre:
+        for lot, o, d in [(p["lot"], p["o"], p["d"]) for p in I["pieces"]] + I["appareils"]:
+            pose(lot, o, d, 0.0)
+        P = I["contour"]
+        for t in I["trous"][-1:] if any(piece == "evier" for lot, _o, _d in I["appareils"] for _s, _f, _m, piece in lot.morceaux) else []:
+            P = percer(P, t, H, haut_plan, None)
+        dalle(P, H, haut_plan, coul["plan"])
+        for a in I["avis"]:
+            print("  " + a)
+        return out, pts, r
     hauts = bool(v.get("hauts", 1)) and not r["ilot"]
     ronds = CF.bouts_arrondis(C, pts, mods, r)
     hottes, sans_haut = CH.implanter(r, mods, hauts, C.GRAND)
@@ -250,6 +277,27 @@ def planche_composee(cas):
                   "decoupe": "tiroir_porte", "joues": "aucune", "modules": _disp([_m("bas", 0.6)])}, **regl)
         out += composer(v)[0]
     return out, [(0, 0), (len(cas) * 0.75 - 0.15, 0)], None
+
+
+def planche_ilots():
+    """Toutes les formes d'îlot d'essai, en damier ; les réglages changent d'une forme à l'autre."""
+    import ilots_essai
+    styles = [{"facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair", "teinte_plan": "quartz"},
+              {"facades": "cannelee", "prise": "aucune", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "sur_ilot": "deux"},
+              {"facades": "montants", "prise": "levre", "teinte_facades": "vert", "teinte_plan": "quartz", "decoupe": "casseroliers"},
+              {"facades": "tasseaux", "prise": "aucune", "teinte_facades": "chene", "teinte_plan": "beton", "sur_ilot": "evier"},
+              {"facades": "cadre_large", "prise": "bouton", "teinte_facades": "creme", "teinte_prises": "laiton", "teinte_plan": "chene", "sur_ilot": "deux"}]
+    out = []
+    for i, nom in enumerate(sorted(ilots_essai.FORMES)):
+        m, _p, _r = composer(dict({"contour": ilots_essai.FORMES[nom], "ilot": 1, "epaisseur": 0.03}, **styles[i % len(styles)]))
+        P = [p for q in m for p in q["v"]]
+        cx, cy = [(min(p[q] for p in P) + max(p[q] for p in P)) / 2.0 for q in (0, 1)]
+        dx, dy = (i % 5) * 4.4 - cx, -(i // 5) * 3.9 - cy
+        for q in m:
+            q["v"] = [(x + dx, y + dy, z) for x, y, z in q["v"]]
+        out += m
+        print("  rang %d, place %d : %s" % (i // 5 + 1, i % 5 + 1, nom))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -404,6 +452,13 @@ def preparer(noms, sortie):
                                "focale": 35, "taille": (taille[0], int(taille[0] * 0.36)), "soleil": soleil, "titres": cas[k:k + 6],
                                "sortie": os.path.join(sortie, "planche_%d.png" % (k // 6 + 1))})
             continue
+        if nom == "ilots":
+            mailles = planche_ilots()
+            for q, oeil in (("devant", (8.8, -19.0, 11.5)), ("dos", (8.8, 11.5, 11.0))):
+                images.append({"maillages": mailles + _decor([], mailles, False), "oeil": oeil, "cible": (8.8, -4.1 + (0.5 if q == "dos" else -0.4), 0.3), "focale": 31,
+                               "taille": (taille[0] * 6 // 5, taille[1]), "soleil": soleil if q == "devant" else (math.radians(50), 0.0, math.radians(150)),
+                               "sortie": os.path.join(sortie, "ilots_%s.png" % q)})
+            continue
         mailles, pts, r = composer(CUISINES[nom])
         decor = _decor(pts, mailles, not r["ilot"])
         if r["ilot"]:            # le dos, vu de l'autre côté
@@ -438,7 +493,7 @@ def main():
     sortie = os.path.abspath(sortie)
     if not os.path.isdir(sortie):
         os.makedirs(sortie)
-    noms = args or sorted(CUISINES) + ["planche"]
+    noms = args or sorted(CUISINES) + ["planche", "ilots"]
     lot = preparer(noms, sortie)
     if not os.path.exists(BLENDER):
         print("Blender introuvable (%s) : géométrie composée, aucune image." % BLENDER)

@@ -1013,9 +1013,9 @@ def _ruban(lot, place, L, w0, w1, z0, z1, matiere, piece, n=12):
     lot.ajoute(([place(u, w) + (z0 + v,) for u, v, w in S], F), matiere, piece)
 
 
-def facade_cintree(lot, place, L, z0, z1, r, w0=0.0, bord="haut"):
+def facade_cintree(lot, place, L, z0, z1, r, w0=0.0, bord="haut", vus=None):
     """Façade qui suit un arc de longueur L. Un cadre ne se cintre pas ici : la façade est alors lisse ; une poignée
-    incrustée ne se fraise pas dans une façade courbe : elle s'ouvre en la poussant."""
+    incrustée ne se fraise pas dans une façade courbe : elle s'ouvre en la poussant. vus : abscisses des facettes, quand le tracé a les siennes."""
     j = JEU / 2.0
     W, h = L - JEU, z1 - z0 - JEU
     if W < 0.05 or h < 0.02:
@@ -1025,14 +1025,14 @@ def facade_cintree(lot, place, L, z0, z1, r, w0=0.0, bord="haut"):
     elif r["facade"] == "tasseaux":
         profil = profil_tasseaux(W)
     else:
-        profil = [(W * i / 12.0, 0.0) for i in range(13)]
+        profil = [(u, 0.0) for u in vus or [W * i / 12.0 for i in range(13)]]
     S, F = f_profil(profil, h)
     lot.ajoute(([place(j + u, w0 + w) + (z0 + j + v,) for u, v, w in S], F), "facade", "facade")
     prise = r["prise"]
     if prise == "levre":
         v = z0 + j + (h - LEVRE if bord == "haut" else 0.0)
         s = max(r.get("retrait", 0.0), 0.012)
-        S, F = f_profil([(W * i / 12.0, -s) for i in range(13)], LEVRE, 0.0)
+        S, F = f_profil([(u, -s) for u in vus or [W * i / 12.0 for i in range(13)]], LEVRE, 0.0)
         lot.ajoute(([place(j + u, w0 + w) + (v + vv,) for u, vv, w in S], F), "prise", "prise")
         return
     u0 = W / 2.0
@@ -1475,6 +1475,11 @@ BOUTS = [("aucun", u"Aucun"), ("debut", u"Au début du tracé"), ("fin", u"À la
 def est_ilot(v, pts):
     """Un îlot se dessine sur une ligne droite, avec des façades dessinées."""
     return bool(v.get("ilot")) and (v.get("facades") or ORIGINE) != ORIGINE and len(pts) == 2
+
+
+def est_libre(v):
+    """Un îlot d'après une courbe quelconque (cuisine_ilot)."""
+    return bool(v.get("contour"))
 
 
 def epaisseur_dos(r):
