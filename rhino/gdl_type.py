@@ -30,7 +30,9 @@ MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues
 TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset"}
 FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
 # réglages de même sens d'un outil à l'autre
-COMMUNS = {("EMPRISE", "VEGETATION"): ("marge", "distance"), ("VEGETATION", "EMPRISE"): ("marge", "distance")}
+COMMUNS = {("EMPRISE", "VEGETATION"): ("marge", "distance"), ("VEGETATION", "EMPRISE"): ("marge", "distance"),
+          ("CUISINE", "CUISINE"): ("prise", "decoupe", "teinte_facades", "fil_facades", "teinte_prises", "hauteur_plinthe", "teinte_plan", "epaisseur",
+                                   "debord", "hauteur_bas", "profondeur")}
 COURBE, SURFACE, POINT, PERDUE = "courbe", "surface", "point", "perdue"
 TITRES = {COURBE: u"ce qui se pose sur la même courbe", SURFACE: u"ce qui se pose sur la même surface",
           POINT: u"ce qui se pose en un point", PERDUE: u"les types du même outil (sa géométrie d'origine n'existe plus)"}
@@ -95,6 +97,8 @@ def reprendre(ancien, valeurs, nouveau, meme_outil):
 def type_actuel(outil, valeurs, fiches):
     """Choix du sélecteur qui correspond à ces réglages. fiches : [(choix, fiche)] des types de l'outil."""
     cle = TYPE.get(outil)
+    if outil == "CUISINE":                           # un îlot d'après une courbe se reconnaît à sa largeur
+        fiches = [f for f in fiches if ("largeur_ilot" in parametres(f[1])) == ("largeur_ilot" in valeurs)]
     if outil == "MAIN" and valeurs.get("forme"):     # la forme est dans le choix ; sur une courbe, ce n'est pas un réglage
         return next((c for c, _s in fiches if c.endswith("|" + valeurs["forme"])), None)
     if cle:
@@ -235,7 +239,7 @@ class Changeur(object):
         if o == "MOULURE" and meme and variante in ("dessine", "element") and self.entree is None:
             if not self.valeurs.get("profil_libre" if variante == "dessine" else "element"):
                 return u"la courbe d'origine n'existe plus"
-        if meme and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
+        if meme and not self._autre_entree(o, variante) and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
         sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", MUR) \
             or variante in ("courbe", "tremie")
@@ -251,7 +255,7 @@ class Changeur(object):
             return u"l'objet a été tourné à part de sa géométrie d'origine"
         if not sur_courbe and o not in ("VEGETATION", "CADRE"):
             return u"se pose en un point"
-        cle = choix if o in ("MAIN", "EMPRISE") else o
+        cle = choix if o in ("MAIN", "EMPRISE", "CUISINE") else o
         if cle not in self._vus:
             try:
                 self._vus[cle] = self._essai(o, variante)
@@ -263,6 +267,10 @@ class Changeur(object):
         """Disposition dont la courbe a été effacée : une courbe ouverte ne redevient que le même genre de disposition."""
         ligne = _mod("gdl_disposer").PRESETS[variante]["mode"] == "ligne"
         return ligne if self.valeurs.get("ouverte") else not ligne
+
+    def _autre_entree(self, o, variante):
+        """Cuisine contre un mur et îlot : même outil, mais la courbe n'y est pas lue de la même façon."""
+        return o == "CUISINE" and (variante == _mod("gdl_cuisine").ILOT) != ("largeur_ilot" in self.valeurs)
 
     def _essai(self, o, variante):
         """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
@@ -291,7 +299,8 @@ class Changeur(object):
         if o == "BANQUETTE":
             return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
         if o == "CUISINE":
-            return _mod("gdl_cuisine").refus_courbe(g, doc)
+            C = _mod("gdl_cuisine")
+            return C.refus_ilot(g, doc) if variante == C.ILOT else C.refus_courbe(g, doc)
         if o == "PIEDS":
             return _mod("gdl_pieds").refus_contour(g, doc)
         if o == "CADRE":
@@ -341,7 +350,7 @@ class Changeur(object):
             return self._fait(_mod("gdl_maillage").remplacer(self.obj.Id, nouveau["maillage"], nouveau.get("root_dev")))
         a_designer = o == "MOULURE" and any(choix.endswith(":" + f) and not valeurs.get(c)
                                             for f, c in (("dessine", "profil_libre"), ("element", "element")))
-        if o == self.outil and not a_designer:
+        if o == self.outil and not a_designer and not self._autre_entree(o, choix.partition(":")[2]):
             nouveau = dict(nouveau, choix=choix)
             if o == MUR:
                 return {"spec": nouveau, "valeurs": dict(valeurs, preset=choix.partition(":")[2])}
@@ -451,7 +460,7 @@ class Changeur(object):
         objets = [self.obj]
         if self.outil == "CUISINE":
             C = _mod("gdl_cuisine")
-            objets = C.pieces_de(doc, self.obj.Attributes.GetUserString(C.T_CUISINE)) or objets
+            objets = C.ensemble(doc, self.obj) or objets
         defs = set()
         for x in objets:
             defs.add((x.InstanceDefinition.Index, x.Attributes.GetUserString(_mod("gdl_core").USER_ID)))

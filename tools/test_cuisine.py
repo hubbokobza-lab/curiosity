@@ -187,13 +187,28 @@ R.reference = lambda defn, xf, k: (defn, xf, "bloc")
 rg.Transform.Multiply = staticmethod(lambda a, b: a if isinstance(a, tuple) and a[0] == "repere" and b[0] == "translation" and False else (a, b))
 rg.Transform.Translation = staticmethod(lambda x, y, z: ("translation", (x, y, z)))
 K._dalle = lambda contour, trous, z0, h: [("dalle", len(contour), len(list(trous)), round(z0, 3), round(h, 3))]
-K._rect = lambda c, d, n, w, p: ("trou", c, w, p)
+
+
+class _Trou(object):
+    def __init__(self, c, d, n, w, p):
+        self.pts = [V(c[0] + d[0] * x * w / 2.0 + n[0] * y * p / 2.0, c[1] + d[1] * x * w / 2.0 + n[1] * y * p / 2.0, 0.0)
+                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+
+    def TryGetPolyline(self):
+        return True, self.pts
+
+
+K._rect = _Trou
 
 sp = K.spec()
 v = {}
 for p in sp["general"] + [q for _t, ps in sp["tabs"] for q in ps]:
     v[p.name] = p.default
 v["courbe"] = [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]]
+v_code = K.constrain(dict(v))          # façades dessinées par Curiosity (0.5.3) : essayées plus bas
+verifie(v["facades"] == "lisse" and v["prise"] == "gorge", "cuisine neuve : façades lisses à gorge")
+v["angles"] = "meuble"
+v["facades"] = "origine"               # cuisine d'avant la 0.5.3 : meubles de la bibliothèque, comme avant
 v = K.constrain(v)
 geo = K.build(v)
 blocs = [g for g in geo if g[2] == "bloc"]
@@ -291,6 +306,153 @@ verifie(m4["type"] == "evier" and abs(m4["l"] - 0.8) < 1e-6 and "_choisi" not in
         "évier de 80 posé et retrouvé pour la sélection")
 verifie(abs(sum(m["l"] for m in v4["modules"]["troncons"][0]) - sum(m["l"] for m in v["modules"]["troncons"][0])) < 1e-6,
         "le tronçon garde sa longueur")
+
+# --- façades dessinées par Curiosity (0.5.3) ---
+import cuisine_facades as CF
+
+
+class _M(object):
+    def __init__(self, S, F):
+        self.S, self.F, self.xf = S, F, None
+
+    def Transform(self, xf):
+        self.xf = xf
+
+
+K._maillage = lambda S, F, UV=None: _M(S, F)
+vieux = dict(v)
+vieux.pop("facades")
+vieux.pop("angles")
+verifie([g[0][1] for g in K.build(vieux) if g[2] == "bloc"] == noms,
+        "cuisine posée avant la 0.5.3 (sans réglage de façade) : mêmes meubles de la bibliothèque")
+geo = K.build(v_code)
+noms5 = [g[0][1] for g in geo if g[2] == "bloc"]
+verifie(not [n for n in noms5 if K._meuble(n)] and "Lave-vaisselle encastrable 27" not in noms5,
+        "façades dessinées : plus aucun meuble de la bibliothèque, lave-vaisselle derrière une façade")
+verifie(noms5.count(u"Evier à double bacs 27") == 1 and noms5.count("Table de cuisson encastrable 27") == 0
+        and noms5.count("Hotte encastrable 27") == 1, "évier et hotte de la bibliothèque, table de cuisson dessinée en code")
+verifie([g for g in geo if g[2] == "plaques"] and any(isinstance(g[0], tuple) and g[0][0] in ("dalle", "dalle en biais") and g[0][2] == 2 for g in geo if g[2] == "plan"),
+        "table de cuisson en verre, avec sa découpe dans le plan, à côté de celle de l'évier")
+verifie(v_code["joues"] == "deux" and len([g for g in geo if g[2] == "joue"]) >= 2, "cuisine neuve : une joue à chaque bout")
+verifie(v_code["modules"]["coins"][0]["type"] == "transition" and any(isinstance(g[0], _M) and g[0].xf is not None for g in geo),
+        "cuisine neuve : angle de transition au lieu du meuble d'angle")
+biais = K.constrain(dict(v_code, courbe=[[0, 0, 0], [3.0, 0, 0], [4.8, -1.8, 0]], modules=None))
+verifie(biais["modules"]["coins"][0]["type"] == "transition" and K.build(biais), "angle obtus : une pièce de transition")
+rouverte = K.constrain(dict(vieux, facades="origine"))
+verifie(rouverte["modules"]["coins"][0]["type"] == "angle", "cuisine posée avant : son meuble d'angle reste")
+mailles = [g for g in geo if isinstance(g[0], _M)]
+pieces5 = set(g[2] for g in mailles)
+verifie(set(["facade", "caisson", "plinthe", "gorge"]) <= pieces5, "pièces posées : façades, caissons, plinthes, gorges (%s)" % sorted(pieces5))
+verifie(all(g[0].xf is not None for g in mailles), "chaque morceau est mis à la place de son meuble")
+verifie(all(not any(len(f) != 4 for f in g[0].F) for g in mailles), "rien que des quadrilatères (%d faces)" % sum(len(g[0].F) for g in mailles))
+teinte = CF.couleurs(v_code)
+verifie(set(g[1] for g in mailles if g[2] == "facade") == set([teinte["facade"]])
+        and any(g[1] == teinte["plan"] and g[2] == "plan" for g in geo), "façades et plan de travail dans leur teinte")
+v6 = dict(v_code, facades="montants", prise="levre", decoupe="casseroliers", teinte_facades="noyer", teinte_plan="granit",
+          hauts=0, joues="fin", epaisseur=0.02, hauteur_credence=0.38)
+geo6 = K.build(K.constrain(v6))
+p6 = set(g[2] for g in geo6 if isinstance(g[0], _M))
+verifie(set(["montant", "prise", "joue"]) <= p6 and not [g for g in geo6 if g[2] == "bloc" and g[0][1].startswith(("Armoire", "Hotte"))],
+        "panneaux entre montants, lèvre en bois, joue en bout, sans hauts (%s)" % sorted(p6))
+cle = ("m", 0, [k for k, m in enumerate(v_code["modules"]["troncons"][0]) if m["type"] == "bas"][0])
+ch = [c for c in K.choix_pour(v_code, cle) if c[0].startswith(u"Façade")]
+verifie(len(ch) == len(CF.DECOUPES) and not [c for c in K.choix_pour(v, cle) if c[0].startswith(u"Façade")],
+        "choix d'un meuble bas : ses façades (%d découpes), pas pour une cuisine de la bibliothèque" % len(ch))
+v7 = K.appliquer(v_code, ch[1][1])
+verifie(v7["modules"]["troncons"][0][cle[2]].get("decoupe") == CF.DECOUPES[1][0]
+        and sum(len(g[0].F) for g in K.build(v7) if isinstance(g[0], _M)) > sum(len(g[0].F) for g in mailles),
+        "façade d'un seul meuble changée : trois tiroirs à la place d'une porte")
+four = [c for c in K.choix_pour(v_code, ("m", 0, 0)) if u"four" in c[0]]
+verifie(len(four) == 1 and any(g[2] == "four" for g in K.build(K.appliquer(v_code, four[0][1]))), "colonne changée en colonne avec four")
+et = [c for c in K.choix_pour(v_code, cle) if u"Étagère" in c[0]]
+verifie(len(et) == 1 and any(g[2] == "etagere" for g in K.build(K.appliquer(v_code, et[0][1]))), "étagère à la place d'un meuble haut")
+
+# îlot et retombée du plan
+K._dalle_biaise = lambda haut, bas, trous, z0, h, rayons=None: [("dalle en biais", len(haut), len(list(trous)), round(z0, 3), round(h, 3))]
+v8 = K.constrain(dict(v_code, courbe=[[0, 0, 0], [2.4, 0, 0]], ilot=1, assises=0.3, jambage="fin"))
+types8 = [m["type"] for m in v8["modules"]["troncons"][0]]
+verifie("plaques" in types8 and "frigo" not in types8, "passage en îlot : linéaire recomposé, plaques sans réfrigérateur (%s)" % types8)
+geo8 = K.build(v8)
+p8 = set(g[2] for g in geo8 if isinstance(g[0], _M))
+verifie(set(["dos", "joue", "jambage", "facade"]) <= p8 and "haut" not in p8 and not [g for g in geo8 if g[2] == "credence"]
+        and not [g for g in geo8 if g[2] == "bloc" and g[0][1].startswith(("Hotte", "Armoire"))],
+        "îlot : dos, flancs, retombées ; ni hauts, ni hotte, ni crédence (%s)" % sorted(p8))
+verifie([g for g in geo8 if g[2] == "plan" and g[0][0] == "dalle en biais"], "plan de travail coupé d'onglet aux retombées")
+v9 = K.constrain(dict(v8, ilot=0, jambage="aucun"))
+verifie("frigo" in [m["type"] for m in v9["modules"]["troncons"][0]], "retour contre un mur : linéaire recomposé")
+verifie([m["type"] for m in K.constrain(dict(v_code, ilot=1))["modules"]["troncons"][0]]
+        == [m["type"] for m in v_code["modules"]["troncons"][0]], "tracé en L : pas d'îlot, la cuisine reste contre ses murs")
+
+hot = lambda v_: [g for g in K.build(K.constrain(v_)) if g[2] == "hotte"]
+bib = lambda v_: [g for g in K.build(K.constrain(v_)) if g[2] == "bloc" and g[0][1].startswith("Hotte")]
+for cle_h in ("voile", "coffre", "tablette", "plan"):
+    vh = dict(v_code, hotte_mur=cle_h, plafond=2.6)
+    verifie(hot(vh) and not bib(vh), "hotte « %s » dessinée, celle de la bibliothèque retirée" % cle_h)
+verifie(hot(dict(v8, hotte_ilot="coupole", plafond=2.6)) and not hot(dict(v8, hotte_mur="voile")), "îlot : coupole posée, voile d'enduit ignoré")
+verifie(not hot(dict(vieux, hotte_mur="voile")) and len(bib(vieux)) == 1, "cuisine posée avant la 0.5.3 : sa hotte reste")
+
+# hotte encastrée : un meuble haut raccourci au-dessus d'elle, sur un mur droit comme dans un angle
+for titre, courbe in (("mur droit", [[0, 0, 0], [4.2, 0, 0]]), ("cuisine en L", v_code["courbe"])):
+    vq = K.constrain(dict(v_code, courbe=courbe, modules=None))
+    avec = K.build(vq)
+    ote = CF.sur_hotte
+    CF.sur_hotte = lambda l, r: CF.Lot()
+    sans = K.build(vq)
+    CF.sur_hotte = ote
+    n_f = [len([g for g in q if isinstance(g[0], _M) and g[2] == "facade"]) for q in (avec, sans)]
+    verifie(len([g for g in avec if g[2] == "bloc" and g[0][1].startswith("Hotte")]) == 1 and n_f[0] > n_f[1], "hotte encastrée, %s : fermée au-dessus par un meuble (%s)" % (titre, n_f))
+    nu = K.build(dict(vq, hotte_mur="aucune"))
+    verifie(not [g for g in nu if g[2] == "hotte" or g[2] == "bloc" and g[0][1].startswith("Hotte")]
+            and len([g for g in nu if g[2] == "facade"]) == n_f[0], "sans hotte, %s : ni hotte ni trou dans la rangée de meubles hauts" % titre)
+ote, CF.sur_hotte = CF.sur_hotte, None
+verifie(len(bib(vieux)) == 1 and not hot(vieux), "cuisine posée avant la 0.5.3 : rien n'est ajouté au-dessus de sa hotte")
+verifie(K.build(dict(v_code, hauts=0)), "sans meubles hauts : ni hotte ni meuble au-dessus")
+CF.sur_hotte = ote
+
+v10 = dict(v_code, bouts_arrondis="fin", angles_arrondis=1, rayon_credence=0.1, rayon_plan=0.1)
+v10 = K.constrain(v10)
+geo10 = K.build(v10)
+verifie([g for g in geo10 if g[2] == "credence" and isinstance(g[0], _M)] and [g for g in geo10 if g[2] == "plan" and g[0][0] == "dalle en biais"],
+        "arrondis : crédence et plan de travail refaits en conséquence")
+
+v12 = K.constrain(dict(v_code, evier_pose="sous_plan"))
+verifie([g for g in K.build(v12) if g[2] == "evier" and isinstance(g[0], _M)] and not [g for g in K.build(K.constrain(dict(v_code))) if g[2] == "evier" and isinstance(g[0], _M)],
+        "évier sous plan dessiné en code, seulement quand on le demande")
+class _Dalle(tuple):
+    def SetUserString(self, cle, valeur):
+        self.branche = valeur
+
+
+simples, biaises = K._dalle, K._dalle_biaise
+K._dalle = lambda *a: [_Dalle(q) for q in simples(*a)]
+K._dalle_biaise = lambda *a: [_Dalle(q) for q in biaises(*a)]
+v13 = K.constrain(dict(v_code, teinte_plan="noyer"))
+plans13 = [g[0] for g in K.build(v13) if g[2] == "plan"]
+verifie(sorted(getattr(g, "branche", None) for g in plans13) == ["0", "1"] and sorted(g[2] for g in plans13) == [1, 1] and len(K._image_du_plan(v13)[0]) == 3,
+        "plan en noyer, tracé en L : deux pièces en onglet, l'évier dans l'une, les plaques dans l'autre")
+K._dalle, K._dalle_biaise = simples, biaises
+v11 = K.constrain(dict(v_code, teinte_facades="noyer", teinte_hauts="blanc", teinte_colonnes="sauge"))
+t11 = set(g[1] for g in K.build(v11) if g[2] == "facade")
+verifie(set(CF.couleur(CF.TEINTES, t) for t in ("noyer", "blanc")) <= t11, "meubles bas et hauts chacun dans sa teinte (%d teintes)" % len(t11))
+
+# --- îlot d'après une courbe (0.5.3) : même pose que la cuisine, pièce par pièce ---
+import ilots_essai
+import cuisine_ilot as CI
+K._bord_lisse = lambda P, G: None
+rg.PolylineCurve = lambda pts: list(pts)
+si = K.spec(K.ILOT)
+vi = dict((p.name, p.default) for _t, ps in si["tabs"] for p in ps)
+for nom in ("cercle", "L", "S"):
+    w = K.constrain(dict(vi, contour=ilots_essai.FORMES[nom], sur_ilot="deux"))
+    out = K._construire(w)
+    I = CI.de_valeurs(w)[0]
+    verifie("modules" not in w and w["ilot"] == 1 and len(set(out.cles)) == 1 + len([p for p in I["pieces"] if p["genre"] != "angle"]),
+            "îlot %s : une pièce par meuble ou panneau, et le plan" % nom)
+    verifie(all(c in out.reperes and K._cle_de(K._cle_txt(c)) == c and K._libelle_piece(w, c) for c in set(out.cles)), "îlot %s : chaque pièce a sa place et son nom" % nom)
+    verifie([g[0][2] for g in out if g[2] == "plan"] == [2] and not [g for g in out if g[2] == "credence"], "îlot %s : plan percé deux fois, pas de crédence" % nom)
+    verifie(K.choix_pour(w, ("plan",)) == [] and len(K._image_du_plan(w)[0]) == 1, "îlot %s : réglages d'ensemble" % nom)
+verifie(not list(K._construire(K.constrain(dict(vi, contour=ilots_essai.FORMES["droite"], largeur_ilot=0.2)))), "îlot refusé : rien n'est construit, sans erreur")
+verifie("largeur_ilot" not in v_code and "contour" not in v_code, "une cuisine contre un mur ne prend rien de l'îlot")
 
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

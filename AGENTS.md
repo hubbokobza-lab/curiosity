@@ -52,6 +52,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - Le plugin est chargé avec Rhino : dans `OnLoad` et à la fabrication du panneau, ni Python, ni réseau, ni `ScriptPath` (il lit le serveur avec `CuriosityDev`). `_-CuriosityPalette _Mesures` donne les durées.
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
+- `gdl_fil.py` : le fil du bois, règle commune et sans Rhino. `poser(S, F)` rend les coordonnées d'image d'un morceau, le long de son plus grand côté, ou dans le sens qu'on impose ; à appeler avant de réunir les morceaux, puis `gdl_matieres.coordonner(m, UV)`. La cuisine s'en sert ; ne pas en écrire une autre.
 - `gdl_quads.py` : la passe de quadrilatères. `reunir(m)`, à appeler à la fin de tout maillage écrit par le code : les triangles voisins deviennent des quadrilatères, sans déplacer un sommet ni franchir une arête vive ; `reunir_faces(S, F)` fait de même sur des listes, sans Rhino. Y passent : les objets interprétés (`gdl_scene.py`), la banquette, les cadres, et le mobilier par `gdl_matieres.plaquer_tout`. Contrôle : `tools/test_quads.py`.
 - `gdl_maillage_leger.py` : le maillage de rendu des solides (Brep). `finir(doc, geoms, attrs)` le fait faire par Rhino, le passe en quadrilatères et le donne au solide par `BrepFace.SetMesh` ; à appeler juste avant `InstanceDefinitions.Add` ou `Objects.Add` (`gdl_core.geometries` et `gdl_repartition.definition` le font déjà). Rhino garde ce maillage, enregistrement compris ; `CreateMeshes` l'efface, et l'ajout d'un solide à faces pliées aussi : d'où `SplitKinkyFaces` avant. `gdl_quads.VERSION` entre dans le nom des blocs : la changer quand le maillage change, un objet posé n'en profite qu'à sa réouverture. Les blocs et les murs dessinés par l'utilisateur ne sont pas touchés.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
@@ -59,7 +60,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé (sa géométrie, pas seulement sa boîte), mise à jour par `CuriosityRegenerer`, par le bouton de la fenêtre ou par script. Branchés : banquette, garde-corps, moulure (`GENERATEURS`) et mur-rideau (`MARQUES`, objet en plusieurs pièces). Un générateur s'y branche par `blocs_sources` (ou `ROLES_BLOCS`) et `refaire_blocs` (mode d'emploi en tête du module) ; essais : `tools/test_bloc_source.py`, `tools/test_blocs_generateurs.py`.
-- `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
+- `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie), le garde-corps et l'îlot de cuisine s'en servent. Voir `docs/socle-courbe.md`.
 - `gdl_finitions.py` : matières du mur-rideau et verre du garde-corps (listes de choix, pastilles de la fenêtre, calque « Curiosity vitrage », fil du bois d'une pièce droite ou cintrée). Verres et matériaux viennent de `gdl_matieres.py`, qui reste la seule définition.
 
 **Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation ; une version nouvelle est cherchée au plus une fois par heure. `tools/pieces.py` en fait l'inventaire par générateur (46 objets et 87 macros : cuisine 16, garde-corps 8, mur-rideau et boiseries 22) : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.
@@ -76,7 +77,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
 | Pieds de meuble | `gdl_pieds.py`, `pieds_plan.py` (calcul) | contour | `docs/pieds-corniches-interface.md`, `docs/generateur-pieds-corniches.md` |
 | Banquette (pinceau de motif : courant, angle, début, fin ; coussins réguliers pour une banquette neuve, `coussins_decoupe` ; une banquette déjà posée garde son garnissage continu) | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
-| Cuisine | `gdl_cuisine.py`, `gdl_cuisine_plan.py` | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
+| Cuisine (meubles, façades et prises de main dessinés en code ; évier, plaques et hotte de la bibliothèque) | `gdl_cuisine.py`, `gdl_cuisine_plan.py`, `cuisine_facades.py` (façades, îlot droit, contour du plan ; sans Rhino), `cuisine_ilot.py` (îlot d'après une courbe quelconque ; sans Rhino), `gdl_cuisine_dalle.py` (plan coupé d'onglet) | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
 | Disposition dans une emprise, le long d'une courbe ou sur un mur | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée, surface ou face ; courbe ouverte pour un alignement | `docs/disposition-interface.md` |
 | Dispositions de mobilier (table et chaises, rangs, salon, lit, bureaux) ; ce sont aussi les ensembles que `gdl_disposer` répète dans une salle, réglés dans sa fenêtre sous `<type>__<réglage>` | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Parterre de sièges face à une scène (rangs, allées, places PMR, compteur ; règles lues seulement, le reste dans `A_VERIFIER`) | `gdl_parterre.py`, `parterre_plan.py` (calcul et règles), `parterre_habillage.py` (plan coté) | salle fermée et ligne de scène | `docs/generateur-parterre.md` |
@@ -94,7 +95,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 
 **Fenêtre dans un mur.** L'outil lit la bibliothèque FRA-SUI d'Archicad là où elle est installée (dossier `hsf/` du poste de développement ou dossier de données de Curiosity) ; ses sources ne sont **jamais** dans git ni dans une publication (macros en CC BY-ND). Si elle manque, un message dit quoi faire. Une copie du mur d'origine est rangée dans l'objet mur (`gdl_mur_hote.py`) ; le mur visible est l'origine moins les trous des fenêtres présentes, recalculé quand une fenêtre est modifiée, déplacée, copiée ou supprimée.
 
-Convention de découpage : le **calcul** est dans un module en Python pur (`*_plan.py`, `gdl_emprise.py`, `gdl_vegetation_formes.py`, `mur_rideau_surface.py`, `garde_corps_normes.py`, `escalier_fiche.py`, `*_habillage.py`, `gdl_quads.py`), testable sans Rhino ; la **pose** est dans le module `gdl_*.py` correspondant.
+Convention de découpage : le **calcul** est dans un module en Python pur (`*_plan.py`, `gdl_emprise.py`, `gdl_vegetation_formes.py`, `mur_rideau_surface.py`, `cuisine_facades.py`, `garde_corps_normes.py`, `escalier_fiche.py`, `*_habillage.py`, `gdl_quads.py`), testable sans Rhino ; la **pose** est dans le module `gdl_*.py` correspondant.
 
 ### 3.4 Les commandes du plugin
 
@@ -200,6 +201,9 @@ python3 -B tools/test_banquette_coussins.py      # coussins réguliers : rectang
 python3 -B tools/test_pieds.py                   # piètements : positions, pieds intermédiaires, ceinture, traverse
 python3 -B tools/test_assises.py                 # sièges autour d'une table : ni contact ni pied gêné (--pose : par le vrai RhinoCommon)
 python3 -B tools/test_cuisine.py                 # linéaire, puis construction avec un Rhino simulé (sautée sans bibliothèque)
+python3 -B tools/test_cuisine_facades.py         # façades de cuisine : morceaux fermés en quadrilatères à tous les réglages, puis avec le vrai RhinoCommon (30 s)
+python3 -B tools/rendu_cuisine.py                # rendus de contrôle d'une cuisine sans Rhino, par Blender, dans travail/rendus/ (--apercu : rapide)
+python3 -B tools/test_cuisine_ilot.py            # îlot d'après une courbe : quinze formes, volumes fermés, rien hors du plan, puis pose avec le vrai RhinoCommon (1 min)
 python3 -B tools/test_vegetation.py              # plafonds de faces, temps de génération, semis (1 min)
 python3 -B tools/test_modulation.py              # modulateurs (code caché, §8)
 python3 -B tools/test_poignees.py                # poignées de la bibliothèque : demande le dossier hsf/ du dépôt

@@ -45,6 +45,7 @@ FONDU = 0.10                                 # bord où l'image rejoint le blanc
 REGARD = rg.Vector3d(*cat.REGARD)            # de l'avant droit, un peu au-dessus : le même que l'aperçu des options
 ESCALIER = rg.Vector3d(*cat.REGARD_ESCALIER)
 DESSOUS = rg.Vector3d(-0.55, 0.80, 0.22)     # corniches : vues d'en bas, comme au plafond
+ILOT = [(0.0, 0.0), (0.9, -0.12), (1.9, 0.0), (2.5, 0.55), (2.25, 1.2), (1.6, 1.25), (1.05, 1.02), (0.45, 1.2), (-0.2, 1.1), (-0.45, 0.55)]
 MUR = rg.Vector3d(-0.42, 0.88, -0.16)        # cadres, fenêtres : presque de face
 
 doc = Rhino.RhinoDoc.ActiveDoc
@@ -98,6 +99,9 @@ def scene(choix):
             reg = {"element": "bloc:" + bloc_exemple(), "pas": 0.09}
         haut = var.startswith("corniche") or var == "dessine"
         return "moulure:" + var, ligne((d, d), (d, 0), (0, 0)), reg, DESSOUS if haut else REGARD, True
+    if outil == "CUISINE" and var == u"Îlot":
+        c = rg.Curve.CreateInterpolatedCurve([pt(x, y) for x, y in ILOT + ILOT[:1]], 3, rg.CurveKnotStyle.ChordPeriodic)
+        return "cuisine:" + var, c, {"facades": "cannelee", "prise": "aucune", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "sur_ilot": "deux"}, REGARD, False
     if outil == "CUISINE":
         return "cuisine:" + var, ligne((0, 0), (3.6, 0)), {}, REGARD, False
     if outil == "BANQUETTE":
@@ -213,7 +217,7 @@ def cadrer(vp, pts, regard):
     vp.SetCameraLocations(cible, cible - d * loin)
     vp.CameraUp = rg.Vector3d.ZAxis
     vi = rdo.ViewportInfo(vp)
-    a = vp.Size.Width / float(vp.Size.Height)            # le carré utile tient dans le petit côté de la vue
+    a = vp.Size.Width / float(vp.Size.Height) if vp.Size.Height else 1.0            # le carré utile tient dans le petit côté de la vue
     l, h = (demi * a, demi) if a > 1 else (demi, demi / a)
     vi.SetFrustum(-l, l, -h, h, loin * 0.01, loin * 3)
     vp.SetViewProjection(vi, True)

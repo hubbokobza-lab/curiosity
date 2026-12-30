@@ -4,6 +4,11 @@
 # Lancer dans un document neuf : -RunPythonScript, puis le chemin de ce fichier. Rapport dans cache/.
 from __future__ import print_function
 import sys, os, traceback
+try:
+    import Rhino  # noqa: F401
+except ImportError:
+    print("Se lance dans Rhino : rien n'a été vérifié.")
+    sys.exit(2)
 RACINE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 RAPPORT = os.path.join(RACINE, "cache", "rapport_cuisine_fenetre.txt")
 for d in (os.path.join(RACINE, "rhino"), RACINE):

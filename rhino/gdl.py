@@ -354,7 +354,7 @@ def main():
         if not rs.Command("_CuriosityEscalier", False):
             print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
         return
-    if choix.startswith((gdl_garde_corps.PREFIX, gdl_cuisine.PREFIX, gdl_mur_rideau.PREFIX)):
+    if choix.startswith((gdl_garde_corps.PREFIX, gdl_cuisine.PREFIX, gdl_mur_rideau.PREFIX)) and choix != gdl_cuisine.PREFIX + gdl_cuisine.ILOT:
         absentes = gdl_lib.pieces_absentes()   # seuls outils qui assemblent encore des pièces d'Archicad
         if absentes:
             rs.MessageBox(absentes, 0, "Curiosity")

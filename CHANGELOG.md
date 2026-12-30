@@ -45,6 +45,41 @@ Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont ét
 - **Végétation en mode Rendu** : feuilles, bois et fleurs ont un matériau mat à leur couleur, semis de plantes compris ; ils sortaient blancs. Une plantation déjà posée en profite quand on rouvre ses options et qu'on valide. Vu dans Rhino 9 (Mac).
 - Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
 - Corrigé — **garde-corps en facettes droites : barreaux et panneaux à côté de la main courante.** Sur une courbe, la main courante et les lisses suivaient la courbe alors que le reste allait droit d'un poteau à l'autre (une dizaine de centimètres d'écart sur un arc de 2,2 m de rayon). Tout va maintenant droit d'un poteau à l'autre. Un garde-corps posé avant la 0.5.2 garde son aspect.
+### Cuisine
+
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan, hottes et îlots sur courbe ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
+
+- **Façades et prises de main au choix.** Les meubles bas, hauts, d'angle et les colonnes sont désormais dessinés par Curiosity, et non plus tirés de la bibliothèque d'Archicad. Un nouvel onglet « Façades » règle toute la cuisine, chaque modèle avec son image :
+  - façades : lisse, panneaux entre montants, à cadre fin, à cadre, cannelée, à tasseaux ;
+  - prise de main : aucune (pousse-lâche), gorge filante, prise de main en chant, poignée incrustée ronde ou oblongue (fraisée dans la façade, avec ou sans cuvette de métal), lèvre en bois filante, patte en chant haut, bouton, barre fine. Une prise de main qui ne va pas avec la façade choisie est remplacée (pas de poignée incrustée dans des cannelures). Les meubles hauts n'ont pas de poignée rapportée : la porte descend sous le caisson ;
+  - meubles bas : portes, trois tiroirs, deux grands tiroirs, un tiroir et une porte, niche ouverte. Un meuble se règle à part : le sélectionner, lancer Curiosity, « Façade : … ».
+- **Teintes et matières** des façades (neuf laques, chêne clair, chêne, noyer, inox), des prises de main (comme les façades, laiton, inox, noir), du plan de travail et de la crédence (pierres, marbres, travertin, béton ciré, inox, bois, stratifié), avec leur matériau de rendu.
+- **Hauteurs réglables** : la hauteur sous le plan de travail agit enfin (elle était figée à 90 cm par les meubles de la bibliothèque) ; hauteur de la plinthe (0 : meubles jusqu'au sol), hauteur et profondeur des meubles hauts. Les colonnes s'alignent sur le dessus des meubles hauts.
+- **Nouveaux éléments** : colonne avec four, lave-vaisselle derrière une façade, étagère à la place d'un meuble haut, joue en bout de linéaire (le plan de travail la recouvre).
+- **Îlot de cuisine d'après n'importe quelle courbe**, nouvelle entrée du sélecteur. Vu dans Rhino 9 sur Mac, posé par script, sur huit courbes ; la fenêtre d'options n'y a pas encore été ouverte.
+  - courbe fermée (rectangle, L, trapèze, cercle, ovale, haricot, contour libre) : c'est le bord du plan de travail ; courbe ouverte (droite, arc, S) : c'est l'axe de l'îlot, de la largeur voulue ;
+  - meubles, façades et plinthe suivent la courbe en retrait du plan, cintrés là où elle tourne. Une pièce pleine prend la place d'un meuble qui ne pourrait pas s'ouvrir : pointe, courbe trop serrée, îlot trop étroit ;
+  - au choix : les côtés qui ont des meubles, le devant, le côté repas et son débord, plaque, évier ou les deux. Un appareil qui ne tient pas n'est pas posé, et la fenêtre le dit ;
+  - l'îlot est refait quand sa courbe change ; une copie garde sa place. Une forme impossible (contour qui se recoupe, trop petite, trop étroite) est refusée avec la raison, sans toucher à l'îlot déjà posé.
+- **Îlot droit** : dans les réglages d'une cuisine, sur une ligne droite, un linéaire libre sans mur, avec plaques, évier ou rien. Son dos est habillé comme les façades, d'un panneau lisse ou de la matière du plan, ou reçoit une seconde rangée de meubles ; le plan déborde à l'arrière pour des assises, de la profondeur voulue.
+- **Retombée du plan de travail jusqu'au sol**, au début, à la fin ou aux deux bouts, contre un mur ou en îlot : même épaisseur, même matière, coupe d'onglet.
+- **Arrondis**, à rayon réglable : bouts du plan de travail, angle supérieur de la crédence, meuble bas en bout de linéaire et meubles d'angle à façades cintrées. Le plan et la plinthe suivent.
+- **Une façade et une teinte par groupe** : meubles hauts et colonnes peuvent quitter celles des meubles bas, qu'ils suivent par défaut. Un îlot, posé à part, a ses propres réglages.
+- **Fil du bois** : il suit le plus grand côté de chaque morceau, vertical sur les montants, les joues et les colonnes, horizontal sur les traverses, les plinthes, les lèvres et les plans. Sur les façades il se règle, vertical ou horizontal, et se continue de l'une à l'autre. Placages de chêne clair, de chêne et de noyer redessinés à l'échelle réelle, noyer plus sombre.
+- **Évier sous plan** : cuve en inox accrochée sous le plan, avec bonde et mitigeur, au choix à la place de l'évier posé.
+- **Angle de transition.** Quand la courbe fait un angle, une pièce pleine, sans porte ni tiroir, relie les deux linéaires, à tout angle, rentrant ou sortant, meubles hauts compris. Elle remplace le meuble d'angle dans les cuisines nouvelles ; le meuble de rangement reste au choix pour les angles droits rentrants (onglet « Angles et bouts »).
+  - angle rentrant : deux fileurs assez larges pour qu'une porte ou un tiroir voisin s'ouvre sans heurter l'autre côté, poignée comprise ; largeur minimale réglable ;
+  - angle sortant, resté ouvert jusqu'ici : un panneau ferme le coin, à arête vive, en pan coupé ou arrondi ; le plan de travail suit ;
+  - façade, teinte, plinthe, gorge et lèvre filent d'un linéaire à l'autre. Un segment trop court pour un meuble est fermé par un fileur, et la fenêtre le dit.
+- **Table de cuisson** en verre noir, dessinée par Curiosity, posée sur le plan avec sa découpe. Celle de la bibliothèque, noyée dans le plan, ne montrait que ses foyers et dépassait dessous.
+- **Joues** : une cuisine nouvelle a une joue jusqu'au sol à chaque bout, dans la façade des meubles ; « Sans joue, contre un mur » les retire. Elles s'ajoutent à la longueur du tracé (2 cm par bout). Les côtés des colonnes et des meubles hauts prennent aussi la teinte des façades.
+- **Image du plan de travail** à l'échelle vraie sur toutes les faces, continue sur les chants et dans la retombée, pour les pierres comme pour le bois : elle était étirée sur chaque face.
+- **Plan de travail en bois à angles** : une pièce par mur, coupée d'onglet à l'angle, le fil dans la longueur de chaque mur. Les plans de pierre restent d'un seul morceau.
+- **Cinq hottes au choix**, en images dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein dans la matière des façades, tablette aspirante dans celle du plan, ou aspiration dans le plan de travail ; en îlot, coupole ou aspiration dans le plan. Matière, largeur et hauteur au-dessus du plan réglables ; avec la hauteur sous plafond, la hotte ou son conduit y monte. Les 65 cm proposés sont l'usage des notices : suivre celle de l'appareil. La hotte encastrée reste le choix de départ.
+- **Sans hotte** : contre un mur aussi, la hotte peut être retirée ; les meubles hauts passent alors sans interruption au-dessus de la plaque.
+- **Hotte encastrée fermée au-dessus** : un meuble haut raccourci, aligné sur ses voisins en haut et en façade, cache le corps de la hotte ; elle pendait seule entre deux meubles. Une cuisine déjà posée ne change pas.
+- La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte encastrée et réfrigérateur posé restent ceux de la bibliothèque.
+- **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 
 ### Mur-rideau et boiseries
 
@@ -59,6 +94,8 @@ Posé et regardé dans Rhino 9 (Mac), en Ombré et en Rendu, par script ; les fe
 
 ### Garde-corps
 
+- Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
+- Corrigé — **garde-corps en facettes droites : barreaux et panneaux à côté de la main courante.** Sur une courbe, la main courante et les lisses suivaient la courbe alors que le reste allait droit d'un poteau à l'autre (une dizaine de centimètres d'écart sur un arc de 2,2 m de rayon). Tout va maintenant droit d'un poteau à l'autre. Un garde-corps posé avant la 0.5.2 garde son aspect.
 - **Panneaux en verre** : le même verre que le mur-rideau, au choix dans l'onglet Éléments, sur le même calque. Un garde-corps neuf a un verre clair ; un garde-corps déjà posé garde sa teinte. Vu dans Rhino 9 (Mac), pose par script.
 
 ## Plugin 0.5.2 (2026-12-30)

@@ -907,6 +907,16 @@ if "--page" in sys.argv:
         "autres": [(etat(E["PIEDS:fuseau"]), "Pieds"), (etat(E["MOULURE:corniche_doucine"], type_="Moulure"), "Moulure, objet posé"), (etat(E["VEGETATION:chene"]), "Végétation"),
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
+    HO = dict(facades="lisse", hauts=0, plafond=2.6)
+    rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
+    P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]
+    P["hottes"].append((etat(E["CUISINE:Complète"], rang, dict(HO, ilot=1, hotte_ilot="coupole")), "coupole"))
+    import ilots_essai
+    fo = lambda n, **v: dict(v, contour=ilots_essai.FORMES[n])
+    P["ilot"] = [(etat(E["CUISINE:Îlot"], o, v), n) for o, v, n in (
+        (0, fo("haricot", sur_ilot="deux"), "Haricot"), (0, fo("S", sur_ilot="deux"), "S, courbe ouverte"), (0, fo("pointe", sur_ilot="deux"), "Pointe : un avis"),
+        (0, fo("L", repas="bouts"), "L, repas aux bouts"), (0, fo("droite", largeur_ilot=0.4, assises=0.0, repas="aucun"), "Trop étroit"),
+        (1, fo("cercle"), "Façades"), (2, fo("cercle"), "Plan"), (3, fo("cercle", hotte_ilot="coupole"), "Hotte"), (4, fo("cercle"), "Dimensions"))]
     P["mur-rideau"] = [(etat(MR.options_spec(CP, apercu_mur, None), o, v), n) for o, v, n in (
         (0, {"hauteurs": "100"}, "Trame"), (0, {"hauteurs": "100", "rythme_u": "aleatoire", "alternance": "u", "panneau_b_src": "plein", "decalage_u": -1.0}, "Tout déplié"),
         (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]
