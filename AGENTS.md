@@ -66,7 +66,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 |---|---|---|---|
 | Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py`, `garde_corps_pieces.py` (pièces allégées), `garde_corps_normes.py` (hauteur, vides, appuis) | courbe | `docs/revue-garde-corps.md`, `docs/normes-garde-corps.md` |
 | Mur-rideau, boiseries (suit une surface courbe : cadres balayés, panneaux cintrés) | `gdl_mur_rideau.py`, `mur_rideau_surface.py` (calcul) | surface ou face d'un volume | `docs/revue-mur-rideau.md` |
-| Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py`, `escalier_construction.py`, `escalier_fiche.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
+| Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py`, `escalier_tremie.py`, `escalier_construction.py`, `escalier_mains.py` (mains courantes, garde-corps), `escalier_fiche.py` | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
 | Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
@@ -146,7 +146,7 @@ python3 -B tools/test_mobilier.py                # chaque pièce relevée sur pl
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino (40 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
-python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_regles, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
+python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_regles, test_escalier_mains, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 

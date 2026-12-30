@@ -7,7 +7,7 @@ La bibliothèque Archicad n'a pas d'escalier complet : l'outil Escalier assemble
 par escalier_plan.py (hauteur à monter, largeur, giron, Blondel, forme) ou escalier_tremie.py (dans un
 rectangle), ce qui le porte par escalier_construction.py (paillasse, pierre, massif, voûtes, limon, rampe, perron), et la
 géométrie est construite ici avec RhinoCommon. Règles, sources et limites : docs/generateur-escalier.md.
-Garde-corps : voir la branche garde-corps (objets RAILING* posés le long de l'escalier).
+Mains courantes et garde-corps à barreaux : escalier_mains.py.
 """
 from __future__ import division, print_function, absolute_import
 import math, importlib
@@ -18,9 +18,10 @@ from gdl_core import P
 import escalier_plan as ep
 import escalier_construction as ec
 import escalier_tremie as et
+import escalier_mains as em
 import escalier_fiche as fiche
 import escalier_habillage as habits
-for _m in (ep, ec, et, fiche):
+for _m in (ep, ec, em, et, fiche):
     (getattr(importlib, "reload", None) or reload)(_m)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
 pt = rg.Point3d
@@ -128,6 +129,17 @@ def sans_effet(v):
         sans += ["giron_min", "nb_balancement"]
     if not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
         sans.append("ep_mur_jour")
+    mains = [v.get("mc_jour"), v.get("mc_mur")]
+    if perron:
+        sans += ["mc_jour", "mc_mur"]
+    if perron or mains == [em.AUCUNE] * 2:
+        sans += ["h_mc", "d_mc", "prolonge", "deg_mc", "ec_mc", "vide_gc", "c_garde"]
+    else:
+        maconnee = s != LIMONS and v.get("rampe") != ec.AUCUN
+        if em.MURALE not in mains and not maconnee and not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
+            sans += ["deg_mc", "ec_mc"]
+        if em.GC not in mains:
+            sans.append("vide_gc")
     if v.get("forme") == ep.TREMIE and "sens" in sans:
         sans.remove("sens")
     return set(sans)
@@ -220,12 +232,23 @@ TABS = [
         core.avance(P("h_rampe", "Rampe : hauteur au-dessus des nez (10 cm de plus sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
         core.avance(P("pilier", "Pilier de départ", "bool", 1)),
     ]),
+    ("Mains courantes", [
+        P("mc_jour", "Main courante côté jour", "choice", em.GC, options=em.MODES),
+        P("mc_mur", "Main courante côté mur", "choice", em.MURALE, options=em.MODES),
+        P("h_mc", "Hauteur au-dessus des nez de marche", "length", 0.90, 0.60, 1.30),
+        P("prolonge", "Prolongée en bas et en haut", "choice", em.AUTO, options=em.PROLONGES),
+        core.avance(P("d_mc", "Main courante : diamètre", "length", em.DEFAUTS["d_mc"], 0.02, 0.10)),
+        core.avance(P("deg_mc", "Main courante au mur : vide entre elle et le mur", "length", em.DEFAUTS["deg_mc"], 0.02, 0.15)),
+        core.avance(P("ec_mc", "Main courante au mur : entraxe des supports, au plus", "length", em.DEFAUTS["ec_mc"], 0.30, 2.00)),
+        core.avance(P("vide_gc", "Garde-corps : vide entre barreaux, au plus", "length", em.DEFAUTS["vide_gc"], 0.03, 0.30)),
+    ]),
     ("Règlement", [FICHE]),
     ("Représentation", [
         P("foulee", "Ligne de foulée (calque GDL Encombrement)", "bool", 1),
         P("matiere", "Pierre, brique, plâtre : teintes de la construction", "bool", 1),
         P("c_marches", "Marches et paliers", "color", [196, 160, 112]),
         P("c_structure", "Structure (béton, limons)", "color", [182, 180, 175]),
+        P("c_garde", "Mains courantes et garde-corps", "color", [58, 60, 64]),
     ]),
     ("Description", [
         P("gs_list_note", "Note/Remarques", "string", ""),
@@ -296,7 +319,7 @@ def constrain(v, changed=""):
     k, a, b = ep.tremie_a_prevoir(res, dalle)
     if a > 0 and not res.get("perron"):
         plus.append("Trémie à prévoir : %s x %s pour garder 2,00 m sous le plancher (marches qui passent dessous : %d)." % (ep._m(a), ep._m(b), k))
-    ecarts = ep.alertes(v, res)
+    ecarts = ep.alertes(v, res) + em.alertes(v, res)
     if courbe:
         e, ou = ep.echappee_propre(v, res)
         if e is not None and e < ep.ECHAPPEE - ep.TOL:
@@ -311,8 +334,10 @@ def constrain(v, changed=""):
 
 def _resultat(v, res, ecarts, plus=()):
     """Texte de la fenêtre : les chiffres, puis conforme ou la règle en cause et sa source, puis les conseils."""
-    out = ["%d hauteurs de %s, giron %s, 2h + g = %s, passage %s."
-           % (res["n"], ep._cm(res["h"]), ep._cm(res["giron"]), ep._cm(2 * res["h"] + res["giron"]), ep._cm(res["largeur"] - ec.emprise(v)))]
+    mains = [c for c in (em.JOUR, em.MUR) if em.mode(v, res, c) != em.AUCUNE]
+    out = ["%d hauteurs de %s, giron %s, 2h + g = %s, passage %s%s."
+           % (res["n"], ep._cm(res["h"]), ep._cm(res["giron"]), ep._cm(2 * res["h"] + res["giron"]), ep._cm(res["largeur"] - ec.emprise(v)),
+              ", dont %s entre mains courantes" % ep._cm(em.libre_net(v, res)) if mains else "")]
     dur = [x for x in ecarts if x["nature"] in ep.BLOQUANTES]
     doux = [x for x in ecarts if x["nature"] not in ep.BLOQUANTES]
     lab = [l for k, l, x in ep.REGLES if k == v.get("reglement") and x]
@@ -358,9 +383,10 @@ def _constrain_tremie(v, changed=""):
         v["_bloque"] = "%s : %s" % (et.NOM[res["type_tremie"]].lower(), dehors[0])
         v["verif"] = "%s\nIMPOSSIBLE : %s. %s." % (taille, v["_bloque"], et.phrase_cage(res["type_tremie"], v))
         return v
+    ecarts = res["alertes"] + em.alertes(v, res)
     plus = _noter_construction(v, res) + ([] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."])
-    v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, res["alertes"], plus))
-    v["fiche"] = fiche.fiche(v, res, res["alertes"])
+    v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, ecarts, plus))
+    v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
 
 
@@ -455,7 +481,7 @@ PIERRE_, PLATRE, BRIQUE, MOELLONS = [214, 203, 178], [236, 232, 224], [170, 104,
 def _teintes(v, s):
     """Teinte de chaque rôle : celles des réglages, ou pierre, brique et enduit pour les constructions maçonnées."""
     cm, cs = v["c_marches"], v["c_structure"]
-    t = {"marches": cm, "structure": cs, "remplissage": cs, "appui": cs, "chaperon": cs, "enduit": cs}
+    t = {"main": v.get("c_garde") or [58, 60, 64], "marches": cm, "structure": cs, "remplissage": cs, "appui": cs, "chaperon": cs, "enduit": cs}
     if v.get("matiere", 1):
         t.update(chaperon=PIERRE_)
         if s in ec.VOUTES:
@@ -652,7 +678,8 @@ def _fleche(r):
 
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
-TEXTES = ("verif", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "matiere", "foulee")
+TEXTES = ("verif", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
+          "h_mc", "prolonge", "ec_mc", "vide_gc")
 
 
 def _volumes(v, r, apercu):
@@ -689,6 +716,7 @@ def _pieces(v, r, apercu=False):
         out += _limons(r, v, v["c_marches"], v["c_structure"])
     elif s == BETON and not any(m["type"] == "balancee" for m in r["marches"]):
         out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, v["c_structure"])
+    out += _solides(em.volumes(v, r), teintes, apercu)
     if v.get("foulee", 1):
         out += _fleche(r)
     return out
@@ -727,13 +755,13 @@ META = {
     "author": "Curiosity (Bouchaud Architectes)",
     "licence": "Voir LICENCE.md",
     "keywords": "escalier, pierre, voûte sarrasine, voûte catalane, massif, perron, volée, palier, Blondel, trémie, hélicoïdal",
-    "comment": "Escalier calculé : hauteur à monter, giron, Blondel. Garde-corps à poser à part.",
+    "comment": "Escalier calculé : hauteur à monter, giron, Blondel. Mains courantes et garde-corps à barreaux.",
     "source": "Générateur Curiosity (composants de l'outil Escalier d'Archicad non utilisés)",
 }
 
 def reprise(v):
-    """Un escalier posé avant la 0.5.2 garde son tracé (quart rayonnant, angles vifs) quand on rouvre ses réglages."""
-    return dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES), **v)
+    """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante."""
+    return dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE), **v)
 
 
 def changer_type(avant, apres):
@@ -992,7 +1020,7 @@ def relire_courbe(doc, crv, values):
     import gdl_lien
     if values.get("forme") == ep.TREMIE:
         v = core.defaults_of(TABS_TREMIE, GENERAL_TREMIE)
-        v.update(values)
+        v.update(reprise(values))
         try:
             s, cotes, v["_angle"] = lire_tremie(doc, crv)
         except ValueError as ex:
@@ -1006,7 +1034,7 @@ def relire_courbe(doc, crv, values):
     if refus:
         raise gdl_lien.Refus(refus)
     v = core.defaults_of(TABS_COURBE, GENERAL_COURBE)
-    v.update(values)
+    v.update(reprise(values))
     v["forme"] = ep.COURBE
     s, v["_foulee"] = lire_foulee(doc, crv)
     v = constrain(v, "")

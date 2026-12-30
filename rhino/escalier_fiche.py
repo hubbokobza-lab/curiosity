@@ -2,16 +2,16 @@
 """Escalier : le règlement point par point, pour l'usage choisi (Python pur, testable sans Rhino).
 
 fiche(v, res, ecarts) -> texte en trois parties : ce qui n'est pas respecté, ce qui l'est, et ce que l'outil ne dessine pas mais
-que le texte demande (mains courantes, garde-corps, bandes d'éveil…). Les valeurs et leurs sources sont dans escalier_plan.REGLES.
+que le texte demande (bandes d'éveil, contrastes, main courante retirée…). Les valeurs et leurs sources sont dans escalier_plan.REGLES.
 Rien ici n'empêche de poser un escalier hors norme. Textes lus : docs/generateur-escalier.md, « Règlement ».
 """
 from __future__ import division, print_function, absolute_import
 import escalier_construction as ec
+import escalier_mains as em
 import escalier_plan as ep
 
 COLLECTIFS, ERPS = ("collectif", "collectif_existant"), ("erp", "erp_existant")
-FUT_FIN = 0.40          # diamètre du noyau sous lequel une seule main courante est exigée
-_ACCES = {"individuel": ep.LOGEMENT, "collectif": ep.COMMUNES, "collectif_existant": ep.COMMUNES, "erp": ep.ERP_ACCES, "erp_existant": ep.ERP_EXISTANT}
+_ACCES = em.ACCES
 _CHEMINEMENT = {"collectif": "arrêté du 24/12/2015, art. 2", "collectif_existant": "arrêté du 24/12/2015, art. 2",
                 "erp": "arrêté du 20/04/2017, art. 2", "erp_existant": "arrêté du 08/12/2014, art. 2"}
 
@@ -49,7 +49,8 @@ def respecte(v, res, ecarts):
             src["gmin"][1] + (" ; ligne de mesure : " + src["gext"][1] if r["gext"] and src["gext"] != src["gmin"] else ""))
         if r["gext"]:
             dit(("giron au mur",), "marches tournantes de moins de 42 cm au mur", src["gext"][1])
-    dit(("passage",), "passage %s entre murs, %s au moins" % (ep._cm(W), ep._cm(ep.passage_mini(r, res))), src["lmin"][1])
+    dit(("passage",), "passage %s %s, %s au moins" % (ep._cm(em.libre(v, res)), "entre mains courantes" if v["reglement"] in em.ENTRE else "entre murs",
+                                                    ep._cm(em.exige(v, res))), src["lmin"][1])
     dit(("volée courte", "volée"), "volées de %s, 3 au moins%s" % (" et ".join(_pl(k, "marche") for k in sorted(set(vol))),
         ", %d au plus" % r["vmax"] if r["vmax"] else ""), src["vmax"][1] if r["vmax"] else ep.ART)
     if any(m["type"] == "palier" for m in marches):
@@ -62,34 +63,21 @@ def respecte(v, res, ecarts):
         dit(("recouvrement",), "marches qui se recouvrent de 5 cm", src["recouvre"][1])
     if ec.a_rampe(v, s):
         dit(("garde-corps",), "rampe de %s au-dessus des nez, 90 cm au moins" % ep._cm(v.get("h_rampe", 0.9)), ep.GARDE_CORPS)
-    return out
+    return out + em.respecte(v, res, faux)
 
 
 def a_prevoir(v, res):
     """[(phrase, source)] : ce que les textes demandent et que l'outil ne dessine pas."""
     k = v.get("reglement", "libre")
     r = ep.regle(k)
-    W, out = res["largeur"] - ec.emprise(v), []
+    W, out = em.pour_unites(v, res), []
     dit = lambda phrase, source: out.append((phrase, source))
     bal, palier = [any(m["type"] == t for m in res["marches"]) for t in ("balancee", "palier")]
-    fut = res.get("fut")
-    if r and k == "individuel":
-        dit("une main courante au moins entre deux murs, de 80 cm à 1 m au-dessus des nez ; côté vide, le garde-corps en tient lieu", _ACCES[k])
-    elif r and k in COLLECTIFS + ERPS:
-        une = fut and 2 * fut[2] <= FUT_FIN + ep.TOL or (k == "erp_existant" and W < 1.20 - ep.TOL)
-        dit("main courante %s, de 80 cm à 1 m au-dessus des nez, continue, prolongée à l'horizontale de %s au-delà de la première et de la "
-            "dernière marche de chaque volée : garder cette place au départ et à l'arrivée"
-            % ("unique, sur le mur extérieur" if une else "de chaque côté", ep._cm(res["giron"])), _ACCES[k])
-    elif r:
-        dit("une rampe ou une main courante%s" % (" de chaque côté (deux unités de passage)" if W >= 1.40 - ep.TOL else ""),
-            "code du travail, R. 4227-10 et R. 4216-6")
+    out += em.a_prevoir(v, res)
     if k in ERPS and unites(W) > 4:
         dit("une main courante intermédiaire : plus de quatre unités de passage", "règlement ERP, CO 55")
     if k in ERPS and bal and unites(W) == 1:
         dit("la main courante exigée est côté extérieur", "règlement ERP, CO 56")
-    if not ec.a_rampe(v, ec.retenue(v, res)) or v.get("rampe") != ec.DEUX:
-        dit("de chaque côté sans mur, un garde-corps : 90 cm à l'aplomb des nez de marche, 1 m sur les paliers et à l'arrivée, moins de 11 cm "
-            "entre barreaux (outil Garde-corps)", "NF P01-012 de novembre 2024, 5.1, 5.2 et 6.2")
     if k in COLLECTIFS + ERPS:
         dit("bande d'éveil à 50 cm de la première marche, en haut de l'escalier%s" % (" et sur chaque palier" if k in ERPS and palier else ""), _ACCES[k])
         dit("nez de marche contrastés sur 3 cm et non glissants ; première et dernière contremarches contrastées", _ACCES[k])

@@ -38,6 +38,18 @@ Les marches des voûtes et des crémaillères sont rapportées (marche, contrema
 
 **Tracé.** Le quart tournant balancé posé en un point est maintenant balancé (collets d'au moins 10 cm si la place le permet, girons égaux sur la foulée) au lieu de faire rayonner trois marches d'un même angle ; « Rayonnant » redonne l'ancien tracé. Les objets déjà posés ne changent pas.
 
+## Mains courantes et garde-corps
+
+Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barreaux**, **fixée au mur**, ou **aucune**. Un usage qui en demande deux propose le garde-corps côté jour et la main courante au mur de l'autre côté ; en logement, seulement le côté jour. Un escalier déjà posé reste sans main courante tant qu'on n'en choisit pas. Calcul : `rhino/escalier_mains.py` ; essai : `tools/test_escalier_mains.py`.
+
+- **Hauteur** : 90 cm à l'aplomb des nez, réglable. Les arrêtés veulent 80 cm à 1 m ; la NF P01-012 (5.2) veut 90 cm au moins quand elle couronne un garde-corps. Sur palier, le garde-corps monte à 1 m (5.1.4) quand le palier est assez long.
+- **Continuité** : une seule ligne, de niveau sur les paliers, coudée dans les tournants.
+- **Prolongement** : un giron à l'horizontale en bas et en haut, selon le règlement, toujours ou jamais. Les bouts d'une main courante murale reviennent au mur : c'est un usage, aucun des textes lus ne le demande. Dans une cage fermée, un prolongement qui sort par le mur est signalé.
+- **Prise en main** : 4 cm de diamètre, 5 cm derrière. Les textes disent « préhensible » sans donner de chiffre. Le dégagement vient du NF DTU 36.3 P3 (6.9), écrit pour les escaliers en bois : 3 cm en maison, 5 cm ailleurs. Il ne sort qu'en conseil.
+- **Vides** : barreaux verticaux, 10 cm au plus entre eux, posés sur les marches ou dans le limon. Il n'y a donc de vide ni en pied, ni entre la rive des marches et le garde-corps. Pas de lisse basse : posée sur les nez, elle laisserait passer 12 cm dans l'angle d'une marche ordinaire, contre 11 cm admis. En trémie, un jeu de plus de 5 cm avec le mur est signalé.
+- **Rampe maçonnée** : la main courante s'y fixe, par-dessus le débord du chaperon. **Noyau** : aucune main courante de ce côté.
+- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Il faudrait décaler les volées d'une marche ; la fiche le rappelle.
+
 ## Dans une trémie
 
 Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Types possibles » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
@@ -77,7 +89,7 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 | ERP existant (travaux) | 17 cm au plus | 28 cm au moins | 120 cm ; 110 cm avec une seule main courante | 3 à 25 marches | arrêté du 08/12/2014, art. 7 ; CO 35, 55, 56 |
 | Lieux de travail | 13 à 17 cm (conseil : 16 sans ascenseur) | 28 à 36 cm | 140 cm (deux unités de passage) ; le code en admet une, 90 cm, à petit effectif | 3 à 25 marches | code du travail, R. 4216-5 et R. 4216-12 ; chiffres : plaquette FIB |
 
-- **Passage** : les arrêtés donnent 1,00 m ou 1,20 m *entre mains courantes*. On ajoute 10 cm par main courante. Autour d'un fût de 40 cm au plus, une seule est exigée.
+- **Passage** : les arrêtés le donnent *entre mains courantes* (1,20 m, 1,00 m, ou 0,80 m admis dans les parties communes existantes). Il est mesuré ainsi : largeur moins ce que prennent le garde-corps et la main courante dessinés, ou 10 cm pour une main courante exigée mais retirée. En logement, il se compte entre murs, sauf main courante de plus de 10 cm (art. 12). La largeur proposée garde 10 cm par main courante.
 - **Giron d'un tournant** : à 60 cm du jour ou du noyau en ERP et au travail (CO 56, R. 4216-12), avec **moins de 42 cm** au mur. En logement, à 35 à 50 cm du mur selon la largeur. Dans les parties communes, l'arrêté ne dit pas où mesurer : 50 cm du mur par défaut (circulaire du 30/11/2007, annexe 8, et plaquette FIB) ; 60 cm ou 50 cm du jour en réglage avancé. La cage type de la plaquette (2,80 × 2,80 m, noyau de 30 cm) sert d'essai.
 - **2h + g entre 60 et 64 cm** : règle de l'art ; bloquante au travail, où le code renvoie aux règles de l'art ; conseil ailleurs.
 - **Volée** : jamais moins de 3 marches de suite, y compris entre deux paliers. Un texte l'exige en ERP (CO 35) et au travail (R. 4216-12) ; ailleurs la plaquette admet 1 ou 2 marches, mais l'éditeur ne le veut pas : même règle partout. Sans règlement choisi, c'est un conseil, sauf en trémie où l'outil ne le propose pas. On compte les marches seulement ; ni le palier ni le plancher d'arrivée ne comptent.
@@ -97,11 +109,11 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 
 | Règle | Texte, article | Valeur | Dans l'outil |
 |---|---|---|---|
-| Main courante, nombre | 24/12/2015 art. 6.1 et 12 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 ; CO 51 ; R. 4227-10 et R. 4216-6 | chaque côté ; une seule autour d'un noyau de 40 cm au plus, ou en logement entre deux murs ; au travail, chaque côté dès deux unités de passage | rappelé |
-| Main courante, position | mêmes arrêtés | 80 cm à 1 m, continue, prolongée d'une marche ou d'un giron en bas et en haut | rappelé, avec la longueur à garder libre |
+| Main courante, nombre | 24/12/2015 art. 6.1 et 12 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 ; CO 51 ; R. 4227-10 et R. 4216-6 | chaque côté ; une seule autour d'un noyau de 40 cm au plus, ou en logement entre deux murs ; au travail, chaque côté dès deux unités de passage | dessinée ; si elle est retirée, rappelée |
+| Main courante, position | mêmes arrêtés | 80 cm à 1 m, continue, prolongée d'une marche ou d'un giron en bas et en haut | dessinée et contrôlée ; la place à laisser au prolongement est rappelée |
 | Main courante intermédiaire | CO 55 | au-delà de quatre unités de passage | rappelé |
 | Unités de passage | CO 36, R. 4216-5 | 0,90 m, 1,40 m, puis 0,60 m chacune | comptées ; le nombre exigé dépend de l'effectif |
-| Garde-corps du rampant | NF P01-012 (nov. 2024) 5.1, 5.2, 6.2 | 90 cm aux nez, 1 m sur palier, moins de 11 cm entre barreaux | rampe maçonnée contrôlée ; sinon rappelé, outil Garde-corps |
+| Garde-corps du rampant | NF P01-012 (nov. 2024) 5.1, 5.2, 6.2 | 90 cm aux nez, 1 m sur palier, moins de 11 cm entre barreaux | dessiné et contrôlé ; sans garde-corps, rappelé |
 | Bande d'éveil | 24/12/2015 art. 6.1 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 | à 50 cm de la première marche, en haut ; en ERP, sur chaque palier aussi | rappelé |
 | Nez et contremarches contrastés | mêmes arrêtés | 3 cm sur le nez ; 10 cm sur la première et la dernière contremarche | rappelé |
 | Dessous de l'escalier | art. 2 des mêmes arrêtés | sous 2,20 m : fermé ou signalé | rappelé |
@@ -120,7 +132,7 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 - Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
 - Les marches s'arrêtent au nu du mur, sauf réglage « prise dans le mur » ; le mur lui-même n'est pas entaillé.
 - Dans l'angle de la cage, la règle des 42 cm est vérifiée sur l'arc ; la longueur de la marche contre le mur est signalée en conseil quand elle dépasse.
-- Pas de calcul de structure ni de garde-corps (outil Garde-corps). Désenfumage, nombre d'issues et bandes d'éveil ne sont pas contrôlés.
+- Pas de calcul de structure. Le garde-corps de l'étage, autour de la trémie, reste à poser avec l'outil Garde-corps. Désenfumage, nombre d'issues et bandes d'éveil ne sont pas contrôlés.
 - Le contrôle aide à dessiner ; il ne remplace pas la vérification du projet.
 
 ## Vérifié

@@ -183,7 +183,7 @@ def phrase(d, nom):
 
 d = ouvrir(QB)
 regler(d, "largeur", 110.0)
-controle("120 cm au moins" in phrase(d, "largeur"), "escalier de 110 : phrase sous la largeur : %r" % phrase(d, "largeur"))
+controle("100 cm au moins" in phrase(d, "largeur"), "escalier de 110 : phrase sous la largeur : %r" % phrase(d, "largeur"))
 controle(0 in d.barre.marques, "escalier de 110 : onglet Marches sans repère rouge")
 controle(d.bandeau.verdict.c["etat"] == H.FAUTE, "escalier de 110 : verdict %s" % d.bandeau.verdict.c["titre"])
 regler(d, "largeur", 120.0)
@@ -357,7 +357,7 @@ import types
 # ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
 import banquette_plan as BP
 PIECES = {"GARDE-CORPS": set(("poteau", "main_courante", "lisse", "panneau", "barreau")), "BANQUETTE": set(BP.COULEUR_PIECE),
-          "PIEDS": set(("bloc", "pied", "cadre")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre"))}
+          "PIEDS": set(("bloc", "pied", "cadre")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre", "main"))}
 for objet, champ, autre in (("GARDE-CORPS:Barreaux", "hauteur", "entraxe"), ("BANQUETTE:Brasserie capitonnée", "hauteur_dossier", "hauteur_assise"),
                             ("MAIN:GDL_Escalier|quart_balance", "h_marche", "ep_enduit"), ("PIEDS:fuseau", "pied_haut", "pied_cadre")):
     s = E[objet]
