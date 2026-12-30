@@ -96,12 +96,13 @@ class OptionsDialog(ef.Dialog[bool]):
     les réglages (ctrl, _collect, _push) n'en dépendent pas : un champ jamais montré garde et rend sa valeur."""
     HAUT, HAUT_MAXI = 330, 560          # colonne de droite
 
-    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None, habillage=None):
+    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None, habillage=None, blocs=None):
         ef.Dialog[bool].__init__(self)
         import gdl_apercu, gdl_habillage, gdl_options
         self.O = gdl_options
         self.swap = False
         self.preview_fn = preview
+        self.blocs, self.ligne_blocs = blocs, None      # gdl_blocs_fenetre : objet posé, fait de blocs du dessin
         self.Title = title
         self.Padding = ed.Padding(12)
         self.Resizable = False
@@ -207,9 +208,12 @@ class OptionsDialog(ef.Dialog[bool]):
             par_nom = dict((p.name, p) for p in self._params())
             if h["dessus"]:
                 layout.AddRow(self._section([par_nom[n] for n in h["dessus"]]))
-            for titre, ic, groupes_ in h["onglets"]:
+            rang = self._rang_blocs([[n for _g, ns in o[2] for n in ns] for o in h["onglets"]])
+            for i, (titre, ic, groupes_) in enumerate(h["onglets"]):
                 t = self._pile()
                 noms = [n for _g, ns in groupes_ for n in ns]
+                if i == rang:
+                    self._blocs(t)
                 for g, ns in groupes_:
                     if g:
                         self.titres.append((self._titre(t, g), ns))
@@ -234,8 +238,9 @@ class OptionsDialog(ef.Dialog[bool]):
             elif reste:
                 onglets = [("", reste)]
             import gdl_habillage
-            for t, ps in onglets:
-                pages.append((t, gdl_habillage.icone_de(t), self._section(ps), [p.name for p in ps], None))
+            rang = self._rang_blocs([[p.name for p in ps] for _t, ps in onglets])
+            for i, (t, ps) in enumerate(onglets):
+                pages.append((t, gdl_habillage.icone_de(t), self._section(ps, i == rang), [p.name for p in ps], None))
         self.pages = pages
         self.barre = None
         if len(pages) > 1:
@@ -267,6 +272,61 @@ class OptionsDialog(ef.Dialog[bool]):
         zone.Size = ed.Size(O.LARGEUR, tout - pris)
         col.AddRow(zone)
         return col
+
+    # -- blocs du dessin
+    def _rang_blocs(self, pages):
+        if self.blocs is None:
+            return -1
+        import gdl_blocs_fenetre
+        return gdl_blocs_fenetre.onglet(pages, self.blocs.roles)
+
+    def _blocs(self, t):
+        """En tête d'un onglet : « Mettre à jour depuis le bloc » et, dessous, ce qui a changé ou ce qui vient d'être fait."""
+        import gdl_blocs_fenetre
+        b = self.bouton_blocs = ef.Button()
+        b.Text = gdl_blocs_fenetre.TITRE
+        b.Click += protege(self._on_blocs)
+        d = self.dit_blocs = ef.Label()
+        d.Font = ed.Fonts.Sans(9)
+        d.Wrap = ef.WrapMode.Word
+        d.Width = self.O.LARGEUR - 40
+        r = self.ligne_blocs = ef.TableLayout()
+        r.Padding = ed.Padding(0, 6, 0, 8)
+        r.Spacing = ed.Size(0, 5)
+        cote = ef.TableLayout()          # le bouton garde sa largeur
+        cote.Rows.Add(ef.TableRow(ef.TableCell(b, False), ef.TableCell(ef.Panel(), True)))
+        r.Rows.Add(ef.TableRow(ef.TableCell(cote, True)))
+        r.Rows.Add(ef.TableRow(ef.TableCell(d, True)))
+        t.AddRow(r)
+        self._etat_blocs()
+
+    def _etat_blocs(self, fait=None):
+        """fait : phrase de la mise à jour qui vient d'avoir lieu, à la place de l'état."""
+        self.blocs_servent, utile, phrase = self.blocs.etat()
+        self.bouton_blocs.Enabled = utile
+        self.dit_blocs.Text = fait or phrase
+        self._montrer_blocs()
+
+    def _montrer_blocs(self):
+        """Visible si l'objet posé emploie un bloc, et si la fenêtre n'y a pas renoncé depuis."""
+        if self.ligne_blocs is None:
+            return
+        champs = [n for n in self.blocs.roles if n in self.rangs]
+        vu = self.blocs_servent and not (champs and all(n in self.sans for n in champs))
+        if self.ligne_blocs.Visible != vu:
+            self.ligne_blocs.Visible = vu
+
+    def _on_blocs(self, sender, e):
+        """Refait l'objet posé avec ses réglages enregistrés ; ceux de la fenêtre, pas encore validés, ne bougent pas."""
+        self.bouton_blocs.Enabled = False
+        try:
+            fait = self.blocs.refaire()
+        except Exception as ex:
+            print("mise à jour depuis le bloc : %s" % ex)
+            fait = "Mise à jour impossible : %s" % ex
+        _LIGNES_BLOC.clear()             # arêtes des blocs gardées en mémoire : celles d'avant
+        self._etat_blocs(fait)
+        self._refresh(None, None)
 
     def _params(self):
         return list(self.general) + [q for _t, ps in self.tabs for q in ps]
@@ -330,6 +390,7 @@ class OptionsDialog(ef.Dialog[bool]):
                 if p[4] is not None:
                     p[4].Visible = not [n for n in p[3] if n not in sans]
             self.sans = sans
+            self._montrer_blocs()
         if h["controle"]:
             c = h["controle"](vals)
             self.bandeau.montrer(c)
@@ -483,10 +544,10 @@ class OptionsDialog(ef.Dialog[bool]):
             print("taille de la fenêtre : %s" % ex)
 
     # -- construction des champs
-    def _section(self, params):
+    def _section(self, params, blocs=False):
         """Onglet d'un outil sans habillage : ses réglages de base, puis les avancés, dépliés et repliables."""
         base, plus = groupes(params)
-        t = self._rangs(base)
+        t = self._rangs(base, True) if blocs else self._rangs(base)
         if plus:
             ex = ef.Expander()
             entete = ef.Label()  # Header est un Control, pas un texte
@@ -498,8 +559,10 @@ class OptionsDialog(ef.Dialog[bool]):
         t.Add(None)
         return t
 
-    def _rangs(self, params):
+    def _rangs(self, params, blocs=False):
         t = self._pile()
+        if blocs:
+            self._blocs(t)
         self._champs(t, params, False)
         return t
 
@@ -826,8 +889,9 @@ class PreviewView(ef.Drawable):
         self.drag = None
 
 
-def ask_options(spec, values, doc, type_label=None):
-    """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type."""
+def ask_options(spec, values, doc, type_label=None, blocs=None):
+    """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type. blocs (gdl_blocs_fenetre) : l'objet posé,
+    pour « Mettre à jour depuis le bloc » ; relire ensuite l'objet par blocs.oid."""
     tabs = list(spec["tabs"])
     try:  # onglet Modulation, dans toutes les fenêtres (voir docs/modulation.md)
         import gdl_modulation_fenetre
@@ -840,7 +904,7 @@ def ask_options(spec, values, doc, type_label=None):
     repere = gdl_garde.marque()
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
                         unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("apercu") or spec.get("build"),
-                        type_label, gdl_habillage.pour(spec))
+                        type_label, gdl_habillage.pour(spec), blocs)
     if spec.get("regard") and dlg.preview_fn is not None:
         dlg.view.regard = spec["regard"]
     try:
@@ -1118,12 +1182,14 @@ def remplacer_par(oid, spec):
     return new_id
 
 
-def options_ou_type(spec, base, doc, choisir_type=None):
+def options_ou_type(spec, base, doc, choisir_type=None, blocs=None):
     """Fenêtre d'options d'un objet posé, avec « Changer de type… » si choisir_type est donné (gdl_type.Changeur).
     -> (fiche, réglages, None) à refaire à la même place ; (fiche, None, identifiant) si l'objet a déjà été remplacé
     par un autre outil ; (fiche, None, None) si l'utilisateur annule."""
     while True:
-        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
+        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None, blocs)
+        if blocs is not None and blocs.refait and choisir_type:
+            choisir_type.suivre(blocs.oid)
         if values != SWAP:
             return spec, values, None
         r = choisir_type(spec, base)
@@ -1132,6 +1198,7 @@ def options_ou_type(spec, base, doc, choisir_type=None):
         if "fait" in r:
             return spec, None, r["fait"]
         spec, base = r["spec"], r["valeurs"]
+        blocs = None      # autre type : plus les blocs de l'objet posé
 
 
 def edit_object(spec, oid=None, choisir_type=None):
@@ -1150,9 +1217,13 @@ def edit_object(spec, oid=None, choisir_type=None):
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
     base.update(spec["reprise"](cur) if spec.get("reprise") else cur)   # reprise : réglages d'un objet posé par une version antérieure
-    spec, values, remplace = options_ou_type(spec, base, doc, choisir_type)
+    import gdl_blocs_fenetre
+    blocs = gdl_blocs_fenetre.pour(doc, oid)
+    spec, values, remplace = options_ou_type(spec, base, doc, choisir_type, blocs)
     if values is None:
         return remplace
+    if blocs is not None and blocs.refait:
+        obj = doc.Objects.FindId(blocs.oid)
     if spec.get("apres_options"):  # ex. répartition : « Géométrie sélectionnée… » -> bloc
         values = spec["apres_options"](values, doc)
         if values is None:

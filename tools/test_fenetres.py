@@ -89,6 +89,14 @@ def montres(d):
     return [n for n, c in d.ctrl.items() if id(c) in parents and visible(d, c, parents)], parents
 
 
+def montres_dans(c):
+    """Identités des contrôles contenus dans c."""
+    out = [id(c)]
+    for e in c.enfants():
+        out += montres_dans(e)
+    return out
+
+
 def noms(s):
     return [p.name for p in list(s["general"]) + [q for _t, ps in s["tabs"] for q in ps] if p.kind != "title"]
 
@@ -339,6 +347,130 @@ GV.plan(gros)
 controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
 controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
 
+# ---- « Mettre à jour depuis le bloc » : un document factice, la vraie mécanique (gdl_bloc_source), les vraies fenêtres
+import json
+import types
+import gdl_banquette as GQ
+import gdl_bloc_source as BS
+import gdl_blocs_fenetre as BF
+
+DESSIN = {"bloc:Module": "1|a|b", "bloc:Coin": "1|c|d"}        # empreinte des blocs du fichier
+
+
+class Attributs(dict):
+    def GetUserString(self, c):
+        return self.get(c)
+
+
+class Pose(object):
+    def __init__(self, ident, ident_outil, valeurs, roles):
+        self.Id = ident
+        self.Attributes = Attributs({core.USER_ID: ident_outil, core.USER_PARAMS: json.dumps(valeurs), BS.CLE: BS.texte(BS.releve(None, valeurs, roles))})
+
+
+class Objets(dict):
+    def FindId(self, i):
+        return self.get(i)
+
+    def __iter__(self):
+        return iter(list(self.values()))
+
+
+def outil_factice(roles, change_id):
+    """Générateur branché sur gdl_bloc_source : refait l'objet sous un autre identifiant, ou le même."""
+    def refaire_blocs(doc, obj):
+        v = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS))
+        n = Pose("neuf" if change_id else obj.Id, obj.Attributes.GetUserString(core.USER_ID), v, roles)
+        del doc.Objects[obj.Id]
+        doc.Objects[n.Id] = n
+        return n.Id, ""
+    m = types.ModuleType("factice")
+    m.ROLES_BLOCS, m.refaire_blocs, m.NOM_OBJET = roles, refaire_blocs, "Objet"
+    return m
+
+
+BS.empreinte = lambda doc, source: DESSIN.get(source, "")
+import Rhino.DocObjects as _rdo
+_rdo.InstanceObject = Pose
+n_blocs = 0
+for nom, s, v, roles, onglet in (
+        ("banquette", E["BANQUETTE:Brasserie capitonnée"], {"motif": "bloc", "bloc_courant": "bloc:Module", "angle": "bloc", "bloc_angle": "bloc:Coin"}, None, "Blocs du dessin"),
+        ("garde-corps", GC, {"poteau_src": "bloc:Module"}, ["poteau_src", "barreau_src", "panneau_src", "main_courante_src", "lisse_src"], "Éléments"),
+        ("moulure", next(x for _o, c, x in fiches if c.startswith("MOULURE")), {"element": "bloc:Module"}, ["element"], None)):
+    DESSIN.update({"bloc:Module": "1|a|b", "bloc:Coin": "1|c|d"})
+    module = outil_factice(roles or GQ.ROLES_BLOCS, nom != "garde-corps")
+    if roles is None:
+        module.LIBELLES_ROLES, module.roles_blocs_utiles = GQ.LIBELLES_ROLES, GQ.roles_blocs_utiles
+    BS._generateur = lambda obj, m=module: m
+    vals = dict(core.defaults_of(s["tabs"], s["general"]), **v)
+    doc = types.SimpleNamespace(Objects=Objets(), Views=types.SimpleNamespace(Redraw=lambda: None))
+    doc.Objects["pose"] = Pose("pose", s["id"], v, module.roles_blocs_utiles(v) if roles is None else roles)
+
+    def fenetre(oid="pose"):
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            b = BF.pour(doc, oid)
+            f = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], vals, 100.0, "cm", s["constrain"], lambda v: [], None, H.pour(s), b)
+        f.messages = sortie
+        return f
+
+    d = fenetre()
+    n_blocs += 1
+    parents = montres(d)[1]
+    controle(id(d.bouton_blocs) in parents and id(d.dit_blocs) in parents, "%s : bouton des blocs hors de la fenêtre" % nom)
+    rang = next(i for i, p in enumerate(d.pages) if id(d.bouton_blocs) in set(montres_dans(p[2])))
+    controle(onglet is None or d.pages[rang][0] == onglet, "%s : bouton dans l'onglet %s" % (nom, d.pages[rang][0]))
+    dans(d, d._ouvrir, rang)
+    controle(visible(d, d.bouton_blocs, parents) and not d.bouton_blocs.Enabled and "Rien n'a changé" in d.dit_blocs.Text, "%s : bloc inchangé : %s" % (nom, d.dit_blocs.Text))
+    # bloc retouché : bouton actif ; un clic refait l'objet posé, garde les réglages en cours, et le dit
+    DESSIN["bloc:Module"] = "1|a|e"
+    d = fenetre()
+    controle(d.bouton_blocs.Enabled and "« Module »" in d.dit_blocs.Text and "« Coin »" not in d.dit_blocs.Text, "%s : bloc retouché : %s" % (nom, d.dit_blocs.Text))
+    if nom == "banquette":
+        dans(d, d._ouvrir, rang)
+        etat_blocs = d
+        regler(d, "hauteur_assise", 51.0)
+    dans(d, d.bouton_blocs.Click, d.bouton_blocs, None)
+    controle("refaite" in d.dit_blocs.Text and not d.bouton_blocs.Enabled and d.blocs.refait, "%s : après le clic : %s" % (nom, d.dit_blocs.Text))
+    controle(d.blocs.oid == ("pose" if nom == "garde-corps" else "neuf") and d.blocs.oid in doc.Objects, "%s : identifiant après la mise à jour" % nom)
+    controle(nom != "banquette" or abs(d._collect()["hauteur_assise"] - 0.51) < 1e-6, "%s : réglage en cours perdu" % nom)
+    # bloc supprimé du fichier : bouton gris, phrase, rien n'est touché
+    DESSIN["bloc:Module"] = ""
+    d = fenetre(d.blocs.oid)
+    controle(d.ligne_blocs.Visible and not d.bouton_blocs.Enabled and "n'existe plus" in d.dit_blocs.Text, "%s : bloc disparu : %s" % (nom, d.dit_blocs.Text))
+    if nom == "banquette":      # la fenêtre renonce aux blocs : la ligne s'en va avec eux
+        regler(d, "motif", "uni" if "uni" in [x for x, _l in [q for q in d._params() if q.name == "motif"][0].options] else [x for x, _l in [q for q in d._params() if q.name == "motif"][0].options if x != "bloc"][0])
+        regler(d, "angle", [x for x, _l in [q for q in d._params() if q.name == "angle"][0].options if x != "bloc"][0])
+        controle(not d.ligne_blocs.Visible, "banquette : plus de bloc, bouton encore là")
+    controle("Traceback" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:300]))
+    # objet sans bloc : pas de ligne ; objet pas encore posé, ou générateur non branché : pas de bouton du tout
+    doc.Objects["sans"] = Pose("sans", s["id"], {}, [])
+    controle(not fenetre("sans").ligne_blocs.Visible, "%s : bouton sans bloc" % nom)
+    controle(fenetre(None).ligne_blocs is None, "%s : bouton avant la pose" % nom)
+    BS._generateur = lambda obj: None
+    controle(fenetre("sans").ligne_blocs is None, "%s : bouton sans générateur branché" % nom)
+    # la commande relit l'objet refait, « Changer de type… » aussi
+    BS._generateur = lambda obj, m=module: m
+    DESSIN["bloc:Module"] = "1|a|f"
+    doc.Objects.clear()
+    doc.Objects["pose"] = Pose("pose", s["id"], v, roles or GQ.ROLES_BLOCS)
+    DESSIN["bloc:Module"] = "1|a|g"
+    vus, suivis = [], []
+    garde = core.ask_options, core.remplacer_instance, core.sc.doc
+
+    def demander(spec, base, doc_, type_label=None, blocs=None):
+        blocs.refaire()
+        return dict(base)
+
+    choisir_type = types.SimpleNamespace(suivre=suivis.append)
+    core.ask_options, core.remplacer_instance, core.sc.doc = demander, lambda obj, *a: vus.append(obj.Id), doc
+    try:
+        core.edit_object(dict(s, apres_options=None), "pose", choisir_type)
+    finally:
+        core.ask_options, core.remplacer_instance, core.sc.doc = garde
+    attendu = "pose" if nom == "garde-corps" else "neuf"
+    controle(vus == [attendu] and suivis == [attendu], "%s : objet relu après la mise à jour : %s, %s" % (nom, vus, suivis))
+
 # ---- schémas des autres outils : chaque cote renvoie à un champ montré, à la même lettre, et suit sa valeur
 import outils_habillage as OH
 import gdl_mur_rideau as MR
@@ -421,12 +553,13 @@ if "--page" in sys.argv:
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
     P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 3), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))
-print("Fenêtres : %d ouvertes, %d images cliquées, %d plans, %d faute(s)." % (n_fen, n_clics, n_plans, len(fautes)))
+print("Fenêtres : %d ouvertes, %d images cliquées, %d plans, %d fenêtres avec bloc, %d faute(s)." % (n_fen, n_clics, n_plans, n_blocs, len(fautes)))
 for f in fautes[:30]:
     print("  " + f)
 sys.exit(1 if fautes else 0)

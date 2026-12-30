@@ -144,6 +144,10 @@ class Changeur(object):
         self.ecart = self._ecart()
         self._vus = {}
 
+    def suivre(self, oid):
+        """L'objet a été refait pendant que ses options étaient ouvertes : c'est le nouveau qu'il faudra remplacer."""
+        self.obj = self.doc.Objects.FindId(oid)
+
     def _entree(self, a, core, MR):
         """(nature, objet d'entrée ou None) d'après les liens écrits sur l'objet."""
         import Rhino.Geometry as rg

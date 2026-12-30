@@ -17,6 +17,7 @@ Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a de
 | `gdl_options.py` | Les contrôles dessinés : barre d'onglets, images, schéma, lettre, contrôle. |
 | `gdl_core.OptionsDialog` | L'assemblage. Les réglages (`ctrl`, `_collect`, `_push`) ne dépendent pas de l'habillage : un champ jamais montré garde sa valeur. |
 | `garde_corps_habillage.py`, `escalier_habillage.py` | L'habillage de ces deux outils. Sans Rhino. |
+| `gdl_blocs_fenetre.py` | « Mettre à jour depuis le bloc » : l'état des blocs de l'objet posé, et la phrase. Sans Rhino. |
 | `gdl_plan.py` | Le plan coté : disposition dans une emprise, mobilier groupé, végétation. Sans Rhino. |
 | `outils_habillage.py` | Mur-rideau, banquette, pieds, cadres, corniches, cuisine. Sans Rhino. |
 
@@ -52,6 +53,14 @@ Une cote dont le champ est replié ou dans un autre onglet n'est pas dessinée ;
 - **Disposition dans une emprise, mobilier groupé** : `build` range ce qu'il vient de poser dans `_dernier["plan"]`. Rien n'est calculé deux fois.
 - **Végétation** : l'aperçu ne montre qu'un sujet, le semis n'a donc pas eu lieu. `gdl_vegetation.plan` le fait, sans fabriquer les plantes, et le garde tant que les réglages qui comptent ne bougent pas. Une touffe y est tenue à l'envergure de son essence type : au bord du massif, une place peut différer de la pose. Au-delà de 2 500 sujets, pas de plan.
 - Une cote mesure le réglage, là où il agit : deux voisins face à face pour l'écart, l'élément le plus proche du bord pour la marge.
+
+## « Mettre à jour depuis le bloc »
+
+Le bouton est dans l'onglet des réglages qui désignent un bloc (`ROLES_BLOCS`), pour un objet déjà posé qui emploie un bloc du dessin. Il est gris quand rien n'a changé ou quand le bloc a disparu ; la phrase dessous dit pourquoi, puis ce qui a été fait. Il refait tout de suite l'objet posé, avec ses réglages enregistrés : « Annuler » ne le défait pas, et les réglages en cours dans la fenêtre restent en attente de « OK ».
+
+- **Un générateur ouvert par `gdl_core.edit_object`** (garde-corps, moulure) n'a rien à écrire : une ligne dans `gdl_bloc_source.GENERATEURS`, `ROLES_BLOCS` et `refaire_blocs` dans son module, et le bouton paraît.
+- **S'il a son propre `modifier`** (banquette) : `blocs = gdl_blocs_fenetre.pour(doc, oid)`, le passer à `options_ou_type` ou à `ask_options`, puis relire l'objet par `blocs.oid` si `blocs.refait` : son identifiant peut avoir changé.
+- **Un objet en plusieurs pièces** (mur-rideau) passe à `ask_options(…, blocs=…)` un objet à lui, avec `roles`, `etat()`, `refaire()`, `oid` et `refait` : voir l'en-tête de `gdl_blocs_fenetre.py`.
 
 ## Outil par outil
 
