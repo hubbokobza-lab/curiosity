@@ -30,11 +30,13 @@ class Couloir(object):
     plats : [(s0, s1, obligatoire)] ; nez : [(s, z du nez)]."""
 
 
-def couloir(nez, fin, g, h, bas, haut, palier, cible, plats=(), impose=None, bout=0.0):
+def couloir(nez, fin, g, h, bas, haut, palier, cible, plats=(), impose=None, bout=0.0, niveau=(), helice=()):
     """nez : [(s, z, est un palier)], dans l'ordre, l'arrivée comprise ; fin : abscisse du bout. bas, haut : hauteurs admises au-dessus d'un
     nez ; palier : hauteur minimale sur un palier ; cible : hauteur préférée au-dessus d'un nez. plats : parties de niveau obligées.
     bout : longueur dont une partie de niveau peut mordre sur la volée, pour que l'angle s'arrondisse.
-    impose : f(rang) -> (hauteur préférée, écart admis dessous, dessus), pour une main courante qui suit le dessus d'une rampe."""
+    impose : f(rang) -> (hauteur préférée, écart admis dessous, dessus), pour une main courante qui suit le dessus d'une rampe ; None : libre.
+    niveau : [(début, fin, début, fin)], parties de niveau à un tournant : raccords des angles compris, puis exclus.
+    helice : rangs des paliers où la ligne monte régulièrement d'une volée à l'autre (escalier_retour)."""
     C, R = Couloir(), {}
     haut = max(haut, bas)
 
@@ -57,7 +59,10 @@ def couloir(nez, fin, g, h, bas, haut, palier, cible, plats=(), impose=None, bou
         l = s1 - s
         if l < 0.02:
             continue
-        if pal or k == N - 1:                                            # de niveau, puis la pente de la volée suivante
+        if pal and k in helice and k < N - 1:
+            for x in (0.25, 0.5, 0.75):
+                poser(s + l * x, z + b, z + max(haut, b) + h * x, z + max(cible, b) * (1 - x) + (h + cible) * x, k + x)
+        elif pal or k == N - 1:                                          # de niveau, puis la pente de la volée suivante
             q = (l if l < 1.3 * g else g) if k < N - 1 else 0.0         # palier de quelques centimètres, au pivot : la pente y continue
             ici = (z + b, z + max(haut, b), z + max(cible, b))
             for t in ((s1 - q) / 2.0 + s / 2.0, s1 - q) if l - q > EPS else ():
@@ -79,12 +84,24 @@ def couloir(nez, fin, g, h, bas, haut, palier, cible, plats=(), impose=None, bou
                     x = (t - a) / (b - a)
                     R[round(t, 6)] = [p + (q - p) * x for p, q in zip(R[a], R[b])]
         C.plats = [(plats[0][0], plats[0][1] + bout, True), (plats[1][0] - bout, plats[1][1], True)]
+    for a, b, a1, b1 in niveau:
+        for t in (a, b):
+            T = sorted(R)
+            for p, q in zip(T, T[1:]):
+                if p + 1e-3 < t < q - 1e-3:
+                    x = (t - p) / (q - p)
+                    R[round(t, 6)] = [y + (w - y) * x for y, w in zip(R[p], R[q])]
+        C.plats = [p for p in C.plats if p[2] or p[1] < a - EPS or p[0] > b + EPS] + [(a, b, True)]
+        C.vifs.append((a1, b1))
     S = sorted(R)
     C.s, C.h, C.g, C.nez = S, h, g, [(a, z) for a, z, _q in nez]
     C.bas, C.haut, cib = [R[s][0] for s in S], [R[s][1] for s in S], [R[s][2] for s in S]
     if impose:
         for i, s in enumerate(S):
-            c, e, f = impose(R[s][3])
+            c = impose(R[s][3])
+            if c is None:
+                continue
+            c, e, f = c
             if [1 for a, b, q in C.plats if q and a - 1e-6 <= s <= b + 1e-6]:    # de niveau : seulement tenu sous la rampe, au premier et au dernier nez
                 if min(abs(s - nez[0][0]), abs(s - nez[-1][0])) < 1e-5:
                     C.haut[i] = min(C.haut[i], max(C.bas[i], c + f))
@@ -336,7 +353,7 @@ _LU = {}
 
 
 def tendre(C):
-    cle = (tuple(C.s), tuple(C.bas), tuple(C.haut), tuple(C.cible), tuple(C.plats))
+    cle = (tuple(C.s), tuple(C.bas), tuple(C.haut), tuple(C.cible), tuple(C.plats), tuple(C.vifs))
     if cle in _LU:
         return _LU[cle]
     V = _brisee(C, C.mini, C.maxi)

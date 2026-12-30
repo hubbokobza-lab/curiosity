@@ -64,7 +64,7 @@ def mesure(qui, v, r, u):
         for a, b, w in ((L[0], L[1], T["nez"][0][0]), (L[-1], L[-2], T["S"][-1] - T["nez"][-1][0])):
             if u in LONGUEUR or (u == "individuel" and T["mode"] == em.MURALE):
                 dire(w > r["giron"] - 1e-3, q + "prolongée de %.3f, giron %.3f" % (w, r["giron"]))
-                dire(abs(a[2] - b[2]) < 1e-6, q + "prolongement pas de niveau")
+                dire(abs(a[2] - b[2]) < 5e-5, q + "prolongement pas de niveau")      # un arrondi finit à un point du plan, à quelques centièmes de mm
         if T["mode"] == em.GC:
             dire(T["vide"] < 0.11 - 1e-4, q + "%.3f entre barreaux" % T["vide"])
             for p, d, z0, z1, c, s in T["pieds"]:

@@ -16,6 +16,7 @@ import gdl_catalogue
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
+import escalier_retour as er
 import escalier_construction as ec
 import escalier_tremie as et
 import escalier_mains as em
@@ -138,6 +139,10 @@ def sans_effet(v):
         sans += ["h_mc", "d_mc", "prolonge", "deg_mc", "ec_mc", "vide_gc", "c_garde"]
         if "h_rampe" in sans:
             sans += ["ligne_gc", "note_ligne"]
+    if not em.tourne(v):
+        sans += ["retour", "decalage"]
+    elif v.get("forme") not in (ep.QUART, ep.DEMI) or v.get("retour") == er.ANCIEN:
+        sans.append("decalage")
     else:
         maconnee = s != LIMONS and v.get("rampe") != ec.AUCUN
         if em.MURALE not in mains and not maconnee and not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
@@ -242,7 +247,9 @@ TABS = [
     ]),
     ("Mains courantes", [
         P("ligne_gc", "Ligne du garde-corps", "choice", ec.TENDUE, options=ec.LIGNES),
-        _texte("note_ligne", "Hauteurs au-dessus des nez de marche (calculé)", 3),
+        _texte("note_ligne", "Hauteurs au-dessus des nez de marche (calculé)", 4),
+        P("retour", "Retournement côté jour", "choice", er.AUTO, options=er.CHOIX),
+        P("decalage", "Décalage de la seconde volée (0 = au plus juste)", "length", 0.0, 0.0, 0.45),
         P("mc_jour", "Main courante côté jour", "choice", em.GC, options=em.MODES),
         P("mc_mur", "Main courante côté mur", "choice", em.MURALE, options=em.MODES),
         P("h_mc", "Hauteur au-dessus des nez de marche", "length", 0.90, 0.60, 1.30),
@@ -360,7 +367,7 @@ def _suivre_palier(v, changed):
 
 def _noter_ligne(v, res):
     """Ce que la ligne du garde-corps donne vraiment, sous son réglage."""
-    v["note_ligne"] = "\n".join(em.fourchettes(v, res)) or "Ni rampe ni main courante."
+    v["note_ligne"] = "\n".join(em.fourchettes(v, res) + em.retournement(v, res)) or "Ni rampe ni main courante."
 
 
 def _resultat(v, res, ecarts, plus=()):
@@ -711,7 +718,7 @@ def _fleche(r):
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
 TEXTES = ("verif", "note_ligne", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
-          "h_mc", "prolonge", "ec_mc", "vide_gc")
+          "prolonge", "ec_mc", "vide_gc")          # h_mc change la hauteur visée par une rampe tendue
 
 
 def _volumes(v, r, apercu):
@@ -793,8 +800,8 @@ META = {
 
 def reprise(v):
     """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante ; avant la 0.5.3, son garde-corps
-    suivait chaque nez."""
-    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ), **v)
+    suivait chaque nez et se tordait au retournement."""
+    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ, retour=er.ANCIEN), **v)
     if "palier_auto" not in v:           # avant la 0.5.3 : 1,20 m tant qu'on n'y touchait pas ; une autre longueur a été voulue
         v["palier_auto"] = int(min(abs(v.get("long_palier", 1.20) - x) for x in (1.20, v.get("largeur", 1.20))) < 6e-4)
     return v

@@ -23,10 +23,15 @@ def bord(v, r, c, large, pas=5):
     """[(u, point de la rampe à 3 cm du bord commun, point de l'escalier à 3 cm de l'autre côté, s développé)] le long du côté c."""
     B = ec.Bande(r, None, ec.COLLET_PLEIN, True)
     B.pas = ec.PAS_FIN
+    if c == ec.cote_jour(r, v):
+        ec.poser_tour(B, r, v, large)
+    pleins = B.tours[c].bouts if c in B.tours and v["rampe"] != ec.AUCUN and (B.tours[c].forme == ec.er.NOYAU or B.tours[c].creux) else ()
     tr, i = ec._bandeau(B, c, large - 0.03, large + 0.03), 0 if c == "gauche" else 1
     out = []
     for j in range(B.N * pas):
         u = (j + 0.37) / pas
+        if [1 for a, b in pleins if a - 0.02 < u < b + 0.02]:              # le noyau va au sol
+            continue
         q = tr(*(B.rang(u, u) + (u, u)))
         out.append((u, q[i], q[1 - i], B.s(c, u)))
     return out
@@ -103,6 +108,8 @@ def une(args):
         base = dict(structure=s, sous_face=f)
         cas = [("rampe", dict(rampe=ec.DEUX), 0.0), ("rampe, débord", dict(rampe=ec.DEUX, debord=0.15), 0.15),
                ("rampe, dessous droit", dict(rampe=ec.DEUX, debord=0.10, forme_debord=ec.TENDU), 0.10),
+               ("rampe qui tourne", dict(rampe=ec.DEUX, ligne_gc=ec.TENDUE, retour=ec.er.AUTO, mc_jour="mur"), 0.0),
+               ("rampe qui tourne, débord", dict(rampe=ec.JOUR if f == ec.DELARDEE or s != ec.PIERRE else ec.DEUX, ligne_gc=ec.TENDUE, retour=ec.er.HELICE, debord=0.15), 0.15),
                ("limon", dict(limon=ec.DEUX, retombee=0.05), 0.05)]
         if nom in ("droit", "quart palier à droite", "quart balancé", "ligne courbe"):
             cas.append(("rampe à redans", dict(rampe=ec.JOUR, chaperon=ec.REDANS), 0.0))

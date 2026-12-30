@@ -67,7 +67,7 @@ Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barr
 - **Prise en main** : 4 cm de diamètre, 5 cm derrière. Les textes disent « préhensible » sans donner de chiffre. Le dégagement vient du NF DTU 36.3 P3 (6.9), écrit pour les escaliers en bois : 3 cm en maison, 5 cm ailleurs. Il ne sort qu'en conseil.
 - **Vides** : barreaux verticaux, 10 cm au plus entre eux, posés sur les marches ou dans le limon. Il n'y a donc de vide ni en pied, ni entre la rive des marches et le garde-corps. Pas de lisse basse : posée sur les nez, elle laisserait passer 12 cm dans l'angle d'une marche ordinaire, contre 11 cm admis. En trémie, un jeu de plus de 5 cm avec le mur est signalé.
 - **Rampe maçonnée** : la main courante s'y fixe, par-dessus le débord du chaperon. **Noyau** : aucune main courante de ce côté.
-- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Il faudrait décaler les volées d'une marche ; la fiche le rappelle.
+- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Décaler la seconde volée d'une marche (« Décalage de la seconde volée ») le permet ; la fiche le rappelle.
 
 ## Ligne du garde-corps
 
@@ -89,6 +89,19 @@ Le minimum tient en tout point, entre les nez aussi. Avec un palier, le minimum 
 Le dépassement : quand les marches sont trop serrées au pivot, aucune ligne calme ne tient dans le couloir. La ligne monte alors plus haut, jamais plus bas, et la fenêtre dit de combien et à quelle marche. La pente y est limitée à 1,7 (choix de dessin, pas une règle). La fenêtre affiche la fourchette réelle, « 0,92 à 0,98 m », de chaque côté.
 
 Non concernés : le chaperon à redans, qui suit les marches par définition, le dessus des limons, et le dessous de la rampe, réglé par « Forme du dessous ». Limite : un garde-corps à barreaux avec palier n'a aucun jeu (1 m au moins, 1 m au plus) ; l'angle y reste vif au bord du palier.
+
+### Retournement côté jour
+
+Au demi-tour, le côté jour n'a presque pas de longueur, et la rampe doit pourtant passer de la hauteur d'une volée à celle de l'autre : elle se tordait en éventail. Il faut choisir une forme. Réglage « Retournement côté jour », en images, sous la ligne du garde-corps. Calcul : `rhino/escalier_retour.py`, sans Rhino.
+
+- **À plat** : la rampe tourne de niveau. La seconde volée part un peu plus loin que la première (« Décalage de la seconde volée », 0 = au plus juste), pour que les deux lignes arrivent à la même hauteur dans la fourchette.
+- **En hélice** : la rampe monte régulièrement dans le tournant. Au demi-tour, il faut 20 cm de jour (choix de dessin) ; en dessous, elle se vrillerait et l'outil met un noyau.
+- **Noyau** : un pilier au retournement, du sol à la rampe haute. Chaque rampe y arrive à sa hauteur, la différence de niveau se voit.
+- **Automatique** (d'office pour un nouvel escalier) : à plat quand un petit décalage suffit, soit jusqu'à 21 cm de jour environ avec les réglages courants ; en hélice au-delà et dans les quarts tournants ; un noyau si rien d'autre ne tient.
+
+En plan, la rampe, le chaperon et la main courante sont parallèles à un même contour de droites et d'arcs : demi-cercle jusqu'à 40 cm de jour, deux quarts de cercle de 15 cm de rayon au-delà. Le dessus est horizontal en travers. Sous 10 cm de jour, les deux volées partagent un seul mur, à nez rond. Avec un garde-corps à barreaux, un noyau n'a pas de sens : la lisse monte en hélice.
+
+La fenêtre dit la forme retenue, le décalage appliqué et, quand la forme demandée est impossible, pourquoi. Un escalier déjà posé garde son ancien tournant (« Comme avant la 0.5.3 »). Limites : le décalage ne joue pas dans une trémie, dont les marches occupent toute la place ; le côté mur n'est pas concerné ; une hélice avec marches balancées reste pentue au pivot.
 
 ## Dans une trémie
 
@@ -184,5 +197,7 @@ Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec me
 Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).
 
 Ligne tendue (0.5.3), hors Rhino seulement : `tools/test_escalier_ligne.py` contrôle, sur toutes les formes, le minimum en tout point, la fourchette ou son dépassement signalé, l'absence de saut, et compare à l'ancien tracé (deux fois moins de variations de pente, quatre fois moins d'inflexions) ; volumes fermés. Pas encore vue dans Rhino.
+
+Retournement (0.5.3), hors Rhino seulement : `tools/test_escalier_retour.py` contrôle, sur les demi-tours de 0 à 80 cm de jour, les quarts, les lignes brisées et les trémies, le dessus horizontal en travers et sans éventail, la main courante à distance et à hauteur constantes du mur, l'absence d'ondulation, la fourchette et les volumes fermés. Sans le réglage, la géométrie est identique à l'ancienne. Pas encore vu dans Rhino.
 
 Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

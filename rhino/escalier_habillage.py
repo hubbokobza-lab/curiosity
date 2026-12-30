@@ -7,6 +7,7 @@ import gdl_habillage as H
 import escalier_construction as ec
 import escalier_mains as em
 import escalier_plan as ep
+import escalier_retour as er
 
 MARCHES, TOURNANT, CONSTRUCTION = "Marches", "Tournant", "Construction"
 ONGLETS = [
@@ -32,7 +33,7 @@ ONGLETS = [
         ("Limon", ["limon", "l_limon", "d_limon", "retombee"]),
         ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre", "debord", "forme_debord"])]),
     ("Mains courantes", "rampe", [
-        ("", ["ligne_gc", "note_ligne"]),
+        ("", ["ligne_gc", "note_ligne", "retour", "decalage"]),
         ("De chaque côté", ["mc_jour", "mc_mur", "h_mc", "prolonge"]),
         ("Détails", ["d_mc", "deg_mc", "ec_mc", "vide_gc"])]),
     ("Règlement", "regle", [("", ["verif", "fiche"])]),
@@ -55,13 +56,14 @@ COURTS = {
     "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face",
     "debord": "Débord sous l'escalier", "forme_debord": "Forme du dessous", "matiere": "Teintes de la construction",
     "foulee": "Ligne de foulée", "mc_jour": "Côté jour", "mc_mur": "Côté mur", "h_mc": "Hauteur au-dessus des nez", "prolonge": "Prolongées en bas et en haut",
-    "ligne_gc": "Ligne du garde-corps", "note_ligne": "Au-dessus des nez",
+    "ligne_gc": "Ligne du garde-corps", "note_ligne": "Au-dessus des nez", "retour": "Retournement côté jour", "decalage": "Décalage de la seconde volée (0 = au plus juste)",
     "d_mc": "Diamètre", "deg_mc": "Vide derrière, au mur", "ec_mc": "Entraxe des supports", "vide_gc": "Vide entre barreaux",
 }
 COURT_FORME = {ep.DROIT: "Droit", ep.PALIER: "Avec palier", ep.QUART: "Quart, palier", ep.QUART_BALANCE: "Quart balancé", ep.DEMI: "Demi-tour",
                ep.PERRON: "Perron"}
 COURT_CONSTRUCTION = {ec.BETON: "Paillasse", ec.CREMAILLERE: "Crémaillère", ec.LIMONS: "Limons", ec.PIERRE: "Pierre", ec.MASSIF: "Massif",
                       ec.SARRASINE: "Sarrasine", ec.ALGERIENNE: "Algérienne", ec.CATALANE: "Catalane", ec.BERCEAU: "Berceau"}
+COURT_RETOUR = {er.AUTO: "Automatique", er.PLAT: "À plat", er.HELICE: "En hélice", er.NOYAU: "Noyau"}
 LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H",
            "h_rampe": "I", "debord": "J", "retombee": "K"}
 PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "palier_auto": "palier", "nb_balancees": "balancee",
@@ -74,7 +76,7 @@ VOLUME = dict([(n, ("marches",)) for n in ("h_marche", "giron", "nb_hauteurs", "
               + [(n, ("structure", "limon")) for n in ("ep_paillasse", "ep_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon")]
               + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier", "debord", "forme_debord")]
               + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))]
-              + [("ligne_gc", ("appui", "chaperon", "main"))] + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
+              + [(n, ("appui", "chaperon", "main")) for n in ("ligne_gc", "retour", "decalage")] + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
 # écart d'escalier_plan.alertes -> champ qui le corrige
 CHAMPS = {"hauteur": "h_marche", "hauteur mini": "h_marche", "sans ascenseur": "h_marche", "perron": "h_marche", "giron": "giron",
           "giron maxi": "giron", "2h+g": "giron", "giron tournant": "trace_quart", "giron au mur": "trace_quart", "giron dans l'angle": "trace_quart",
@@ -278,6 +280,22 @@ def coupe(s, k=1.0, ox=0.0, oy=0.0):
     return [(o[0], [(ox + k * x, oy + k * y) for x, y in o[1]], o[2], o[3]) for o in out]
 
 
+def retour(k):
+    """Dessin d'un retournement, 80 x 58 : le dessus de la rampe déroulé d'une volée à l'autre ; en plan pour le choix automatique."""
+    if k == er.AUTO:
+        A = [math.pi * (i / 12.0 - 0.5) for i in range(13)]
+        U = lambda r: [(12.0, 29 - r)] + [(44 + r * math.cos(a), 29 + r * math.sin(a)) for a in A] + [(12.0, 29 + r)]
+        return [("f", U(17.0) + U(6.0)[::-1], "beton", None)]
+    if k == er.NOYAU:
+        bande = lambda x0, y0, x1, y1: ("f", [(x0, y0), (x1, y1), (x1, 52.0), (x0, 52.0)], "beton", None)
+        return [bande(6.0, 42.0, 33.0, 28.0), bande(45.0, 20.0, 72.0, 6.0), ("f", [(33.0, 12.0), (45.0, 12.0), (45.0, 54.0), (33.0, 54.0)], "pierre", None)]
+    if k == er.PLAT:
+        L = [(6.0, 42.0), (26.0, 26.0), (52.0, 26.0), (72.0, 10.0)]
+    else:
+        L = [(6.0, 46.0), (24.0, 32.0)] + [(24.0 + 30.0 * i / 8.0, 32.0 - 11.0 * i / 8.0) for i in range(1, 9)] + [(72.0, 7.0)]
+    return [("f", L + [(72.0, 52.0), (6.0, 52.0)], "beton", None)]
+
+
 def schema_construction(v, W, Ht):
     s = v.get("retenue") or v.get("structure")
     if s != ec.BETON:
@@ -395,6 +413,7 @@ def habillage(spec, sans):
          "sans_effet": sans, "controle": controle,
          "vides": {TOURNANT: "Un escalier droit n'a ni tournant ni palier : rien à régler ici."},
          "images_dans": {"structure": [(k, COURT_CONSTRUCTION[k], None, coupe(k)) for k, _l in ec.CONSTRUCTIONS],
+                         "retour": [(k, COURT_RETOUR[k], None, retour(k)) for k, _l in er.CHOIX if k in COURT_RETOUR],
                          "sens": [(ep.GAUCHE, "À gauche", None, "gauche"), (ep.DROITE, "À droite", None, "droite")]}}
     if "forme" in noms:
         h["images"] = {"nom": "forme", "courant": lambda v: v.get("forme"),

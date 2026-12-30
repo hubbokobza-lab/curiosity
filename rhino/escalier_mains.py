@@ -23,6 +23,7 @@ import math
 import escalier_construction as ec
 import escalier_ligne as el
 import escalier_plan as ep
+import escalier_retour as er
 
 AUCUNE, GC, MURALE = "aucune", "garde_corps", "mur"
 MODES = [(GC, "Sur garde-corps à barreaux"), (MURALE, "Fixée au mur"), (AUCUNE, "Aucune")]
@@ -100,6 +101,11 @@ def _axe(v, res, cote):
     if v.get("structure") == ec.LIMONS:
         return max(v.get("ep_limon", 0.05) / 2.0, r), 0.0
     return (limon / 2.0 if limon else BORD), 0.0
+
+
+def axe_rampe(v, res, cote):
+    """Distance au bord du jour de la ligne où l'on mesure une rampe maçonnée : l'axe de sa main courante, sinon sa face."""
+    return _axe(v, res, cote)[0] if mode(v, res, cote) == MURALE else v.get("ep_rampe", 0.15)
 
 
 def prise(v, res, cote):
@@ -248,6 +254,57 @@ def prolonge(v, m):
     return x == OUI or (x == AUTO and (k in ENTRE or (k == "individuel" and m == MURALE)))
 
 
+def _contour(v, res, c):
+    """(tracé en droites et en arcs que suit la main courante du côté jour, ligne de la rampe qui la porte ou None), ou (None, None)."""
+    rampe, limon = _massif(v, JOUR)
+    if not ec.tourne(res, v) or rampe and v.get("chaperon", ec.RAMPANT) == ec.REDANS:
+        return None, None
+    if rampe:
+        R, B = ec.ligne_rampe(res, v, c)
+        return (B.tours[c], R) if c in B.tours else (None, None)
+    K = er.Contour(er.cotes(res["marches"], c), 1 if c == "gauche" else -1, limon or 0.15, v.get("structure") == ec.LIMONS,
+                   er.DEMI / 2.0 if limon else 1.5 * _axe(v, res, JOUR)[0])
+    return (K, None) if K.tours else (None, None)
+
+
+class Suivie(object):
+    """La main courante portée par une rampe qui tourne : la même ligne, d plus bas, à la même distance partout. De niveau avant le premier nez
+    et après le dernier. A : [(abscisse de la main courante, abscisse sur la ligne de la rampe)]."""
+
+    def __init__(self, R, d, A, X):
+        self.R, self.d, self.A = R, d, A
+        self.a, self.b, self.fin = X[0], X[-1], A[-1][0]
+        self.ra, self.rb = min(BOUT, self.a / 2.0), min(BOUT, (self.fin - self.b) / 2.0)
+        self.pa, self.pb = max(0.0, R.pente(self._vers(self.a))), max(0.0, R.pente(self._vers(self.b)))
+        self.p, self.depasse, self.secours = [0.0] + R.p + [0.0], R.depasse, R.secours
+        self.sommets = [(self._de(s), z - d, x) for s, z, x in R.sommets]
+
+    def _vers(self, s, i=0, j=1):
+        for x, y in zip(self.A, self.A[1:]):
+            if s <= y[i]:
+                break
+        return x[j] + (y[j] - x[j]) * (s - x[i]) / ((y[i] - x[i]) or 1.0)
+
+    def _de(self, s):
+        return self._vers(s, 1, 0)
+
+    def z(self, s):
+        f = lambda x: self.R.z(self._vers(x)) - self.d
+        if s < self.a:                                               # les angles des deux bouts, arrondis hors des marches
+            x = min(self.a - s, 2 * self.ra)
+            return f(self.a) - (self.pa * (x - x * x / (4.0 * self.ra)) if self.ra else 0.0)
+        if s > self.b:
+            x = min(s - self.b, 2 * self.rb)
+            return f(self.b) + (self.pb * (x - x * x / (4.0 * self.rb)) if self.rb else 0.0)
+        return f(s)
+
+    def points(self):
+        out = [0.0, self.fin] + [self._de(s) for s in self.R.points()]
+        for a, b in ((self.a - 2 * self.ra, self.a), (self.b, self.b + 2 * self.rb)):
+            out = [x for x in out if not a < x < b] + [a + (b - a) * i / 8.0 for i in range(9)]
+        return sorted(x for x in out if 0.0 <= x <= self.fin)
+
+
 def trace(v, res, cote):
     """None si rien n'est dessiné, sinon : mode, ligne [(x, y, z)] de l'axe, nez [(s, z du nez, palier)], P et S (plan et abscisses),
     bouts (longueur ajoutée), pieds [(point, sens, z du pied, z du haut, demi-côté)], vide entre barreaux, trop [m au-dessus de h_mc]."""
@@ -271,12 +328,16 @@ def trace(v, res, cote):
     Q = [ec._plus(P[0], u, -bout)] + P + [ec._plus(P[-1], w, bout)]
     L = _decale(Q, e, sens)
     # un côté courbe décalé vers son centre peut se replier : les points qui reculent sont ôtés
+    K, R = _contour(v, res, c) if cote == JOUR else (None, None)
+    if K:
+        A = K.polyligne(e, bout, bout)
+        L = [p for p, _s in A]
     P2 = [L[0]]
-    for a, b, q in zip(Q, Q[1:], L[1:] if len(L) == len(Q) else []):
+    for a, b, q in zip(Q, Q[1:], L[1:] if len(L) == len(Q) and not K else []):
         d = ec._vers(a, b)
         if (q[0] - P2[-1][0]) * d[0] + (q[1] - P2[-1][1]) * d[1] > 1e-4:
             P2.append(q)
-    if len(L) == len(Q):
+    if len(L) == len(Q) and not K:
         L = P2
     S = ep._cumul(L)
     # abscisse de chaque nez
@@ -304,7 +365,18 @@ def trace(v, res, cote):
     for k in range(len(X) - 2, -1, -1):                             # collet étroit : la montée s'étale au lieu de sauter
         if k not in milieu:
             Z[k][0] = max(Z[k][0], Z[k + 1][0] - RAIDE * (X[k + 1] - X[k]))
-    ruban = _tendue(v, res, c, m, X, S[-1], g, h, H) if ec.tendue(v) else None
+    ruban, tour = None, None
+    if K:                                                            # le retournement : à plat, en hélice, ou autour d'un noyau
+        A = [(a, s) for a, (_p, s) in zip(S, A)]
+        if R and R.forme != er.NOYAU:
+            ruban, tour = Suivie(R, max(ec.sous_rampe(v), SOUS), A, X[:-1] if M[-1]["type"] == "palier" and len(X) > 1 else X), R.forme
+        else:
+            de = lambda s: next((a[0] + (b[0] - a[0]) * (s - a[1]) / (b[1] - a[1]) for a, b in zip(A, A[1:]) if s <= b[1]), S[-1])
+            arcs = [(de(a), de(b)) for a, b in (K.arcs(t, e) for t in K.tours)]
+            ks = er.paliers_tournants(M, X, arcs)
+            ruban, tour = _tendue(v, res, c, m, X, S[-1], g, h, H, ks, K if R else None, arcs)
+    elif ec.tendue(v):
+        ruban = _tendue(v, res, c, m, X, S[-1], g, h, H)[0]
     pts = [(0.0, Z[0][0])]
     for k, s in enumerate(X):
         pts.append((s, Z[k][0]))
@@ -339,7 +411,7 @@ def trace(v, res, cote):
     T = dict(mode=m, cote=cote, c=c, ligne=ligne, P=L, S=S, nez=nez, bout=min(X[0], S[-1] - X[-1]), z=zmc, axe=e, mur=mur, sens=sens,
              trop=[zmc(s) - z - H for s, z, pal in nez if not pal], palier=[zmc((X[k] + X[k + 1]) / 2.0) - (k + 1) * h for k in milieu])
     T["fourchette"] = (min(zmc(s) - z for s, z, _p in nez), max(zmc(s) - z for s, z, _p in nez))
-    T["depasse"] = None
+    T["depasse"], T["retour"] = None, tour
     if ruban:
         T["ruban"], T["trop"], T["depasse"] = ruban, [ruban.depasse[0]] if ruban.depasse else [0.0], ruban.depasse
         T["palier"] = [zmc((X[k] + X[k + 1]) / 2.0) - (k + 1) * h for k in range(len(M)) if M[k]["type"] == "palier" and X[k + 1] - X[k] > 0.3]
@@ -356,8 +428,9 @@ def _bornes(m, H):
     return min(BAS, H), max(HAUT, H), min(BAS, H)
 
 
-def _tendue(v, res, c, m, X, fin, g, h, H):
-    """La ligne tendue de la main courante, de niveau avant le premier nez et après le dernier."""
+def _tendue(v, res, c, m, X, fin, g, h, H, ks=(), noyau=None, arcs=()):
+    """(ligne tendue de la main courante, de niveau avant le premier nez et après le dernier ; forme de son retournement).
+    ks : paliers où elle tourne ; noyau : tracé de la rampe dont elle contourne le noyau."""
     M = res["marches"]
     nez = [(s, (k + 1) * h, k < len(M) and M[k]["type"] == "palier") for k, s in enumerate(X)]
     bas, haut, palier = _bornes(m, H)
@@ -370,16 +443,24 @@ def _tendue(v, res, c, m, X, fin, g, h, H):
         R, B = ec.ligne_rampe(res, v, c)
         d = ec.sous_rampe(v)
         impose = lambda e: lambda u: (R.z(B.s(c, u)) - d, e, min(e, d - SOUS))
+        if noyau:                                                    # elle tourne autour du noyau : libre entre les deux rampes
+            impose = lambda e: lambda u: None if [1 for a, b in noyau.bouts if a < u < b] else (R.au(u) - d, e, min(e, d - SOUS))
     plats = [(0.0, X[0]), (nez[-1][0], fin)]
     raide = max([h / max(0.02, nez[i + 1][0] - nez[i][0]) for i in (0, len(nez) - 2)] or [0.0]) if len(nez) > 1 else 0.0
     bout = min(BOUT, 0.05 / max(raide, 0.1))                         # au collet, 8 cm de niveau feraient monter la main courante au-dessus de la rampe
-    faire = lambda f: el.tendre(el.couloir(nez, fin, g, h, bas, haut, palier, cible, plats, f, 0.0 if m == GC else bout))
+    faire = lambda f, niveau=(), helice=(): el.tendre(el.couloir(nez, fin, g, h, bas, haut, palier, cible, plats, f, 0.0 if m == GC else bout, niveau, helice))
+    ks = [k for k in ks if k < len(nez) - 1]
+    if ks and not noyau:
+        return er.choisir(lambda niveau, helice: faire(None, niveau, helice), ks, v.get("retour"), er.arcs_de(ks, X, arcs))
+    if noyau:
+        vrai, faire = faire, lambda f: vrai(f, (), ks)
+    forme = er.NOYAU if noyau else er.HELICE if arcs else None
     L = faire(impose(HAUT - BAS) if impose else None)                # la même hauteur visée, seulement tenue sous le dessus de la rampe
     for e in ((PARALLELE, 2 * PARALLELE) if impose else ()):         # le parallèle le plus serré qui ne coûte pas plus d'un angle
         K = faire(impose(e))
         if not K.secours and len(K.sommets) <= len(L.sommets) + 1 and not K.depasse:
-            return K
-    return L
+            return K, forme
+    return L, forme
 
 
 def _barreaux(v, res, T, en):
@@ -621,6 +702,41 @@ def fourchettes(v, res):
             n = [len(x.p) - (0 if x is R else 2) for x in (R, (T or {}).get("ruban")) if x][:1]      # sans les bouts de niveau d'une main courante
             out.append("%s : %s%s" % (_majuscule(_NOM[cote]), ", ".join(t), "" if not n else " (une seule pente)" if n[0] == 1 else ""))
     return out
+
+
+def tourne(v):
+    """Vrai si le réglage du retournement a un effet : une ligne tendue, côté jour, dans un escalier qui peut tourner."""
+    if not ec.tendue(v) or v.get("forme") in (ep.DROIT, ep.PALIER, ep.PERRON):
+        return False
+    return v.get("rampe", ec.AUCUN) != ec.AUCUN and v.get("structure") != ec.LIMONS or (v.get("mc_jour") or AUCUNE) != AUCUNE
+
+
+def retournement(v, res):
+    """[phrase] : ce qui est dessiné au retournement, et pourquoi quand ce n'est pas ce qui est demandé."""
+    c = _cote_c(v, res, JOUR)
+    K, R = _contour(v, res, c)
+    if not K:
+        return []
+    T = None if R else trace(v, res, JOUR)
+    forme = R.forme if R else (T or {}).get("retour")
+    if not forme or not R and not T:
+        return []
+    demande, t = v.get("retour"), K.tours[0]
+    x = "Retournement %s" % (er.NOM[forme] if forme != er.NOYAU else "sur un noyau")
+    d = max([ep._dist(a, b) for mc in res["marches"] if mc["type"] == "palier" for a, b in zip(mc[c][1:], mc[c][2:])] or [0.0]) if v.get("forme") == ep.DEMI else \
+        max([ep._longueur(mc[c]) for mc in res["marches"] if mc["type"] == "palier"] or [0.0]) if v.get("forme") == ep.QUART else 0.0
+    if d > 0.004:
+        x += ", seconde volée décalée de %s" % ep._cm(round(d, 3))
+    if R and er.etroit(t) and forme == er.PLAT:
+        x += ", un seul mur plein : le jour de %s est trop étroit pour deux" % ep._cm(t["jour"])
+    if demande in (er.PLAT, er.HELICE, er.NOYAU) and demande != forme:
+        if demande == er.PLAT:
+            x += " : à plat, la ligne sortirait de sa fourchette de hauteur"
+        elif demande == er.HELICE:
+            x += " : en hélice, la rampe se tordrait, il faut %s de jour" % ep._cm(er.JOUR_HELICE)
+        else:
+            x += " : un noyau demande une rampe maçonnée"
+    return [x + "."]
 
 
 def _a(T, H, tendu):

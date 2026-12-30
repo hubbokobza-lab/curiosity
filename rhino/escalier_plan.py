@@ -128,25 +128,30 @@ def calcul(v):
 
     m = volee((0.0, 0.0), (1.0, 0.0), avant, 1, W, g)
     x1 = avant * g
+    decale = 0.0
+    if forme in (QUART, DEMI) and v.get("retour"):
+        import escalier_retour as er
+        decale = er.decalage(v, h, g, max(v.get("jour", 0.1), 0.0) if forme == DEMI else None)
     i = avant + 1   # niveau du palier ou de la première balancée
     if forme == PALIER:
         P = long_palier(v)
         m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1 + P, 0.0), (x1 + P, -W)))
         m += volee((x1 + P, 0.0), (1.0, 0.0), apres, i + 1, W, g)
     elif forme == QUART:
-        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, 0.0), (x1 + W, 0.0),
-                         [(x1, 0.0)], [(x1, -W), (x1 + W, -W), (x1 + W, 0.0)]))
-        m += volee((x1, 0.0), (0.0, 1.0), apres, i + 1, W, g)
+        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, decale), (x1 + W, decale),
+                         [(x1, 0.0)] + ([(x1, decale)] if decale else []), [(x1, -W), (x1 + W, -W), (x1 + W, decale)]))
+        m += volee((x1, decale), (0.0, 1.0), apres, i + 1, W, g)
     elif forme == QUART_BALANCE:
         m = (_quart_balance(avant, n - 1, W, g, limite_au_mur(v, W)) if v.get("trace_quart") == BALANCE else None) or \
             m + balancees((x1, 0.0), W, nb_bal, i) + volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
     elif forme == DEMI:
         P = long_palier(v)
         j = max(v.get("jour", 0.1), 0.0)
-        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, j), (x1, j + W),
-                         [(x1, 0.0), (x1, j)],
-                         [(x1, -W), (x1 + P, -W), (x1 + P, j + W), (x1, j + W)]))
-        m += volee((x1, j), (-1.0, 0.0), apres, i + 1, W, g)
+        x2 = x1 - decale                # la seconde volée part plus loin : les deux lignes de rampe se rejoignent à la même hauteur
+        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x2, j), (x2, j + W),
+                         [(x1, 0.0), (x1, j)] + ([(x2, j)] if decale else []),
+                         [(x1, -W), (x1 + P, -W), (x1 + P, j + W), (x2, j + W)]))
+        m += volee((x2, j), (-1.0, 0.0), apres, i + 1, W, g)
     if m:
         arrivee = (m[-1]["ar_g"], m[-1]["ar_d"])
     else:

@@ -18,6 +18,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import escalier_ligne as el
 import escalier_plan as ep
+import escalier_retour as er
 
 BETON, LIMONS = "beton", "limons"
 CREMAILLERE, PIERRE, MASSIF = "cremaillere", "pierre", "massif"
@@ -64,7 +65,7 @@ DEFAUTS = dict(
     ep_voute=0.10, fleche_mur=0.10, fleche_angle=0.25, fleche_berceau=0.6, retrait_voute=0.02, enduit=PLATRE, ep_enduit=0.015, cote_jour="auto",
     limon=AUCUN, l_limon=0.12, retombee=0.0,
     rampe=AUCUN, ep_rampe=0.15, h_rampe=0.90, chaperon=RAMPANT, pilier=1, echiffre=0, montees="une",
-    debord=0.0, forme_debord=SUIVI, ligne_gc=NEZ)      # un escalier posé avant le réglage garde sa ligne
+    debord=0.0, forme_debord=SUIVI, ligne_gc=NEZ, retour=er.ANCIEN, decalage=0.0)      # un escalier posé avant ces réglages garde sa ligne et son tournant
 
 
 def _lerp(a, b, t):
@@ -175,6 +176,7 @@ class Bande(object):
 
     def __init__(self, r, retrait=None, pivot=0.0, paliers=False, bords=None):
         self.bords, self.pas, self.base, self.juge = bords or {}, PAS, None, None
+        self.tours = {}                               # {côté : escalier_retour.Contour}, là où la rampe suit des arcs
         self.m, self.h, self.g = r["marches"], r["h"], r["giron"]
         self.N = len(self.m)
         self.cotes = {}
@@ -603,6 +605,12 @@ def portion(B, de, a, haut, bas, tr=None, n=6, sol=True, fondre=False):
                     durs.update(round((q - x0) / (x1 - x0), 7) for q in (k, k + 1))
             if B.pas != PAS and 0 < k < B.N and B.angle_au_nez(c, k):
                 durs.add(round((k - x0) / (x1 - x0), 7))
+    for c, C in (B.base or B).tours.items():               # début et fin des arcs du retournement
+        x0, x1 = (de[0], a[0]) if c == "gauche" else (de[1], a[1])
+        for u in C.ruptures:
+            if x0 < u < x1:
+                K.append((u - x0) / (x1 - x0))
+                durs.add(round(K[-1], 7))
     if sol:
         for w in (0.0, 1.0):
             t = _racine(lambda t: bas(ug(t), ud(t), w), 0.0, 1.0)
@@ -1142,6 +1150,13 @@ def _oblique(B, c, u):
 
 def _bandeau(B, c, e0, e1):
     """Place, le long du côté c, d'une bande comprise entre les distances e0 et e1 au bord (vers les marches)."""
+    C = B.tours.get(c)
+    if C:
+        def coupe(a, b, g, d):                                # d'équerre au tracé, au rang où la ligne de la marche en atteint la face
+            s = C.rang(B, c, g if c == "gauche" else d)[1]
+            p, q = C.point(s, e0, C.large), C.point(s, e1, C.large)
+            return (p, q) if c == "gauche" else (q, p)
+        return coupe
     def tr(a, b, g, d):
         if B.pas != PAS and abs(g - d) > 1e-9:                # rang en biais : on mesure le long du rang droit du côté c
             g = d = g if c == "gauche" else d
@@ -1178,21 +1193,30 @@ class SousFace(object):
         self.base = Bande(r, None, COLLET_PLEIN, True)
         self.base.pas = PAS_FIN
         self.large = dict([(c, v["l_limon"]) for c in limons] + [(c, v["ep_rampe"]) for c in rampes])
+        for c in self.pris:
+            if c == jour:
+                poser_tour(self.base, r, v, self.large[c])
         pierre = s == PIERRE and v["sous_face"] != DELARDEE           # blocs cachés derrière la rampe : ils y prennent appui
         self.bande = self.reduite(PRISE_LIMON if pierre else CONTACT, dict((c, x) for c, x in retrait.items() if c not in self.pris),
                                   COLLET_VOUTE if s in VOUTES else COLLET_PLEIN)
         self.pleine = Dessous(self.base)
-        T = [_bandeau(self.base, c, 0.0, self.large[c]) for c in self.pris]
+        T = [_bandeau(self.base, c, self.creux(c), self.large[c]) for c in self.pris]
         self.base.juge = lambda g, d: ([x for q in self.base.rang(g, d) for x in q] + [x for tr in T for q in tr(*(self.base.rang(g, d) + (g, d))) for x in q]
                                        + [self.pleine.z(g, d, w, 0.0, 0.15) for w in (0.0, 1.0)])
         self.D = Vue(self.pleine, self.bande)
         self._zones, self._lignes = None, {}
+
+    def creux(self, c):
+        """Où commence la rampe, depuis le bord du jour : au bord, ou au milieu d'un jour trop étroit (un seul mur pour deux volées)."""
+        return self.base.tours[c].creux if c in self.base.tours else 0.0
 
     def reduite(self, prise, retrait=None, pivot=COLLET_PLEIN):
         """La bande de l'escalier, qui entre de prise dans les rampes et les limons."""
         B = self.base
 
         def bord(c):
+            if c in B.tours:
+                return lambda u: B.tours[c].rang(B, c, u)[0] - prise
             return lambda u: B.recul(c, u) + self.large[c] * _travers(B, c, u) - prise
         R = Bande(self.r, retrait, pivot, True, dict((c, bord(c)) for c in self.pris))
         R.pas, R.base = PAS_FIN, B
@@ -1222,7 +1246,20 @@ class SousFace(object):
 
     def travers(self, c):
         """Place, en travers de l'escalier, d'un point de la rampe ou du limon du côté c, au rang u (w de 0 à 1 dans son épaisseur)."""
-        tr, lu, B = _bandeau(self.base, c, 0.0, self.large[c]), {}, self.bande
+        tr, lu, B = _bandeau(self.base, c, self.creux(c), self.large[c]), {}, self.bande
+        C = self.base.tours.get(c)
+        if C:
+            def lieu(u, w):                                # la marche qui passe sous ce point n'est pas toujours celle du rang : la coupe est d'équerre
+                x = lu.get((u, w))
+                if x is None:
+                    p = _entre(*(tr(None, None, u, u) + (w,)))
+                    face = w == (1.0 if c == "gauche" else 0.0)
+                    y = u if face else C.rang_du_point(self.base, c, p, u)
+                    x = lu[(u, w)] = (y, _places(B.rang(y, y), (p, p))[0])
+                    if self.s == BERCEAU:
+                        x = lu[(u, w)] = (y, min(x[1], 0.0) if c == "gauche" else max(x[1], 1.0))
+                return x
+            return lieu
 
         def place(u, w):
             x = lu.get(u)
@@ -1231,7 +1268,7 @@ class SousFace(object):
                 if self.s == BERCEAU:                  # la voûte part d'aplomb : la rampe se lit à sa naissance, pas 5 mm plus loin, déjà 3 cm plus haut
                     x = [min(q, 0.0) if c == "gauche" else max(q, 1.0) for q in x]
                 lu[u] = x
-            return _lerp(x[0], x[1], w)
+            return u, _lerp(x[0], x[1], w)
         return place
 
     def ligne(self, c):
@@ -1244,7 +1281,7 @@ class SousFace(object):
             n = max(2, int(math.ceil(16 * (a[i] - de[i]))))
             for j in range(n + 1):
                 u = _lerp(de[i], a[i], float(j) / n)
-                z = min(f(u, u, place(u, w)) for w in (0.0, 0.5, 1.0))
+                z = min(f(x, x, y) for w in (0.0, 0.5, 1.0) for x, y in (place(u, w),) for x in (min(max(x, de[i]), a[i]),))
                 if z > 1e-6:
                     P.append((self.base.s(c, u), z))
         H = []
@@ -1276,15 +1313,16 @@ class SousFace(object):
             return [((0.0, 0.0), (N, N), lambda g, d, w: L[0] * B.s(c, (g, d)[i]) + L[1] - debord)]
         place, i = self.travers(c), 0 if c == "gauche" else 1
 
-        def lue(f):
+        def lue(f, u0, u1):
             def bas(g, d, w):
-                u = (g, d)[i]
-                return f(u, u, place(u, w)) - debord
+                u, y = place((g, d)[i], w)
+                u = min(max(u, u0), u1)
+                return f(u, u, y) - debord
             return bas
-        return [(de, a, lue(f)) for de, a, f in self.zones(c)]
+        return [(de, a, lue(f, de[i], a[i])) for de, a, f in self.zones(c)]
 
 
-def _par_zones(B, c, zones, haut, tr, de=None, a=None):
+def _par_zones(B, c, zones, haut, tr, de=None, a=None, fondre=None):
     """Tronçons d'une rampe ou d'un limon, entre les rangs de et a de son côté, coupés aux limites des zones de son dessous."""
     i, T = (0 if c == "gauche" else 1), []
     for z0, z1, bas in zones:
@@ -1293,7 +1331,7 @@ def _par_zones(B, c, zones, haut, tr, de=None, a=None):
         if u1 - u0 < 1e-6:
             continue
         f = lambda u: tuple(_lerp(z0[j], z1[j], (u - x) / (y - x)) for j in (0, 1))
-        T += portion(B, f(u0), f(u1), haut, bas, tr, fondre=de is None)
+        T += portion(B, f(u0), f(u1), haut, bas, tr, fondre=de is None if fondre is None else fondre)
     return T
 
 
@@ -1303,7 +1341,7 @@ def limon(F, v, c):
     Z, l = Courbe(B, c, "nez"), 0.03
     haut = lambda g, d, w: Z.z(B.s(c, g if c == "gauche" else d)) + v["d_limon"]
     zones = F.bas(c, v["retombee"])
-    tr = _bandeau(B, c, 0.0, v["l_limon"])
+    tr = _bandeau(B, c, F.creux(c), v["l_limon"])
     p = Z.pente(0.0)
     T = [_pied_bandeau(B, tr, lambda t, w: max(0.0, zones[0][2](0, 0, w)), lambda t, w: haut(0, 0, w) - p * l * (1 - t), l)]
     return [corps("appui", T + _par_zones(B, c, zones, haut, tr))]
@@ -1334,7 +1372,12 @@ def ligne_rampe(r, v, c, B=None):
     Hauteur minimale : celle du réglage au-dessus des nez, 1 m sur un palier. Aucun texte ne donne de maximum pour un mur plein : le
     couloir a la largeur de celui de la main courante (80 cm à 1 m), qui lui reste parallèle."""
     import escalier_mains as em
-    B = B or Bande(r, None, COLLET_PLEIN, True)
+    if B is None:
+        B = Bande(r, None, COLLET_PLEIN, True)
+        if c == cote_jour(r, v):
+            poser_tour(B, r, v, v.get("ep_rampe", 0.15))
+    if B.tours.get(c) and B.tours[c].ligne:
+        return B.tours[c].ligne, B
     H, N, A = v.get("h_rampe", 0.90), B.N, B.abscisses[c]
     nez = [(A[k][0][1], (k + 1) * B.h, B.m[k]["type"] == "palier") for k in range(N)] + [(A[-1][-1][1], (N + 1) * B.h, False)]
     if nez[-2][2]:                                                       # palier d'arrivée : de niveau jusqu'au bout
@@ -1343,7 +1386,166 @@ def ligne_rampe(r, v, c, B=None):
     cible = max(H, em.regl(v, "h_mc") + sous_rampe(v)) if em.mode(v, r, cote) != em.AUCUNE else H
     if [1 for a, b in zip(nez, nez[1:]) if a[2] and b[0] - a[0] > 0.02]:
         cible = max(cible, sur_palier(H))
+    if B.tours.get(c):
+        B.tours[c].ligne = _ligne_tour(r, v, c, B, H, min(cible, H + MAIN_HAUT - MAIN_BAS), em.axe_rampe(v, r, cote))
+        return B.tours[c].ligne, B
     return el.tendre(el.couloir(nez, A[-1][-1][1], B.g, B.h, H, H + MAIN_HAUT - MAIN_BAS, sur_palier(H), min(cible, H + MAIN_HAUT - MAIN_BAS))), B
+
+
+def tourne(r, v):
+    """Vrai si le retournement côté jour est dessiné par escalier_retour."""
+    return v.get("retour", er.ANCIEN) != er.ANCIEN and tendue(v) and not r.get("perron") and not r.get("fut")
+
+
+def poser_tour(B, r, v, large):
+    """Donne à la bande le tracé que suivent la rampe ou le limon du côté jour, s'il a des angles."""
+    c = cote_jour(r, v)
+    if not tourne(r, v) or (v.get("rampe", AUCUN) != AUCUN and v.get("chaperon") == REDANS):
+        return
+    P = er.cotes(r["marches"], c)
+    pleine = v.get("rampe", AUCUN) != AUCUN
+    for net in (False, True):                                # contre un noyau, les murs d'un angle vont jusqu'à l'angle
+        C = er.Contour(P, 1 if c == "gauche" else -1, large, net) if len(P) > 1 else None
+        if not C or not C.tours:
+            return
+        E = [t["jour"] for t in C.tours if er.etroit(t)] if pleine else []
+        C.creux, C.ligne, C.forme = (-min(E) / 2.0 if E else 0.0), None, None
+        B.tours[c] = C
+        C.bouts = [[C.rang_de(B, c, s) for s in C.arcs(t, large)] for t in C.tours]
+        C.ruptures = sorted(set(round(u, 9) for x in C.bouts for u in x))
+        if not pleine or ligne_rampe(r, v, c, B)[0].forme != er.NOYAU or all(t["demi"] for t in C.tours):
+            return
+
+
+class LigneTour(object):
+    """Dessus d'une rampe qui tourne : une ligne, ou une par volée quand un noyau les sépare. s : abscisse sur la ligne où l'on marche, à la
+    distance e du jour (l'axe de la main courante, sinon la face de la rampe). au(u) : hauteur au rang u, la même dans toute l'épaisseur."""
+
+    def __init__(self, C, B, c, e, L, coupes, forme, nez):
+        self.C, self.B, self.c, self.e, self.L, self.coupes, self.forme = C, B, c, e, L, coupes, forme
+        self.p = [p for l, _s in L for p in l.p]
+        self.nez, self.secours = nez, any(l.secours for l, _s in L)
+        self.hauteurs = [x for l, _s in L for x in l.hauteurs]
+        D = [(l.depasse[0], l.depasse[1] + k) for (l, _s), k in zip(L, [0] + [q[2] for q in coupes]) if l.depasse]
+        self.depasse = max(D) if D else None
+
+    def _l(self, s):
+        i = sum(1 for q in self.coupes if s > q[3])
+        return self.L[i]
+
+    def z(self, s):
+        l, d = self._l(s)
+        return l.z(s - d)
+
+    def pente(self, s):
+        l, d = self._l(s)
+        return l.pente(s - d)
+
+    def abscisse(self, u):
+        return self.C.change(self.C.rang(self.B, self.c, u)[1], self.C.large, self.e)
+
+    def au(self, u):
+        return self.z(self.abscisse(u))
+
+    @property
+    def sommets(self):
+        return [(s + d, z, x) for l, d in self.L for s, z, x in l.sommets]
+
+    def points(self):
+        return sorted(s + d for l, d in self.L for s in l.points())
+
+
+def nez_tour(r, C, B, c, e):
+    """[(abscisse à la distance e, hauteur, est un palier)] de chaque nez, plancher d'arrivée compris."""
+    o, out = autre(c), []
+    for k in range(B.N + 1):
+        x = C.croise(B.bord(c, float(k)), B.bord(o, float(k)), e)
+        s = x[1] if x else C.change(C.rang(B, c, float(k))[1], C.large, e)
+        out.append((max(s, out[-1][0]) if out else s, (k + 1) * B.h, k < B.N and B.m[k]["type"] == "palier"))
+    return out
+
+
+def _ligne_tour(r, v, c, B, H, cible, e):
+    C, mode = B.tours[c], v["retour"]
+    nez, fin = nez_tour(r, C, B, c, e), C.cumul(e)[-1]
+    if nez[-2][2]:
+        nez.pop()
+    haut, palier, arcs = H + MAIN_HAUT - MAIN_BAS, sur_palier(H), [C.arcs(t, e) for t in C.tours]
+    ks = [k for k in er.paliers_tournants(B.m, [x[0] for x in nez] + [fin], arcs) if k < len(nez) - 1]
+    faire = lambda niveau, helice: el.tendre(el.couloir(nez, fin, B.g, B.h, H, haut, palier, cible, niveau=niveau, helice=helice))
+    if mode != er.NOYAU:
+        tordu = [t for t in C.tours if er.vrille(t)]
+        L, forme = er.choisir(faire, ks, mode, er.arcs_de(ks, [x[0] for x in nez], arcs), not tordu)
+        if forme == er.PLAT or not (tordu or (mode == er.AUTO and not er.bonne(L))):
+            C.forme = forme
+            return LigneTour(C, B, c, e, [(L, 0.0)], [], forme, nez)
+    C.forme, L, coupes, reste, k0 = er.NOYAU, [], [], nez, 0
+    for a, b in arcs:                                                    # une ligne par volée, chacune sur ses propres nez
+        I = [i for i, x in enumerate(nez) if a - 0.02 <= x[0] <= b + 0.02 and i >= k0]
+        i, j = (I[0], I[-1]) if I else (max([0] + [q for q, x in enumerate(nez) if x[0] < a]),) * 2
+        L.append((nez[k0:i + 1], nez[i][0]))
+        coupes.append((a, b, j, (a + b) / 2.0))
+        k0 = j
+    L.append((nez[k0:], fin))
+    out = []
+    for i, (n, f) in enumerate(L):
+        d = n[0][0] if i else 0.0
+        n = [(s - d, z, p and not (i < len(L) - 1 and q == len(n) - 1)) for q, (s, z, p) in enumerate(n)]
+        out.append((el.tendre(el.couloir(n, max(f - d, n[-1][0]), B.g, B.h, H, haut, palier, min(cible, haut))), d))
+    return LigneTour(C, B, c, e, out, coupes, er.NOYAU, nez)
+
+
+def _rampe_tour(F, v, c, zones):
+    """La rampe côté jour quand elle tourne : d'un seul tenant autour du jour ; ou un mur par volée, et entre eux le nez arrondi qui ferme un
+    jour trop étroit, ou le noyau où ils viennent mourir. (volumes, hauteur au départ)."""
+    B, C, hc, ep_, deb = F.base, F.base.tours[c], 0.06, v["ep_rampe"], 0.03
+    Z = ligne_rampe(F.r, v, c, B)[0]
+    e0, i, l = C.creux, 0 if c == "gauche" else 1, 0.03
+    tr, trc = _bandeau(B, c, e0, ep_), _bandeau(B, c, e0 if e0 or [t for t in C.tours if er.etroit(t)] else -deb, ep_ + deb)
+    lu = {}
+
+    def zc(g, d, w):
+        u = (g, d)[i]
+        if u not in lu:
+            lu[u] = Z.au(u)
+        return lu[u]
+    dv, nv, f = (3, 5, lambda w: hc * (0.6 * (2 * w - 1) ** 2)) if v["chaperon"] == ARRONDI else (1, 2, lambda w: 0.0)
+    haut, bas = lambda g, d, w: zc(g, d, w) - f(w), lambda g, d, w: zc(g, d, w) - hc
+    pleins = [(x, t) for x, t in zip(C.bouts, C.tours) if C.forme == er.NOYAU or er.etroit(t)]
+    U, out = [0.0] + [u for x, _t in pleins for u in x] + [float(B.N)], []
+    for k in range(0, len(U), 2):
+        a, b = U[k], U[k + 1]
+        if b - a < 1e-6:
+            continue
+        out.append(corps("appui", _par_zones(B, c, zones, bas, tr, a, b, True)))
+        p = Z.pente(0.0)
+        T = [] if v["pilier"] or k else [_pied_bandeau(B, trc, lambda t, w: bas(0, 0, w) - p * l * (1 - t), lambda t, w: haut(0, 0, w) - p * l * (1 - t), l)]
+        out.append(corps("chaperon", T + portion(B, (a, a), (b, b), haut, bas, trc, sol=False, fondre=True), dv, nv))
+    for (a, b), t in pleins:
+        noyau = C.forme == er.NOYAU
+        z = max(zc(a, a, 0), zc(b, b, 0)) + (0.10 if noyau else 0.0)
+        z0 = 0.0 if noyau or au_sol(v) else max(0.0, min(q(u, u, w) for j in range(13) for u in (_lerp(a, b, j / 12.0),) for x, y, q in zones
+                                                         if x[i] - 1e-9 <= u <= y[i] + 1e-9 for w in (0.0, 0.5, 1.0)))
+        P = pilier_tour(C, t, ep_)
+        Q = pilier_tour(C, t, ep_ + deb, deb if noyau else 0.0)
+        out.append({"role": "appui", "prisme": P, "z0": z0, "z1": z - hc})
+        out.append({"role": "chaperon", "prisme": Q, "z0": z - hc, "z1": z})
+    return out
+
+
+def pilier_tour(C, t, R, recul=0.0):
+    """Contour, dans le sens direct, du plein d'un retournement : un demi-disque entre deux volées, un disque dans un angle."""
+    x = C.pieces[t["i"]]
+    r = x[4] + R + 0.03                                       # les murs y entrent un peu
+    if not t["demi"]:
+        return [_plus(x[1], (math.cos(k * math.pi / 16), math.sin(k * math.pi / 16)), r) for k in range(32)]
+    a, b = C.arcs(t, R)
+    P = [C.point(a + (b - a) * k / 24.0, R) for k in range(25)]
+    if recul:
+        d = _vers(_entre(P[0], P[-1], 0.5), P[12])
+        P = [_plus(P[0], d, -recul)] + P + [_plus(P[-1], d, -recul)]
+    A = sum(P[k - 1][0] * P[k][1] - P[k][0] * P[k - 1][1] for k in range(len(P)))
+    return P if A > 0 else P[::-1]
 
 
 def rampe(F, v, c):
@@ -1359,7 +1561,9 @@ def rampe(F, v, c):
     tr, trc = _bandeau(B, c, 0.0, ep_), _bandeau(B, c, -deb, ep_ + deb)
     zones = [((0.0, 0.0), (B.N, B.N), AU_SOL)] if au_sol(v) else F.bas(c, v["debord"], v["forme_debord"])
     out, l = [], 0.03
-    if forme == REDANS:
+    if B.tours.get(c):
+        out = _rampe_tour(F, v, c, zones)
+    elif forme == REDANS:
         T = []
         for k in range(B.N):
             z = (k + 1) * h + H + (0.10 if B.m[k]["type"] == "palier" else 0.0)
