@@ -349,6 +349,9 @@ def autour():
             aires = [C.aire(p["contour"]) for p in w["pieces"] if p["role"] == "dormant"]
             if abs(sum(aires) - C.aire(w["contour"])) > 2e-4:
                 f.append(u"%s : fenêtre, imposte et allège se chevauchent ou laissent un vide de %.1f cm2" % (nom_, 1e4 * (sum(aires) - C.aire(w["contour"]))))
+            vides = B.panneaux(M.contour(reg), reg["cadre"], reg["imposte"], reg["allege_vitree"])[1]
+            if any(C.dedans(p, C.points(v)) for L in vides.values() for v in L for p in C.points(M.contour(reg))):
+                f.append(u"%s : la fenêtre perce le vitrage de l'imposte ou de l'allège" % nom_)
             if [p for p in r["pieces"] if p.get("matiere") == "mat_cadre" and not p.get("axe")]:
                 f.append(u"%s : bois sans fil" % nom_)
             if not guide and nom != u"contour à creux":          # largeur au nu du mur, de chaque côté
@@ -395,9 +398,9 @@ def lancer_rhino():
     for nom, b in COURBES:
         for guide, chassis, retourne in (("", "plane", False), ("arc 6", "plane", True), ("arc -6", "plane", False), ("arc 6", "suit", False)):
             v = {"encadrement": "ext"} if guide == "arc -6" else {}
-            E.append({"nom": u"%s, mur %s, %s, tout à la fois" % (nom, guide or "droit", chassis), "sens": True, "reglages": _tout(nom, b, guide=guide, chassis=chassis, retourne=retourne, **v)})
+            E.append({"nom": u"%s, mur %s, %s, tout à la fois" % (nom, guide or "droit", chassis), "reglages": _tout(nom, b, guide=guide, chassis=chassis, retourne=retourne, **v)})
     # trou évasé d'un mur droit : ses dimensions exactes, un tronc de pyramide de chaque côté du châssis
-    E.append({"nom": u"trou évasé", "sens": True, "reglages": dict(AUTOUR, l=1.2, h=1.4, appui_plat=False)})
+    E.append({"nom": u"trou évasé", "reglages": dict(AUTOUR, l=1.2, h=1.4, appui_plat=False)})
     R = [{"forme": forme, "taille": M.TAILLES[forme], "mur": 0.25, "rayon": r} for forme in ("rectangle", "goutte", "rond", "cintre") for r in (0, 6, -6)]
     d, L = tempfile.mkdtemp(), []
     for i in range(4):
@@ -430,8 +433,8 @@ def relever(L):
                 f.append(u"%s : %d pièces sur %d, ouvertes : %s" % (q["nom"], len(q["pieces"]), q["attendues"], ouverts))
             if q["trou"] != [True]:
                 f.append(u"%s : volume de la baie ouvert ou absent" % q["nom"])
-            if [p_ for p_ in q["pieces"] if p_["envers"] and p_["role"] in ("paroi", "encadrement")]:
-                f.append(u"%s : parois ou encadrement à l'envers" % q["nom"])
+            if [p_ for p_ in q["pieces"] if p_["envers"]]:
+                f.append(u"%s : pièces à l'envers : %s" % (q["nom"], sorted(set(p_["role"] for p_ in q["pieces"] if p_["envers"]))))
             if q["axes"] != [True, 0]:
                 f.append(u"%s : pièces de bois sans fil %s" % (q["nom"], q["axes"]))
             if q["nom"] == u"trou évasé":

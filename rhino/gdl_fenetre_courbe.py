@@ -75,6 +75,24 @@ def ligne(boucle, y):
     return out
 
 
+def _normale(b, i):
+    f = b.Faces[i]
+    return f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)      # NormalAt tient déjà compte de OrientationIsReversed
+
+
+def dehors(b, axe):
+    """Le volume, ses faces tournées vers le dehors : la plus avancée le long de l'axe regarde de ce côté. SolidOrientation se trompe sur une pièce
+    mince et courbe, et n'est pas relue après une déformation."""
+    L = []
+    for i in range(b.Faces.Count):
+        f, c = b.Faces[i], getattr(_normale(b, i), axe)
+        if abs(c) > 0.7:
+            L.append((getattr(f.PointAt(f.Domain(0).Mid, f.Domain(1).Mid), axe), c))
+    if L and max(L)[1] < 0:
+        b.Flip()
+    return b
+
+
 def solide(boucle, trous, ya, yb):
     """Volume fermé entre y = ya et y = yb, une face par côté du contour, sans facette."""
     e = rg.Extrusion.Create(ligne(boucle, ya), abs(yb - ya), True)
@@ -89,9 +107,7 @@ def solide(boucle, trous, ya, yb):
         if not e.AddInnerProfile(c):
             return None
     b = e.ToBrep(True)
-    if b is not None and b.SolidOrientation == rg.BrepSolidOrientation.Inward:
-        b.Flip()
-    return b
+    return b if b is None else dehors(b, "Y")
 
 
 def cintrer(b, guide, y0, demi):
@@ -111,7 +127,24 @@ def cintrer(b, guide, y0, demi):
             c.Knots[i] = u
     m = rg.Morphs.FlowSpaceMorph(base, c, False)
     m.Tolerance, m.PreserveStructure = 1e-4, False
-    return b if m.Morph(b) else None
+    i = max(range(b.Faces.Count), key=lambda i: abs(_normale(b, i).Y))      # une des deux grandes faces, vers la rue ou la pièce
+    s, plat, c = _normale(b, i).Y > 0, b, None
+    # Rhino retourne, en l'ajoutant au dessin, un volume qu'il croit à l'envers ; il se trompe sur les croissants d'une imposte, selon le côté
+    # par où il les regarde. Il garde sa première réponse : on la lui demande au besoin sur la pièce tournée, puis on la remet en place.
+    for angle in (0.0, math.pi / 2, math.pi):
+        c = plat.DuplicateBrep()
+        if not m.Morph(c):
+            return None
+        if (_normale(c, i).Y > 0) != s:
+            c.Flip()                           # retourné par l'enroulement
+        if angle:
+            c.Transform(rg.Transform.Rotation(angle, rg.Vector3d.ZAxis, rg.Point3d.Origin))
+        juste = c.SolidOrientation == rg.BrepSolidOrientation.Outward
+        if angle:
+            c.Transform(rg.Transform.Rotation(-angle, rg.Vector3d.ZAxis, rg.Point3d.Origin))
+        if juste:
+            break
+    return c
 
 
 def couleur(c, reg):
@@ -274,9 +307,7 @@ def pieces(reg, axes=None):
             if b is None or not b.Transform(t):
                 rates += 1
                 continue
-            if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
-                b.Flip()
-            out.append((b, teinte("bavette", reg), "bavette"))
+            out.append((dehors(b, "Z"), teinte("bavette", reg), "bavette"))
             axes.append(None)
     if rates:
         print("Curiosity : fenêtre incomplète, %d pièce(s) non dessinée(s)." % rates)

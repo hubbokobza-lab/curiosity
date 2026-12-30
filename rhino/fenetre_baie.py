@@ -125,6 +125,34 @@ def etendre(b, imposte, allege):
     return C.orienter(b), P
 
 
+def _entre_joues(p, xa, xb, haut):
+    """Le panneau p (trois segments, puis le dessus de la fenêtre de gauche à droite) resserré entre deux verticales et sous une horizontale."""
+    D = p[3:]
+    def premier(L, x, s):                             # rang du côté et paramètre où L passe x, dans le sens s
+        for i, c in enumerate(L):
+            for k in range(len(c.pts) - 1):
+                u, v = s * (c.pts[k][0] - x), s * (c.pts[k + 1][0] - x)
+                if u < 0 <= v:
+                    a, b = 0.0, 1.0
+                    for _n in range(40):
+                        m = (a + b) / 2
+                        a, b = (m, b) if s * (_lisse(c, k + m)[0][0] - x) < 0 else (a, m)
+                    return i, k + b
+        return None
+    g = premier(D, xa, 1)
+    if g is None:
+        return None
+    D = _couper_cote(D[g[0]], g[1])[-1:] + D[g[0] + 1:]
+    R = [c.inverse() for c in reversed(D)]
+    d = premier(R, xb, -1)
+    if d is None:
+        return None
+    R = _couper_cote(R[d[0]], d[1])[-1:] + R[d[0] + 1:]
+    D = [c.inverse() for c in reversed(R)]
+    G, E = D[0].pts[0], D[-1].pts[-1]
+    return [C.segment(E, (xb, haut)), C.segment((xb, haut), (xa, haut)), C.segment((xa, haut), G)] + D
+
+
 def panneaux(base, e, imposte, allege):
     """(contour hors tout, {nom: [vides du vitrage]}, {nom: panneau}) ; lève Refus. base : contour de la fenêtre seule."""
     T, P = etendre(base, imposte, allege)
@@ -145,6 +173,14 @@ def panneaux(base, e, imposte, allege):
         if cote is not None:
             xa, xb = p[1].pts[0][0], p[3].pts[0][0]
             q = [C.segment(a, b_) for a, b_ in (lambda r: zip(r, r[1:] + r[:1]))([(xb, y1 - e + TRAVERSE), (xa, y1 - e + TRAVERSE), (xa, haut), (xb, haut)])]
+        elif any(C._tourne(u.tan[-1], v.tan[0]) < -20.0 for u, v in zip(p[3:], p[4:])):
+            # une pointe : on part du contour lui-même, sinon le décalage l'arrondirait en deçà et elle percerait la traverse
+            q = _entre_joues(p, x0 + e - TRAVERSE, x1 - e + TRAVERSE, haut - e + TRAVERSE)
+            vides = [f(v) for v in C.decaler(q, TRAVERSE, W.MINI_VERRE) if C.decaler(v, W.PARCLOSE, W.MINI_VERRE)] if q else []
+            if not vides:
+                raise W.Refus(u"%s ne laisse pas de place au vitrage : l'agrandir, ou réduire la largeur du cadre." % quoi)
+            out[nom] = vides
+            continue
         else:
             _t, q, _i = dessus(b, haut - C.boite(b)[3])
             d = q[3:]                                 # le dessus de la fenêtre, rentré ; ses deux bouts rejoignent le bord à l'horizontale

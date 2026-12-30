@@ -61,6 +61,22 @@ def volume(b):
     return v
 
 
+def envers(b, role):
+    """Le volume est-il retourné ? Barres : d'après leur maillage, complet. Le reste (le mailleur saute les faces découpées) : la face la plus
+    haute regarde en haut, ou la plus avancée vers la rue regarde la rue."""
+    if role in ("paroi", "encadrement"):
+        return volume(b) <= 0
+    L = []
+    for i in range(b.Faces.Count):
+        f = b.Faces[i]
+        u, v = f.Domain(0).Mid, f.Domain(1).Mid
+        p, d = f.PointAt(u, v), f.NormalAt(u, v)
+        a, c = (n(p.Z), n(d.Z)) if role == "bavette" else (n(p.Y), n(d.Y))
+        if abs(c) > 0.7:
+            L.append((a, c))           # NormalAt tient déjà compte de OrientationIsReversed
+    return max(L)[1] < 0 if L else False
+
+
 def ecart_cadre(reg):
     """Écart (mm) entre la largeur du cadre et celle demandée, mesuré sur les courbes que Rhino reçoit : chacune est suivie point par
     point, et la distance prise à la corde la plus proche de l'autre (0,002 mm d'erreur au plus). ClosestPoint ne répond pas hors de Rhino."""
@@ -198,7 +214,7 @@ for e in E["fenetres"]:
         P = G.pieces(reg, axes)
         r = G.calcul(reg)
         s["axes"] = [len(axes) == len(P), sum(1 for q, a in zip(P, axes) if a is None and tuple(q[1]) in [m[2] for m in G.FI.BOIS])]
-        s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count, "envers": e.get("sens", False) and volume(q[0]) <= 0} for q in P]
+        s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count, "envers": envers(q[0], q[2])} for q in P]
         s["attendues"] = len(r["pieces"]) + len(r["bavette"]) + len(r["barres"])
         s["cadre"] = ecart_cadre(reg)
         t = G.trou(reg, 1.0, -0.9)
