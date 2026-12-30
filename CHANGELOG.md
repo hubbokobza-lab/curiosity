@@ -8,6 +8,17 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+Vérifié hors de Rhino seulement (fenêtres ouvertes et manipulées par script) ; pas encore vu dans Rhino.
+
+### Moulure
+
+- **Le motif principal se choisit dans la fenêtre, avec les autres.** Quatre lignes de même forme, dans l'ordre : motif principal, motif d'angle, motif de début, motif de fin. Pour chacune, « Choisir un bloc… » propose un bloc du dessin, une géométrie à désigner après OK, ou « Aucun » ; le motif principal propose en plus les douze profils prédéfinis et le profil dessiné. Un bloc choisi comme motif principal est répété le long du tracé, au pas et avec l'ajustement réglés dessous (étirer, espacer, couper). Jusqu'ici le motif principal ne se changeait que par les images du haut de la fenêtre, sous le nom « Forme », et le bloc répété ne pouvait plus être changé une fois la moulure posée.
+- **Début et fin séparés** : un motif différent à chaque bout, ou à un seul. Le motif de fin est posé tel que dessiné, celui de début en miroir.
+- **« Aucun » motif principal** : les motifs d'angle et de bout seuls.
+- Une moulure déjà posée garde son aspect ; son motif de bout devient son motif de début et son motif de fin.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

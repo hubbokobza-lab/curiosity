@@ -124,10 +124,11 @@ def mur_rideau(spec, apercu):
 def moulure(spec, M):
     """Pas de schéma : une échelle et des choix, le profil se voit en volume. Seulement ce qui n'a pas d'effet."""
     def sans_effet(v):
-        repete, clos = v.get("forme") == M.ELEMENT, bool((v.get("trace") or {}).get("ferme"))
+        aucun = v.get("motif") == ""
+        repete, clos = v.get("forme") == M.ELEMENT and not aucun, bool((v.get("trace") or {}).get("ferme"))
         s = set() if repete else set(["pas", "ajustement"])
-        s.update(["motif_bout"] if clos else [])
-        s.update(["retours"] if clos or repete or v.get("motif_bout") else [])
+        s.update(["motif_debut", "motif_fin"] if clos else [])
+        s.update(["retours"] if clos or repete or aucun or v.get("motif_debut") or v.get("motif_fin") else [])
         return s
     return {"sans_effet": sans_effet}
 

@@ -51,7 +51,9 @@ FORMES = [
 ]
 _FORMES = dict(FORMES)
 AJUSTEMENTS = [("etirer", "Étirer pour tomber juste"), ("espacer", "Espacer"), ("couper", "Couper le dernier")]
-ROLES = ("element", "motif_angle", "motif_bout")
+ROLES = ("element", "motif_angle", "motif_debut", "motif_fin")   # principal, angle, début, fin
+MOTIF = "motif"                     # réglage de la fenêtre : le motif principal, choisi comme les trois autres
+GDL_, BLOC_, SELECTION_ = "gdl:", "bloc:", "selection:"      # préfixes de gdl_repartition
 
 
 def formes():
@@ -263,7 +265,8 @@ def _couper(g, x):
 def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
     d = _definition(doc, source)
     if d is None:
-        out.messages.append("Moulure : élément 3D introuvable (bloc « %s »)." % (source or ""))
+        if not (source or "").startswith(SELECTION_):     # à désigner après OK : rien à montrer pour l'instant
+            out.messages.append("Moulure : élément 3D introuvable (bloc « %s »)." % (source or ""))
         return
     pieces, bb = _pieces(doc, d, k)
     if not pieces or not bb.IsValid:
@@ -334,10 +337,13 @@ def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
 # ----------------------------------------------------------------------------
 def moulure(trace, forme="corniche_doucine", echelle=1.0, pas=0.0, ajustement="etirer", motif_angle="",
             motif_bout="", retours=True, inverser=False, profil_libre=None, element="", doc=None, loi=None,
-            ferme=None):
+            ferme=None, motif_debut="", motif_fin="", courant=True):
     """Motif le long du tracé. forme : clé de FORMES, DESSINE (profil_libre = segments de
-    gdl_corniches.decrire_profil) ou ELEMENT (element = "bloc:Nom"). motif_angle, motif_bout : "bloc:Nom"
-    ou "" (onglet aux angles ; retours d'onglet ou coupe droite aux bouts selon retours)."""
+    gdl_corniches.decrire_profil) ou ELEMENT (element = "bloc:Nom"). motif_angle, motif_debut, motif_fin :
+    "bloc:Nom" ou "" (onglet aux angles ; retours d'onglet ou coupe droite aux bouts selon retours).
+    motif_bout : le même bloc au début et à la fin (objets d'avant la 0.5.3). Le motif de fin est posé tel que
+    dessiné, celui de début en miroir. courant=False : pas de motif principal, les motifs d'angle et de bout seuls."""
+    motif_debut, motif_fin = motif_debut or motif_bout, motif_fin or motif_bout
     out = Moulure()
     tr, refus = CO._trace(trace, ferme)
     if tr is None:
@@ -373,9 +379,11 @@ def moulure(trace, forme="corniche_doucine", echelle=1.0, pas=0.0, ajustement="e
     else:
         runs, angles = [tr], []
     entier = len(runs) == 1 and runs[0] is tr
-    avec_bout = bool(motif_bout) and _definition(doc, motif_bout) is not None and not clos
+    avec_debut = bool(motif_debut) and _definition(doc, motif_debut) is not None and not clos
+    avec_fin = bool(motif_fin) and _definition(doc, motif_fin) is not None and not clos
+    avec_bout = avec_debut or avec_fin
 
-    for run in runs:
+    for run in runs if courant else []:
         if forme == ELEMENT:
             _repeter(out, doc, element, run, echelle, float(pas or 0.0), ajustement, sigma, k)
             continue
@@ -395,10 +403,12 @@ def moulure(trace, forme="corniche_doucine", echelle=1.0, pas=0.0, ajustement="e
     ech = rg.Transform.Scale(rg.Point3d.Origin, echelle)
     for p, t_in, t_out in angles:          # motif d'angle : tourné vers la bissectrice
         _poser_bloc(out, doc, motif_angle, rg.Transform.Multiply(_repere(p, t_in + t_out, haut, sigma), ech), k)
-    if avec_bout:                          # motif de bout : tel que dessiné à la fin, en miroir au début
+    if avec_bout:                          # motifs de bout : tel que dessiné à la fin, en miroir au début
         (p0, t0), (p1, t1) = _bouts(tr)
-        _poser_bloc(out, doc, motif_bout, rg.Transform.Multiply(_repere(p1, t1, haut, sigma), ech), k)
-        _poser_bloc(out, doc, motif_bout, rg.Transform.Multiply(_repere(p0, t0, haut, sigma, True), ech), k)
+        if avec_fin:
+            _poser_bloc(out, doc, motif_fin, rg.Transform.Multiply(_repere(p1, t1, haut, sigma), ech), k)
+        if avec_debut:
+            _poser_bloc(out, doc, motif_debut, rg.Transform.Multiply(_repere(p0, t0, haut, sigma, True), ech), k)
     for t in tr["travees"]:
         pts = t["pts"]
         out.longueur += sum(rg.Point3d(*a).DistanceTo(rg.Point3d(*b)) for a, b in zip(pts, pts[1:]))
@@ -411,16 +421,59 @@ def moulure(trace, forme="corniche_doucine", echelle=1.0, pas=0.0, ajustement="e
 _dernier_message = [""]
 
 
+def source_de(values):
+    """Le motif principal tel que la fenêtre le montre, d'après forme et element."""
+    f = values.get("forme") or FORMES[0][0]
+    if f == ELEMENT:
+        return values.get("element") or (SELECTION_ + MOTIF)
+    return GDL_ + f
+
+
+def accorder(values, changed=""):
+    """Tient ensemble le motif principal de la fenêtre (motif) et ce que la moulure enregistre (forme, element).
+    motif : "gdl:<forme>", "bloc:<nom>", "selection:motif" (à désigner après OK) ou "" (aucun motif principal).
+    Un objet d'avant la 0.5.3 n'a pas de motif (il est tiré de sa forme) et un seul motif_bout (il devient début et fin)."""
+    v = dict(values)
+    if v.get("motif_bout"):
+        if not v.get("motif_debut") and not v.get("motif_fin"):
+            v["motif_debut"] = v["motif_fin"] = v["motif_bout"]
+        v["motif_bout"] = ""
+    m = v.get(MOTIF)
+    if changed != MOTIF:
+        choisie = changed == "forme" and not (m == "" and v.get("sans_courant") == v.get("forme"))
+        if choisie or m is None or (m != "" and m != source_de(v)):
+            v[MOTIF] = source_de(v)       # forme choisie en images, par script, ou objet ancien
+        return v
+    v["sans_courant"] = v.get("forme") if m == "" else ""      # « Aucun » : la forme reste en mémoire, sans effet
+    if m.startswith(SELECTION_):
+        v["forme"], v["element"] = ELEMENT, ""
+    elif m[:len(BLOC_)].lower() == BLOC_:
+        v["forme"], v["element"] = ELEMENT, m
+    elif m.startswith(GDL_):
+        v["forme"] = m[len(GDL_):]
+    return v
+
+
+def _vignette(nom):
+    """Bout de moulure droit, pour l'image du motif principal choisi parmi les formes prédéfinies."""
+    if nom not in _FORMES:
+        return []
+    return moulure([[0.0, 0.0, 0.0], [0.25, 0.0, 0.0]], nom, retours=False).geometrie
+
+
 def _tabs(forme):
     from gdl_core import P, avance
     import gdl_fenetre as F
     return [("Moulure", [
         P("forme", "Forme", "choice", forme, options=formes()),
-        P("echelle", "Échelle", "real", 1.0, 0.1, 10.0),
-        P("pas", "Pas de l'élément répété (0 : sa longueur)", "length", 0.0, 0.0, 10.0),
-        P("ajustement", "Ajustement de l'élément répété", "choice", "etirer", options=AJUSTEMENTS),
+        F.choix_bloc(MOTIF, "Motif principal", [(c, lab) for c, lab in formes() if c != ELEMENT], _vignette,
+                     "Aucun (angles et bouts seuls)", source_de({"forme": forme})),
         F.choix_bloc("motif_angle", "Motif d'angle", [], None, "Aucun (coupe d'onglet)", ""),
-        F.choix_bloc("motif_bout", "Motif de début et de fin", [], None, "Aucun", ""),
+        F.choix_bloc("motif_debut", "Motif de début", [], None, "Aucun", ""),
+        F.choix_bloc("motif_fin", "Motif de fin", [], None, "Aucun", ""),
+        P("echelle", "Échelle", "real", 1.0, 0.1, 10.0),
+        P("pas", "Pas du bloc répété (0 : sa longueur)", "length", 0.0, 0.0, 10.0),
+        P("ajustement", "Ajustement du bloc répété", "choice", "etirer", options=AJUSTEMENTS),
         avance(P("retours", "Retours d'onglet aux bouts (sans motif de bout)", "bool", 1)),
         avance(P("inverser", "Poser de l'autre côté de la courbe", "bool", 0)),
     ])]
@@ -436,7 +489,8 @@ def build(values):
                 values.get("ajustement") or "etirer", values.get("motif_angle") or "",
                 values.get("motif_bout") or "", bool(values.get("retours", 1)), bool(values.get("inverser")),
                 values.get("profil_libre"), values.get("element") or "", sc.doc,
-                CO._loi(values) if forme != ELEMENT else None)
+                CO._loi(values) if forme != ELEMENT else None, None,
+                values.get("motif_debut") or "", values.get("motif_fin") or "", values.get(MOTIF) != "")
     msg = "\n".join(m.messages)
     if msg and msg != _dernier_message[0]:
         print(msg)
@@ -444,14 +498,52 @@ def build(values):
     return m.geometrie
 
 
+def _designer_profil(k):
+    """Demande la courbe du profil dessiné et son point d'accroche. Rend les segments, ou None."""
+    import rhinoscriptsyntax as rs
+    rs.UnselectAllObjects()
+    pid = rs.GetObject("Profil dessiné : courbe fermée (à plat : x = saillie, y = hauteur)", rs.filter.curve)
+    if not pid:
+        return None
+    pc = rs.coercecurve(pid)
+    bb = pc.GetBoundingBox(True)
+    pt = rs.GetPoint("Point d'accroche du profil, posé sur la courbe (Entrée : coin bas côté support)")
+    acc = rg.Point3d(pt[0], pt[1], pt[2]) if pt is not None else bb.Min
+    segs, refus = CO.decrire_profil(pc, acc, k)
+    if segs is None:
+        rs.MessageBox("Moulure : " + refus)
+        return None
+    return segs
+
+
+def apres_options(values, doc):
+    """Après OK : les motifs « à désigner dans le modèle » deviennent des blocs, le profil dessiné est demandé
+    s'il manque. Rend les réglages, ou None si l'utilisateur renonce."""
+    import gdl_core as core
+    import gdl_repartition as R
+    values = R.resoudre_selections(doc, values, (MOTIF, "motif_angle", "motif_debut", "motif_fin"))
+    if values is None:
+        return None
+    values = accorder(values, MOTIF if values.get(MOTIF) else "")
+    if values.get(MOTIF) and values.get("forme") == DESSINE and not values.get("profil_libre"):
+        segs = _designer_profil(core.unit_factor(doc))
+        if segs is None:
+            return None
+        values["profil_libre"] = segs
+    return values
+
+
 NOM_OBJET = u"Moulure"      # phrases de gdl_bloc_source
-LIBELLES_ROLES = {"element": u"élément répété", "motif_angle": u"motif d'angle", "motif_bout": u"motif de bout"}
+LIBELLES_ROLES = {"element": u"motif principal", "motif_angle": u"motif d'angle", "motif_debut": u"motif de début",
+                  "motif_fin": u"motif de fin"}
 
 
 def blocs_sources(values):
     """{rôle: "bloc:Nom"} des blocs du dessin que la moulure emploie vraiment (gdl_bloc_source)."""
-    return dict((r, values.get(r)) for r in ROLES if (values.get(r) or "")[:5].lower() == "bloc:"
-                and (r != "element" or values.get("forme") == ELEMENT))
+    v = dict(values, motif_debut=values.get("motif_debut") or values.get("motif_bout"),
+             motif_fin=values.get("motif_fin") or values.get("motif_bout"))
+    return dict((r, v.get(r)) for r in ROLES if (v.get(r) or "")[:5].lower() == "bloc:"
+                and (r != "element" or (v.get("forme") == ELEMENT and v.get(MOTIF) != "")))
 
 
 def refaire_blocs(doc, obj):
@@ -473,7 +565,7 @@ def spec(forme=None):
                 and not mod.get("liens"):
             values = dict(values)
             values.pop("modulation")
-        return values
+        return accorder(values, changed)
 
     return {
         "id": ID, "name": "Moulure", "dialog_title": "Options de la moulure", "general": [], "tabs": _tabs(forme),
@@ -481,7 +573,7 @@ def spec(forme=None):
         "blocs_sources": blocs_sources,
         "habillage": lambda s: outils_habillage.moulure(s, sys.modules[__name__]),
         "version": gdl_lib.version_moteur() + "+moulure" + VERSION + "+" + CO.VERSION,
-        "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ("motif_angle", "motif_bout")),
+        "apres_options": apres_options,
         "modulation": CO.cibles,
         "meta": {"source": "Générateur de moulures de Curiosity"},
     }
@@ -516,17 +608,8 @@ def creer(spec_, cid=None, values=None, demander=True):
     vals = core.defaults_of(spec_["tabs"], spec_["general"])
     vals.update(values or {})
     if vals.get("forme") == DESSINE and not vals.get("profil_libre"):
-        rs.UnselectAllObjects()
-        pid = rs.GetObject("Profil dessiné : courbe fermée (à plat : x = saillie, y = hauteur)", rs.filter.curve)
-        if not pid:
-            return None
-        pc = rs.coercecurve(pid)
-        bb = pc.GetBoundingBox(True)
-        pt = rs.GetPoint("Point d'accroche du profil, posé sur la courbe (Entrée : coin bas côté support)")
-        acc = rg.Point3d(pt[0], pt[1], pt[2]) if pt is not None else bb.Min
-        segs, refus = CO.decrire_profil(pc, acc, k)
+        segs = _designer_profil(k)
         if segs is None:
-            rs.MessageBox("Moulure : " + refus)
             return None
         vals["profil_libre"] = segs
     if vals.get("forme") == ELEMENT and not vals.get("element"):
@@ -540,6 +623,7 @@ def creer(spec_, cid=None, values=None, demander=True):
     for t in tr["travees"]:
         t["pts"] = [[round(p[0] - o[0], 6), round(p[1] - o[1], 6), round(p[2] - o[2], 6)] for p in t["pts"]]
     vals["trace"] = tr
+    vals = accorder(vals)
     if demander:
         vals = core.ask_options(spec_, vals, doc)
         if vals is None or vals == core.SWAP:

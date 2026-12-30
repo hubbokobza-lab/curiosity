@@ -4,6 +4,20 @@ Module `rhino/gdl_moulure.py` (identifiant `MOULURE`), commande `CuriosityMoulur
 Corniche, plinthe et cimaise sont le même outil : on choisit une forme, on désigne
 une courbe (ouverte ou fermée), on règle deux ou trois valeurs.
 
+## Les quatre motifs dans la fenêtre (0.5.3, à venir)
+
+Retour d'Hubert sur la 0.5.2 : on choisissait un motif d'angle, de début et de fin, pas le motif principal.
+
+- **Cause** : le motif principal existait sous le nom « Forme », montré seulement par la rangée d'images du haut de la fenêtre (le « type en images » commun à tous les outils), sa ligne de champ étant repliée. Et le bloc d'un « Élément 3D répété » (`element`) n'était pas un réglage de la fenêtre : il se désignait en ligne de commande à la pose, puis ne se changeait plus.
+- **Fenêtre** : quatre champs `gdl_fenetre.choix_bloc`, dans l'ordre `motif` (principal), `motif_angle`, `motif_debut`, `motif_fin`, chacun avec son image et « Choisir un bloc… » (blocs du fichier, géométrie à désigner après OK, « Aucun »). Le motif principal propose aussi les 12 formes prédéfinies et le profil dessiné. Dessous : échelle, pas et ajustement du bloc répété.
+- **Ce qui est enregistré** : `forme` et `element` restent la vérité (catalogue, changement de type, pilotage par script inchangés). `motif` en est la vue : `"gdl:<forme>"`, `"bloc:<nom>"`, `"selection:motif"` ou `""` (aucun motif principal). `gdl_moulure.accorder(valeurs, changé)` les tient ensemble : `motif` commande quand on le change dans la fenêtre, `forme` dans tous les autres cas (images du haut, script, objet ancien).
+- **Après OK** (`gdl_moulure.apres_options`) : les motifs à désigner deviennent des blocs ; le profil dessiné est demandé s'il n'a jamais été donné.
+- **Début et fin** : `motif_debut` et `motif_fin` remplacent `motif_bout`. Le motif de fin est posé tel que dessiné, celui de début en miroir. Les retours d'onglet ne se font que sans aucun motif de bout.
+- **Objets déjà posés** : `build` lit encore `motif_bout` (même bloc aux deux bouts) et prend un `motif` absent pour « tiré de la forme » : même aspect. À la réouverture, `motif_bout` est recopié dans `motif_debut` et `motif_fin`.
+- **Par script** : `moulure(…, motif_debut="", motif_fin="", courant=True)`, ajoutés en fin de signature ; `motif_bout` reste accepté. Par `curiosity.poser`, on continue de donner `forme` et `element` ; `motif=""` retire le motif principal.
+- **Vérifié** : hors Rhino, par `tools/test_fenetres.py` (ordre des champs, choix d'un bloc, d'un profil, « Aucun », forme choisie en images, objets anciens). **Non vu dans Rhino** : le menu, l'image du profil dans le champ, la désignation après OK sur un objet posé, la géométrie avec un seul motif de bout ou sans motif principal.
+- **Limites** : la rangée d'images du haut garde sa forme en surbrillance quand le motif principal est « Aucun » ; le menu « Choisir un bloc… » liste les choix en texte, l'image est celle du choix en place (comme pour les trois autres rôles).
+
 ## État au 30/12/2026 (plugin 0.5.2)
 
 - **Catalogue** : 14 entrées, les 12 formes prédéfinies, « Profil dessiné » et « Élément répété » ; la catégorie contient aussi « Boiseries », qui est l'outil mur-rideau. Les anciennes entrées « Corniche » n'y sont plus ; l'outil `corniche` reste disponible par script.
@@ -32,7 +46,8 @@ une courbe (ouverte ou fermée), on règle deux ou trois valeurs.
   bout. En avancé : retours d'onglet aux bouts, inverser le côté.
 
 Appel par script : `gdl_moulure.moulure(trace, forme, echelle, pas, ajustement,
-motif_angle, motif_bout, retours, inverser, profil_libre, element, doc, loi, ferme)`
+motif_angle, motif_bout, retours, inverser, profil_libre, element, doc, loi, ferme,
+motif_debut, motif_fin, courant)`
 rend un objet `Moulure` (`geometrie`, `pieces`, `solide`, `longueur`, `messages`).
 
 ## Vérifié dans Rhino 9, le 09/12/2026 (par script)

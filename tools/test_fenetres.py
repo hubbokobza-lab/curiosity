@@ -424,7 +424,51 @@ controle(not d.rangs["pas"].Visible and d.rangs["retours"].Visible, "moulure à 
 d = ouvrir(MOUL, {"forme": "element", "element": "bloc:X"})
 controle(d.rangs["pas"].Visible and not d.rangs["retours"].Visible, "moulure, élément répété : pas caché, ou retours montrés")
 d = ouvrir(MOUL, {"trace": {"ferme": True}})
-controle(not d.rangs["motif_bout"].Visible and not d.rangs["retours"].Visible, "moulure sur un contour fermé : bouts montrés")
+controle(not d.rangs["motif_debut"].Visible and not d.rangs["motif_fin"].Visible and not d.rangs["retours"].Visible, "moulure sur un contour fermé : bouts montrés")
+
+# ---- moulure : le motif principal se choisit avec les motifs d'angle, de début et de fin (0.5.3)
+import gdl_moulure as GMO
+ordre = [p.name for p in MOUL["tabs"][0][1]]
+roles = [n for n in ordre if n in ("motif", "motif_angle", "motif_debut", "motif_fin")]
+controle(roles == ["motif", "motif_angle", "motif_debut", "motif_fin"], "moulure : rôles dans l'ordre principal, angle, début, fin (%s)" % roles)
+d = ouvrir(MOUL)
+controle(all(d.rangs[n].Visible for n in roles), "moulure : un des quatre motifs n'est pas montré")
+controle(d.values["motif"] == "gdl:" + d.values["forme"], "moulure : motif principal %r pour la forme %r" % (d.values["motif"], d.values["forme"]))
+c = d.ctrl["motif"]
+controle(type(c).__name__ == type(d.ctrl["motif_angle"]).__name__, "moulure : le motif principal n'a pas le même champ que le motif d'angle")
+libelles = [lab for _g, lab, _a in dans(d, c._entrees)]
+controle(sum(1 for lab in libelles if u"Corniche" in lab or u"Plinthe" in lab or u"Cimaise" in lab) == 12 and any(u"Profil dessiné" in lab for lab in libelles)
+         and any(u"désigner" in lab for lab in libelles) and any(lab.endswith(u"Aucun (angles et bouts seuls)") for lab in libelles),
+         "moulure : choix du motif principal %s" % libelles)
+dans(d, c._choisir, "bloc:Perle")
+dans(d, d._refresh, None, None)
+controle(d.values["forme"] == GMO.ELEMENT and d.values["element"] == "bloc:Perle" and d.rangs["pas"].Visible and not d.rangs["retours"].Visible,
+         "moulure : bloc choisi comme motif principal (%s, %s)" % (d.values.get("forme"), d.values.get("element")))
+dans(d, c._choisir, "gdl:plinthe_droite")
+dans(d, d._refresh, None, None)
+controle(d.values["forme"] == "plinthe_droite" and not d.rangs["pas"].Visible, "moulure : retour à un profil prédéfini")
+dans(d, c._choisir, "")
+dans(d, d._refresh, None, None)
+controle(d.values["motif"] == "" and d.values["forme"] == "plinthe_droite" and not d.rangs["retours"].Visible, "moulure : aucun motif principal")
+dans(d, d._appliquer, {"echelle": 2.0}, "echelle")
+dans(d, d._refresh, None, None)
+controle(d.values["motif"] == "", "moulure : « Aucun » perdu au réglage suivant")
+dans(d, d._appliquer, {"forme": "cimaise_tore"}, "forme")
+dans(d, d._refresh, None, None)
+controle(d.values["motif"] == "gdl:cimaise_tore", "moulure : forme choisie en images, motif principal resté à %r" % d.values["motif"])
+dans(d, c._choisir, "selection:motif")
+dans(d, d._refresh, None, None)
+controle(d.values["forme"] == GMO.ELEMENT and d.values["element"] == "", "moulure : motif principal à désigner après OK")
+# objets posés avant la 0.5.3 : pas de réglage « motif », un seul motif de bout
+d = ouvrir(MOUL, {"forme": "plinthe_quart", "motif_bout": "bloc:Bout"})
+controle(d.values["motif"] == "gdl:plinthe_quart" and d.values["forme"] == "plinthe_quart", "moulure ancienne : motif principal %r" % d.values["motif"])
+controle(d.values["motif_debut"] == d.values["motif_fin"] == "bloc:Bout" and not d.values["motif_bout"], "moulure ancienne : motif de bout non repris au début et à la fin")
+d = ouvrir(MOUL, {"forme": GMO.ELEMENT, "element": "bloc:Module"})
+controle(d.values["motif"] == "bloc:Module", "moulure ancienne à élément répété : motif principal %r" % d.values["motif"])
+vieux = {"forme": "plinthe_quart", "motif_bout": "bloc:Bout", "motif_angle": "bloc:Coin"}
+controle(GMO.blocs_sources(vieux) == {"motif_angle": "bloc:Coin", "motif_debut": "bloc:Bout", "motif_fin": "bloc:Bout"}, "moulure ancienne : blocs suivis %s" % GMO.blocs_sources(vieux))
+controle(GMO.blocs_sources({"forme": GMO.ELEMENT, "element": "bloc:M", "motif": ""}) == {}, "moulure sans motif principal : bloc répété encore suivi")
+controle(GMO.accorder({"forme": "corniche_gorge", "motif": "gdl:corniche_doucine"})["motif"] == "gdl:corniche_gorge", "moulure : forme donnée par script")
 
 # ---- « Mettre à jour depuis le bloc » : un document factice, la vraie mécanique (gdl_bloc_source), les vraies fenêtres
 import json
