@@ -64,7 +64,12 @@ def attendu(r):
 
 
 def main():
-    lib = Library([os.path.join(ROOT, "hsf", d) for d in os.listdir(os.path.join(ROOT, "hsf")) if "FRA-SUI" in d])
+    hsf = os.path.join(ROOT, "hsf")
+    dossiers = [os.path.join(hsf, d) for d in (os.listdir(hsf) if os.path.isdir(hsf) else []) if "FRA-SUI" in d]
+    if not dossiers:
+        print("essai_fenetre : non passé, bibliothèque FRA-SUI introuvable dans hsf/.")
+        return None
+    lib = Library(dossiers)
     total = bons = 0
     for forme, _l in M.FORMES:
         for n in (1, 2, 3):
@@ -111,4 +116,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : rien n'a été vérifié

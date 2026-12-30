@@ -33,7 +33,7 @@ def main():
         fautes.append(u"matière inconnue acceptée")
     if manque:
         print("Matières de la fenêtre : construction non vérifiée, introuvable sur ce poste : " + manque)
-        return not fautes
+        return False if fautes else None
     # chaque matière au moins une fois, sur des formes différentes
     entrees = [dict(FORMES[i % len(FORMES)], mat_cadre=M.CADRES[i % len(M.CADRES)][0], mat_vitrage=M.VITRAGES[(i + i // 5) % len(M.VITRAGES)][0],
                     mat_appui=M.APPUIS[(i + 3) % len(M.APPUIS)][0]) for i in range(10)]
@@ -73,4 +73,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : rien n'a été vérifié

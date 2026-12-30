@@ -247,7 +247,7 @@ def essayer(doc, C, rang, essai):
         ids = C.poser(outil, e, **extras)
     except C.Erreur as ex:
         # une bibliothèque absente n'est pas un défaut de l'outil ; tout autre refus en est un
-        if outil == "fenetre" and C._mod("gdl_menuiserie").bibliotheque() is None:
+        if outil == "fenetre-frasui" and C._mod("gdl_menuiserie").bibliotheque() is None:
             return u"SAUTÉ", u"%s" % ex
         raise
     dit = [u"posé en %.1f s : %s" % (time.time() - t, controler(doc, ids, solides))]

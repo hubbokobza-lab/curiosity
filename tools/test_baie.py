@@ -137,12 +137,18 @@ def rhino(entrees):
 
 
 def interface():
-    """Ce que gdl_mur_hote demande à l'outil, et que gdl_menuiserie._Moi ne lui donne pas : le percement échouerait dans Rhino."""
+    """Ce que gdl_mur_hote demande à l'outil, et que gdl_menuiserie._Moi ou l'un des deux moteurs ne lui donne pas : le percement échouerait
+    dans Rhino."""
     def lire(nom):
         with io.open(os.path.join(ROOT, "rhino", nom), encoding="utf-8") as f:
             return f.read()
     moi = lire("gdl_menuiserie.py").split("class _Moi(object):")[1].split("_MOI = ")[0]
-    return sorted(set(re.findall(r"\boutil\.(\w+)\(", lire("gdl_mur_hote.py"))) - set(re.findall(r"(\w+) = staticmethod", moi)))
+    demande = set(re.findall(r"\boutil\.(\w+)\(", lire("gdl_mur_hote.py")))
+    manque = demande - set(re.findall(r"def (\w+)\(self", moi))
+    for nom, source in (("ancien", lire("gdl_menuiserie.py").split("class _Ici(object):")[1].split("_ICI = ")[0].replace(" = staticmethod", "(")),
+                        ("nouveau", lire("gdl_fenetre_courbe.py").replace("\ndef ", "\n    "))):
+        manque |= set("%s (moteur %s)" % (d, nom) for d in demande - set(["fenetres"]) if not re.search(r"\n    %s\(" % d, source))
+    return sorted(manque)
 
 
 def main():
@@ -150,7 +156,7 @@ def main():
     dossiers = [os.path.join(hsf, d) for d in (os.listdir(hsf) if os.path.isdir(hsf) else []) if "FRA-SUI" in d]
     if not dossiers:
         print("test_baie : non passé, bibliothèque FRA-SUI introuvable dans hsf/.")
-        return True
+        return None
     lib, liste, trous = Library(dossiers), cas(), []
     for r in liste:
         nom, d = M.vers_gdl(r)
@@ -188,8 +194,9 @@ def main():
         mauvais += 1
         print("NON un retour de mur serait coupé")
     print("Baie : %s." % ("%d faute(s)" % mauvais if mauvais else "%d baies nettes, %d murs courbes traversés" % (len(liste), len(COURBES))))
-    return not mauvais
+    return False if mauvais else None if vu is None else True
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : rien n'a été vérifié

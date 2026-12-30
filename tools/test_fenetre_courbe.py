@@ -1,0 +1,275 @@
+# -*- coding: utf-8 -*-
+"""Outil Fenêtre d'après une courbe : largeur du cadre, compartiments, ce qui s'ouvre vraiment (chaque ouvrant est tourné pas à pas dans son
+dormant), mur courbe, refus expliqués. Puis, avec le vrai RhinoCommon : volumes fermés et courbe relue sur un mur.
+
+    python3 -B tools/test_fenetre_courbe.py        environ 40 s. Rend 0 : tout est bon ; 1 : une faute ; 2 : la partie Rhino n'a pas pu être vérifiée."""
+from __future__ import division, print_function
+import io
+import json
+import math
+import multiprocessing
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(ICI)
+sys.dont_write_bytecode = True
+sys.path[:0] = [os.path.join(ROOT, "rhino"), ICI]
+import fenetre_contour as C
+import fenetre_formes as F
+import fenetre_mur as M
+import fenetre_plan as W
+import hors_rhino
+
+COURBES = [("rectangle", F.rectangle(1.2, 1.4)), ("large", F.rectangle(2.4, 1.4)), ("cintre", F.cintre(1.2, 1.6)), ("anse", F.anse(1.2, 1.45)),
+           ("rond", F.rond(1.0)), ("ovale", F.ovale(1.3, 0.85)), ("carré arrondi", F.carre_arrondi(1.1, 1.1)),
+           ("rectangle arrondi", F.rectangle_arrondi(0.95, 1.5, 0.32)), ("goutte", F.goutte(1.0, 1.4)), ("feuille", F.feuille(0.8, 1.5)),
+           ("galet", F.galet(1.3, 1.1)), ("courbe libre", F.libre(1.4, 1.2)), ("contour à creux", F.creux(1.7, 1.7)), ("ogive", F.ogive(0.9, 1.7)),
+           ("pente", F.trapeze(0.95, 1.6, 1.1)), ("triangle", F.triangle(1.6, 1.4)), ("L", F.en_l(1.8, 1.8, 0.7, 0.7))]
+# ce que l'outil doit proposer de lui-même
+ATTENDU = {"rectangle": ["battant_g", "battant_d"], "large": ["battant_g", "battant_d"] * 2, "cintre": ["battant_g", "battant_d"], "anse": ["battant_g", "battant_d"],
+           "rond": ["pivot"], "ovale": ["pivot"], "carré arrondi": ["pivot"], "rectangle arrondi": ["battant_g"], "goutte": ["bascule"], "feuille": ["bascule"],
+           "galet": ["pivot"], "courbe libre": ["battant_d"], "contour à creux": ["battant_d"], "ogive": ["battant_g"], "pente": ["battant_g"],
+           "triangle": ["soufflet"], "L": ["battant_g", "battant_d"]}
+
+
+def ecart(b, d):
+    """Plus grand écart (mm) entre la largeur du cadre et d, hors des onglets d'un creux."""
+    P, creux, pire = C.points(b), [p for p, a in C.pointes(b) if a > 180], 0.0
+    for z in C.decaler(b, d):
+        for p in C.points(z):
+            if not any(math.hypot(p[0] - q[0], p[1] - q[1]) < 3 * d for q in creux):
+                pire = max(pire, abs(C.distance(p, P) - d))
+        if any(True for i, u, j, v in C.croisements(z) if i == j and 1.01 < abs(u - v) < len(z[i].pts) - 2.01):
+            return 1e3
+    return 1000 * pire
+
+
+def touche(vide, t, axe):
+    """De combien (mm) l'ouvrant entre dans son dormant quand on le tourne, pas à pas : contrôle indépendant du calcul de l'outil."""
+    s = {W.BATTANT_G: "g", W.BATTANT_D: "d", W.SOUFFLET: "b", W.PIVOT: "g", W.BASCULE: "b"}[t]
+    K, V = W._tourner(C.points(vide), s), W._tourner(C.points(C.decaler(vide, W.JEU)[0]), s)
+    pivot = t in (W.PIVOT, W.BASCULE)
+    x0 = axe if pivot else min(p[0] for p in V) - W.JEU / 2
+    # profondeurs de l'ouvrant autour de l'axe, et du dormant
+    D = [-W.EP_VANTAIL / 2, 0.0, W.EP_VANTAIL / 2] if pivot else [-W.FEUILLURE, 0.0]
+    za, zb = (-W.EP / 2, W.EP / 2) if pivot else (-W.EP, 0.0)
+    bas, haut = min(p[1] for p in V), max(p[1] for p in V)
+    pire = 0.0
+    for i in range(1, 160):                                # niveaux resserrés aux deux bouts : une pointe s'y joue
+        y = bas + (haut - bas) * (0.5 - 0.5 * math.cos(math.pi * i / 160))
+        S, T = C.sections(V, 1, y), C.sections(K, 1, y)
+        for a, b in zip(S[::2], S[1::2]):
+            if not pivot and b - a < W.POINTE + 0.01:      # chant abattu à la pointe
+                continue
+            for x in (a, b):
+                u, v = next(((u, v) for u, v in zip(T[::2], T[1::2]) if u <= x <= v), (x, x))
+                for d in D:
+                    for q in range(1, 181):
+                        r = math.radians(q / 2)
+                        X, Z = (x - x0) * math.cos(r) - d * math.sin(r), (x - x0) * math.sin(r) + d * math.cos(r)
+                        if za + 1e-9 < Z < zb - 1e-9 and (X + x0 - v > pire if x == b else u - X - x0 > pire):
+                            pire = X + x0 - v if x == b else u - X - x0
+    return 1000 * pire
+
+
+def calcul():
+    f = []
+    for nom, b in COURBES:
+        b = C.orienter(b)
+        for d in (0.03, 0.06, 0.12, 0.2):
+            e = ecart(b, d)
+            if e > 0.15:
+                f.append(u"%s, cadre de %.0f cm : %.2f mm d'écart" % (nom, 100 * d, e))
+        w = W.fenetre(b)
+        vu = [q["retenu"] for q in w["compartiments"] if q["retenu"] != W.FIXE]
+        if nom != "large" and vu != ATTENDU[nom] or nom == "large" and len(vu) < 2:
+            f.append(u"%s : %s au lieu de %s" % (nom, vu, ATTENDU[nom]))
+        if any(q["retenu"] == W.FIXE and not q["raison"] for q in w["compartiments"]):
+            f.append(u"%s : compartiment fixe sans raison" % nom)
+        # les paumelles sont sur le dormant, pas sur un montant : rien entre elles et le bord
+        bord = C.boite(b)
+        for q in w["compartiments"]:
+            k = C.boite(q["boucle"])
+            if w["decoupage"] == "grille" and len(vu) == 2 and (q["retenu"] == W.BATTANT_G and k[0] - bord[0] > 0.1 or q["retenu"] == W.BATTANT_D and bord[2] - k[2] > 0.1):
+                f.append(u"%s : paumelles au milieu" % nom)
+        n = len([p for p in w["pieces"] if p["role"] == "poignee"])
+        if vu == ["battant_g", "battant_d"] and n != 1:
+            f.append(u"%s : %d poignées pour une croisée" % (nom, n))
+        # la somme des morceaux fait le tout
+        pleins = [p for p in w["pieces"] if p["role"] in ("montant", "traverse", "remplissage")]
+        a = C.aire(b) - sum(C.aire(z) for z in C.decaler(b, 0.06)) + sum(C.aire(p["contour"]) for p in pleins) + sum(C.aire(q["boucle"]) for q in w["compartiments"])
+        if abs(a - C.aire(b)) > 2e-4:
+            f.append(u"%s : %.1f cm2 manquent ou se recouvrent" % (nom, 1e4 * abs(a - C.aire(b))))
+    return f
+
+
+def ouvertures(courbes=COURBES):
+    """Ce que l'outil permet ne touche pas ; ce qu'il refuse parce que cela touche, touche."""
+    f, permis, refuses = [], 0, 0
+    for nom, b in courbes:
+        for z in C.decaler(C.orienter(b), 0.06):
+            P, axes = W.possibles(z)
+            for t in (W.BATTANT_G, W.BATTANT_D, W.SOUFFLET, W.PIVOT, W.BASCULE):
+                if P[t] is None:
+                    permis += 1
+                    e = touche(z, t, axes.get(t))
+                    if e > 0.35 + (1000 * axes[t, "delarder"] + 0.65 if axes.get((t, "delarder")) else 0):      # signalé à l'utilisateur
+                        f.append(u"%s, %s : permis, mais touche le dormant de %.1f mm" % (nom, t, e))
+                elif u"accrocherait" in P[t]:
+                    refuses += 1
+                    if touche(z, t, axes.get(t)) < 0.2:
+                        f.append(u"%s, %s : refusé (%s), mais ne touche rien" % (nom, t, P[t]))
+    return f, permis, refuses
+
+
+def hasard(graine=7, n=15):
+    """Courbes au hasard, certaines très découpées : une fenêtre juste, ou un refus en clair ; jamais d'erreur."""
+    f, g, refus = [], random.Random(graine), 0
+    for i in range(n):
+        coef = [(k, g.uniform(-1, 1) * a, g.uniform(-1, 1) * a) for k, a in ((2, 0.22), (3, 0.20), (4, 0.15), (5, 0.12), (7, 0.06))]
+        b = C.orienter(F._libre(g.uniform(0.4, 2.6), g.uniform(0.4, 2.2), coef))
+        for reg in ({}, {"decoupage": "grille", "vantaux": g.choice((2, 3)), "traverses": "0,9"}, {"cadre": g.uniform(0.03, 0.15), "decoupage": "inscrit"}):
+            try:
+                w = W.fenetre(b, reg)
+                for p in w["pieces"]:
+                    if C.aire(p["contour"]) <= 0:
+                        f.append(u"courbe au hasard %d : pièce retournée (%s)" % (i, p["role"]))
+                e = ecart(b, dict(W.DEFAUTS, **reg)["cadre"])
+                if e > 0.3:
+                    f.append(u"courbe au hasard %d : cadre faux de %.2f mm" % (i, e))
+            except W.Refus:
+                refus += 1
+            except Exception as ex:
+                f.append(u"courbe au hasard %d, %s : %s %s" % (i, reg, type(ex).__name__, ex))
+    return f, refus
+
+
+def refus():
+    f = []
+    s = C.segment
+    for nom, b in ((u"minuscule", F.rond(0.1)), (u"fine", F.rectangle(0.1, 1.5)),
+                   (u"en huit", [s((0, 0), (1, 1)), s((1, 1), (1, 0)), s((1, 0), (0, 1)), s((0, 1), (0, 0))]),
+                   (u"ouverte", [s((0, 0), (1, 0)), s((1, 0), (1, 1)), s((1, 1), (0.2, 0.3))])):
+        try:
+            W.fenetre(b)
+            f.append(u"courbe %s acceptée" % nom)
+        except W.Refus:
+            pass
+    return f
+
+
+def murs():
+    f = []
+    g = M.Guide("arc 6")
+    P = [(6 * math.sin(a / 100), 6 * math.cos(a / 100) - 6) for a in range(-20, 21)]
+    h = M.Guide(C.coder([C.Cote(P, [(math.cos(a / 100), -math.sin(a / 100)) for a in range(-20, 21)])]))
+    for t in (-1.0, -0.3, 0.0, 0.7, 1.1):
+        if math.hypot(g.en(t)[0][0] - h.en(t)[0][0], g.en(t)[0][1] - h.en(t)[0][1]) > 1e-5 or abs(h.projeter(*g.en(t)[0]) - t) > 1e-5:
+            f.append(u"guide libre différent de l'arc en %s" % t)
+    for forme, (l, haut) in M.TAILLES.items():
+        for R in (6.0, -6.0, 2.0):
+            for percement in ("axe", "normal"):
+                r = M.normaliser({"forme": forme, "l": l, "h": haut, "guide": "arc %s" % R, "percement": percement, "mur": 0.25})
+                q = M.calculer(r)
+                a, za, zb = M.baie(r, q)
+                g = q["guide"]
+                x = C.boite(q["fenetre"]["contour"])
+                for s in (-l / 2, l / 2):
+                    # le châssis tient dans la baie, sur toute son épaisseur
+                    for z in (r["retrait"], r["retrait"] + W.EP):
+                        libre = abs(g.en(s)[0][0] if percement == "axe" else g.au_plan(s, -z))
+                        if max(-x[0], x[2]) > libre + 1e-5:
+                            f.append(u"%s, rayon %s, %s : châssis plus large que la baie de %.1f mm" % (forme, R, percement, 1000 * (max(-x[0], x[2]) - libre)))
+                    if not q["baie_suit"] and not (zb > g.en(s)[0][1] and za < g.en(s)[0][1] - 0.25):
+                        f.append(u"%s, rayon %s : la baie ne traverse pas le mur au bord" % (forme, R))
+    r = M.normaliser({"forme": "rond", "l": 1.0, "guide": "arc 6", "chassis": "suit"})
+    if any(q["retenu"] != W.FIXE for q in M.calculer(r)["fenetre"]["compartiments"]):
+        f.append(u"un châssis cintré s'ouvre")
+    r = M.normaliser({"forme": "rectangle", "l": 2.0, "guide": "arc 1.6", "mur": 0.2})
+    if not any(u"plus que son épaisseur" in c for c in M.calculer(r)["constats"]):
+        f.append(u"écart entre châssis plan et mur non signalé")
+    return f
+
+
+def lancer_rhino():
+    """Lance la vérification avec le vrai RhinoCommon, en quatre parts à la fois ; None s'il n'est pas là."""
+    if hors_rhino.manque():
+        return None
+    hors_rhino.construire()
+    ellipse = C.coder([C.fonction(lambda t: (5 * math.sin(t), 2.5 * math.cos(t) - 2.5), -0.4, 0.4)])
+    E = []
+    for forme, (l, h) in sorted(M.TAILLES.items()):
+        for guide, chassis, percement in (("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc 6", "suit", "normal"), (ellipse, "suit", "normal")):
+            E.append({"nom": u"%s, mur %s, %s, %s" % (forme, guide[:5] or "droit", chassis, percement),
+                      "reglages": {"forme": forme, "l": l, "h": h, "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.25}})
+    for nom, b in COURBES:
+        E.append({"nom": nom, "reglages": {"forme": "courbe", "contour": C.coder(C.deplacer(C.orienter(b), 0, 0)), "mur": 0.3}})
+    R = [{"forme": forme, "taille": M.TAILLES[forme], "mur": 0.25, "rayon": r} for forme in ("rectangle", "goutte", "rond", "cintre") for r in (0, 6, -6)]
+    d, L = tempfile.mkdtemp(), []
+    for i in range(4):
+        e, s = os.path.join(d, "e%d.json" % i), os.path.join(d, "s%d.json" % i)
+        with io.open(e, "w", encoding="utf-8") as f:
+            f.write(u"" + json.dumps({"fenetres": E[i::4], "relues": R[i::4]}))
+        L.append((s, subprocess.Popen([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "fenetre_courbe.py"), ROOT, e, s],
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)))
+    return L
+
+
+def relever(L):
+    """(fautes, nombre de vérifications) de la partie Rhino, une fois finie."""
+    if L is None:
+        return None
+    f, n = [], 0
+    for s, p in L:
+        dit = p.communicate()[0].decode("utf-8", "replace")
+        if not os.path.exists(s) or not os.path.getsize(s):
+            return [u"la partie Rhino s'est arrêtée : %s" % dit[-900:]], 0
+        with io.open(s, encoding="utf-8") as g:
+            r = json.loads(g.read())
+        for q in r["fenetres"]:
+            n += 1
+            if q.get("refus"):
+                f.append(u"%s : refusée (%s)" % (q["nom"], q["refus"]))
+                continue
+            ouverts = [p_["role"] for p_ in q["pieces"] if not p_["bon"]]
+            if ouverts or len(q["pieces"]) != q["attendues"]:
+                f.append(u"%s : %d pièces sur %d, ouvertes : %s" % (q["nom"], len(q["pieces"]), q["attendues"], ouverts))
+            if q["trou"] != [True]:
+                f.append(u"%s : volume de la baie ouvert ou absent" % q["nom"])
+            if q["cadre"] > 0.15:
+                f.append(u"%s : cadre faux de %.2f mm" % (q["nom"], q["cadre"]))
+        for q in r["relues"]:
+            n += 1
+            if max(q["ecart"], q["retour"], q["origine"]) > 0.3 or q["pointes"] != q["attendues"] or q["mur"] != 0.25:
+                f.append(u"courbe relue sur un mur (%s) : %s" % (q["guide"] or "droit", q))
+    return f, n
+
+
+def main():
+    part = lancer_rhino()                      # tourne pendant le calcul
+    p = multiprocessing.Pool(4)
+    H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
+    fautes = calcul() + refus() + M_.get()
+    H, O = [h.get() for h in H], [o.get() for o in O]
+    p.close()
+    fautes += sum([x[0] for x in H + O], [])
+    permis, refuses, non = sum(o[1] for o in O), sum(o[2] for o in O), sum(h[1] for h in H)
+    r = relever(part)
+    if r is not None:
+        fautes += r[0]
+    for x in fautes:
+        print(u"NON " + x)
+    print(u"Fenêtre d'après une courbe : %d courbes, %d ouvrants tournés sans toucher, %d refus fondés, 180 fenêtres au hasard (%d refusées)." % (
+        len(COURBES), permis, refuses, non))
+    print(u"Avec RhinoCommon : %s." % (u"%d vérifications" % r[1] if r is not None else u"NON VÉRIFIÉ, introuvable sur ce poste : " + hors_rhino.manque()))
+    print(u"%d faute(s)." % len(fautes))
+    return False if fautes else None if r is None else True
+
+
+if __name__ == "__main__":
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : une partie n'a pas été vérifiée

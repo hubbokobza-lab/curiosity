@@ -107,6 +107,13 @@ import gdl_mur_hote
 _reload(gdl_mur_hote)
 import gdl_menuiserie
 _reload(gdl_menuiserie)
+import fenetre_contour, fenetre_formes, fenetre_plan, fenetre_mur
+for _m in (fenetre_contour, fenetre_formes, fenetre_plan, fenetre_mur):
+    _reload(_m)
+import gdl_fenetre_options
+_reload(gdl_fenetre_options)
+import gdl_fenetre_courbe
+_reload(gdl_fenetre_courbe)
 import gdl_type
 _reload(gdl_type)
 import gdl_palette
@@ -159,8 +166,8 @@ def _spec_du_choix(choix):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
     if choix.startswith(gdl_mur_rideau.PREFIX):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
-    if choix.startswith(gdl_menuiserie.PREFIX):
-        return gdl_menuiserie.spec()
+    if choix.startswith(gdl_fenetre_courbe.PREFIX):
+        return gdl_fenetre_courbe.spec()
     if gdl_mobilier_pieces.spec_du_choix(choix):  # mobilier modélisé
         return gdl_mobilier_pieces.spec_du_choix(choix)
     if choix.startswith("MAIN:"):
@@ -198,7 +205,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces):  # générateurs, puis mobilier modélisé
+                gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces):  # générateurs, puis mobilier modélisé
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return fams
@@ -291,8 +298,8 @@ def main():
         if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
             gdl_cadre.modifier(oid, changeur(oid))
             return
-        if nom == gdl_menuiserie.ID:  # fenêtre dans un mur : le trou suit
-            gdl_menuiserie.modifier(oid)
+        if nom in (gdl_menuiserie.ID, gdl_fenetre_courbe.ID):  # fenêtre dans un mur : le trou suit ; chacune garde son moteur
+            (gdl_menuiserie if nom == gdl_menuiserie.ID else gdl_fenetre_courbe).modifier(oid)
             return
         if gdl_mobilier_pieces.spec_du_choix(nom):
             gdl_core.edit_object(gdl_mobilier_pieces.spec_du_choix(nom), oid, changeur(oid))
@@ -341,8 +348,8 @@ def main():
         gdl_maillage.poser(spec["maillage"], spec["root_dev"])
     elif "creer" in spec and choix.startswith(gdl_mur_rideau.PREFIX):
         spec["creer"](spec, surfaces or None)  # mur-rideau, boiseries : sur la surface sélectionnée
-    elif choix.startswith(gdl_menuiserie.PREFIX):
-        gdl_menuiserie.commande(surfaces)      # fenêtre : dans le mur sélectionné, ou à choisir
+    elif choix.startswith(gdl_fenetre_courbe.PREFIX):
+        gdl_fenetre_courbe.commande(sel)       # fenêtre : d'après la courbe sélectionnée ou désignée, sinon une forme prête
     elif "creer" in spec:  # objet posé par son générateur (garde-corps : le long d'une courbe ; dispositions)
         spec["creer"](spec)
     elif spec.get("mur"):

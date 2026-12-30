@@ -24,6 +24,7 @@ OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
     "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
+    "FENETRE-COURBE": "FENETRE",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche

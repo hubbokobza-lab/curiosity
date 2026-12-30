@@ -461,13 +461,52 @@ def actualiser(doc, titre=u"Trous des fenêtres"):
         doc.Views.Redraw()
 
 
-class _Moi(object):
-    """gdl_mur_hote appelle ces fonctions (IronPython ne garde pas le module sous la main partout)."""
-    fenetres = staticmethod(fenetres)
+def _moteur(obj):
+    """Le module qui sait refaire cette fenêtre : celui-ci (fenêtres d'avant la 0.5.3) ou gdl_fenetre_courbe (d'après une courbe)."""
+    if est_fenetre(obj):
+        return _ICI
+    import gdl_fenetre_courbe
+    return gdl_fenetre_courbe
+
+
+class _Ici(object):
     hauteur = staticmethod(hauteur)
     demi_largeur = staticmethod(demi_largeur)
     ajuster = staticmethod(ajuster)
     volumes = staticmethod(volumes)
+
+
+_ICI = _Ici()
+
+
+def une_fenetre(obj):
+    """Vrai pour une fenêtre de l'un ou l'autre moteur : un mur peut porter les deux."""
+    if est_fenetre(obj):
+        return True
+    import gdl_fenetre_courbe
+    return gdl_fenetre_courbe.est_fenetre(obj)
+
+
+class _Moi(object):
+    """gdl_mur_hote appelle ces fonctions (IronPython ne garde pas le module sous la main partout)."""
+
+    def fenetres(self, doc):
+        st = rdo.ObjectEnumeratorSettings()
+        st.ObjectTypeFilter = rdo.ObjectType.InstanceReference
+        st.HiddenObjects = st.LockedObjects = True    # masquée ou verrouillée, une fenêtre garde son trou
+        return [o for o in doc.Objects.GetObjectList(st) if une_fenetre(o)]
+
+    def hauteur(self, obj):
+        return _moteur(obj).hauteur(obj)
+
+    def demi_largeur(self, obj):
+        return _moteur(obj).demi_largeur(obj)
+
+    def ajuster(self, doc, obj, epaisseur, retrait):
+        return _moteur(obj).ajuster(doc, obj, epaisseur, retrait)
+
+    def volumes(self, obj, k, pied, debords=(0.0, 0.0)):
+        return _moteur(obj).volumes(obj, k, pied, debords)
 
 
 _MOI = _Moi()
@@ -538,7 +577,7 @@ class Veille(object):
         doc = doc or obj.Document
         if doc is None or doc.IsOpening:
             return
-        if est_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE):
+        if une_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE):
             self.a_faire = doc.RuntimeSerialNumber
 
     def faire(self):

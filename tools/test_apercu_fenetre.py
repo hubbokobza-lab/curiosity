@@ -237,7 +237,7 @@ def main():
     dossiers = [os.path.join(hsf, d) for d in (os.listdir(hsf) if os.path.isdir(hsf) else []) if "FRA-SUI" in d]
     if not dossiers:
         print("test_apercu_fenetre : non passé, bibliothèque FRA-SUI introuvable dans hsf/.")
-        return True
+        return None
     lib, liste = Library(dossiers), cas()
     ecrans = traits(liste)
     if ecrans is None:
@@ -253,8 +253,9 @@ def main():
         vus = [i for i, r in enumerate(liste) if r["cadre"] == 0.06]
         page(sys.argv[sys.argv.index("--page") + 1], liste, objets, ecrans, vus)
     print("Aperçu de la fenêtre : %d réglages sur %d fidèles à l'objet posé." % (len(liste) - mauvais, len(liste)))
-    return not mauvais
+    return False if mauvais else None if ecrans is None else True
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : rien n'a été vérifié

@@ -47,7 +47,7 @@ OUTILS = {
     "GARDE-CORPS": (u"Garde-corps", COURBE, u"Garde-corps réglable : hauteur, écartement, main courante."),
     "MAIN": (u"Escaliers", POINT, u"Escalier calculé d'après la hauteur à monter, avec contrôle du confort de marche."),
     "MUR-RIDEAU": (u"Murs-rideaux et fenêtres", SURFACE, u"Trame de montants, de traverses et de panneaux."),
-    "FENETRE": (u"Murs-rideaux et fenêtres", MUR, u"Fenêtre dont la forme et l'ouvrant se règlent ; le trou du mur la suit."),
+    "FENETRE": (u"Murs-rideaux et fenêtres", MUR, u"Une courbe fermée posée sur un mur devient une fenêtre, de la forme que vous voulez ; ou une forme prête."),
     "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
