@@ -1,0 +1,267 @@
+# -*- coding: utf-8 -*-
+"""Fenêtres de l'escalier (formes, ligne de foulée, trémie) : onglets, lettres, schémas, contrôle (Python pur ; voir gdl_habillage)."""
+from __future__ import division, print_function, absolute_import
+import math
+import gdl_catalogue as cat
+import gdl_habillage as H
+import escalier_construction as ec
+import escalier_plan as ep
+
+MARCHES, TOURNANT, CONSTRUCTION = "Marches", "Tournant", "Construction"
+ONGLETS = [
+    (MARCHES, "marches", [
+        ("Hauteur et passage", ["type_tremie", "hauteur", "largeur_auto", "largeur"]),
+        ("Marches", ["nb_auto", "nb_hauteurs", "h_marche", "giron", "blondel"]),
+        ("Ligne de foulée", ["foulee_g"])]),
+    ("Trémie", "contour", [
+        ("", ["niveau_rect", "depart", "retourner", "superpose", "cage_fermee", "jeu"]),
+        ("", ["bilan"])]),
+    (TOURNANT, "tournant", [
+        ("Tournant et palier", ["sens", "trace_quart", "balancement", "nb_avant", "nb_balancees", "giron_min", "nb_balancement",
+                                "long_palier", "jour", "montees"]),
+        ("Mur d'échiffre", ["mur_jour", "ep_mur_jour"]),
+        ("Contrôle", ["mesure_giron", "t_limites"])]),
+    (CONSTRUCTION, "construction", [
+        ("", ["structure", "note_construction", "enduit"]),
+        ("Dimensions", ["sous_face", "ep_paillasse", "ep_voute", "ep_enduit", "ep_marche", "nez", "contremarches", "ep_contremarche",
+                        "recouvrement", "ep_talon", "ep_dalle", "encastrement", "deux_murs", "fleche_mur", "fleche_angle",
+                        "fleche_berceau", "retrait_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon"]),
+        ("Autour", ["dalle", "cote_jour"])]),
+    ("Rampe", "rampe", [
+        ("Limon", ["limon", "l_limon", "d_limon", "retombee"]),
+        ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre"])]),
+    ("Règlement", "regle", [("", ["verif", "fiche"])]),
+    ("Aspect", "aspect", [
+        ("Teintes", ["matiere", "c_marches", "c_structure"]),
+        ("Dessin et nomenclature", ["foulee", "gs_list_note", "gs_list_location"])]),
+]
+COURTS = {
+    "hauteur": "Hauteur à franchir", "largeur": "Largeur entre murs", "nb_hauteurs": "Nombre de hauteurs", "h_marche": "Hauteur de marche",
+    "blondel": "Giron selon Blondel (63 cm)", "sens": "Sens, en montant", "trace_quart": "Marches du tournant",
+    "nb_avant": "Marches avant (0 = moitié)", "nb_balancees": "Marches rayonnantes", "jour": "Jour", "montees": "Montées",
+    "mesure_giron": "Giron mesuré", "structure": "Construction", "note_construction": "La construction choisie",
+    "enduit": "Sous-face de la voûte", "dalle": "Plancher d'arrivée : épaisseur", "ep_paillasse": "Épaisseur de la paillasse",
+    "ep_voute": "Épaisseur de la voûte", "ep_enduit": "Épaisseur de l'enduit", "nez": "Débord du nez",
+    "ep_contremarche": "Épaisseur des contremarches", "ep_marche": "Épaisseur des marches", "verif": "Résultat", "fiche": "Point par point",
+    "encastrement": "Prise dans le mur (0 = au nu)", "deux_murs": "Prise dans les deux murs", "recouvrement": "Recouvrement des marches",
+    "nb_auto": "Nombre de marches proposé", "foulee_g": "Distance au bord gauche (0 = milieu)", "giron_min": "Giron minimal côté jour",
+    "nb_balancement": "Marches balancées de part et d'autre", "limon": "Limon", "rampe": "Rampe maçonnée", "chaperon": "Chaperon",
+    "h_rampe": "Hauteur au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
+    "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face", "matiere": "Teintes de la construction",
+    "foulee": "Ligne de foulée",
+}
+COURT_FORME = {ep.DROIT: "Droit", ep.PALIER: "Avec palier", ep.QUART: "Quart, palier", ep.QUART_BALANCE: "Quart balancé", ep.DEMI: "Demi-tour",
+               ep.PERRON: "Perron"}
+COURT_CONSTRUCTION = {ec.BETON: "Paillasse", ec.CREMAILLERE: "Crémaillère", ec.LIMONS: "Limons", ec.PIERRE: "Pierre", ec.MASSIF: "Massif",
+                      ec.SARRASINE: "Sarrasine", ec.ALGERIENNE: "Algérienne", ec.CATALANE: "Catalane", ec.BERCEAU: "Berceau"}
+LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H"}
+PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "nb_balancees": "balancee",
+           "trace_quart": "balancee", "balancement": "balancee", "nb_avant": "marche", "ep_paillasse": "paillasse", "dalle": "dalle"}
+# écart d'escalier_plan.alertes -> champ qui le corrige
+CHAMPS = {"hauteur": "h_marche", "hauteur mini": "h_marche", "sans ascenseur": "h_marche", "perron": "h_marche", "giron": "giron",
+          "giron maxi": "giron", "2h+g": "giron", "giron tournant": "trace_quart", "giron au mur": "trace_quart", "giron dans l'angle": "trace_quart",
+          "collet": "trace_quart", "balancement": "trace_quart", "passage": "largeur", "passage réduit": "largeur", "volée": "nb_hauteurs",
+          "volée courte": "nb_hauteurs", "volée longue": "nb_hauteurs", "palier": "long_palier", "nez": "nez", "contremarches": "contremarches",
+          "recouvrement": "recouvrement", "paillasse": "ep_paillasse", "garde-corps": "h_rampe"}
+
+
+def _majuscule(t):
+    return t[:1].upper() + t[1:]
+
+
+def controle(v):
+    """L'escalier réglé, contrôlé : mêmes écarts que l'onglet Règlement, rapportés aux champs."""
+    if v.get("_bloque"):
+        return {"etat": H.IMPOSSIBLE, "titre": "Escalier impossible", "texte": _majuscule(v["_bloque"]) + ".", "points": [], "jauges": []}
+    res = ep.plan(v)
+    r = ep.regle(v.get("reglement", "libre"))
+    points = []
+    for x in res.get("alertes") or ep.alertes(v, res):
+        points.append({"champ": CHAMPS.get(x["regle"]), "nature": H.FAUTE if x["nature"] in ep.BLOQUANTES else H.CONSEIL,
+                       "texte": _majuscule(x["texte"]), "source": x["source"]})
+    n = len([p for p in points if p["nature"] == H.FAUTE])
+    if n:
+        etat, titre = H.FAUTE, "%d points à revoir" % n if n > 1 else "1 point à revoir"
+    elif not r:
+        etat, titre = H.NEUTRE, "Aucun règlement contrôlé"
+    elif points:
+        etat, titre = H.CONSEIL, "Conforme, avec un conseil" if len(points) == 1 else "Conforme, avec %d conseils" % len(points)
+    else:
+        etat, titre = H.OK, "Conforme aux règles contrôlées"
+    h, g, W = res["h"], res["giron"], res["largeur"] - ec.emprise(v)
+    J = [("2h + g", 2 * h + g, ep.BLONDEL[0], ep.BLONDEL[1], 0.54, 0.70, ep._cm(2 * h + g))]
+    if r:
+        J = [("Hauteur", h, r["hmin"], r["hmax"], 0.10, 0.22, ep._cm(h)),
+             ("Giron", g, r["gmin"], r["gmax"] or 0.40, 0.18, 0.40, ep._cm(g))] + J + \
+            [("Passage", W, r["lmin"], 2.20, 0.50, 2.20, ep._cm(W))]
+    texte = []
+    s = v.get("structure")
+    if v.get("retenue") and s and v["retenue"] != s and not res.get("perron"):
+        texte.append("%s impossible ici, dessiné : %s." % (ec.NOM[s], ec.NOM[v["retenue"]].lower()))
+    texte += ["%s." % p["texte"] for p in points if p["champ"] is None or p["nature"] == H.CONSEIL][:2]
+    return {"etat": etat, "titre": titre, "texte": "\n".join(texte), "points": points, "jauges": J}
+
+
+# ----------------------------------------------------------------------------
+# Schémas
+# ----------------------------------------------------------------------------
+def _marches(v):
+    """Marches à dessiner, [] si l'escalier est impossible."""
+    if v.get("_bloque") or v.get("forme") == ep.COURBE and not v.get("_foulee"):
+        return []
+    return ep.plan(v)["marches"]
+
+
+def _plan(v, x, y, w, h, coter):
+    """Vue de dessus, la montée vers le haut, dans le cadre donné."""
+    M = _marches(v)
+    P = [[(-q[1], q[0]) for q in ep.contour(m)] for m in M]
+    if not P:
+        return []
+    X, Y = [q[0] for p in P for q in p], [q[1] for p in P for q in p]
+    a, b, c, d = min(X), max(X), min(Y), max(Y)
+    k = min((w - 26) / max(b - a, 1e-6), h / max(d - c, 1e-6))
+    ox = x + (w - k * (b - a)) / 2.0
+    T = lambda q: (ox + k * (q[0] - a), y + h - k * (q[1] - c))
+    out = [("f", [T(q) for q in p], "beton", m["type"]) for p, m in zip(P, M)]
+    if "largeur" in coter:
+        A, B = T((-M[0]["av_g"][1], M[0]["av_g"][0])), T((-M[0]["av_d"][1], M[0]["av_d"][0]))
+        out.append(("c", "largeur", LETTRES["largeur"], A[0], A[1], B[0], B[1], 0))
+    paliers = [p for p, m in zip(P, M) if m["type"] == "palier"]
+    if "long_palier" in coter and paliers:
+        q = [T(z) for z in paliers[0]]
+        xx = max(z[0] for z in q) + 14
+        out.append(("c", "long_palier", LETTRES["long_palier"], xx, min(z[1] for z in q), xx, max(z[1] for z in q), 0))
+    if "jour" in coter and float(v.get("jour") or 0) > 0.02:
+        W, y0 = ep.plan(v)["largeur"], y + h - 14
+        s = 1 if v.get("sens") == ep.DROITE else -1
+        A, B = T((s * W, c)), T((s * (W + v["jour"]), c))
+        out.append(("c", "jour", LETTRES["jour"], A[0], y0, B[0], y0, -14))
+    return out
+
+
+def schema_marches(v, W, Ht):
+    """Coupe d'ensemble, détail d'une marche, plan."""
+    n, h, g = max(2, int(v.get("nb_hauteurs") or 2)), float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
+    out, a, b, w = [], 30.0, Ht - 14.0, W * 0.40 - 34
+    sx, sy = w / (n - 1.0), (Ht - 34.0) / n
+    p = [(a, b)]
+    for k in range(1, n):
+        p += [(p[-1][0], b - k * sy), (p[-1][0] + sx, b - k * sy)]
+    p += [(p[-1][0], b - n * sy), (p[-1][0] + 10, b - n * sy), (p[-1][0] + 10, b - n * sy + 9), (p[-1][0], b - n * sy + 9), (a + 13, b)]
+    out += [("f", p, "beton", "marche"), ("l", [(6, b), (a + w + 12, b)], "sol", None),
+            ("c", "hauteur", "A", 15.0, b - n * sy, 15.0, b, 0)]
+    X, Y, k = W * 0.47, Ht - 20.0, min(190.0, (Ht - 58.0) / (2.0 * h), W * 0.27 / (2.0 * g))
+    G, K = g * k, h * k
+    p = [(X, Y), (X, Y - K), (X + G, Y - K), (X + G, Y - 2 * K), (X + 2 * G, Y - 2 * K), (X + 2 * G, Y - 2.55 * K), (X + 2 * G + 14, Y - 2.55 * K),
+         (X + 2 * G + 14, Y - 1.65 * K), (X + 26, Y)]
+    out += [("f", p, "beton", "marche"), ("c", "h_marche", "C", X - 13, Y - K, X - 13, Y, 0),
+            ("c", "giron", "D", X, Y - K - 14, X + G, Y - K - 14, 0)]
+    return out + _plan(v, W * 0.775, 14.0, W * 0.215, Ht - 28.0, ("largeur",))
+
+
+def schema_tournant(v, W, Ht, sans):
+    if v.get("forme") == ep.DROIT:
+        return []
+    coter = [n for n in ("long_palier", "jour") if n not in sans(v)]
+    return _plan(v, W * 0.24, 12.0, W * 0.5, Ht - 24.0, coter)
+
+
+COUPE = (66.0, 48.0)
+
+
+def coupe(s, k=1.0, ox=0.0, oy=0.0):
+    """Coupe de principe d'une construction, 66 x 48."""
+    X, Y = lambda i: 6 + i * 13.0, lambda i: 40 - i * 8.5
+    haut = [(X(0), Y(0))]
+    for i in range(4):
+        haut += [(X(i), Y(i + 1)), (X(i + 1), Y(i + 1))]
+    dalles = [("f", [(X(i) - 1.5, Y(i + 1)), (X(i + 1), Y(i + 1)), (X(i + 1), Y(i + 1) + 2.5), (X(i) - 1.5, Y(i + 1) + 2.5)], "pierre", None)
+              for i in range(4)]
+
+    def courbe(cx, cy, e):
+        q = lambda x0, y0, x1, y1: [((1 - t) ** 2 * x0 + 2 * t * (1 - t) * cx + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * (cy + e2) + t * t * y1)
+                                    for t in [j / 10.0 for j in range(11)]]
+        e2 = 0.0
+        dessus = q(X(0), Y(0), X(4), Y(4) + 8)
+        e2 = e
+        return ("f", dessus + list(reversed(q(X(0) + 4, Y(0) + e, X(4), Y(4) + 8 + e))), "brique", None)
+    plein = ("f", haut + [(X(4), Y(4) + 6), (X(0) + 4, Y(0) + 1)], "pierre", None)
+    if s == ec.BETON:
+        out = [("f", haut + [(X(4), Y(4) + 9), (X(0) + 9, Y(0) + 3), (X(0), Y(0) + 3)], "beton", None)]
+    elif s == ec.CREMAILLERE:
+        out = [("f", haut + [(X(4), Y(4) + 7), (X(0) + 7, Y(0) + 3), (X(0), Y(0) + 3)], "beton", None)] + dalles
+    elif s == ec.LIMONS:
+        out = dalles + [("f", [(X(0) - 2, Y(0) - 3), (X(4), Y(4) - 6), (X(4), Y(4) + 4), (X(0) - 2, Y(0) + 7)], "bois", None)]
+    elif s == ec.PIERRE:
+        out = [("f", [(X(i), Y(i + 1)), (X(i + 1), Y(i + 1)), (X(i + 1), Y(i + 1) + 8.5), (X(i) + 3, Y(i) + 4), (X(i), Y(i) + 4)], "pierre", None)
+               for i in range(4)]
+    elif s == ec.MASSIF:
+        out = [("f", haut + [(X(4), Y(0) + 3), (X(0), Y(0) + 3)], "beton", None)] + dalles
+    elif s == ec.CATALANE:
+        out = [plein, courbe(23.0, 19.0, 3.0)]
+    elif s == ec.BERCEAU:                  # rampant, droit dans la longueur
+        out = [plein, courbe((X(0) + X(4)) / 2.0, (Y(0) + Y(4) + 8) / 2.0, 5.0)]
+    else:
+        out = [plein, courbe(36.0, 32.0, 3.0)]
+        if s == ec.ALGERIENNE:
+            out += [("l", pts, "fil", None) for pts, _f in H.trace("M%g %gQ34 40 %g %g" % (X(0) + 5, Y(0) + 5, X(4), Y(4) + 16))]
+    return [(o[0], [(ox + k * x, oy + k * y) for x, y in o[1]], o[2], o[3]) for o in out]
+
+
+def schema_construction(v, W, Ht):
+    s = v.get("retenue") or v.get("structure")
+    if s != ec.BETON:
+        k = (Ht - 8.0) / COUPE[1]
+        return coupe(s, k, (W - k * COUPE[0]) / 2.0, 0.0)
+    h, g, X, Y = float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28), 80.0, Ht - 16.0
+    k = min(74.0 / g, (Ht - 40.0) / (3.0 * h))
+    G, K, e = g * k, h * k, min(46.0, v.get("ep_paillasse", 0.18) * k)
+    a = math.atan2(K, G)
+    p = [(X, Y)]
+    for _i in range(3):
+        p += [(p[-1][0], p[-1][1] - K), (p[-1][0] + G, p[-1][1] - K)]
+    xe, ye = p[-1]
+    bas = ye + e / math.cos(a)
+    out = [("f", p + [(xe, bas), (X + e / math.sin(a), Y)], "beton", "paillasse")]
+    m = (X + G, Y - K)
+    out.append(("c", "ep_paillasse", LETTRES["ep_paillasse"], m[0], m[1], m[0] + math.sin(a) * e, m[1] + math.cos(a) * e, 12))
+    if "dalle" in v:
+        z = max(4.0, v["dalle"] * k)
+        out += [("f", [(xe, ye), (xe + 90, ye), (xe + 90, ye + z), (xe, ye + z)], "beton", "dalle"),
+                ("c", "dalle", LETTRES["dalle"], xe + 66, ye, xe + 66, ye + z, 17)]
+    return out
+
+
+def perron(c):
+    """Le perron, en axonométrie, dans un carré de côté c : pas de vignette du sélecteur pour lui."""
+    n, large, palier = 4, 5.0, 3.0
+    # x monte vers la droite et le fond, y (la largeur) vers la gauche et le fond, z vers le haut
+    P = lambda x, y, z: (c * (0.46 + 0.075 * x - 0.075 * y), c * (0.86 - 0.036 * x - 0.036 * y - 0.075 * z))
+    out = []
+    for i in range(n - 1, -1, -1):       # du fond vers l'avant : joue, contremarche, dessus
+        x0, x1, z = float(i), (i + 1.0 if i < n - 1 else i + palier), i + 1.0
+        out.append(("f", [P(x0, 0, 0), P(x1, 0, 0), P(x1, 0, z), P(x0, 0, z)], "pierre", None))
+        out.append(("f", [P(x0, 0, z - 1), P(x0, large, z - 1), P(x0, large, z), P(x0, 0, z)], "beton", None))
+        out.append(("f", [P(x0, 0, z), P(x1, 0, z), P(x1, large, z), P(x0, large, z)], "dessus", None))
+    return out
+
+
+def habillage(spec, sans):
+    """sans : escalier.sans_effet."""
+    noms = [p.name for p in list(spec["general"]) + [q for _t, ps in spec["tabs"] for q in ps]]
+    options = dict((p.name, p.options) for p in spec["general"])
+    h = {"onglets": ONGLETS, "courts": dict(COURTS), "lettres": LETTRES, "parties": PARTIES, "regle": "reglement",
+         "schemas": {MARCHES: schema_marches, TOURNANT: lambda v, w, t: schema_tournant(v, w, t, sans), CONSTRUCTION: schema_construction},
+         "sans_effet": sans, "controle": controle,
+         "vides": {TOURNANT: "Un escalier droit n'a ni tournant ni palier : rien à régler ici."},
+         "images_dans": {"structure": [(k, COURT_CONSTRUCTION[k], None, coupe(k)) for k, _l in ec.CONSTRUCTIONS],
+                         "sens": [(ep.GAUCHE, "À gauche", None, "gauche"), (ep.DROITE, "À droite", None, "droite")]}}
+    if "forme" in noms:
+        h["images"] = {"nom": "forme", "courant": lambda v: v.get("forme"),
+                       "choix": [(f, COURT_FORME.get(f, lab), cat.image("MAIN:GDL_Escalier|%s" % f), perron(84.0) if f == ep.PERRON else None)
+                                 for f, lab in options["forme"]]}
+    if "largeur_auto" in noms:
+        h["courts"]["largeur"] = "Passage"
+    return h
+

@@ -17,7 +17,7 @@ la polyligne ; « courbe_exacte » : la courbe elle-même, None si c'est une pol
 le reconstruit sur le même tracé.
 """
 from __future__ import division, print_function, absolute_import
-import math, os, json, unicodedata
+import math, os, sys, json, unicodedata
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -33,6 +33,7 @@ import gdl_garde_corps_courbe as GC
 import garde_corps_plan as GP
 import garde_corps_normes as GN
 import garde_corps_pieces as GF
+import garde_corps_habillage
 from gdl_maillage_leger import maillage_leger
 from gdl import hote
 
@@ -979,6 +980,7 @@ def spec(preset=None):
     tabs = _tabs()
     base = PRESETS.get(preset, {}) if preset else {"sur_courbe": FACETTES, "hauteur_mode": MAIN, "repartition": MAIN}
     general = _general()
+    departs = core.defaults_of(tabs, [])       # avant le type : la fenêtre y revient quand on en choisit un autre
     for p in [q for _t, ps in tabs for q in ps]:
         if p.name in base:
             p.default = base[p.name]
@@ -1000,6 +1002,7 @@ def spec(preset=None):
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": general, "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "habillage": lambda s: garde_corps_habillage.habillage(sys.modules[__name__], departs),
         "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": apres_options,
         "modulation": cibles,

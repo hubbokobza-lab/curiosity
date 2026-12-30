@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-u"""Revue des « Réglages avancés » dans les vraies fenêtres d'options (Rhino 8 ou 9). Ne pose rien et ne touche pas au document.
-  1. Fabrique la fenêtre de chaque outil, sans aperçu ni affichage : groupes repliables dépliés, hauteur de la fenêtre comparée
-     à celle de l'écran (tout déplié, la fenêtre peut devenir plus haute que lui).
-  2. Montre quelques fenêtres, onglet par onglet, puis les ferme seules : c'est le moment de regarder ou de capturer.
+u"""Revue des vraies fenêtres d'options (Rhino 8 ou 9). Ne pose rien et ne touche pas au document.
+  1. Fabrique la fenêtre de chaque outil, sans aperçu ni affichage : chaque onglet s'ouvre, hauteur comparée à celle de l'écran.
+  2. Montre quelques fenêtres, onglet par onglet, relève ce qui déborde ou n'a pas de taille, puis les ferme seules : c'est le
+     moment de regarder ou de capturer.
      Sans affichage : sc.sticky["curiosity_reglages"] = {"montrer": []} ; plus lent : {"duree": 6}.
+Le contenu est contrôlé hors de Rhino par tools/test_fenetres.py ; ici, ce que seul Rhino peut dire : tailles et aspect.
 Rapport : reglages.txt à côté du paquet. Lancer : _-RunPythonScript ".../tools/rhino_revue_reglages.py" """
 from __future__ import print_function
 import io
@@ -22,9 +23,10 @@ import Rhino
 import scriptcontext as sc
 import Eto.Forms as ef
 import Eto.Drawing as ed
+import gdl_habillage
 
 R = sc.sticky.get("curiosity_reglages") or {}
-MONTRER = R.get("montrer", ["BANQUETTE:Brasserie", "MUR-RIDEAU:Mur-rideau", "MAIN:GDL_Escalier|droit", "GARDE-CORPS:Panneaux"])
+MONTRER = R.get("montrer", ["GARDE-CORPS:Barreaux", "MAIN:GDL_Escalier|quart_balance", "PIEDS:", "MOULURE:", "MUR-RIDEAU:Mur-rideau", "BANQUETTE:Brasserie", "CUISINE:"])
 DUREE = float(R.get("duree", 3.0))      # secondes par onglet
 lignes, fautes = [], []
 
@@ -44,30 +46,34 @@ def replis(c):
 
 def fenetre(core, s, doc):
     return core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], core.defaults_of(s["tabs"], s["general"]),
-                              core.unit_factor(doc), core.unit_label(doc), s.get("constrain"))
+                              core.unit_factor(doc), core.unit_label(doc), s.get("constrain"), habillage=gdl_habillage.pour(s))
 
 
 def montrer(core, garde, s, doc):
-    """Ouvre la fenêtre, passe d'un onglet à l'autre et relève l'état affiché de chaque repli, puis ferme."""
+    """Ouvre la fenêtre, passe d'un onglet à l'autre, relève les tailles affichées, puis ferme."""
     w = fenetre(core, s, doc)
-    tc = next((x for x in w.Children if isinstance(x, ef.TabControl)), None)
     n = [0]
 
     def releve():
-        page = tc.Pages[n[0]] if tc is not None else w
-        etats = [(bool(x.Expanded), x.Height, x.Content.Height) for x in replis(page)]
-        lignes.append(u"  %s : replis (déplié, hauteur, hauteur du contenu) %s ; fenêtre %d x %d" % (
-            page.Text if tc is not None else u"en-tête", etats, w.Width, w.Height))
-        for ouvert, h, hc in etats:
-            if not ouvert or h <= hc * 0.9 or hc <= 0:
-                fautes.append(u"%s, %s : repli fermé ou contenu invisible" % (s["dialog_title"], page.Text if tc is not None else ""))
+        titre, _ic, page, noms, _vide = w.pages[n[0]]
+        lignes.append(u"  %s : page %d x %d dans une zone %d x %d ; fenêtre %d x %d" % (
+            titre or u"(sans onglet)", page.Width, page.Height, w.zone.Width, w.zone.Height, w.Width, w.Height))
+        if page.Width > w.zone.Width:
+            fautes.append(u"%s, %s : plus large que la fenêtre" % (s["dialog_title"], titre))
+        for nom in noms:
+            c, r = w.ctrl.get(nom), w.rangs.get(nom)
+            if c is not None and c.Visible and r.Visible and (c.Width <= 0 or c.Height <= 0):
+                fautes.append(u"%s, %s : %s sans taille" % (s["dialog_title"], titre, nom))
+        for i, p in enumerate(w.pages):
+            if bool(p[2].Visible) != (i == n[0]):
+                fautes.append(u"%s : onglets %s et %s montrés ensemble" % (s["dialog_title"], titre, p[0]))
 
     def tic(sender, e):
         try:
             releve()
             n[0] += 1
-            if tc is not None and n[0] < tc.Pages.Count:
-                tc.SelectedIndex = n[0]
+            if n[0] < len(w.pages):
+                w._ouvrir(n[0])
             else:
                 w.Close(False)
         except Exception:
@@ -108,12 +114,13 @@ def revue():
             vus.add(cle)
             w = fenetre(core, s, doc)
             ouvertes.append(w)
-            attendus = sum(1 for _t, ps in [("", s["general"])] + list(s["tabs"]) if core.groupes(ps)[1])
+            for i in range(len(w.pages)):
+                w._ouvrir(i)
             r = replis(w)
             h = w.Content.GetPreferredSize(ed.SizeF(10000, 10000)).Height + 24
-            lignes.append(u"%s : %d repli(s), %d de haut%s" % (choix, len(r), h, u"  PLUS HAUT QUE L'ÉCRAN" if h > ecran else u""))
-            if len(r) != attendus or not all(x.Expanded for x in r):
-                fautes.append(u"%s : %d replis, %d attendus, dépliés %s" % (choix, len(r), attendus, [bool(x.Expanded) for x in r]))
+            lignes.append(u"%s : %d onglet(s), %d de haut%s" % (choix, len(w.pages), h, u"  PLUS HAUT QUE L'ÉCRAN" if h > ecran else u""))
+            if not all(x.Expanded for x in r):
+                fautes.append(u"%s : « Réglages avancés » replié à l'ouverture" % choix)
         except Exception:
             fautes.append(u"%s : %s" % (choix, traceback.format_exc()))
         finally:
