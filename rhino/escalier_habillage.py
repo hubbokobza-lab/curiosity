@@ -8,13 +8,15 @@ import escalier_construction as ec
 import escalier_mains as em
 import escalier_plan as ep
 import escalier_retour as er
+import escalier_arret as ea
 
 MARCHES, TOURNANT, CONSTRUCTION = "Marches", "Tournant", "Construction"
 ONGLETS = [
     (MARCHES, "marches", [
         ("Hauteur et passage", ["type_tremie", "hauteur", "largeur_auto", "largeur"]),
         ("Marches", ["nb_auto", "nb_hauteurs", "h_marche", "giron", "blondel"]),
-        ("Ligne de foulée", ["foulee_g"])]),
+        ("Ligne de foulée", ["foulee_g"]),
+        ("Longueur, le long de la courbe", ["longueur", "note_longueur", "arret", "excedent", "pas_vise", "giron_vise"])]),
     ("Trémie", "contour", [
         ("", ["niveau_rect", "depart", "retourner", "superpose", "cage_fermee", "jeu"]),
         ("", ["bilan"])]),
@@ -55,6 +57,8 @@ COURTS = {
     "h_rampe": "Hauteur minimale au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
     "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face",
     "debord": "Débord sous l'escalier", "forme_debord": "Forme du dessous", "matiere": "Teintes de la construction",
+    "longueur": "Longueur", "note_longueur": "Ce que donne la courbe", "arret": "S'arrête en gardant", "excedent": "Reste de la courbe",
+    "pas_vise": "Pas visé (2 hauteurs + 1 giron)", "giron_vise": "Giron visé (0 = selon le pas)",
     "foulee": "Ligne de foulée", "mc_jour": "Côté jour", "mc_mur": "Côté mur", "h_mc": "Hauteur au-dessus des nez", "prolonge": "Prolongées en bas et en haut",
     "ligne_gc": "Ligne du garde-corps", "note_ligne": "Au-dessus des nez", "retour": "Retournement côté jour", "decalage": "Décalage de la seconde volée (0 = au plus juste)",
     "d_mc": "Diamètre", "deg_mc": "Vide derrière, au mur", "ec_mc": "Entraxe des supports", "vide_gc": "Vide entre barreaux",
@@ -140,12 +144,15 @@ def _plan(v, x, y, w, h, coter):
     P = [[(-q[1], q[0]) for q in ep.contour(m)] for m in M]
     if not P:
         return []
-    X, Y = [q[0] for p in P for q in p], [q[1] for p in P for q in p]
+    libre = [[(-q[1], q[0]) for q in p] for p in ea.restes(v)] if v.get("_arret") else []
+    X, Y = [q[0] for p in P + libre for q in p], [q[1] for p in P + libre for q in p]
     a, b, c, d = min(X), max(X), min(Y), max(Y)
     k = min((w - 26) / max(b - a, 1e-6), h / max(d - c, 1e-6))
     ox = x + (w - k * (b - a)) / 2.0
     T = lambda q: (ox + k * (q[0] - a), y + h - k * (q[1] - c))
     out = [("f", [T(q) for q in p], "beton", m["type"]) for p, m in zip(P, M)]
+    for p in libre:                                                      # la courbe que l'escalier laisse libre
+        out += [("l", [T(q) for q in t], "fil", None) for t in ea.pointille(p, 5.0 / k, 4.0 / k)]
     if "largeur" in coter:
         A, B = T((-M[0]["av_g"][1], M[0]["av_g"][0])), T((-M[0]["av_d"][1], M[0]["av_d"][0]))
         out.append(("c", "largeur", LETTRES["largeur"], A[0], A[1], B[0], B[1], 0))
@@ -170,6 +177,8 @@ def _nez(v):
         n, h, g = max(2, int(v.get("nb_hauteurs") or 2)), float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
         return [(k * g, (k + 1) * h) for k in range(n)], (n - 1) * g
     res = ep.plan(v)
+    if "nez" in res:                          # un palier jusqu'au bout de la courbe
+        return res["nez"], res["longueur"]
     if "longueur" in res:                     # sur une courbe : girons égaux le long de la ligne, qui n'a pas un sommet par nez
         return [(k * res["giron"], (k + 1) * res["h"]) for k in range(res["n"])], res["longueur"]
     F = res["foulee"]

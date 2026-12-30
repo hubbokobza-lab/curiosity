@@ -564,6 +564,8 @@ def alertes(v, res=None):
         if mesure_palier(P)[0] < 1.0 - TOL:
             dire("palier", CONSEIL, ART, mesure_palier(P)[0], 1.0, "palier de %s : il faut pouvoir s'y tenir en ouvrant la porte" % _m(mesure_palier(P)[0]))
         marches = marches[:-1]                           # le palier est l'arrivée, il ne commence pas une volée
+    if res.get("palier_arrivee"):                        # au niveau de l'étage : il ne commence pas une volée non plus
+        marches = marches[:-1]
     if s in (ec.BETON, ec.CREMAILLERE) and v.get("ep_paillasse", 0.18) < 0.10 - TOL:
         dire("paillasse", CONSEIL, ec.LIVRE + ", p. 262", v["ep_paillasse"], 0.10, "paillasse de %s : 10 cm au moins, 12 usuels" % _cm(v["ep_paillasse"]))
     if ec.a_rampe(v, s) and v.get("h_rampe", H_GARDE_CORPS) < H_GARDE_CORPS - TOL:
@@ -919,6 +921,14 @@ def nombre_blondel(H, L, hmax, cible=0.63, gmin=0.0, gmax=1.0):
     return best[1] if best else 2
 
 
+def _ligne(v):
+    """La foulée de l'escalier : v["_foulee"], ou la partie où il s'arrête (escalier_arret)."""
+    if v.get("_arret"):
+        import escalier_arret
+        return escalier_arret.ligne(v)
+    return _nettoie(v["_foulee"])
+
+
 def _bord_foulee(v):
     W = float(v["largeur"])
     return max(0.05, min(W - 0.05, v.get("foulee_g", 0.0) or W / 2.0))
@@ -930,14 +940,14 @@ def _ligne_brisee(v, N):
         return None
     import escalier_tremie as et
     try:
-        return et.sur_ligne(_nettoie(v["_foulee"]), float(v["largeur"]), _bord_foulee(v), N, limite_au_mur(v, float(v["largeur"])))
+        return et.sur_ligne(_ligne(v), float(v["largeur"]), _bord_foulee(v), N, limite_au_mur(v, float(v["largeur"])))
     except et.Impossible:
         return None
 
 
 def longueur_utile(v):
     """Longueur de la foulée réellement parcourue : la ligne dessinée, moins ce que coupent les arrondis aux angles."""
-    P = _nettoie(v["_foulee"])
+    P = _ligne(v)
     L = _cumul(P)[-1]
     if len(P) > 2 and v.get("balancement", VOISINES) == CONTINU:
         x = _ligne_brisee(v, max(2, int(round(L / 0.29))))
@@ -949,7 +959,7 @@ def longueur_utile(v):
 def remede_ligne(v):
     """Ce qu'il faut changer à la ligne pour que l'escalier devienne conforme."""
     r = regle(v.get("reglement", "libre"))
-    P, W = _nettoie(v["_foulee"]), v["largeur"]
+    P, W = _ligne(v), v["largeur"]
     if r is None:
         return ""
     import escalier_mains as em
@@ -961,13 +971,13 @@ def remede_ligne(v):
         for k, j, part in ((0, 1, x / 2), (-1, -2, x / 2)):       # moitié à chaque bout
             d = _dist(Q[j], Q[k])
             Q[k] = (Q[k][0] + (Q[k][0] - Q[j][0]) * part / d, Q[k][1] + (Q[k][1] - Q[j][1]) * part / d)
-        w = dict(v, _foulee=Q, largeur=larg)
+        w = dict(v, _foulee=Q, _arret=None, largeur=larg)
         if v.get("nb_auto", 1):
             w["nb_hauteurs"] = nombre_blondel(v["hauteur"], longueur_utile(w), r["hmax"], gmin=r["gmin"], gmax=r["gmax"] or 1.0)
         if bloquants(w) or controle(w):
             continue
         if x:
-            phrase += (" et " if phrase else "") + "allonger la ligne de %s environ" % _m(x)
+            phrase += (" et " if phrase else "") + "allonger %s de %s environ" % ("l'escalier" if v.get("_arret") else "la ligne", _m(x))
         return "Pour être conforme : %s." % phrase if phrase else ""
     if any(m["type"] == "balancee" for m in plan(v)["marches"]):
         return "Pour être conforme : élargir ou supprimer les tournants, ou choisir un escalier avec palier (en un point ou dans une trémie)."
@@ -976,8 +986,11 @@ def remede_ligne(v):
 
 def calcul_courbe(v):
     """Comme calcul(), mais le long de la ligne de foulée v["_foulee"] [(x, y)] (repère du bloc)."""
+    if v.get("_arret") and v["_arret"][2] != "libre":                    # le reste de la courbe est un palier
+        import escalier_arret
+        return escalier_arret.avec_palier(v)
     H, W = v["hauteur"], v["largeur"]
-    pts = _nettoie(v["_foulee"])
+    pts = _ligne(v)
     if len(pts) < 2:
         pts = [(0.0, 0.0), (1.0, 0.0)]
     cum = _cumul(pts)
@@ -1113,7 +1126,7 @@ def bloquants(v):
     """Causes qui empêchent de construire l'escalier sur la ligne de foulée v["_foulee"] (liste vide : possible)."""
     cm = lambda x: ("%.0f cm" % (x * 100))
     m = lambda x: ("%.2f m" % x).replace(".", ",")
-    pts = _nettoie(v.get("_foulee") or [])
+    pts = _ligne(v) if v.get("_foulee") else []
     L = _cumul(pts)[-1] if len(pts) > 1 else 0.0
     if L < 0.5:
         return ["ligne de foulée trop courte (%s en plan, 50 cm au moins)" % cm(L)]

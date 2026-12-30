@@ -117,6 +117,19 @@ Réglages de l'onglet « Trémie » : sens du tournant, départ à l'opposé, c�
 
 Aux angles vifs, l'escalier est balancé en continu : la foulée s'arrondit autour du jour, ses girons sont égaux, les collets se resserrent peu à peu (10 cm si possible). La foulée réelle est donc plus courte que la ligne dessinée, et le nombre de marches en tient compte. Vaut pour un L, un U, un Z et des angles autres que droits. Si un tournant n'a pas la place, ou si la ligne est une courbe lisse, l'ancien tracé (report sur les marches voisines) est repris. Quand l'escalier n'est pas conforme, le résultat dit quoi changer : la largeur à prendre, la longueur à ajouter à la ligne.
 
+### Longueur : l'escalier s'arrête quand il est arrivé
+
+Une courbe dessinée a rarement la longueur qu'il faut. Le réglage « Longueur de l'escalier » a deux valeurs :
+
+- **S'arrête quand il est arrivé** (nouvel escalier) : marches de 16,5 cm environ, giron déduit du pas visé (63 cm), le tout dans les bornes de l'usage choisi (`escalier_plan.REGLES`) ; le reste de la courbe est laissé libre, en pointillé dans l'aperçu avec sa longueur. Quand la courbe entière reste dans Blondel avec ce nombre de marches, elle est occupée entière.
+- **Occupe toute la courbe** : le nombre de marches et le giron s'adaptent à la courbe. Un escalier déjà posé garde ce comportement.
+
+On garde le départ, l'arrivée, ou on centre. Le reste peut aussi devenir un palier : palier d'arrivée au niveau de l'étage, ou palier de départ, une marche plus haut que le sol (cette marche isolée est signalée en conseil). Il lui faut au moins la largeur de l'escalier. Le pas visé et le giron visé se règlent ; un nombre de marches saisi est gardé.
+
+La contremarche du bout est perpendiculaire à la courbe, même arrêtée en plein tournant. Quand la coupe tombe dans un angle vif, ou trop près pour y balancer les marches, les angles du tracé s'arrondissent, avec un rayon de 15 cm côté jour. Marches, limons, rampe, main courante, garde-corps, échappée et règlement partent tous de la courbe coupée (`escalier_arret.py`) ; seuls les prolongements de main courante dépassent.
+
+Courbe trop courte : l'escalier ne la dépasse pas. La fenêtre dit combien il manque, puis si des marches plus hautes y tiennent, ou la longueur la plus courte admise par l'usage.
+
 **Cage minimale**, avec *p* le passage, du mur au noyau :
 
 | Type | Cage |
@@ -181,7 +194,7 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 
 - Quart tournant « rayonnant » : toutes les marches tournantes partent du même angle, donc jamais conforme en ERP ni au travail (42 cm au mur) ; le résultat le dit.
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
-- Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
+- Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés. L'excédent de longueur ne peut donc devenir qu'un palier de départ ou d'arrivée.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.
 - Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'usage la place à 50 cm du jour ; la distance se règle.
 - Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
@@ -199,5 +212,7 @@ Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit po
 Ligne tendue (0.5.3), hors Rhino seulement : `tools/test_escalier_ligne.py` contrôle, sur toutes les formes, le minimum en tout point, la fourchette ou son dépassement signalé, l'absence de saut, et compare à l'ancien tracé (deux fois moins de variations de pente, quatre fois moins d'inflexions) ; volumes fermés. Pas encore vue dans Rhino.
 
 Retournement (0.5.3), hors Rhino seulement : `tools/test_escalier_retour.py` contrôle, sur les demi-tours de 0 à 80 cm de jour, les quarts, les lignes brisées et les trémies, le dessus horizontal en travers et sans éventail, la main courante à distance et à hauteur constantes du mur, l'absence d'ondulation, la fourchette et les volumes fermés. Sans le réglage, la géométrie est identique à l'ancienne. Pas encore vu dans Rhino.
+
+Arrêt avant la fin de la courbe (0.5.3), hors Rhino seulement : `tools/test_escalier_arret.py` coupe une droite, un arc, un S, des L et un Z à quarante longueurs, de chaque côté et avec les deux balancements : jamais refusé, bonne longueur, contremarches perpendiculaires à la vraie courbe à un demi-degré près (1,3 mesuré au point d'inflexion d'un S dessiné en 60 segments) ; volumes fermés, rien au-delà de l'arrivée sauf les prolongements ; Blondel et règlement tenus pour chaque usage. En « Occupe toute la courbe », la géométrie est identique à l'ancienne. Pas encore vu dans Rhino.
 
 Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

@@ -34,7 +34,7 @@ def respecte(v, res, ecarts):
         return []
     faux = set(x["regle"] for x in ecarts if x["nature"] in ep.BLOQUANTES)
     s, src, h, g = ec.retenue(v, res), r["src"], res["h"], res["giron"]
-    marches = res["marches"][:-1] if res.get("perron") else res["marches"]
+    marches = res["marches"][:-1] if res.get("perron") or res.get("palier_arrivee") else res["marches"]
     W, vol, out = res["largeur"] - ec.emprise(v), ep.volees_de(marches), []
 
     def dit(cles, phrase, source):

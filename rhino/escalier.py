@@ -17,6 +17,7 @@ import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
 import escalier_retour as er
+import escalier_arret as ea
 import escalier_construction as ec
 import escalier_tremie as et
 import escalier_mains as em
@@ -128,6 +129,15 @@ def sans_effet(v):
         sans += ["trace_quart", "nb_balancees"]
     elif v.get("trace_quart") == ep.BALANCE:
         sans.append("nb_balancees")
+    if v.get("_foulee"):
+        if v.get("longueur") != ea.ARRIVE:
+            sans += ["note_longueur", "arret", "excedent", "pas_vise", "giron_vise"]
+        elif not v.get("_arret"):                                        # la courbe est occupée entière
+            sans += ["arret"] + ([] if v.get("excedent", ea.LIBRE) != ea.LIBRE else ["excedent"])
+        elif v["_arret"][2] != ea.LIBRE:
+            sans.append("arret")
+        if v.get("giron_vise"):
+            sans.append("pas_vise")
     if v.get("balancement") == ep.CONTINU:
         sans += ["giron_min", "nb_balancement"]
     if not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
@@ -295,7 +305,14 @@ def constrain(v, changed=""):
     if changed == "reglement":
         ep.adapter(v, courbe)
         _suivre_palier(v, "")
-    if changed == "nb_hauteurs":
+    arret = None
+    if courbe and v.get("longueur") == ea.ARRIVE:                        # les marches d'abord, la longueur en découle
+        if changed in ("nb_hauteurs", "h_marche"):                       # un nombre voulu n'est plus proposé
+            v["nb_auto"] = 0
+        voulu = None if v.get("nb_auto", 1) else max(2, int(v["nb_hauteurs"]) if changed != "h_marche" else ep.nombre_hauteurs(H, float(v["h_marche"])))
+        arret = ea.choisir(v, voulu)
+        n = arret["n"]
+    elif changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
         n = ep.nombre_blondel(H, ep.longueur_utile(v), r["hmax"] if r else 0.25, gmin=r["gmin"] if r else 0.0,
@@ -308,7 +325,11 @@ def constrain(v, changed=""):
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
     # volée plus longue que l'usage ne l'admet : un palier est proposé au moment où elle le devient, pas imposé ensuite
     palier = ep.palier_propose(v, n) if changed in ("reglement", "hauteur", "nb_hauteurs", "h_marche") and not courbe else None
-    if courbe:   # le giron découle de la longueur de la ligne de foulée
+    if courbe:
+        v["_arret"], v["note_longueur"] = (arret["arret"], arret["phrase"] or "Toute la courbe est occupée.") if arret else (None, "")
+    if arret:
+        v["giron"] = round(arret["giron"], 4)
+    elif courbe:   # le giron découle de la longueur de la ligne de foulée
         v["giron"] = round(ep.longueur_utile(v) / max(1, n - 1), 4)
     elif v.get("blondel"):
         g = max(0.15, 0.63 - 2 * h)
@@ -335,7 +356,7 @@ def constrain(v, changed=""):
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    plus = [t for t in (res.get("forme_dessinee"), palier) if t] + _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
+    plus = [t for t in (res.get("forme_dessinee"), palier) if t] + _noter_construction(v, res) + (["Foulée de %s." % ep._m(res["longueur"])] + ([arret["phrase"]] if arret and arret["phrase"] else []) if courbe else [])
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)
     if a > 0 and not res.get("perron"):
@@ -717,7 +738,7 @@ def _fleche(r):
 
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
-TEXTES = ("verif", "note_ligne", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
+TEXTES = ("verif", "note_ligne", "note_longueur", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
           "prolonge", "ec_mc", "vide_gc")          # h_mc change la hauteur visée par une rampe tendue
 
 
@@ -744,7 +765,10 @@ def build(v, apercu=False):
         return _build_tremie(v, apercu)
     if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
         return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
-    return _pieces(v, ep.plan(v), apercu)
+    out = _pieces(v, ep.plan(v), apercu)
+    if apercu and v.get("_arret"):                                       # la courbe laissée libre : dans la fenêtre seulement
+        out += [(rg.Polyline([pt(p[0], p[1], 0) for p in t]).ToNurbsCurve(), None, "guide") for q in ea.restes(v) for t in ea.pointille(q)]
+    return out
 
 
 def _pieces(v, r, apercu=False):
@@ -801,7 +825,7 @@ META = {
 def reprise(v):
     """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante ; avant la 0.5.3, son garde-corps
     suivait chaque nez et se tordait au retournement."""
-    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ, retour=er.ANCIEN), **v)
+    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ, retour=er.ANCIEN, longueur=ea.TOUT), **v)
     if "palier_auto" not in v:           # avant la 0.5.3 : 1,20 m tant qu'on n'y touchait pas ; une autre longueur a été voulue
         v["palier_auto"] = int(min(abs(v.get("long_palier", 1.20) - x) for x in (1.20, v.get("largeur", 1.20))) < 6e-4)
     return v
@@ -860,6 +884,12 @@ SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du docum
 # Fenêtre de l'escalier sur courbe : seulement ce qui agit (la forme et le giron viennent de la courbe).
 GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "structure", "enduit", "nb_hauteurs", "h_marche", "reglement", "verif")]
 TAB_FOULEE = ("Ligne de foulée", [
+        P("longueur", "Longueur de l'escalier", "choice", ea.ARRIVE, options=ea.LONGUEURS),
+        _texte("note_longueur", "Ce que donne la courbe (calculé)", 2),
+        P("arret", "Quand il s'arrête avant la fin", "choice", ea.DEPART, options=ea.COTES),
+        P("excedent", "Reste de la courbe", "choice", ea.LIBRE, options=ea.EXCEDENTS),
+        P("pas_vise", "Pas visé : 2 hauteurs + 1 giron", "length", ea.PAS, ep.BLONDEL[0], ep.BLONDEL[1]),
+        P("giron_vise", "Giron visé (0 = selon le pas)", "length", 0.0, 0.0, 0.45),
         P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
         P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
         P("balancement", "Tournants à angle vif", "choice", ep.CONTINU, options=ep.BALANCEMENTS),
