@@ -7,7 +7,7 @@ L'objet se fait en deux temps, à ne pas confondre :
 - **Chez soi** (étapes 1 à 6) : l'objet vit dans un dossier à part, on l'essaie dans Rhino avec un script. Rien du dépôt ni du plugin n'est modifié. **C'est ce qu'il faut faire par défaut.**
 - **Dans le dépôt** (étape 7) : l'objet entre dans le catalogue de Curiosity. Seulement si la personne le demande.
 
-**Droits.** Le code est public mais pas libre : [LICENCE.md](../LICENCE.md) demande l'accord écrit de Bouchaud Architectes pour toute copie ou adaptation, et le modèle n'en est pas excepté à ce jour. Le dire à la personne avant de commencer, et avant toute diffusion de son objet.
+**Droits.** Le code est public mais pas libre : [LICENCE.md](../LICENCE.md) demande l'accord écrit de Bouchaud Architectes pour toute copie ou adaptation, et le modèle n'en est pas excepté à ce jour. Le dire à la personne avant de commencer (à la fin si elle n'est pas joignable), et avant toute diffusion de son objet.
 
 ## 1. Demander avant de coder
 
@@ -16,6 +16,7 @@ Lire la demande, puis ne poser que les questions dont la réponse manque, en une
 1. **De quoi part-on ?** D'un point (un meuble, un objet seul) ou d'une courbe déjà dessinée (ce qui suit un tracé : claustra, bordure, clôture). C'est la géométrie du dessin qui commande : on ne fait pas saisir des coordonnées.
 2. **Quelles dimensions se règlent ?** Deux ou trois, avec leur valeur habituelle, leur minimum et leur maximum. Le reste est calculé ou fixe.
 3. **De quoi est-ce fait ?** Les pièces, leur section, ce qui reste constant quand l'objet grandit (épaisseur d'un panneau, écart visé entre deux lames).
+   Si une grande dimension demande une pièce de plus (un pied au milieu), la calculer ; sinon borner la dimension.
 4. **Y a-t-il des variantes ?** Une variante ne se justifie que si l'objet change vraiment de forme.
 
 Ne pas recopier un meuble existant ni citer de marque, d'éditeur ou de créateur (AGENTS.md, §6 et §10).
@@ -40,18 +41,32 @@ cp modeles/objet/banc_plan.py travail/etagere/etagere_plan.py
 cp modeles/objet/gdl_banc.py travail/etagere/gdl_etagere.py
 ```
 
-Pour un objet sur une courbe, copier `claire_voie_plan.py` et `gdl_claire_voie.py`.
+Pour un objet sur une courbe, une clôture par exemple :
+
+```bash
+mkdir -p travail/cloture
+cp modeles/objet/essayer.py modeles/objet/essai.py travail/cloture/
+cp modeles/objet/claire_voie_plan.py travail/cloture/cloture_plan.py
+cp modeles/objet/gdl_claire_voie.py travail/cloture/gdl_cloture.py
+```
+
+Hors du dépôt, le dossier marche aussi dans Rhino, avec le moteur du paquet installé ; mais le contrôle de l'étape 5 se lance depuis le dépôt.
 
 Noms : minuscules, sans accent, sans espace. Le module de pose commence par `gdl_`, le calcul finit par `_plan.py`. Ni un fichier ni un `ID` déjà pris dans `rhino/` : le contrôle le dit.
 
 ## 3. Écrire le calcul
 
-Dans `etagere_plan.py`, remplacer la fonction de l'objet. Garder `pave()` si l'objet est fait de boîtes, `balayer()` (dans la claire-voie) pour une barre qui suit un tracé.
+Dans `etagere_plan.py`, remplacer la fonction de l'objet. Garder `pave()` si l'objet est fait de boîtes.
 
 - **Tout en mètres.** 45 cm s'écrit `0.45`. Le moteur convertit vers l'unité du dessin.
 - **Repère** : X la largeur, Y la profondeur, l'avant en `y = 0`, Z la hauteur, le sol en `z = 0`. Le point d'insertion est l'origine.
-- **Une pièce est `(nom, faces)`**, un volume fermé. Une face a **4 points**, tournés dans le sens inverse des aiguilles d'une montre quand on la regarde de l'extérieur.
+- **Une pièce est `(nom, faces)`**, un volume fermé. Deux pièces peuvent se toucher ; éviter qu'elles se traversent. Une face a **4 points**, tournés dans le sens inverse des aiguilles d'une montre quand on la regarde de l'extérieur.
 - **Répartir, pas couper** : le nombre d'éléments se déduit de l'écart visé, puis l'écart est recalculé pour tomber juste (`lattes()`, `lames()`).
+- **Sur une courbe**, garder tout le calcul de `claire_voie_plan.py` sauf `claire_voie()`, la fonction de l'objet :
+  - `balayer(pts, ferme, demi, z0, z1)` fait une barre d'un seul tenant le long du tracé, d'onglet aux angles ; pour une pièce droite entre deux points, `balayer([a, b], False, …)` ;
+  - `lames()` répartit des éléments portion par portion : elle repart à chaque angle, et laisse l'angle libre. Un poteau qui doit tomber sur l'angle se pose à part, une seule fois pour les deux portions, et les autres se répartissent entre les angles (`_portions()`) ;
+  - `refus(pts, ferme)` ne reçoit que le tracé, pas les réglages : y mettre des limites valables pour tous les réglages ;
+  - `ecart_mini()` borne le nombre d'éléments, appelée par `constrain` : garder une borne de ce genre.
 - Aucun import de Rhino, ni de `gdl_core`.
 
 Réécrire `essai.py` pour cet objet : son import, les cotes hors tout pour quelques réglages, l'espacement des éléments, un cas refusé s'il y en a.
@@ -64,12 +79,12 @@ Attendu : la phrase finale de l'essai, sans erreur.
 
 ## 4. Écrire la fiche
 
-Dans `gdl_etagere.py`, changer l'import du calcul, `ID`, `CATEGORIE`, `VARIANTES`, `build(v)`, les réglages de `spec()` et le titre de la famille dans `familles()`. Le reste marche tel quel.
+Dans `gdl_etagere.py`, changer le texte d'en-tête, l'import du calcul, `ID`, `CATEGORIE`, `VARIANTES`, la couleur, `build(v)`, dans `spec()` le titre `dialog_title`, les réglages et `meta`, et le titre de la famille dans `familles()`. Le reste marche tel quel.
 
 - `ID` est écrit dans chaque objet posé : ne plus le changer ensuite. `PREFIX` vaut `ID + ":"`.
 - Dans `spec()`, `"id"` vaut `PREFIX + cle` pour un objet en un point, et `ID` pour un objet qui a sa fonction `creer`. Les deux modèles sont justes, ne pas les mélanger.
 - `CATEGORIE` est l'une de : Garde-corps, Escaliers, Murs-rideaux et fenêtres, Moulures et boiseries, Cuisines, Banquettes, Cadres et tableaux, Chaises et tabourets, Fauteuils, Canapés, Tables et bureaux, Rangements, Lits et chevets, Luminaires, Extérieur, Pieds de meuble, Végétation.
-- Objet sur une courbe : garder `LIEN`, `PLACE`, `lire_courbe`, `creer`, `modifier` et `EXEMPLE`, la courbe d'essai du contrôle. Changer les textes « Claire-voie » des messages, et la fonction `refus()` du calcul si l'objet n'accepte pas tous les tracés. `constrain(v)` accorde les réglages entre eux ; sans dépendance, la réduire à `return dict(v)`.
+- Objet sur une courbe : garder `LIEN`, `PLACE`, `lire_courbe`, `creer`, `modifier` et `EXEMPLE`, la courbe d'essai du contrôle. Changer aussi les textes « Claire-voie » des messages, la forme de `VARIANTES` (ici un nom et un écart), la clé par défaut de `spec()`, l'ordre des entrées dans `familles()`, et `AUTRES_TRACES` si l'objet refuse certains tracés. `constrain(v)` accorde les réglages entre eux : y laisser la borne du nombre d'éléments.
 
 ### Les réglages
 
@@ -99,7 +114,7 @@ Trois réglages visibles, les autres dans `avance(P(…))` : ils passent sous «
 | `build` | `f(réglages)` qui rend `[(géométrie en mètres, [r, v, b], nom de la pièce), …]` |
 | `version` | à augmenter quand la forme change à réglages égaux |
 | `creer` | seulement si l'objet se pose autrement qu'en un point |
-| `meta` | `author`, `source`, `licence`, `comment`, `keywords`, écrits sur l'objet posé |
+| `meta` | facultatif, écrit sur l'objet posé : `source` (« Dessin original », ou ce dont l'objet s'inspire), `author`, `licence`, `comment`, `keywords`. N'y mettre le nom de la personne que si elle le demande |
 
 D'autres clés existent pour les grands outils (`habillage`, `apercu`, `habiller`…) : voir [fenetre-options.md](fenetre-options.md). Un premier objet n'en a pas besoin.
 
@@ -107,7 +122,7 @@ D'autres clés existent pour les grands outils (`habillage`, `apercu`, `habiller
 
 Le maillage à 4 points par face suffit pour ce qui est droit. Pour un rond ou un profil, écrire les faces du tour en quadrilatères ; un couvercle à plus de 4 côtés se fait en triangles, puis `gdl_quads.reunir(m)` rend `m` en quadrilatères. `gdl_core.box`, `prism`, `pipe_line` et `pipe_path` rendent des solides (Brep) : le contrôle ne sait alors juger la forme qu'avec le vrai RhinoCommon, donc sur un Mac où Rhino 9 est installé.
 
-## 5. Contrôler, sans Rhino
+## 5. Contrôler, sans ouvrir Rhino
 
 ```bash
 python3 -B tools/controle_objet.py travail/etagere
@@ -120,12 +135,16 @@ Code      4 fichiers, lisibles par Rhino 7, 8 et 9
 Fiche     1 entrée(s), fenêtre d'options comprise : ETAGERE:simple
 Forme     ETAGERE:simple 48 faces, 0.90 × 0.30 × 1.80 m
 Rhino     RhinoCommon, sans ouvrir Rhino
-          ETAGERE:simple : posé (90 × 30 × 180 cm), rouvert, largeur porté à 2.4 m (240 × 30 × 180 cm)
+          ETAGERE:simple : posé (90 × 30 × 180 cm), rouvert, réglage largeur porté à 2.4 m (240 × 30 × 180 cm)
 
 Aucune faute. Reste à voir dans Rhino : l'aspect et la fenêtre.
 ```
 
-Relire la ligne « Forme » : les dimensions sont-elles celles de l'objet voulu ? Chaque ligne `FAUTE` dit quoi corriger ; relancer jusqu'à « Aucune faute ». La ligne « Rhino » n'existe que sur un Mac avec Rhino 9 et `~/.dotnet`. Ailleurs elle dit `NON PASSÉ` : ce n'est pas une faute, mais la pose et la réouverture n'ont alors pas été vérifiées, et il faut le dire.
+Un objet sur courbe a deux lignes de plus : « suit sa courbe déplacée… », puis ce qu'il fait d'un arc, d'un cercle et d'une courbe libre (« suivi », ou « refusé » avec la raison).
+
+Relire la ligne « Forme » : les dimensions sont-elles celles de l'objet voulu ? Chaque ligne `FAUTE` dit quoi corriger ; relancer jusqu'à « Aucune faute ». La ligne « Rhino » charge les bibliothèques de Rhino 9 dans un programme à part : Rhino n'est ni ouvert ni touché, même s'il tourne ; il en reste un dossier `cache/`, ignoré par git. Elle n'existe que sur un Mac avec Rhino 9 et `~/.dotnet`. Ailleurs elle dit `NON PASSÉ` : ce n'est pas une faute, mais la pose et la réouverture n'ont alors pas été vérifiées, et il faut le dire.
+
+Le contrôle ne juge ni les pièces qui se croisent, ni celles qui flottent, ni le contact au sol, ni l'aspect : ce qui compte pour l'objet se vérifie dans `essai.py`.
 
 | Message | Cause habituelle |
 |---|---|
@@ -253,7 +272,7 @@ Pour essayer le résultat dans Rhino sans reconstruire le paquet : commande `Cur
 - [ ] `essai.py` a été réécrit pour cet objet et passe.
 - [ ] `tools/controle_objet.py` dit « Aucune faute » ; la ligne « Rhino » a été passée, ou je dis qu'elle ne l'a pas été.
 - [ ] Les dimensions affichées sont celles demandées.
-- [ ] Plus rien ne parle de banc ni de claire-voie dans le dossier : `grep -rniE "banc|claire" travail/etagere`
+- [ ] Plus rien ne reste du modèle (un mot employé à bon droit peut rester) : `grep -rniE "banc|claire|latte|lame|modèle" travail/etagere --include="*.py" --exclude=essayer.py`
 - [ ] Aucune marque, aucun nom de client, aucun chemin de serveur, aucune adresse personnelle.
 - [ ] `git status` ne montre rien que je n'aie voulu (chemin « chez soi » : rien du tout).
 - [ ] Je donne la commande de l'étape 6 avec le chemin complet, je rappelle les droits, et je dis que l'aspect n'a pas été vu dans Rhino.

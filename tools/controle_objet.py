@@ -209,11 +209,11 @@ def valeurs(s, exemple, change):
     return dict(core._call_constrain(s["constrain"], v, next(iter(change), "")))
 
 
-def forme(s, exemple, choix):
+def forme(s, exemple, choix, traces=()):
     """(fautes, faces par défaut, dimensions par défaut) ; dimensions None si la forme demande Rhino (solides)."""
     import faux_rhino
     out, faces0, dims0 = [], 0, None
-    for titre, change in essais(s):
+    for titre, change in essais(s) + [("autre tracé n° %d" % (i + 1), {"trace": t}) for i, t in enumerate(traces)]:
         ou = "%s, %s : " % (choix, titre)
         try:
             geo = s["build"](valeurs(s, exemple, change))
@@ -339,18 +339,18 @@ def controler(dossier, moteur=RACINE, dire=print):
                                      " (réglage relevé sur la géométrie ? le donner dans EXEMPLE)"))
                     if not f:
                         f = fenetre(s, dict(gdl_core.defaults_of(s["tabs"], s["general"]), **exemple), e[1])
-                        objets.append((e[1], s, exemple))
+                        objets.append((e[1], s, exemple, getattr(m, "AUTRES_TRACES", ())))
                     fautes += f
         except Exception:
             fautes.append("%s : %s" % (n, " / ".join(l.strip() for l in traceback.format_exc().strip().splitlines()[-3:])))
-    bilan("Fiche", fautes, "%d entrée(s), fenêtre d'options comprise : %s" % (len(objets), ", ".join(c for c, _s, _e in objets)))
+    bilan("Fiche", fautes, "%d entrée(s), fenêtre d'options comprise : %s" % (len(objets), ", ".join(o[0] for o in objets)))
 
     for n in noms:                                  # la géométrie factice, pour les modules du dossier seulement
         if n in sys.modules and hasattr(sys.modules[n], "rg"):
             sys.modules[n].rg = faux_rhino
     fautes, dits = [], []
-    for choix, s, exemple in objets:
-        f, n, dims = forme(s, exemple, choix)
+    for choix, s, exemple, traces in objets:
+        f, n, dims = forme(s, exemple, choix, traces)
         fautes += f
         dits.append("%s %s" % (choix, "%d faces, %.2f × %.2f × %.2f m" % ((n,) + dims) if dims else "se juge avec Rhino (solides)"))
     bilan("Forme", fautes, " ; ".join(dits) or "rien à contrôler")

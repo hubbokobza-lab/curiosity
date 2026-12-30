@@ -24,6 +24,11 @@ LIEN = "Curiosity Courbe"      # texte utilisateur où l'objet retient l'identif
 PLACE = "Curiosity Courbe origine"     # et l'endroit où elle était alors (« x,y,z », unités du document)
 BOIS = [150, 112, 76]
 EXEMPLE = {"trace": {"pts": [[0.0, 0.0], [3.0, 0.0], [3.0, 2.0]], "ferme": False}}     # pour tools/controle_objet.py : une courbe d'essai
+AUTRES_TRACES = [             # et d'autres tracés que l'objet doit savoir suivre : droit, boucle à angles, boucle ronde
+    {"pts": [[0.0, 0.0], [2.5, 0.0]], "ferme": False},
+    {"pts": [[0.0, 0.0], [3.0, 0.0], [3.0, 2.0], [0.0, 2.0]], "ferme": True},
+    {"pts": [[1.5 * math.cos(math.pi * i / 24), 1.5 * math.sin(math.pi * i / 24)] for i in range(48)], "ferme": True},
+]
 
 
 # ---- géométrie et fiche

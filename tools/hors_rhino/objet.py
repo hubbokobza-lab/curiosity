@@ -99,6 +99,30 @@ def courbe(trace):
     return rg.PolylineCurve(pts + (pts[:1] if trace.get("ferme") else []))
 
 
+def vraies(s, choix):
+    """Pose sur de vraies courbes de Rhino : l'objet les suit, ou les refuse en disant pourquoi."""
+    p = [rg.Point3d(x * K, y * K, 0) for x, y in ((0, 0), (1.5, 0.8), (3, 0), (4, 1.5))]
+    dits = []
+    for nom, c in (("arc", rg.ArcCurve(rg.Arc(p[0], p[1], p[2]))), ("cercle", rg.ArcCurve(rg.Circle(p[0], 1.5 * K))),
+                   ("courbe libre", rg.Curve.CreateInterpolatedCurve(p, 3))):
+        cid = doc.Objects.AddCurve(c)
+        try:
+            with curiosity._Reponses(objets=[cid]):
+                oid = s["creer"](s)
+            if not oid:
+                dits.append(nom + " refusé")
+                continue
+            o, v, b = lire(oid)
+            pieces(s, v, "%s, sur %s" % (choix, nom))
+            large, voulu = dims(b), dims(c.GetBoundingBox(True))
+            if max(large[0] - voulu[0], large[1] - voulu[1]) > 0.5 * K or min(large[0] - voulu[0], large[1] - voulu[1]) < -0.1 * K:
+                fautes.append("%s, sur %s : emprise de %.0f × %.0f cm pour une courbe de %.0f × %.0f" % (choix, nom, large[0], large[1], voulu[0], voulu[1]))
+            dits.append(nom + " suivi")
+        except curiosity.Erreur as ex:
+            dits.append("%s refusé (%s)" % (nom, ex))
+    faits.append("%s : %s" % (choix, ", ".join(dits)))
+
+
 def essai(m, choix):
     s, exemple = m.spec(choix[len(m.PREFIX):]), getattr(m, "EXEMPLE", {})
     for p in [None] + [p for p in list(s["general"]) + [q for _t, ps in s["tabs"] for q in ps] if p.kind in ("length", "int", "real", "choice", "bool")]:
@@ -148,8 +172,8 @@ def essai(m, choix):
             fautes.append("%s : l'objet a bougé en changeant de réglage" % choix)
         if not ancien.IsDeleted:
             fautes.append("%s : l'ancien bloc reste dans le fichier (passer par gdl_core.remplacer_instance)" % choix)
-        faits.append("%s : posé (%.0f × %.0f × %.0f cm), rouvert, %s porté à %s m (%.0f × %.0f × %.0f cm)" % ((choix,) + tuple(d) + (p.name, p.hi) + tuple(dims(b2)))
-                     if p.kind == "length" else "%s : posé (%.0f × %.0f × %.0f cm), rouvert, %s porté à %s" % ((choix,) + tuple(d) + (p.name, p.hi)))
+        faits.append("%s : posé (%.0f × %.0f × %.0f cm), rouvert, réglage %s porté à %s m (%.0f × %.0f × %.0f cm)" % ((choix,) + tuple(d) + (p.name, p.hi) + tuple(dims(b2)))
+                     if p.kind == "length" else "%s : posé (%.0f × %.0f × %.0f cm), rouvert, réglage %s porté à %s" % ((choix,) + tuple(d) + (p.name, p.hi)))
         oid = neuf
     if sur_courbe:                      # courbe déplacée puis objet rouvert ; puis courbe effacée
         avant = lire(oid)[2].Min
@@ -165,6 +189,7 @@ def essai(m, choix):
             copie = essayer.rouvrir(m, copie, ident)
         if lire(copie)[2].Min.DistanceTo(avant) > 0.1:
             fautes.append("%s : une copie posée ailleurs change de place quand on la rouvre" % choix)
+        vraies(s, choix)
         doc.Objects.Delete(cid, True)
         with curiosity._Reponses():
             reste = essayer.rouvrir(m, oid, ident)
