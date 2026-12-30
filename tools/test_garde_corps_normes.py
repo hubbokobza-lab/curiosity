@@ -58,6 +58,12 @@ verifie(abs(N.exigence(N.Mesures(1.0, N.TRAVAIL, epaisseur=0.30, support=0.05, p
 # marche proche : 40 cm de haut à 80 cm, il faut 1,20 m ; à 1,60 m, plus rien
 cas(["il faut 1,20 m", "marche"], "marche proche", main_courante=MC, panneau=PLEIN, marche=(0.40, 0.80))
 cas([], "marche à 1,60 m", main_courante=MC, panneau=PLEIN, marche=(0.40, 1.60))
+# tableau de lecture d'un guide public (hauteur de la marche, distance, hauteur exigée), et très près : jamais plus que h + x
+for x, y, h in ((0.10, 0.60, 1.10), (0.10, 0.70, 1.0), (0.30, 0.75, 1.15), (0.40, 0.80, 1.20), (0.60, 1.15, 1.05), (0.65, 0.60, 1.65),
+                (0.65, 1.25, 1.0), (0.17, 0.30, 1.17), (0.17, 0.0, 1.17), (1.0, 0.0, 2.0), (1.01, 0.0, 1.0)):
+    verifie(abs(N.marche_proche(1.0, x, y) - h) < 1e-9, "marche de %s à %s : %s, attendu %s" % (x, y, N.marche_proche(1.0, x, y), h))
+verifie(abs(N.marche_proche(0.80, 0.20, 0.75) - 1.0) < 1e-9 and abs(N.marche_proche(0.80, 0.20, 0.90) - 0.90) < 1e-9, "marche, garde-corps épais")
+cas(["il faut 1,17 m", "marche"], "marche contre le garde-corps", main_courante=MC, panneau=PLEIN, marche=(0.17, 0.0))
 # vides
 cas(["12 cm entre barreaux", "6.1"], "barreaux trop écartés", main_courante=MC, barreaux=(0.12, 0.05, 0.96))
 cas([], "barreaux à 10,5 cm", main_courante=MC, barreaux=(0.105, 0.05, 0.96), lisses=[(0.05, 0.09)])
@@ -65,7 +71,8 @@ cas(["il faut 1,14 m", "la lisse à 0,14 m"], "lisse basse où le pied tient", m
 cas([], "même lisse, barreaux plus serrés", main_courante=MC, barreaux=(0.095, 0.12, 0.96), lisses=[(0.10, 0.14)])
 cas(["vide de 15 cm entre 0,00 m et 0,15 m"], "jour en pied", main_courante=MC, panneau=(0.15, 0.96))
 b = cas([], "jour en pied de 10 cm", main_courante=MC, panneau=(0.10, 0.96))
-verifie(any("au pied" in r for r in b["reserves"]), "jour en pied de 10 cm : pas de réserve")
+verifie(not b["reserves"], "jour en pied de 10 cm sur un sol plat : %s" % b["reserves"])
+cas(["vide de 11 cm entre 0,00 m"], "jour en pied de 11 cm juste", main_courante=MC, panneau=(0.11, 0.96))
 cas([], "15 cm au-dessus de 80 cm", main_courante=MC, panneau=(0.05, 0.81))
 cas(["moins de 18 cm"], "19 cm au-dessus de 80 cm", hauteur=1.05, main_courante=MC, panneau=(0.05, 0.82))
 cas(["vide de 16 cm", "moins de 11 cm"], "16 cm sous 80 cm", main_courante=MC, panneau=(0.05, 0.80 - 0.0001))
@@ -74,6 +81,9 @@ cas(["vide"], "poteaux seuls", main_courante=MC)
 # escalier
 RAMPANT = (0.6, 0.6)
 cas([], "rampant à 90 cm", hauteur=0.90, main_courante=MC, panneau=(0.05, 0.86), pentes=RAMPANT)
+for bas, dit in ((0.05, False), (0.08, True)):       # 8 cm à l'aplomb : 6,9 cm en travers de la pente
+    b = cas([], "rampant, jour en pied", hauteur=0.90, main_courante=MC, panneau=(bas, 0.86), pentes=RAMPANT)
+    verifie(any("sans limon" in r for r in b["reserves"]) == dit, "rampant, jour de %s : %s" % (bas, b["reserves"]))
 cas(["nez de marche", "5.2"], "rampant à 85 cm", hauteur=0.85, main_courante=MC, panneau=(0.05, 0.81), pentes=RAMPANT)
 cas(["il faut 1,00 m"], "rampant et palier à 90 cm", hauteur=0.90, main_courante=MC, panneau=(0.05, 0.86), pentes=(0.0, 0.6))
 cas(["entre 0,80 m et 1,00 m", "art. 7-1"], "rampant d'ERP à 1,10 m", hauteur=1.10, usage=N.ERP, main_courante=MC, panneau=(0.05, 1.06), pentes=RAMPANT)
