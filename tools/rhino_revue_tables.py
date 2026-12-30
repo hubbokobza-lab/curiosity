@@ -15,6 +15,7 @@ exec(compile(_t[_t.index(u"from __future__"):].replace(u"from __future__ import 
 JOURNAL = os.path.join(SORTIE, "tables_%s.txt" % MOTEUR)
 CALQUE = "revue tables"
 X0, Y0 = -300.0, 0.0
+LIBELLES = []           # (texte, boîte de l'objet), pour rhino_montrer_tables.py
 
 
 def principal():
@@ -111,6 +112,7 @@ def principal():
         t0 = time.time()
         try:
             o = table("A", rectangle(i * 2.0, 0.0, 1.4, 0.7, H), pied_plateau_chant=chant, pied_plateau_debord=0.03, pied_plateau_epaisseur=0.04)
+            LIBELLES.append((u"Chant : " + lib, o.Geometry.GetBoundingBox(True)))
             m = [q.Geometry for q in pieces(o) if isinstance(q.Geometry, rg.Mesh)]
             bb = o.Geometry.GetBoundingBox(True)
             controle(len(m) == 1 and m[0].IsValid and m[0].IsClosed and abs(bb.Max.Z / k - H) < 1e-4 and abs(bb.Min.Z / k) < 1e-4, lib,
@@ -138,6 +140,7 @@ def principal():
         try:
             v = dict(v)
             o = table("B", crv, v.pop("modele", "fuseau"), **v)
+            LIBELLES.append((nom, o.Geometry.GetBoundingBox(True)))
             sieges = blocs(o, debut)
             bas = [q.Geometry.GetBoundingBox(True).Min.Z / k for q in sieges]
             plan = G.plan_assises(json.loads(o.Attributes.GetUserString(core.USER_PARAMS)), doc)
@@ -156,19 +159,22 @@ def principal():
                 import gdl_bloc_source as BS
                 large = rg.Mesh.CreateFromBox(rg.BoundingBox(rg.Point3d(-0.25 * k, -0.2 * k, 0), rg.Point3d(0.25 * k, 0.2 * k, 0.45 * k)), 1, 1, 1)
                 doc.InstanceDefinitions.ModifyGeometry(doc.InstanceDefinitions.Find(nom_bloc).Index, [large], [rdo.ObjectAttributes()])
+                place = rg.Transform(doc.Objects.FindId(o.Id).InstanceXform)      # relevée avant : l'objet va être remplacé
                 rid, raison = G.refaire_blocs(doc, doc.Objects.FindId(o.Id))
                 if controle(rid is not None, u"mise à jour depuis le bloc", raison):
                     if rid not in CREES["objets"]:
                         CREES["objets"].append(rid)
                     n = doc.Objects.FindId(rid)
                     noter_defs(n.InstanceDefinition)
-                    controle(len(blocs(n, nom_bloc)) == 6 and n.InstanceXform == o.InstanceXform, u"bloc redessiné : 6 sièges, même place")
+                    controle(len(blocs(n, nom_bloc)) == 6 and max(abs(getattr(n.InstanceXform, "M%d%d" % (a, b)) - getattr(place, "M%d%d" % (a, b))) for a in range(4) for b in range(4)) < 1e-6,
+                             u"bloc redessiné : 6 sièges, même place")
         except Exception:
             controle(False, nom, traceback.format_exc())
 
     dire(u"\n== C. Table posée sans siège, puis rouverte : rien de plus")
     try:
         o = table("A", rectangle(10.4, 0.0, 1.4, 0.7, H))
+        LIBELLES.append((u"Réglages par défaut", o.Geometry.GetBoundingBox(True)))
         controle(not [q for q in pieces(o) if isinstance(q, rdo.InstanceObject) and "Pied" not in q.InstanceDefinition.Name], u"aucun siège par défaut")
     except Exception:
         controle(False, u"sans siège", traceback.format_exc())
@@ -197,6 +203,7 @@ def principal():
             if o is None:
                 controle(False, nom, u"rien posé")
                 continue
+            LIBELLES.append((u"Moulure : " + nom, o.Geometry.GetBoundingBox(True)))
             L = pieces(o)
             comptes = dict((c, len(blocs(o, "revue tables " + c))) for c in motifs)
             invalides = len([q for q in L if not q.Geometry.IsValid])
