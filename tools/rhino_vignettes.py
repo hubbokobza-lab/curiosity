@@ -108,6 +108,8 @@ def scene(choix):
         return "pieds:" + var, rectangle(0.9, 0.45, 0), {}, REGARD, True
     if outil == "CADRE":
         return "cadre:" + var, pt(0, 0, 1.5), {"direction": -90}, MUR, False
+    if outil == "DISPOSITION":           # se font aussi sans Rhino : tools/vignettes_mobilier.py
+        return "disposition:" + var, pt(0, 0), {}, REGARD, False
     if outil == "EMPRISE":
         if var == "cadres":                  # un mur, vu presque de face
             return "emprise:" + var, ligne((0, 0, 0.9), (1.9, 0, 0.9), (1.9, 0, 2.1), (0, 0, 2.1), (0, 0, 0.9)), {}, MUR, True

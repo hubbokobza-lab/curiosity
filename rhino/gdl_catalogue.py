@@ -39,7 +39,11 @@ AILLEURS = {"MOBILIER2:chevet": u"Lits et chevets", "MOBILIER2:console": u"Table
 ENSEMBLES = u"Dispositions, pour en poser plusieurs d'un coup"
 DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires", "luminaires_ligne": u"Luminaires",
                 "luminaires_grappe": u"Luminaires", "appliques": u"Luminaires",
-                "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés"}
+                "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés",
+                # posées en un point (gdl_dispositions)
+                "table_rect": u"Tables et bureaux", "table_ronde": u"Tables et bureaux", "chaises": u"Chaises et tabourets",
+                "sieges": u"Chaises et tabourets", "canape": u"Canapés", "lit": u"Lits et chevets", "poste": u"Tables et bureaux",
+                "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux"}
 
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
@@ -62,6 +66,7 @@ OUTILS = {
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
+    "DISPOSITION": (None, POINT, u"Un ensemble dont chaque pièce se choisit et se règle."),
     "VEGETATION": (u"Végétation", PLANTER, u"Plante générée, toutes un peu différentes."),
 }
 # choix -> (nom, phrase) quand la variante déclarée est trop longue ou ne dit pas assez
@@ -91,8 +96,17 @@ PRECISIONS = {
     u"EMPRISE:luminaires_grappe": (u"Grappe de suspensions", u"Suspensions groupées, câbles de longueurs variées. Le contour se trace au plafond."),
     u"EMPRISE:appliques": (u"Rangée d'appliques", u"Appliques à la même hauteur et à pas régulier sur un mur, hors des ouvertures."),
     u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
-    u"EMPRISE:tables": (u"Tables avec leurs chaises", u"Plusieurs tables et leurs chaises dans une salle, passage d'un mètre."),
-    u"EMPRISE:salons": (u"Salons", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
+    u"EMPRISE:tables": (u"Tables et chaises dans une salle", u"Remplit une salle de tables ; la chaise, la table et leur nombre se choisissent."),
+    u"DISPOSITION:table_rect": (None, u"Chaise, table et nombre de places au choix."),
+    u"DISPOSITION:table_ronde": (None, u"Chaise, table et nombre de places au choix."),
+    u"DISPOSITION:chaises": (None, u"Rangs droits, en arc ou en quinconce."),
+    u"DISPOSITION:sieges": (None, u"Rangs de sièges pour une salle, avec gradins si on en veut."),
+    u"DISPOSITION:canape": (None, u"Canapés face à face, fauteuils et table basse, chacun au choix."),
+    u"DISPOSITION:lit": (None, u"Lit, chevets et lampes, chacun au choix."),
+    u"DISPOSITION:poste": (None, u"Un bureau et sa chaise."),
+    u"DISPOSITION:ilot": (None, u"Quatre bureaux en moulinet, ou face à face."),
+    u"DISPOSITION:lineaire": (None, u"Bureaux côte à côte, en une ou deux rangées."),
+    u"EMPRISE:salons": (u"Salons dans une pièce", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
     u"EMPRISE:contour": (u"Assises le long des murs", u"Canapés et fauteuils contre les murs d'une pièce."),
 }
 # rubriques dans une catégorie : (début du choix après le préfixe, rubrique)
@@ -166,6 +180,8 @@ def entrees(fams, pieces=None, extra=None):
                     e["section"] = u""
                     if prefixe == u"VEGETATION":
                         e["section"] = _u(fam)
+                    elif prefixe == u"DISPOSITION":
+                        e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
                     elif prefixe == u"EMPRISE":
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
                         e["pose"] = POSES.get(choix.partition(u":")[2], EMPRISE)

@@ -134,7 +134,7 @@ class Changeur(object):
         MR = _mod("gdl_mur_rideau")
         self.mur = a.GetUserString(MR.MR_ID)
         self.outil = MUR if self.mur else OUTILS.get(ident, POINT)
-        self.choix = ident if self.outil == POINT else None
+        self.choix = ident.replace("DISPOSITION-", "DISPOSITION:", 1) if self.outil == POINT else None
         try:
             self.valeurs = json.loads(a.GetUserString(MR.MR_PARAMS if self.mur else core.USER_PARAMS) or "{}")
         except ValueError:

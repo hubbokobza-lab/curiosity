@@ -78,6 +78,11 @@ En trame ou en quinconce, chaque sens se règle par un nombre de rangs ou par un
 d'une marge à l'autre ; pas seul : autant qu'il en tient, centrés ; les deux : ce nombre à ce pas ; aucun : d'après la
 densité, comme avant. U et V suivent les axes du plan de l'emprise. L'emprise doit être plane.
 
+### Grille en U et en V, et réglages de l'ensemble (0.5.3)
+
+- En mode serré, les mêmes réglages (`nb_u`, `pas_u`, `nb_v`, `pas_v`) font une grille : le pas est l'entraxe. Deux cases ne se chevauchent jamais, et les rangs de trop sont ôtés. Sans réglage, chaque stratégie reste ce qu'elle était.
+- Une disposition qui répète un ensemble (table et chaises, salon) a un premier onglet par ensemble. `spec(None, réglages)` rend la fenêtre d'un objet posé avec les onglets de ses ensembles. Un ensemble coché dans « Éléments » n'a ses réglages qu'à la réouverture de l'objet.
+
 ### Mode « le long d'une courbe » (`ligne`, 0.5.3)
 
 Une ou plusieurs files parallèles (entraxe réglé, une sur deux décalée au choix), à pas régulier mesuré sur la courbe vue de dessus, ouverte ou fermée. Ouverte : une marge à chaque bout, le reste réparti ;

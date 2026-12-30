@@ -275,6 +275,19 @@ q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=3, entraxe
 verifier(len(q) == 21 and sorted(set(round(p[2], 6) for p in q)) == [-0.8, 0.0, 0.8], "trois files : %d %s" % (len(q), set(p[2] for p in q)))
 q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=2, entraxe=0.8, quinconce=True)
 verifier(len(q) == 13 and abs(q[7][1] - 0.5) < 1e-9, "deux files en quinconce : %d" % len(q))
+print("Grille réglée en u et en v")
+salle = [(0, 0), (12, 0), (12, 8), (0, 8)]
+gr = lambda **k: E.serre(salle, lambda r, i: (0, 2.4, 1.8), "grille", 0.9, 0.5, **k)
+verifier([(p[1], p[2]) for p in gr()] == [(p[1], p[2]) for p in gr(pas=(0, 0), nombre=(0, 0))], "grille sans réglage : elle change")
+q = gr(nombre=(4, 2))
+xs, ys = sorted(set(round(p[1], 6) for p in q)), sorted(set(round(p[2], 6) for p in q))
+verifier(len(q) == 8 and abs(xs[0] - 1.7) < 1e-6 and abs(xs[-1] - 10.3) < 1e-6 and abs(ys[0] - 1.4) < 1e-6 and abs(ys[1] - 6.6) < 1e-6, "grille 4 x 2 d'un bord à l'autre : %s %s" % (xs, ys))
+q = gr(pas=(3.0, 0), nombre=(2, 0))
+verifier(sorted(set(round(p[1], 6) for p in q)) == [4.5, 7.5], "grille, deux rangs au pas de 3 m : %s" % q)
+for reg in (dict(nombre=(30, 30)), dict(pas=(0.5, 0.5)), dict(pas=(9.0, 9.0), nombre=(5, 5))):
+    q = gr(**reg)
+    verifier(q and all(0.5 - 1e-9 <= p[1] - 1.2 and p[1] + 1.2 <= 11.5 + 1e-9 and 0.5 - 1e-9 <= p[2] - 0.9 and p[2] + 0.9 <= 7.5 + 1e-9 for p in q), "grille %s : débord" % reg)
+    verifier(all(abs(a[1] - b[1]) >= 2.4 - 1e-6 or abs(a[2] - b[2]) >= 1.8 - 1e-6 for i, a in enumerate(q) for b in q[:i]), "grille %s : chevauchement" % reg)
 print("Trame entre les marges")
 for (a, b), n in (((5, 4), 4), ((4.2, 3.0), 2), ((8, 6), 12), ((1.0, 1.0), 0), ((5.2, 5.2), 9)):
     q = E.semis([(0, 0), (a, 0), (a, b), (0, b)], [1.0], "trame", 0.25, 1.5, 0.6)

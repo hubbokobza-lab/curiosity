@@ -123,6 +123,32 @@ def dans_blender(fichier):
             bpy.data.objects.remove(ob)
 
 
+def scene_mobilier(t):
+    """Une disposition de mobilier posée en un point : [(pièce, réglages, x, y, z, rotation)], placée par gdl_dispositions."""
+    import gdl_dispositions as GD
+    import gdl_mobilier_pieces as mp
+    out = []
+
+    class Pose(GD._Pose):
+        def poser(self, role, p, avant, taille=None, recul=False, i=0, j=0, s=0.0, t=0.0):
+            nom = GD.R.nature(self.source(role, i, j))[1]
+            if not nom:
+                return None
+            cle, _m, (A, B, Z), reg = mp.a_la_place(nom[len(GD.GEN):], taille)
+            d = B / 2.0 if recul else 0.0
+            out.append((cle, dict(reg, A=A, B=B, ZZYZX=Z), p.X - avant.X * d, p.Y - avant.Y * d, p.Z,
+                        math.degrees(math.atan2(avant.Y, avant.X)) + 90))
+            self.plan.append((role, p.X, p.Y, A, B, 0.0))
+            return p.Z + Z
+    s = GD.spec(t)
+    vrai, GD._Pose = GD._Pose, Pose
+    try:
+        GD.build(t, dict((p.name, p.default) for _t, ps in s["tabs"] for p in ps))
+    finally:
+        GD._Pose = vrai
+    return out
+
+
 def scene(cle):
     """Une disposition de luminaires : ([(pièce, réglages, x, y, z, rotation)], [ligne bleue], [pan de mur (4 coins)], regard).
     Places calculées par gdl_emprise, le calcul du vrai outil, sur une géométrie d'exemple."""
@@ -130,6 +156,9 @@ def scene(cle):
     import gdl_luminaires as lu
     import gdl_catalogue as cat
     import random
+    import gdl_dispositions as GD
+    if cle.startswith("DISPOSITION:"):
+        return scene_mobilier(cle.partition(":")[2]), [], [], cat.REGARD
     if cle == "luminaires_ligne":
         pts = [(0.9 * x, 0.55 * math.sin(x * 1.25), 0.0) for x in [i * 0.1 for i in range(36)]]
         ps = E.ligne(pts, lambda r, i: (0, 0.45, 0.45), 0.72, 0.05, 0.15)
@@ -216,7 +245,7 @@ def preparer(demandes, sortie):
                                       "reflet": mt.REFLET.get(rgb), "image": os.path.join(mt.IMAGES, im) if im else None}
             ms.append({"v": [place(tuple(p)) for p in m.Vertices.l], "f": m.Faces.l, "n": [normale(tuple(q)) for q in m.Normals.l],
                        "t": [(q.X, q.Y) for q in m.TextureCoordinates.l], "m": k})
-        lot["pieces"].append({"cle": cle, "maillages": ms, "sortie": chemin, "regard": regard, "sol": not sc_})
+        lot["pieces"].append({"cle": cle, "maillages": ms, "sortie": chemin, "regard": regard, "sol": not sc_ or cle.startswith("DISPOSITION:")})
     return lot
 
 
@@ -277,10 +306,12 @@ def main():
     import gdl_luminaires as lu
     toutes.update((c + "|" + f, lu.PREFIX + c + "|" + f) for c, f, _u, _n in lu.AUTRES)
     toutes.update((c, "EMPRISE:" + c) for c in ("luminaires_ligne", "luminaires_grappe", "appliques"))
+    import gdl_dispositions as GD
+    toutes.update((GD.PREFIX + t, GD.PREFIX + t) for t, _n in GD.VARIANTES)      # « DISPOSITION:table_rect »
     chemin = lambda c: os.path.join(sortie or cat.VIGNETTES, cat.fichier(toutes[c]) + ".jpg")
     dem = []
     for n, a in enumerate(arg):              # « clé » ou « clé:réglage=valeur,… » : une seule ouverture de Blender pour tout
-        c, _s, r = a.partition(":")
+        c, _s, r = a.partition(":") if not a.startswith("DISPOSITION:") else (a, "", "")
         fiche = mp.PIECES.get(c) or {}
         q = dict(reg)
         for k, v in (z.split("=") for z in r.split(",") if z):

@@ -264,6 +264,19 @@ vrai_rg = GM.rg
 GM.rg = Geo()
 GM._Pose.definition = lambda self, src, taille, param: Boite(*(GM._taille_mobilier(GM.R.nature(src)[1], taille) if "gen:" in src else (0.5, 0.5, 0.5)))
 GD._definition = lambda doc, src, dims, var=0: Boite(dims.get("A") or 2.4, dims.get("B") or 1.9, dims.get("ZZYZX") or 0.8)
+_ensemble_vrai, faits = GD._ensemble, []
+
+
+def ensemble(doc, t, values):
+    """L'emprise d'un ensemble, tirée de la vraie pose de ses pièces."""
+    r = GD.reglages_ensemble(t, values)
+    faits.append((t, r))
+    GM.build(t, r)
+    ps = [p for q, _i in GM._dernier["plan"]["elements"] for p in q]
+    return Boite(max(p[0] for p in ps) - min(p[0] for p in ps), max(p[1] for p in ps) - min(p[1] for p in ps), 0.8)
+
+
+GD._ensemble = ensemble
 for m in (GM, GD):
     m.R.boite = lambda d, k: d
     m.R.reference = m.R.pose = lambda *a: None
@@ -379,6 +392,65 @@ for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )
     regler(d, "mode", mode)
     controle(all(d.rangs[n].Visible for n in noms), "mode %s : réglages repliés" % mode)
     controle([n for n in ("retrait", "distance", "strategie") if d.rangs[n].Visible] == [noms[0]], "mode %s : réglages d'un autre mode" % mode)
+
+# l'ensemble répété se règle dès le premier onglet : pièces, nombre, dimensions, forme ; compte des places
+def choisir(d, nom, source):
+    d.ctrl[nom].definir(source)
+    dans(d, d._refresh, None, None)
+
+
+GRANDE = [[0, 0, 0], [12, 0, 0], [12, 8, 0], [0, 8, 0]]
+s = GD.spec("tables")
+d = ouvrir(s, {"emprise": GRANDE, "trous": []}, apercu=s["build"])
+plans["tables réglées"] = d
+n_plans += 1
+T = "table_rect__"
+controle(d.pages[0][0] == "Table et chaises" and d.pages[0][3][:7] == ["forme_table"] + [T + n for n in ("chaise", "par_cote", "par_bout", "table", "longueur", "largeur")],
+         "ensemble : premier onglet %s" % (d.pages[0][3][:7],))
+n0, sans0 = GD._dernier["n"], dict(faits[-1][1])
+dep = GM.spec("table_rect")
+controle(sans0 == core.defaults_of(dep["tabs"], dep["general"]), "ensemble : ses réglages de départ ne sont pas ceux de la table")
+controle("%d places" % (6 * n0) in d.bandeau.verdict.c["texte"], "ensemble : places annoncées : %s" % d.bandeau.verdict.c)
+controle(d.schema.Visible and set(x[1] for x in d.schema.dessin if x[0] == "c") >= set([T + "longueur", T + "largeur"]), "ensemble : table sans cotes")
+regler(d, T + "par_cote", 5)
+controle(d.values[T + "longueur"] > 2.5 and "%d places" % (12 * GD._dernier["n"]) in d.bandeau.verdict.c["texte"], "ensemble : 5 chaises par côté : %s" % d.bandeau.verdict.c)
+regler(d, T + "par_bout", 2)
+controle(d.values[T + "largeur"] > 1.0 and "%d places" % (14 * GD._dernier["n"]) in d.bandeau.verdict.c["texte"], "ensemble : 2 chaises par bout : %s, %s" % (d.values[T + "largeur"], d.bandeau.verdict.c))
+choisir(d, T + "chaise", "gdl:gen:Chaise coque")
+controle(faits[-1][1]["chaise"] == "gdl:gen:Chaise coque", "ensemble : la chaise choisie n'est pas posée")
+choisir(d, T + "chaise", "bloc:Ma chaise")
+controle(faits[-1][1]["chaise"] == "bloc:Ma chaise", "ensemble : bloc du dessin")
+choisir(d, T + "chaise", "")
+controle("place" not in d.bandeau.verdict.c["texte"].replace("0 place à table", "") and GD._dernier["n"], "ensemble sans chaise : %s" % d.bandeau.verdict.c)
+regler(d, "forme_table", "table_ronde")
+controle(d.values["element_a"] == "groupe:table_ronde" and d.rangs["table_ronde__nb_chaises"].Visible and not d.rangs[T + "par_cote"].Visible, "ensemble : table ronde")
+controle("habillage" not in d.messages.getvalue() and "aperçu" not in d.messages.getvalue(), "ensemble : %s" % d.messages.getvalue()[:300])
+# objet posé avant ces réglages : mêmes ensembles, et la fenêtre les porte
+vieux = {"mode": "serre", "strategie": "grille", "ecart": 0.9, "marge": 0.5, "element_a": "groupe:table_rect", "emprise": GRANDE, "trous": []}
+del faits[:]
+s = GD.spec(None, vieux)
+s["build"](vieux)
+controle(GD._dernier["n"] == n0 and faits[-1][1] == sans0, "disposition déjà posée : elle change")
+d = ouvrir(s, vieux, apercu=s["build"])
+controle(T + "chaise" in d.ctrl and GD._dernier["n"] == n0 and faits[-1][1] == sans0, "disposition déjà posée : rouverte, elle change")
+controle(not [p for _t, ps in GD.spec("cadres")["tabs"] for p in ps if GD.SEP in p.name], "cadres : des réglages de table")
+s = GD.spec("salons")
+d = ouvrir(s, {"emprise": GRANDE, "trous": []}, apercu=s["build"])
+controle(sorted(p[0] for p in d.pages[:2]) == ["Salon", "Table et chaises"] and d.rangs["canape__canape"].Visible, "salons : onglets %s" % [p[0] for p in d.pages])
+# grille réglée en u et en v
+for t, contour in (("tables", GRANDE), ("salons", GRANDE), ("vitrines", GRANDE)):
+    s = GD.spec(t)
+    d = ouvrir(s, {"emprise": contour, "trous": []}, apercu=s["build"])
+    controle(d.rangs["nb_u"].Visible and d.rangs["pas_v"].Visible, "%s : rangs en u et v repliés" % t)
+    regler(d, "nb_u", 2)
+    regler(d, "nb_v", 2)
+    controle(d.values["strategie"] == "grille" and GD._dernier["n"] == 4 and not d.rangs["ecart"].Visible, "%s : grille 2 x 2 : %s, %s" % (t, d.values["strategie"], GD._dernier["n"]))
+    regler(d, "pas_u", 400)
+    plan = GD._dernier["plan"]
+    controle("pas_u" in [c[0] for c in plan["cotes"]], "%s : pas en u sans cote" % t)
+    cotes_justes(d, "grille " + t, plan, d.values)
+    regler(d, "strategie", "tasse")
+    controle(not d.values["nb_u"] and not d.values["pas_u"], "%s : rangs gardés hors de la grille" % t)
 
 for t in GM.ORDRE:
     s = GM.spec(t)

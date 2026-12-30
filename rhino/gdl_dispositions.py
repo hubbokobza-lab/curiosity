@@ -102,6 +102,14 @@ TYPES = {
                  "roles": ("chaise", "bureau", "ecran", "cloison"), "repete": "chaise",
                  "defaut": {"postes": 2, "double": 1}},
 }
+# entrées du sélecteur : (type, nom), rangées par gdl_catalogue.DISPOSITIONS
+VARIANTES = [("table_rect", "Table rectangulaire et ses chaises"), ("table_ronde", "Table ronde et ses chaises"),
+             ("chaises", "Rangs de chaises"), ("sieges", "Rangs de sièges, public"), ("canape", "Salon"), ("lit", "Lit et chevets"),
+             ("poste", "Poste de travail"), ("ilot", "Îlot de bureaux"), ("lineaire", "Bureaux en ligne")]
+# catégories du sélecteur où prendre la pièce d'un rôle
+_ASSISES, _TABLES, _LITS = (u"Chaises et tabourets", u"Fauteuils"), (u"Tables et bureaux",), (u"Lits et chevets",)
+CATALOGUE = {"chaise": _ASSISES, "siege": _ASSISES, "table": _TABLES, "table_basse": _TABLES, "bureau": _TABLES, "fauteuil": (u"Fauteuils",),
+             "canape": (u"Canapés",), "lit": _LITS, "chevet": _LITS, "lampe": (u"Luminaires",)}
 ORDRE = ("table_rect", "table_ronde", "chaises", "sieges", "canape", "lit", "poste", "ilot", "lineaire")
 
 LIBELLES = {"chaise": "Chaises", "table": "Table", "pmr": "Place PMR", "siege": "Sièges", "canape": "Canapé",
@@ -154,13 +162,13 @@ def _habiller(nom):
 # ----------------------------------------------------------------------------
 def _bloc(F, role, libelle, composants, aucun=None, defaut=None):
     return F.choix_bloc(role, libelle, composants, _vignette, aucun,
-                        (G + composants[0][0] if composants else "") if defaut is None else defaut)
+                        (G + composants[0][0] if composants else "") if defaut is None else defaut, CATALOGUE.get(role, ()))
 
 
 def _alternance(F, role, composants):
     """Seconde source de l'élément répété et motif d'alternance (repliés)."""
     return [core.avance(F.choix_bloc(_alt(role), "En alternance avec", composants, _vignette,
-                                     "Pas d'alternance", "")),
+                                     "Pas d'alternance", "", CATALOGUE.get(role, ()))),
             core.avance(P(role + "_motif", "Motif d'alternance", "choice", "ab", options=list(MOTIFS)))]
 
 
@@ -171,10 +179,11 @@ def _tab_disposition(t):
             P("largeur", "Largeur de la table", "length", 0.8, 0.4, 5.0),
             P("hauteur", "Hauteur de la table", "length", 0.75, 0.3, 1.3),
             P("par_cote", "Chaises par grand côté", "int", 2, 0, 30),
+            P("par_bout", "Chaises par petit côté", "int", 1, 0, 10),
             P("devant", "Chaises devant", "bool", 1),
             P("derriere", "Chaises derrière", "bool", 1),
-            P("bout_gauche", "Une chaise au bout gauche", "bool", 1),
-            P("bout_droit", "Une chaise au bout droit", "bool", 1),
+            P("bout_gauche", "Chaises au bout gauche", "bool", 1),
+            P("bout_droit", "Chaises au bout droit", "bool", 1),
             P("place_pmr", "Place PMR", "choice", "",
               options=[("", "Aucune"), ("droite", "Au bout droit"), ("gauche", "Au bout gauche")]),
             core.avance(P("ecart", "Écart entre chaise et table", "length", 0.03, -0.5, 1.0)),
@@ -243,11 +252,11 @@ def _tab_disposition(t):
 def _tab_elements(F, t):
     if t in ("table_rect", "table_ronde"):
         tables = TABLES_RECT if t == "table_rect" else TABLES_RONDES
-        return ([_bloc(F, "chaise", "Chaises", CHAISES)] + _alternance(F, "chaise", CHAISES)
+        return ([_bloc(F, "chaise", "Chaises", CHAISES, "Aucune chaise")] + _alternance(F, "chaise", CHAISES)
                 + [_bloc(F, "table", "Table", tables, "Aucune table"),
                    _bloc(F, "pmr", "Place PMR", PMR, "Place vide")])
     if t in ("chaises", "sieges"):
-        return [_bloc(F, "siege", "Sièges", CHAISES, None, TYPES[t]["defaut"]["siege"])] + _alternance(F, "siege", CHAISES)
+        return [_bloc(F, "siege", "Sièges", CHAISES, "Aucun siège", TYPES[t]["defaut"]["siege"])] + _alternance(F, "siege", CHAISES)
     if t == "canape":
         return ([_bloc(F, "fauteuil", "Fauteuils", FAUTEUILS, "Aucun fauteuil")] + _alternance(F, "fauteuil", FAUTEUILS)
                 + [_bloc(F, "canape", "Canapés", CANAPES, "Aucun canapé"),
@@ -456,30 +465,39 @@ def _largeur_chaise(doc, v):
     return (w + JEU) if w > 0 else 0.0
 
 
-def _boite_table(doc, v):
-    """Boîte (mètres) de la table quand c'est un bloc du modèle, sinon None."""
-    d = R.definition(doc, v.get("table"))
-    if d is None:
+def _table_imposee(doc, v, L, l):
+    """(longueur, largeur) de la table quand elle garde sa taille : bloc du modèle, ou pièce qui n'est pas dessinée à la
+    taille demandée ; None si elle suit les réglages."""
+    nat, nom = R.nature(v.get("table"))
+    if nom.startswith(GEN):
+        t = _taille_mobilier(nom, {"A": L, "B": l})
+        return t[:2] if t[0] > 0 and (abs(t[0] - L) > 1e-6 or abs(t[1] - l) > 1e-6) else None
+    if nat != "bloc" or v.get("ajuster", 0):
         return None
-    bb = R.boite(d, core.unit_factor(doc))
-    return bb if bb.IsValid else None
+    d = R.definition(doc, v.get("table"))
+    bb = R.boite(d, core.unit_factor(doc)) if d is not None else None
+    return (bb.Diagonal.X, bb.Diagonal.Y) if bb is not None and bb.IsValid else (L, l)
 
 
 def _contraindre_table(t, values, changed=""):
     """Les chaises d'une table ne doivent ni se chevaucher ni dépasser le plateau : quand on ajoute
     des chaises (ou qu'on en prend de plus larges), la table s'agrandit ; quand on réduit la table,
-    le nombre de chaises baisse. Une table venue d'un bloc Rhino garde sa taille : on réduit les chaises."""
+    le nombre de chaises baisse. Une table qui garde sa taille (bloc, pièce du catalogue) : on réduit les chaises."""
     v = dict(values)
     doc = sc.doc
     w = _largeur_chaise(doc, v)
     if w <= 0:
         return v
-    table_fixe = R.nature(v.get("table"))[0] == "bloc" and not v.get("ajuster", 0)
     if t == "table_rect":
-        L = _f(v, "longueur", 1.8)
-        bb = _boite_table(doc, v) if table_fixe else None
-        if bb is not None:
-            L = bb.Diagonal.X
+        L, l = _f(v, "longueur", 1.8), _f(v, "largeur", 0.8)
+        table_fixe = _table_imposee(doc, v, L, l)
+        L, l = table_fixe or (L, l)
+        nb = int(_f(v, "par_bout", 1))
+        if nb > 1 and (v.get("bout_gauche") or v.get("bout_droit")) and l < nb * w - 1e-6:
+            if changed == "largeur" or table_fixe:
+                v["par_bout"] = max(1, int(math.floor(l / w + 1e-6)))
+            else:
+                v["largeur"] = round(math.ceil(nb * w * 100 - 1e-6) / 100.0, 2)
         n = int(v.get("par_cote") or 0)
         if n <= 0 or L >= n * w - 1e-6:
             return v
@@ -492,9 +510,8 @@ def _contraindre_table(t, values, changed=""):
     elif t == "table_ronde":
         D = _f(v, "diametre", 1.2)
         e = _f(v, "ecart", 0.03)
-        bb = _boite_table(doc, v) if table_fixe else None
-        if bb is not None:
-            D = min(bb.Diagonal.X, bb.Diagonal.Y)
+        table_fixe = _table_imposee(doc, v, D, D)
+        D = min(table_fixe) if table_fixe else D
         n = int(v.get("nb_chaises") or 0)
         if n <= 2:
             return v
@@ -521,17 +538,23 @@ def _table_rect(pz, v):
     e = _f(v, "ecart", 0.03)
     n = int(v.get("par_cote") or 0)
     pmr = v.get("place_pmr") or ""
+    nb = int(_f(v, "par_bout", 1))
+
+    def bout(cote, sens):          # sens : +1 au bout droit, parcouru de bas en haut ; -1 au bout gauche
+        if pmr == cote:
+            places.append(("pmr", rg.Point3d(sens * (L / 2 + e), 0, 0), rg.Vector3d(-sens, 0, 0)))
+        elif v.get("bout_" + ("droit" if sens > 0 else "gauche"), 0 if sens > 0 else 1):
+            for i in range(nb):
+                places.append(("chaise", rg.Point3d(sens * (L / 2 + e), sens * l * ((i + 0.5) / nb - 0.5), 0), rg.Vector3d(-sens, 0, 0)))
     places = []  # (rôle, point, avant), dans le sens trigonométrique autour de la table
     if v.get("devant", 1):
         for i in range(n):
             places.append(("chaise", rg.Point3d(-L / 2 + L * (i + 0.5) / n, -l / 2 - e, 0), rg.Vector3d(0, 1, 0)))
-    if v.get("bout_droit", 0) or pmr == "droite":
-        places.append(("pmr" if pmr == "droite" else "chaise", rg.Point3d(L / 2 + e, 0, 0), rg.Vector3d(-1, 0, 0)))
+    bout("droite", 1)
     if v.get("derriere", 1):
         for i in range(n):
             places.append(("chaise", rg.Point3d(L / 2 - L * (i + 0.5) / n, l / 2 + e, 0), rg.Vector3d(0, -1, 0)))
-    if v.get("bout_gauche", 1) or pmr == "gauche":
-        places.append(("pmr" if pmr == "gauche" else "chaise", rg.Point3d(-L / 2 - e, 0, 0), rg.Vector3d(1, 0, 0)))
+    bout("gauche", -1)
     _autour(pz, places)
 
 
@@ -740,6 +763,30 @@ def spec(t):
         "habillage": lambda s: gdl_plan.habillage_mobilier(t, s, info["repete"], _dernier),
         "meta": {"source": "Disposition Curiosity, éléments remplaçables"},
     }
+
+
+def familles():
+    """Entrées du sélecteur, chacune dans la catégorie de ce qu'elle pose (gdl_catalogue.DISPOSITIONS)."""
+    import gdl_catalogue
+    out = {}
+    for t, lab in VARIANTES:
+        out.setdefault(gdl_catalogue.DISPOSITIONS[t], {}).setdefault("Disposition posée en un point", []).append(
+            (lab, PREFIX + t, None, "Essentiel", "Curiosity"))
+    return out
+
+
+def places_assises(t, v):
+    """Nombre de chaises autour d'une table, place PMR comprise ; None pour les autres dispositions."""
+    if t not in ("table_rect", "table_ronde"):
+        return None
+    chaise, pmr = bool(v.get("chaise")), v.get("place_pmr")
+    if t == "table_ronde":
+        n = int(v.get("nb_chaises") or 0)
+        return (n if chaise else 0) or int(bool(pmr and n))
+    n = int(v.get("par_cote") or 0) * (bool(v.get("devant")) + bool(v.get("derriere")))
+    for cote, nom in (("gauche", "bout_gauche"), ("droite", "bout_droit")):
+        n += int(v.get("par_bout") or 0) if v.get(nom) and pmr != cote else 0
+    return (n if chaise else 0) + int(pmr in ("gauche", "droite"))
 
 
 def type_de(nom):

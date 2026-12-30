@@ -224,8 +224,9 @@ def _lire(reglage, nom, x, y, i, base):
 
 
 def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, maximum=0,
-          alignement="bas", axe=0.5, reglage=None):
+          alignement="bas", axe=0.5, reglage=None, pas=(0.0, 0.0), nombre=(0, 0)):
     """Remplit le contour 2D de rectangles. tirer(rng, i) -> (type, largeur, hauteur) : l'élément suivant.
+    pas, nombre : en grille, entraxe et nombre de rangs dans le sens u (x) puis v (y) ; 0 : autant qu'il en tient, à l'écart.
     reglage(nom, x, y, i, base) -> valeur modulée de « ecart » ou « taille » (voir en tête du fichier).
     Rend [(type, cx, cy, largeur, hauteur)] (centres, dans le plan)."""
     rng = random.Random(graine)
@@ -253,29 +254,37 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
         r = (x0, y0, x0 + w, y0 + h)
         return rect_dedans(poly, r[0], r[1], r[2], r[3], marge) and _libre(r, places, g)
 
-    pas = max(0.01, min(W, H) / 400.0)
+    finesse = max(0.01, min(W, H) / 400.0)
     if strategie == "grille":
         # cellules à la taille du plus grand élément proposé, centrées dans l'emprise
         echant = [tirer(random.Random(k), k) for k in range(40)]
         cw = max(e[1] for e in echant)
         ch = max(e[2] for e in echant)
         g = ec(bx0 + W / 2, by0 + H / 2, 0)
-        nc = max(1, int((W - 2 * marge + g) // (cw + g)))
-        nl = max(1, int((H - 2 * marge + g) // (ch + g)))
-        ox = bx0 + (W - (nc * (cw + g) - g)) / 2.0
-        oy = by0 + (H - (nl * (ch + g) - g)) / 2.0
+        reglee = any(pas) or any(nombre)
+        if reglee:      # même calcul que la trame d'un semis ; deux cases ne se chevauchent jamais, et tout tient entre les marges
+            (nc, px), (nl, py) = [(min(n, int(max(0.0, l) / p + 1e-6) + 1), p) for n, p, l in (
+                (n, max(p, c), l) for (n, p), c, l in ((_rangs(max(0.0, W - 2 * marge - cw), cw + g, pas[0], nombre[0]), cw, W - 2 * marge - cw),
+                                                       (_rangs(max(0.0, H - 2 * marge - ch), ch + g, pas[1], nombre[1]), ch, H - 2 * marge - ch)))]
+        else:
+            px, py = cw + g, ch + g
+            nc = max(1, int((W - 2 * marge + g) // px))
+            nl = max(1, int((H - 2 * marge + g) // py))
+        ox = bx0 + (W - (nc - 1) * px - cw) / 2.0
+        oy = by0 + (H - (nl - 1) * py - ch) / 2.0
         i = 0
         for l in range(nl):
             for c in range(nc):
                 if len(places) >= maximum:
                     break
-                cx, cy = ox + c * (cw + g) + cw / 2.0, oy + l * (ch + g) + ch / 2.0
+                cx, cy = ox + c * px + cw / 2.0, oy + l * py + ch / 2.0
                 t, w, h = element(i, cx, cy)
                 w, h = min(w, cw), min(h, ch)
-                if essai(cx - w / 2, cy - h / 2, w, h, 0.0):
+                r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                if rect_dedans(poly, r[0], r[1], r[2], r[3], marge - (1e-6 if reglee else 0.0)) and _libre(r, places, 0.0):   # réglée : pile sur la marge
                     poser(t, cx - w / 2, cy - h / 2, w, h)
                 i += 1
-        if len(places) < min(nc * nl, maximum):
+        if len(places) < min(nc * nl, maximum) and not reglee:
             # emprise qui n'est pas un rectangle (L, biais…) : des cases de la grille tombent sur le bord.
             # Des rangées calées sur le contour en posent souvent plus : on garde le mieux rempli.
             autre = serre(poly, tirer, "rangees", ecart, marge, graine, maximum, "bas", axe, reglage)
@@ -351,7 +360,7 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
             g = ec(x0, y0, i)
             for (dx, dy) in ((0.0, -1.0), (-1.0, 0.0), (0.0, -1.0)):
                 sp = max(W, H) / 8.0
-                while sp >= max(pas, 0.005):
+                while sp >= max(finesse, 0.005):
                     if essai(x0 + dx * sp, y0 + dy * sp, w, h, g):
                         x0, y0 = x0 + dx * sp, y0 + dy * sp
                     else:
@@ -398,7 +407,7 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
                     if essai(xx, y0, w, hh, ec(xx, y0, i)):
                         ok = True
                         break
-                    xx += pas
+                    xx += finesse
                 if ok:
                     poser(t, xx, y0, w, hh)
                     x = xx + w + ec(xx + w, y0, i)

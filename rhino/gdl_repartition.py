@@ -143,7 +143,7 @@ def resoudre_selections(doc, values, roles):
     for role in roles:
         v = values.get(role) or ""
         if v.startswith(SELECTION):
-            src = bloc_depuis_selection(doc, invite="Géométrie de l'élément « %s »" % role)
+            src = bloc_depuis_selection(doc, invite="Géométrie de l'élément « %s »" % role.rpartition("__")[2])
             if src is None:
                 return None
             values[role] = src

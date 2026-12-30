@@ -157,12 +157,14 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 ### Dispositions
 
 - **On part d'** une emprise : une courbe fermée plane, une surface plane, ou la face d'un volume (le dessus d'une dalle, la face d'un mur). Le plan peut être un sol, un plafond ou un mur.
-- **Il pose** plusieurs objets d'un coup, en un seul objet Curiosity. Dix dispositions, chacune rangée avec ce qu'elle pose, au catalogue comme dans la palette : accrochage de cadres ; tables avec leurs chaises, salons, assises le long des murs, bibliothèques en rangées ; semis de plantes ; luminaires sur trame, alignés le long d'une courbe, en grappe, ou en rangée sur un mur.
+- **Il pose** plusieurs objets d'un coup, en un seul objet Curiosity. Dix dispositions, chacune rangée avec ce qu'elle pose, au catalogue comme dans la palette : accrochage de cadres ; tables et chaises dans une salle, salons, assises le long des murs, bibliothèques en rangées ; semis de plantes ; luminaires sur trame, alignés le long d'une courbe, en grappe, ou en rangée sur un mur.
 - **Le long d'une courbe** : à pas régulier, sur une courbe ouverte ou fermée. **En rangée sur un mur** : à la même hauteur et à pas régulier, hors des ouvertures.
 - **Dans une emprise, deux modes** : serré (rangées, grille, accrochage centré sur un axe, aléatoire tassé), ou semis (aléatoire, trame droite ou en quinconce, avec variation de taille et de rotation). Un numéro de tirage donne une autre variante.
 - **Réglages** : écart, marge au bord, passages entre groupes, nombre maximal d'éléments.
 - Chaque refus est expliqué (courbe ouverte, non plane, qui se recoupe). Rien n'est posé dans les trous d'une surface découpée. Quand rien ne tient, l'outil le dit, avec les passages en cause.
 - **Après coup** : tous les réglages ; l'objet retient son emprise et la relit quand on rouvre ses options.
+- **Tables et chaises** : le premier onglet choisit la chaise, la table (rectangulaire ou ronde), leur nombre et les dimensions ; la fenêtre annonce le nombre de places.
+- **En un point** : table et ses chaises, rangs de chaises, salon, lit et chevets, bureaux, chaque pièce au choix, sont rangés avec le mobilier.
 - Note : [docs/generateur-dispositions.md](docs/generateur-dispositions.md).
 
 ### Végétation

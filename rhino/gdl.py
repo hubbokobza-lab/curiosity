@@ -201,7 +201,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
                 gdl_vegetation, gdl_mur_rideau, gdl_menuiserie, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
@@ -281,7 +281,7 @@ def main():
             gdl_core.edit_object(gdl_dispositions.spec(gdl_dispositions.type_de(nom)), oid, changeur(oid))
             return
         if nom == gdl_disposer.ID:  # emprise : options (la courbe modifiée est relue à l'OK)
-            gdl_core.edit_object(gdl_disposer.spec(), oid, changeur(oid))
+            gdl_core.edit_object(gdl_disposer.spec(None, json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}")), oid, changeur(oid))
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid, changeur(oid))

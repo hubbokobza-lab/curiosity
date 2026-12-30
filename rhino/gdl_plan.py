@@ -182,12 +182,12 @@ def plan_emprise(values, poly, trous, places):
         cotes += cote_ecart("ecart", "B", rects, f("ecart")) if f("pas") <= 1e-6 else []
     else:
         cotes += cote_bord("marge", "A", [poly], [p for q in quads for p in q], f("marge"))
-        if mode == "semis" and values.get("repartition") in ("trame", "quinconce"):
+        if values.get("repartition") in ("trame", "quinconce") if mode == "semis" else values.get("strategie") == "grille":
             for nom, lettre, axe in (("pas_u", "G", 0), ("pas_v", "H", 1)):
                 if f(nom) > 1e-6:
                     cotes += cote_rang(nom, lettre, [(r[0], r[1]) for r in rects], f(nom), axe)
         if mode == "serre":
-            cotes += cote_ecart("ecart", "B", rects, f("ecart"))
+            cotes += cote_ecart("ecart", "B", rects, f("ecart")) if "ecart" not in sans_effet_emprise(values) else []
             if values.get("strategie") == "salon":
                 x0, y0, x1, y1 = E.boite(poly)
                 cotes += cote("axe", "C", (x0, y0), (x0, y0 + (y1 - y0) * f("axe")))
@@ -200,7 +200,8 @@ def plan_emprise(values, poly, trous, places):
 PLAN = "Disposition"
 DISTANCES = {"marge": "Marge au bord", "ecart": "Écart entre éléments"}
 LETTRES_EMPRISE = {"marge": "A", "ecart": "B", "distance": "B", "axe": "C", "retrait": "C", "passage": "D", "pas": "E", "hauteur": "F", "pas_u": "G", "pas_v": "H", "entraxe": "I"}
-SERRE, CONTOUR, LIGNE, RANGEE, SEMIS = ("strategie", "alignement", "axe"), ("pas", "retrait", "passage"), ("pas", "cote", "retrait", "rotation", "rangs", "entraxe", "quinconce"), ("pas", "hauteur"), (
+TRAME = ("nb_u", "pas_u", "nb_v", "pas_v")
+SERRE, CONTOUR, LIGNE, RANGEE, SEMIS = ("strategie", "alignement", "axe") + TRAME, ("pas", "retrait", "passage"), ("pas", "cote", "retrait", "rotation", "rangs", "entraxe", "quinconce"), ("pas", "hauteur"), (
     "nb_u", "pas_u", "nb_v", "pas_v", "repartition", "densite", "distance", "sans_contact", "recouvrement", "var_taille", "var_rotation", "rotation", "desordre")
 
 
@@ -233,7 +234,9 @@ def sans_effet_emprise(v):
         s.update([] if v.get("sans_contact") and v.get("repartition") not in ("trame", "quinconce") else ["recouvrement"])
     if mode == "serre":
         s.update([] if v.get("strategie") == "rangees" else ["alignement"])
-        s.update([] if v.get("strategie") == "salon" else ["axe"])
+        s.update(TRAME if v.get("strategie") == "salon" else ["axe"])
+        if v.get("strategie") == "grille" and all(v.get("nb_" + c) or float(v.get("pas_" + c) or 0) for c in "uv"):
+            s.add("ecart")
     if mode == "contour" and float(v.get("pas") or 0.0) > 1e-6:
         s.add("ecart")
     pris = [n for n in "abcde" if v.get("element_" + n)]

@@ -979,7 +979,8 @@ def _outil_de(obj):
     for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
             v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
-            return n, v or "", _mod(OUTILS[n]["module"]).spec(v), vals
+            m = _mod(OUTILS[n]["module"])
+            return n, v or "", m.spec(None, vals) if n == "emprise" else m.spec(v), vals
     raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
 
 

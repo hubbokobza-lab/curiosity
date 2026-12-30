@@ -66,6 +66,8 @@ def _libelle_source(source, composants):
     for n, lab in composants:
         if n == nom:
             return lab
+    if nom.startswith("gen:"):
+        return nom[4:]
     return "Objet : " + (nom[:-3] if nom.endswith(" 27") else nom)
 
 
@@ -77,7 +79,8 @@ _VIGNETTES = {}
 
 class ChoixBloc(ef.Panel):
     # IronPython : un contrôle Eto dérivé ne prend pas d'argument au constructeur -> configurer()
-    def configurer(self, source, composants, vignette, aucun, role):
+    def configurer(self, source, composants, vignette, aucun, role, catalogue=()):
+        self.catalogue = catalogue
         self.source, self.composants, self.vignette = source or "", composants, vignette
         self.aucun, self.role = aucun, role
         self.signaler = None
@@ -153,6 +156,8 @@ class ChoixBloc(ef.Panel):
         e = []
         for n, lab in self.composants or []:
             e.append((None, coche(R.GDL + n, lab), (lambda s: lambda: self._choisir(s))(R.GDL + n)))
+        if self.catalogue:
+            e.append((None, "Tout le mobilier de ce genre, en vignettes…", self._meuble))
         import gdl_lib
         if gdl_lib.ARCHICAD_VISIBLE:
             e.append((None, "Autre objet de la bibliothèque…", self._objet))
@@ -198,6 +203,15 @@ class ChoixBloc(ef.Panel):
         if choix in libelles:
             entrees[libelles.index(choix)][2]()
 
+    def _meuble(self):
+        """Le sélecteur, réduit aux catégories de ce rôle : l'élément est la pièce choisie, à sa taille."""
+        import gdl_catalogue, gdl_lib, gdl_picker
+        entrees = pieces_du_catalogue(self.catalogue)
+        nom = self.source[len(MEUBLE):] if self.source.startswith(MEUBLE) else None
+        choix = gdl_picker.pick(entrees, gdl_lib.vignette, u"Prendre", None, next((e["choix"] for e in entrees if e["piece"] == nom), None), u"Choisir une pièce")
+        if choix:
+            self._choisir(MEUBLE + next(e["piece"] for e in entrees if e["choix"] == choix))
+
     def _objet(self):
         import gdl_catalogue, gdl_lib, gdl_picker
         choix = gdl_picker.pick(gdl_catalogue.entrees(gdl_lib.familles()), gdl_lib.vignette, "Choisir")
@@ -205,10 +219,24 @@ class ChoixBloc(ef.Panel):
             self._choisir(R.GDL + choix)
 
 
-def choix_bloc(nom, libelle, composants, vignette=None, aucun=None, defaut=""):
+MEUBLE = R.GDL + "gen:"          # source d'une pièce de mobilier
+
+
+def pieces_du_catalogue(categories):
+    """Entrées du sélecteur pour les pièces de mobilier de ces catégories ; "piece" : leur nom dans une source."""
+    import gdl_catalogue as cat
+    import gdl_mobilier as M
+    import gdl_mobilier_pieces as MP
+    pieces = dict((m.PREFIX + c, p) for m in (M, MP) for c, p in m.PIECES.items())
+    out = [dict(e, piece=pieces[e["choix"]]["nom"]) for e in cat.entrees(MP.familles(), pieces) if e["categorie"] in categories]
+    return out
+
+
+def choix_bloc(nom, libelle, composants, vignette=None, aucun=None, defaut="", catalogue=()):
     """Paramètre « bloc d'un rôle ». composants : [(nom GDL, libellé)] proposés en premier ;
-    vignette(nom GDL) -> [(géométrie en mètres, couleur, kind)] pour l'aperçu."""
-    p = _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom), defaut)
+    vignette(nom GDL) -> [(géométrie en mètres, couleur, kind)] pour l'aperçu ; catalogue : catégories du sélecteur où
+    prendre n'importe quelle pièce de mobilier, en vignettes."""
+    p = _p(nom, libelle, lambda dlg, p, v: ChoixBloc().configurer(v, composants, vignette, aucun, nom, catalogue), defaut)
     p.valeurs = ([("", aucun)] if aucun else []) + [(R.GDL + n, lab) for n, lab in composants]   # lu par curiosity.py
     return p
 

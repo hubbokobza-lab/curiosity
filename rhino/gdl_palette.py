@@ -141,7 +141,7 @@ def reduites(dem, entrees):
     """Entrées du sélecteur à montrer pour cette demande."""
     cle = dem.get("outil")
     if cle == "dispositions":                         # ancienne commande : toutes les dispositions, d'où qu'elles soient
-        return [e for e in entrees if _u(e["choix"]).startswith(u"EMPRISE:")]
+        return [e for e in entrees if _u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:"))]
     cats = FAMILLES.get(cle)
     return [e for e in entrees if _u(e["categorie"]) in cats] if cats else entrees
 
@@ -149,7 +149,7 @@ def reduites(dem, entrees):
 def famille_du_choix(choix):
     """Bouton de famille d'un choix du sélecteur, ou None."""
     p, _s, v = _u(choix).partition(u":")
-    if p == u"EMPRISE":
+    if p in (u"EMPRISE", u"DISPOSITION"):
         c = DISPOSITIONS.get(str(v))
     elif gdl_luminaires.est_luminaire(_u(choix)):
         c = gdl_luminaires.CATEGORIE

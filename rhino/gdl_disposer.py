@@ -166,14 +166,7 @@ def _definition(doc, source, dims, variante=0):
     if t == "bloc":
         return R.definition(doc, source)
     if t == "groupe":
-        import gdl_dispositions as GD
-        sp = GD.spec(nom)
-        if sp is None:
-            print("Disposition : groupe « %s » inconnu." % nom)
-            return None
-        v = core.defaults_of(sp["tabs"], sp["general"])
-        idx, _n = core.ensure_definition(doc, sp, v)
-        return doc.InstanceDefinitions[idx] if idx >= 0 else None
+        return _ensemble(doc, nom, {})
     cle = sorted((k, round(v, 4)) for k, v in dims.items() if v)
     src = R.GDL + ("gabarit" if t == "gabarit" else (GEN + nom if t == "gen" else nom))
     if variante:
@@ -277,6 +270,161 @@ VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines"
              ("tables", "Tables et chaises en groupes (passage de 0,9 m)"),
              ("salons", "Salons : canapé et fauteuils face à face, tables rondes"),
              ("contour", "Mobilier le long des murs (canapés, fauteuils)")]
+
+
+# ----------------------------------------------------------------------------
+# Réglages de l'ensemble répété (table et ses chaises, salon…) : ceux de gdl_dispositions, sous le nom « <type>__<réglage> »
+# ----------------------------------------------------------------------------
+SEP = "__"
+TABLES = ("table_rect", "table_ronde")
+ONGLETS = {"canape": "Salon", "lit": "Lit", "chaises": "Rangs", "sieges": "Rangs", "poste": "Bureaux", "ilot": "Bureaux", "lineaire": "Bureaux"}
+# réglages d'abord, par titre ; le reste suit sous « Réglages fins »
+TETE = {"table_rect": [("Chaises", ["chaise", "par_cote", "par_bout"]), ("Table", ["table", "longueur", "largeur"])],
+        "table_ronde": [("Chaises", ["chaise", "nb_chaises"]), ("Table", ["table", "diametre"])],
+        "canape": [("Canapés", ["canape", "canape_longueur", "canape_face"]), ("Fauteuils", ["fauteuil", "fauteuil_gauche", "fauteuil_droit"]),
+                   ("Table basse", ["table_basse", "table_longueur", "table_largeur"])]}
+
+
+def ensembles(values):
+    """Types de gdl_dispositions employés par ces réglages, dans l'ordre des éléments."""
+    import gdl_coches
+    out = []
+    for src in [s for s, _p in gdl_coches.normaliser(values.get("coches"))] + [values.get("element_" + e) for e in ELEMENTS]:
+        t = _groupe(src)
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def _reglables(types):
+    """Types dont la fenêtre porte les réglages : une table ronde se change en rectangulaire sur place, et inversement."""
+    return (list(TABLES) if [t for t in types if t in TABLES] else []) + [t for t in types if t not in TABLES]
+
+
+def _onglets_ensembles(types):
+    """[(titre, réglages)] à mettre en tête de la fenêtre."""
+    import gdl_dispositions as GD
+    out = []
+    for t in types:
+        sp = GD.spec(t)
+        ps = [p for ttl, q in sp["tabs"] if ttl != "Variation" for p in q]
+        for p in ps:
+            p.name = t + SEP + p.name
+        if t in TABLES:
+            if not out:
+                out.append(("Table et chaises", [P("forme_table", "Forme de la table", "choice", "table_rect",
+                                                   options=[("table_rect", "Rectangulaire"), ("table_ronde", "Ronde")])]))
+            out[0][1].extend(ps)
+        else:
+            out.append((ONGLETS[t] if ONGLETS[t] not in [x[0] for x in out] else GD.TYPES[t]["famille"], ps))
+    return out
+
+
+def reglages_ensemble(t, values):
+    """Réglages de l'ensemble t dans cette disposition ; un objet posé avant qu'ils existent a ceux de départ."""
+    import gdl_dispositions as GD
+    sp = GD.spec(t)
+    v = core.defaults_of(sp["tabs"], sp["general"])
+    v.update((n, values[t + SEP + n]) for n in v if t + SEP + n in values)
+    return v
+
+
+def _ensemble(doc, t, values):
+    """Définition de bloc de l'ensemble t."""
+    import gdl_dispositions as GD
+    if t not in GD.TYPES:
+        print("Disposition : groupe « %s » inconnu." % t)
+        return None
+    idx, _n = core.ensure_definition(doc, GD.spec(t), reglages_ensemble(t, values))
+    return doc.InstanceDefinitions[idx] if idx >= 0 else None
+
+
+def _contraindre_ensembles(values, changed):
+    import gdl_coches
+    import gdl_dispositions as GD
+    v = dict(values)
+    if changed == "forme_table" and v.get("forme_table") in TABLES:      # la table change de forme : l'élément répété aussi
+        neuf = v["forme_table"]
+        swap = lambda s: s[:s.rindex(":") + 1] + neuf if _groupe(s) in TABLES else s
+        for e in ELEMENTS:
+            if v.get("element_" + e):
+                v["element_" + e] = swap(v["element_" + e])
+        if v.get("coches"):
+            v["coches"] = [[swap(s), p] for s, p in gdl_coches.normaliser(v["coches"])]
+    types = ensembles(v)
+    tables = [t for t in types if t in TABLES]
+    if "forme_table" in v and tables and v["forme_table"] not in tables:
+        v["forme_table"] = tables[0]
+    for t in types:
+        prefixe = t + SEP
+        if not [n for n in v if n.startswith(prefixe)]:
+            continue
+        r = GD._contraindre(t, reglages_ensemble(t, v), changed[len(prefixe):] if changed.startswith(prefixe) else "")
+        v.update((prefixe + n, x) for n, x in r.items() if prefixe + n in v)
+    return v
+
+
+def _habiller(spec_, types):
+    """L'habillage de la disposition, avec un premier onglet par ensemble réglable : pièces, nombre, dimensions, plan coté."""
+    import gdl_dispositions as GD
+    h = gdl_plan.habillage_emprise(_dernier)
+    if not types:
+        return h
+    noms = dict((ttl, [p.name for p in ps]) for ttl, ps in spec_["tabs"])
+    propres = dict((t, gdl_plan.habillage_mobilier(t, GD.spec(t), GD.TYPES[t]["repete"], {})) for t in types)
+    memo = {}
+
+    def plan(ts):
+        def dessin(v, W, Ht):
+            t = next((x for x in ts if x in ensembles(v)), None)
+            if t is None or not _dernier.get("n"):
+                return []
+            r = reglages_ensemble(t, v)
+            if memo.get("r") != (t, r):
+                GD.build(t, r)
+                p = GD._dernier["plan"]
+                memo.update(r=(t, r), plan=p and dict(p, cotes=[(t + SEP + c[0],) + tuple(c[1:]) for c in p["cotes"]]))
+            return gdl_plan.dessiner(memo["plan"], W, Ht)
+        return dessin
+    tete = []
+    for ttl, ps in spec_["tabs"]:
+        ts = [t for t in types if [n for n in noms[ttl] if n.startswith(t + SEP)]]
+        if not ts:
+            continue
+        groupes = [("", ["forme_table"])] if "forme_table" in noms[ttl] else []
+        for t in ts:
+            siens = [n for n in noms[ttl] if n.startswith(t + SEP)]
+            pris = []
+            for g, ns in TETE.get(t, []):
+                groupes.append((g, [t + SEP + n for n in ns]))
+                pris += groupes[-1][1]
+            groupes.append(("Réglages fins" if pris else "", [n for n in siens if n not in pris]))
+        tete.append((ttl, "meuble", groupes))
+        h["schemas"][ttl] = plan(ts)
+    h["onglets"] = tete + h["onglets"]
+    h["lettres"] = dict(h["lettres"], **dict((t + SEP + n, l) for t in types for n, l in propres[t]["lettres"].items()))
+    base, controle = h["sans_effet"], h["controle"]
+
+    def sans_effet(v):
+        s, la = set(base(v)), ensembles(v)
+        for t in types:
+            s.update(t + SEP + n for n in (propres[t]["sans_effet"](reglages_ensemble(t, v)) if t in la else reglages_ensemble(t, v)))
+        if len([t for t in la if t in TABLES]) != 1:
+            s.add("forme_table")
+        return s
+
+    def compte(v):
+        c, poses = controle(v), _dernier.get("ensembles") or {}
+        n = sum(poses.values())
+        if n and n == _dernier.get("n"):
+            c["titre"] = "%d ensembles posés" % n if n > 1 else "1 ensemble posé"
+        assises = [GD.places_assises(t, reglages_ensemble(t, v)) * k for t, k in poses.items() if t in TABLES]
+        if assises:
+            dit = "%d places à table." % sum(assises) if sum(assises) > 1 else "%d place à table." % sum(assises)
+            c["texte"] = dit + (" " + c["texte"] if c["texte"] else "")
+        return c
+    h["sans_effet"], h["controle"] = sans_effet, compte
+    return h
 
 
 def _groupes():
@@ -455,7 +603,7 @@ def build(values):
     t0 = time.time()
     doc = sc.doc
     k = core.unit_factor(doc)
-    _dernier.update({"n": 0, "plan": None})
+    _dernier.update({"n": 0, "plan": None, "ensembles": {}})
     mode = values.get("mode") or "serre"
     ouverte = bool(values.get("ouverte"))
     try:
@@ -507,7 +655,7 @@ def build(values):
             tl = list((registre().get(_gen(src)) or {}).get("tailles") or [])
         if nat in ("gdl", "groupe") and not tl:
             # encombrement tiré de l'objet : exécuté à ses réglages par défaut, boîte mesurée
-            d = _definition(doc, src, {})
+            d = _ensemble(doc, _groupe(src), values) if nat == "groupe" else _definition(doc, src, {})
             bb = R.boite(d, k) if d is not None else None
             if bb is None or not bb.IsValid:
                 print("Disposition : élément %s vide, ignoré (%s)." % (LETTRES[li], src))
@@ -586,7 +734,8 @@ def build(values):
         for (ke, d), cx, cy, w, h in E.serre(poly, tirer, values.get("strategie") or "rangees",
                                              _f(values, "ecart", 0.05), marge, graine,
                                              int(values.get("maximum") or 0), values.get("alignement") or "bas",
-                                             _f(values, "axe", 0.5), reglage):
+                                             _f(values, "axe", 0.5), reglage, (_f(values, "pas_u", 0.0), _f(values, "pas_v", 0.0)),
+                                             (int(values.get("nb_u") or 0), int(values.get("nb_v") or 0))):
             # taille modulée : w, h ont changé, la troisième dimension suit
             w0, h0 = _empreinte(d, debout)
             s = w / w0 if w0 > 1e-9 else 1.0
@@ -699,7 +848,7 @@ def build(values):
         cle = (ke, "naturel", var) if naturel else (ke, tuple(round(v, 4) for v in dims), var)
         if cle not in defs:
             dd = {} if naturel else {"A": dims[0], "B": dims[1], "ZZYZX": dims[2]}
-            defs[cle] = _definition(doc, src, dd, var)
+            defs[cle] = _ensemble(doc, _groupe(src), values) if nat == "groupe" else _definition(doc, src, dd, var)
         d = defs[cle]
         if d is None:
             continue
@@ -736,6 +885,8 @@ def build(values):
         tourne = rg.Transform.Rotation(math.radians(rot), rg.Vector3d(n[0], n[1], n[2]), rg.Point3d(p[0], p[1], p[2]))
         xf = core.xf_mul(tourne, axes, ech, cal)
         out.append(R.reference(d, xf, k))
+        if nat == "groupe":
+            _dernier["ensembles"][_groupe(src)] = _dernier["ensembles"].get(_groupe(src), 0) + 1
     _dernier.update({"n": len(out), "t": time.time() - t0,
                      "msg": ("%d élément(s) retiré(s) des trous de la surface" % otes) if otes else
                      "ces éléments n'ont pas de câble réglable : leurs hauteurs restent égales" if vh > 1e-6 and not varies else "", "defs": len(set(id(v) for v in defs.values()))})
@@ -938,7 +1089,9 @@ def _relatif(pts, o):
 
 
 def apres_options(values, doc):
-    values = R.resoudre_selections(doc, values, ["element_" + e for e in ELEMENTS])
+    import gdl_dispositions as GD
+    values = R.resoudre_selections(doc, values, ["element_" + e for e in ELEMENTS] +
+                                   [t + SEP + r for t in ensembles(values) for r in GD.tous_les_roles(t)])
     if values is None:
         return None
     # régénération : la courbe d'emprise a pu changer depuis la pose
@@ -1023,6 +1176,12 @@ def _constrain(values, changed=""):
             and not mod.get("liens"):  # onglet laissé tel quel : même bloc que sans lui
         values = dict(values)
         values.pop("modulation")
+    values = _contraindre_ensembles(values, changed)
+    if (values.get("mode") or "serre") == "serre" and [n for n in gdl_plan.TRAME if values.get(n)]:
+        if changed == "strategie" and values.get("strategie") != "grille":     # une autre stratégie n'a pas de rangs réglés
+            values.update((n, 0) for n in gdl_plan.TRAME)
+        else:                                                                  # des rangs réglés font une grille
+            values["strategie"] = "grille"
     return values
 
 
@@ -1041,9 +1200,13 @@ def _coches_vegetation():
     return out or None
 
 
-def spec(preset=None):
-    tabs = _tabs()
+def spec(preset=None, values=None):
+    """values : réglages d'un objet posé, pour que la fenêtre porte aussi ceux des ensembles qu'il répète."""
     base = dict(PRESETS.get(preset or "", {}))
+    types = ensembles(dict(base, **(values or {})))
+    base["forme_table"] = next((t for t in types if t in TABLES), "table_rect")
+    types = _reglables(types)
+    tabs = _onglets_ensembles(types) + _tabs()
     if preset == "vegetation":
         base["coches"] = _coches_vegetation()
     for _t, ps in tabs:
@@ -1054,7 +1217,7 @@ def spec(preset=None):
         "id": ID, "name": FAMILLE, "dialog_title": "Options : disposition dans une emprise",
         "general": [], "tabs": tabs, "constrain": _constrain, "build": build, "creer": creer,
         "roles": tuple("element_" + e for e in ELEMENTS), "version": VERSION,
-        "apres_options": apres_options, "modulation": cibles, "habillage": lambda s: gdl_plan.habillage_emprise(_dernier),
+        "apres_options": apres_options, "modulation": cibles, "habillage": lambda s: _habiller(s, types),
         "meta": {"source": "Curiosity : disposition serrée ou en semis dans une emprise", "licence": "CC BY 4.0"},
     }
 
