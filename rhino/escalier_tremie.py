@@ -14,6 +14,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import escalier_plan as ep
 import escalier_construction as ec
+import escalier_mains as em
 
 EPS = 1e-6
 AUTO = "auto"
@@ -48,12 +49,11 @@ class Impossible(Exception):
 
 # -- Réglages ----------------------------------------------------------------------------------------
 def _regle(v):
-    """Règle de l'usage ; le passage minimal compte en plus la rampe et les limons maçonnés, pris sur la largeur."""
+    """Règle de l'usage ; le passage minimal compte en plus la rampe, les limons maçonnés et les mains courantes, pris sur la largeur."""
     r, x = _regle_nue(v), ec.emprise(v)
-    if x:
-        r = dict(r, lmin=r["lmin"] + x)
-        if r.get("l_fut"):
-            r["l_fut"] += x
+    r = dict(r, lmin=em.largeur_mini(v) or r["lmin"] + x)
+    if r.get("l_fut"):
+        r["l_fut"] = em.largeur_mini(v, True)
     return r
 
 
@@ -651,7 +651,7 @@ def dessiner(typ, v, a=None, b=None):
 
 CLES = ("hauteur", "tremie_a", "tremie_b", "reglement", "mesure_giron", "dalle", "cage_fermee", "superpose", "jeu", "sens",
         "retourner", "depart", "structure", "ep_paillasse", "h_limon", "d_limon", "ep_marche", "nez", "contremarches",
-        "sous_face", "ep_talon", "ep_dalle", "ep_voute", "enduit", "ep_enduit", "fleche_angle", "fleche_berceau", "limon", "l_limon", "rampe", "ep_rampe")
+        "sous_face", "ep_talon", "ep_dalle", "ep_voute", "enduit", "ep_enduit", "fleche_angle", "fleche_berceau", "limon", "l_limon", "rampe", "ep_rampe", "mur_jour") + em.TRACE
 _CACHE = {}
 
 

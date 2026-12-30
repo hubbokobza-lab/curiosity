@@ -68,7 +68,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 |---|---|---|---|
 | Garde-corps (suit la courbe : panneaux, lisses et blocs cintrés) | `gdl_garde_corps.py`, `gdl_garde_corps_courbe.py`, `garde_corps_plan.py`, `garde_corps_pieces.py` (pièces allégées), `garde_corps_normes.py` (hauteur exigée, vides, appuis et constat affiché sous l'aperçu, d'après la NF P01-012 ; Python pur), `garde_corps_habillage.py` | courbe | `docs/revue-garde-corps.md`, `docs/normes-garde-corps.md` |
 | Mur-rideau, boiseries (suit une surface courbe : cadres balayés, panneaux cintrés) | `gdl_mur_rideau.py`, `mur_rideau_surface.py` (calcul), `mur_rideau.py` (commande) | surface ou face d'un volume | `docs/revue-mur-rideau.md` |
-| Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py` (formes, `REGLES` et leurs sources), `escalier_tremie.py`, `escalier_construction.py`, `escalier_fiche.py` (onglet « Règlement » : le règlement choisi, point par point ; Python pur), `escalier_habillage.py`, `escalier_cmd.py` (commande) | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md`, `docs/revue-escaliers.md` |
+| Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py` (formes, `REGLES` et leurs sources), `escalier_tremie.py`, `escalier_construction.py`, `escalier_mains.py` (mains courantes, garde-corps, passage entre elles ; Python pur), `escalier_fiche.py` (onglet « Règlement » : le règlement choisi, point par point ; Python pur), `escalier_habillage.py`, `escalier_cmd.py` (commande) | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md`, `docs/revue-escaliers.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
 | Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
@@ -184,6 +184,7 @@ python3 -B tools/test_mur_rideau_surface.py      # cadres balayés et panneaux s
 python3 -B tools/test_mur_rideau_pieces.py       # ce que chaque réglage du vrai générateur pose sur une surface ondulée
 python3 -B tools/test_escalier.py                # calcul : règles, trémies au hasard, cages minimales (1 à 2 min ; se lance par morceaux)
 python3 -B tools/test_escalier_regles.py         # un usage choisi donne un escalier conforme ; un écart est signalé, pas empêché (1 min)
+python3 -B tools/test_escalier_mains.py          # mains courantes et garde-corps remesurés par usage : hauteur, prolongements, vides, passage (15 s)
 python3 -B tools/test_escalier_construction.py   # volumes fermés de chaque construction et de chaque forme (13 min, en arrière-plan)
 python3 -B tools/test_banquette.py               # chaque pièce balayée est un volume fermé (3 min)
 python3 -B tools/test_banquette_coussins.py      # coussins réguliers : rectangulaires, égaux par portion droite, séparés par un joint

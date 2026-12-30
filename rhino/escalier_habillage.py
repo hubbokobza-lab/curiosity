@@ -5,6 +5,7 @@ import math
 import gdl_catalogue as cat
 import gdl_habillage as H
 import escalier_construction as ec
+import escalier_mains as em
 import escalier_plan as ep
 
 MARCHES, TOURNANT, CONSTRUCTION = "Marches", "Tournant", "Construction"
@@ -30,9 +31,12 @@ ONGLETS = [
     ("Rampe", "rampe", [
         ("Limon", ["limon", "l_limon", "d_limon", "retombee"]),
         ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre"])]),
+    ("Mains courantes", "rampe", [
+        ("De chaque côté", ["mc_jour", "mc_mur", "h_mc", "prolonge"]),
+        ("Détails", ["d_mc", "deg_mc", "ec_mc", "vide_gc"])]),
     ("Règlement", "regle", [("", ["verif", "fiche"])]),
     ("Aspect", "aspect", [
-        ("Teintes", ["matiere", "c_marches", "c_structure"]),
+        ("Teintes", ["matiere", "c_marches", "c_structure", "c_garde"]),
         ("Dessin et nomenclature", ["foulee", "gs_list_note", "gs_list_location"])]),
 ]
 COURTS = {
@@ -48,7 +52,8 @@ COURTS = {
     "nb_balancement": "Marches balancées de part et d'autre", "limon": "Limon", "rampe": "Rampe maçonnée", "chaperon": "Chaperon",
     "h_rampe": "Hauteur au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
     "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face", "matiere": "Teintes de la construction",
-    "foulee": "Ligne de foulée",
+    "foulee": "Ligne de foulée", "mc_jour": "Côté jour", "mc_mur": "Côté mur", "h_mc": "Hauteur au-dessus des nez", "prolonge": "Prolongées en bas et en haut",
+    "d_mc": "Diamètre", "deg_mc": "Vide derrière, au mur", "ec_mc": "Entraxe des supports", "vide_gc": "Vide entre barreaux",
 }
 COURT_FORME = {ep.DROIT: "Droit", ep.PALIER: "Avec palier", ep.QUART: "Quart, palier", ep.QUART_BALANCE: "Quart balancé", ep.DEMI: "Demi-tour",
                ep.PERRON: "Perron"}
@@ -62,13 +67,16 @@ VOLUME = dict([(n, ("marches",)) for n in ("h_marche", "giron", "nb_hauteurs", "
                                            "ep_talon")]
               + [(n, ("structure", "limon")) for n in ("ep_paillasse", "ep_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon")]
               + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier")]
-              + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))])
+              + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))]
+              + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
 # écart d'escalier_plan.alertes -> champ qui le corrige
 CHAMPS = {"hauteur": "h_marche", "hauteur mini": "h_marche", "sans ascenseur": "h_marche", "perron": "h_marche", "giron": "giron",
           "giron maxi": "giron", "2h+g": "giron", "giron tournant": "trace_quart", "giron au mur": "trace_quart", "giron dans l'angle": "trace_quart",
           "collet": "trace_quart", "balancement": "trace_quart", "passage": "largeur", "passage réduit": "largeur", "volée": "nb_hauteurs",
           "volée courte": "nb_hauteurs", "volée longue": "nb_hauteurs", "palier": "long_palier", "nez": "nez", "contremarches": "contremarches",
-          "recouvrement": "recouvrement", "paillasse": "ep_paillasse", "garde-corps": "h_rampe"}
+          "recouvrement": "recouvrement", "paillasse": "ep_paillasse", "garde-corps": "h_rampe",
+          "main courante": "h_mc", "garde-corps barreaux": "h_mc", "main au tournant": "h_mc", "vide": "vide_gc", "jeu": "jeu", "prolongement": "prolonge",
+          "prolongement hors cage": "prolonge", "dégagement": "deg_mc", "section": "d_mc", "saillie": "largeur"}
 
 
 def _majuscule(t):
@@ -82,7 +90,7 @@ def controle(v):
     res = ep.plan(v)
     r = ep.regle(v.get("reglement", "libre"))
     points = []
-    for x in res.get("alertes") or ep.alertes(v, res):
+    for x in (res.get("alertes") or ep.alertes(v, res)) + em.alertes(v, res):
         points.append({"champ": CHAMPS.get(x["regle"]), "nature": H.FAUTE if x["nature"] in ep.BLOQUANTES else H.CONSEIL,
                        "texte": _majuscule(x["texte"]), "source": x["source"]})
     n = len([p for p in points if p["nature"] == H.FAUTE])
@@ -94,12 +102,12 @@ def controle(v):
         etat, titre = H.CONSEIL, "Conforme, avec un conseil" if len(points) == 1 else "Conforme, avec %d conseils" % len(points)
     else:
         etat, titre = H.OK, "Conforme aux règles contrôlées"
-    h, g, W = res["h"], res["giron"], res["largeur"] - ec.emprise(v)
+    h, g = res["h"], res["giron"]
     J = [("2h + g", 2 * h + g, ep.BLONDEL[0], ep.BLONDEL[1], 0.54, 0.70, ep._cm(2 * h + g))]
     if r:
         J = [("Hauteur", h, r["hmin"], r["hmax"], 0.10, 0.22, ep._cm(h)),
              ("Giron", g, r["gmin"], r["gmax"] or 0.40, 0.18, 0.40, ep._cm(g))] + J + \
-            [("Passage", W, r["lmin"], 2.20, 0.50, 2.20, ep._cm(W))]
+            [("Passage", em.libre(v, res), em.exige(v, res), 2.20, 0.50, 2.20, ep._cm(em.libre(v, res)))]
     texte = []
     s = v.get("structure")
     if v.get("retenue") and s and v["retenue"] != s and not res.get("perron"):
