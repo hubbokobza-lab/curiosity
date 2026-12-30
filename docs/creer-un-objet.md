@@ -114,9 +114,10 @@ Trois réglages visibles, les autres dans `avance(P(…))` : ils passent sous «
 | `build` | `f(réglages)` qui rend `[(géométrie en mètres, [r, v, b], nom de la pièce), …]` |
 | `version` | à augmenter quand la forme change à réglages égaux |
 | `creer` | seulement si l'objet se pose autrement qu'en un point |
+| `habiller` | la fonction du modèle qui donne à chaque pièce un matériau de sa couleur, pour le mode Rendu ; à garder telle quelle |
 | `meta` | écrit sur l'objet posé : `source` porte la mention obligatoire, à laisser ; `author`, `licence`, `comment`, `keywords`. N'y mettre le nom de la personne que si elle le demande |
 
-D'autres clés existent pour les grands outils (`habillage`, `apercu`, `habiller`…) : voir [fenetre-options.md](fenetre-options.md). Un premier objet n'en a pas besoin.
+D'autres clés existent pour les grands outils (`habillage`, `apercu`…) : voir [fenetre-options.md](fenetre-options.md). Un premier objet n'en a pas besoin.
 
 ### Des formes plus riches
 

@@ -46,6 +46,17 @@ def maillage(faces):
     return m
 
 
+def habiller(doc, attributs, rgb):
+    """Matériau à la couleur de la pièce : sans lui, elle est blanche en mode Rendu. Le moteur a déjà mis la couleur d'objet."""
+    nom = "Curiosity - teinte %d %d %d" % tuple(rgb)
+    i = next((m.Index for m in doc.Materials if not m.IsDeleted and m.Name == nom), -1)
+    if i < 0:
+        m = rdo.Material()
+        m.Name, m.DiffuseColor = nom, attributs.ObjectColor
+        i = doc.Materials.Add(m)
+    attributs.MaterialIndex, attributs.MaterialSource = i, rdo.ObjectMaterialSource.MaterialFromObject
+
+
 def build(v):
     """Réglages -> [(géométrie en mètres, couleur [r, v, b], nom de la pièce)]. Rappelée à chaque réglage pour l'aperçu."""
     t = v["trace"]
@@ -80,6 +91,7 @@ def spec(cle=None):
         "tabs": [],
         "constrain": constrain,
         "build": build,
+        "habiller": habiller,
         "version": VERSION,
         "creer": creer,                 # l'objet se pose lui-même, au lieu d'être posé en un point par le moteur
         "meta": {"source": "D'après le modèle d'objet Curiosity de Bouchaud Architectes"},

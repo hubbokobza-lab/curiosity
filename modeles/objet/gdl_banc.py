@@ -7,6 +7,7 @@ Le moteur (gdl_core) fait la fenêtre d'options, la pose, l'enregistrement des r
 que la fiche de l'objet et sa géométrie ; le calcul est dans banc_plan.py, sans Rhino.
 Compatible IronPython 2.7 (Rhino 7) et Python 3 (Rhino 8 et 9)."""
 from __future__ import division, print_function, absolute_import
+import Rhino.DocObjects as rdo
 import Rhino.Geometry as rg
 import gdl_core as core
 from gdl_core import P, avance
@@ -32,6 +33,17 @@ def maillage(faces):
     return m
 
 
+def habiller(doc, attributs, rgb):
+    """Matériau à la couleur de la pièce : sans lui, elle est blanche en mode Rendu. Le moteur a déjà mis la couleur d'objet."""
+    nom = "Curiosity - teinte %d %d %d" % tuple(rgb)
+    i = next((m.Index for m in doc.Materials if not m.IsDeleted and m.Name == nom), -1)
+    if i < 0:
+        m = rdo.Material()
+        m.Name, m.DiffuseColor = nom, attributs.ObjectColor
+        i = doc.Materials.Add(m)
+    attributs.MaterialIndex, attributs.MaterialSource = i, rdo.ObjectMaterialSource.MaterialFromObject
+
+
 def build(v):
     """Réglages -> [(géométrie en mètres, couleur [r, v, b], nom de la pièce)]. Rappelée à chaque réglage pour l'aperçu."""
     return [(maillage(f), v["teinte"], nom) for nom, f in plan.banc(v["longueur"], v["profondeur"], v["hauteur"])]
@@ -54,6 +66,7 @@ def spec(cle):
         "tabs": [],                     # [(titre d'onglet, [réglages])] quand il y en a plus de cinq ou six
         "constrain": None,              # aucun réglage ne dépend d'un autre ; exemple dans gdl_claire_voie.py
         "build": build,
+        "habiller": habiller,
         "version": VERSION,
         "meta": {"source": "D'après le modèle d'objet Curiosity de Bouchaud Architectes"},
     }
