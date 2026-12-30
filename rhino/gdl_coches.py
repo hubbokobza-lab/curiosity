@@ -71,16 +71,8 @@ class ListeCoches(ef.Panel):
                 case = ef.CheckBox()
                 case.Text = lab
                 case.CheckedChanged += _sans_plantage(self._change)
-                part = ef.NumericStepper()
-                part.MinValue = 0.0
-                part.MaxValue = 100.0
-                part.DecimalPlaces = 1
-                part.Increment = 0.5
-                part.Value = 1.0
+                part = ef.Panel()             # le champ lui-même est créé quand on coche (_part)
                 part.Width = 70
-                part.Enabled = False
-                part.ToolTip = "Part dans le mélange (les parts sont relatives : 2 = deux fois plus)"
-                part.ValueChanged += _sans_plantage(self._change)
                 ligne = ef.TableLayout()
                 ligne.Padding = ed.Padding(14, 0, 0, 0)
                 ligne.Spacing = ed.Size(8, 0)
@@ -99,19 +91,35 @@ class ListeCoches(ef.Panel):
         self.definir(valeur)
         return self
 
+    def _part(self, place):
+        """Champ « part » d'une ligne, créé à la première coche : un par élément, coché ou non, faisait le plus gros de
+        l'ouverture de la fenêtre."""
+        if place.Content is None:
+            part = ef.NumericStepper()
+            part.MinValue = 0.0
+            part.MaxValue = 100.0
+            part.DecimalPlaces = 1
+            part.Increment = 0.5
+            part.Value = 1.0
+            part.Width = 70
+            part.ToolTip = "Part dans le mélange (les parts sont relatives : 2 = deux fois plus)"
+            part.ValueChanged += _sans_plantage(self._change)
+            place.Content = part
+        return place.Content
+
     # -- interface du widget
     def valeur(self):
-        return [[src, float(part.Value)] for _f, _l, case, part, _li, src in self.lignes if case.Checked]
+        return [[src, float(self._part(place).Value)] for _f, _l, case, place, _li, src in self.lignes if case.Checked]
 
     def definir(self, v):
         coches = dict(normaliser(v))
         self._muet = True
         try:
-            for _f, _l, case, part, _li, src in self.lignes:
+            for _f, _l, case, place, _li, src in self.lignes:
                 case.Checked = src in coches
-                part.Enabled = src in coches
                 if src in coches:
-                    part.Value = coches[src]
+                    self._part(place).Value = coches[src]
+            self._activer()
         finally:
             self._muet = False
         self._compter()
@@ -119,14 +127,24 @@ class ListeCoches(ef.Panel):
     def actualiser(self, vals):
         pass
 
+    def _activer(self):
+        for _f, _l, case, place, _li, _s in self.lignes:
+            if case.Checked:
+                self._part(place).Enabled = True
+            elif place.Content is not None:
+                place.Content.Enabled = False
+
     # -- événements
     def _compter(self):
         n = sum(1 for x in self.lignes if x[2].Checked)
         self.compte.Text = "%d coché%s" % (n, "s" if n > 1 else "")
 
     def _change(self, sender, e):
-        for _f, _l, case, part, _li, _s in self.lignes:
-            part.Enabled = bool(case.Checked)
+        muet, self._muet = self._muet, True       # créer un champ ne doit pas relancer le calcul
+        try:
+            self._activer()
+        finally:
+            self._muet = muet
         self._compter()
         if not self._muet and self.signaler is not None:
             self.signaler(None, None)
