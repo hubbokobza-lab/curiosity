@@ -71,7 +71,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
-| Mobilier (38 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` | point | 35 pièces sont la sélection de Boîte à Part : mention et adresse affichées par le sélecteur |
+| Mobilier (206 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` ; d'après plans cotés : `gdl_mobilier_tables.py`, `_assises`, `_canapes`, `_fauteuils`, `_luminaires`, `_rangements`, sur l'établi `gdl_mobilier_outils.py` | point | 203 pièces sont la sélection de Boîte à Part : mention et adresse affichées par le sélecteur. Pièce nouvelle : une fonction `f(e)` et une ligne `fiche(...)` dans `PIECES`, les tailles d'un même meuble étant un réglage « Format » |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
@@ -134,12 +134,13 @@ python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
+python3 -B tools/test_mobilier.py                # chaque pièce relevée sur plan coté : emprise, hauteur, maillages fermés, 8 000 faces au plus (1 min)
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
-Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
+Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose tous les meubles (206) par les vraies fenêtres (`curiosity_pose_combien` pour en limiter le nombre), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_revue_mobilier_bap.py` pose en rangées les 168 pièces relevées sur plans cotés et contrôle leur boîte. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
 **Vitesse** : `tools/rhino_mesure_garde_corps_poids.py` pour le garde-corps (faces de rendu, fenêtre, aperçu) ; `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent. `CuriosityDev` remédie à cela de deux façons : le plugin lance une copie locale du code, remise à jour quand le serveur change (`plugin/Miroir.cs`, au plus une vérification toutes les 30 s) ; et quand `hsf/` est sur un partage réseau, `gdl_lib.mode_dev()` lui préfère les pièces installées sur le poste (`CURIOSITY_MODE=dev` pour forcer `hsf/`).
 

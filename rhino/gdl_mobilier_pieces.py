@@ -34,7 +34,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp18"
+VERSION = "mobp19"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -2981,7 +2981,10 @@ import gdl_mobilier_tables
 import gdl_mobilier_assises
 import gdl_mobilier_canapes
 import gdl_mobilier_luminaires
-MODULES = (gdl_mobilier_tables, gdl_mobilier_assises, gdl_mobilier_canapes, gdl_mobilier_luminaires)
+import gdl_mobilier_rangements
+import gdl_mobilier_fauteuils
+MODULES = (gdl_mobilier_tables, gdl_mobilier_assises, gdl_mobilier_canapes, gdl_mobilier_luminaires, gdl_mobilier_rangements,
+           gdl_mobilier_fauteuils)
 for _m in MODULES:
     PIECES.update(_m.PIECES)
 

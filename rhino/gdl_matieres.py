@@ -31,6 +31,7 @@ ACIER_NOIR = (30, 30, 31)
 STRATIFIE = (112, 113, 115)
 FEUTRE = (236, 236, 230)
 LAITON = (184, 143, 80)
+INOX_SATINE = (186, 188, 190)
 LAITON_SATINE = (190, 150, 88)                # uni : l'image brossée fait des ondes sur les formes rondes
 TRAVERTIN = (222, 208, 186)
 NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
@@ -77,6 +78,7 @@ MATERIAUX = {
     CHROME: ("Métal chromé", 1.0, 0.10, 1.0, 0.0),
     INOX: ("Inox brossé", 1.0, 0.34, 1.0, 0.0),
     LAITON: ("Laiton brossé", 1.0, 0.28, 1.0, 0.0),
+    INOX_SATINE: ("Inox satiné", 1.0, 0.32, 1.0, 0.0),
     LAITON_SATINE: ("Laiton satiné", 1.0, 0.30, 1.0, 0.0),
     METAL: ("Métal mat", 1.0, 0.50, 1.0, 0.0),
     ACIER_NOIR: ("Acier laqué noir", 0.0, 0.35, 1.0, 0.0),

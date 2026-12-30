@@ -706,8 +706,9 @@ def canape_teck(e):
         e.latte((-a + 0.035, y, z), (a - 0.035, y, z), 0.028, 0.055, TECK, (0, 0, 1))
     e.latte((-a + 0.10, B - 0.040, Z - 0.055), (a - 0.10, B - 0.040, Z - 0.055), 0.028, 0.050, TECK, (0, 0, 1))
     e.latte((-a + 0.10, B - 0.150, h + 0.10), (a - 0.10, B - 0.150, h + 0.10), 0.024, 0.045, TECK, (0, 0, 1))
-    w = a - 0.075
-    for s in (-1, 1):
+    n = int(e.v["format"])
+    w = (2 * a - 0.150) / n
+    for s in (-1, 1) if n == 2 else (0,):
         coussin(e, s * w / 2.0, 0.0, h - 0.10, w - 0.006, B - 0.22, 0.13, -4, et, 0.05, 14)
         coussin(e, s * w / 2.0, B - 0.265, h + 0.005, w - 0.006, 0.46, 0.13, 70, et, 0.06, 14)
 
@@ -811,7 +812,7 @@ PIECES = {
     "salon_modules": fiche("Salon de jardin en corde", "Extérieur", salon_modules, (1.70, 0.88, 0.80), [
         choix("format", "Module", ("deux", "Deux places, un accoudoir"), ("une", "Une place, un accoudoir"), ("centre", "Élément central"), ("longue", "Méridienne"), ("pouf", "Pouf")), COTE, CORDE, DEHORS, METAL], TABLE(MODC), True),
     "salon_sangles": fiche("Salon de jardin à sangles", "Extérieur", salon_sangles, (1.50, 0.76, 0.72), [choix("format", "Module", ("deux", "Angle, deux places"), ("centre", "Élément central")), COTE, CORDE, DEHORS, METAL], TABLE(SANGLE), True),
-    "canape_teck": fiche("Canapé de terrasse en teck", "Extérieur", canape_teck, (1.56, 0.883, 0.845), [DEHORS], None, True),
+    "canape_teck": fiche("Canapé de terrasse en teck", "Extérieur", canape_teck, (1.56, 0.883, 0.845), [choix("format", "Format", ("2", "Canapé"), ("1", "Fauteuil")), DEHORS], TABLE({"2": (1.56, 0.883, 0.845), "1": (0.802, 0.883, 0.845)}), True),
     "bain_tresse": fiche("Bain de soleil tressé", "Extérieur", bain_tresse, (0.649, 1.875, 0.767), [choix("tete", "Tête", ("relevee", "Relevée"), ("plate", "À plat")), TRESSE, METAL], lambda v: (0.649, 1.875, 0.767 if v["tete"] == "relevee" else 0.40), True),
     "fauteuil_carre": fiche("Fauteuil tressé carré", "Extérieur", fauteuil_carre, (0.874, 0.755, 0.70), [choix("format", "Format", ("1", "Fauteuil"), ("2", "Canapé, 164 cm"), ("3", "Canapé, 204 cm")), TRESSE, DEHORS, METAL], TABLE(CARRE), True),
 }
