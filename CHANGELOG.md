@@ -8,6 +8,12 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+### Escalier
+
+- **Schéma de l'onglet « Marches » : l'élévation d'un perron n'est plus en dents de scie.** Dans la 0.5.2, la sous-face était une droite tirée du haut de l'escalier jusqu'à son pied : elle recoupait les marches dès qu'il y en avait moins d'une douzaine (un perron, un escalier de quelques marches), et le dessin se déchirait en triangles. L'élévation est maintenant celle des marches calculées, à l'échelle : un perron et un massif sont pleins jusqu'au sol, avec leur palier ; les autres escaliers ont une sous-face qui suit les marches, et un palier intermédiaire se voit. La cote A va du sol au dessus de la dernière marche. Le détail d'une marche (cotes C et D) est plein lui aussi pour un perron et un massif. Vérifié hors de Rhino pour toutes les formes, toutes les constructions et de 2 à 30 hauteurs (`tools/test_escalier_schema.py`) ; pas encore vu dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

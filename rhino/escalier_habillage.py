@@ -154,21 +154,70 @@ def _plan(v, x, y, w, h, coter):
     return out
 
 
+def _nez(v):
+    """Nez de marche développés le long de la ligne de foulée : ([(abscisse, niveau)], abscisse de l'arrivée), en mètres.
+    Ceux du moteur ; sans escalier possible, ceux d'une volée droite aux mêmes hauteur et giron."""
+    M = _marches(v)
+    if not M:
+        n, h, g = max(2, int(v.get("nb_hauteurs") or 2)), float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
+        return [(k * g, (k + 1) * h) for k in range(n)], (n - 1) * g
+    res = ep.plan(v)
+    if "longueur" in res:                     # sur une courbe : girons égaux le long de la ligne, qui n'a pas un sommet par nez
+        return [(k * res["giron"], (k + 1) * res["h"]) for k in range(res["n"])], res["longueur"]
+    F = res["foulee"]
+    s, N = 0.0, []
+    for i, q in enumerate(F):
+        if i:
+            s += math.hypot(q[0] - F[i - 1][0], q[1] - F[i - 1][1])
+        if not N or q[2] > N[-1][1] + 1e-9:       # le centre d'un palier et l'arrivée d'un perron ne montent pas
+            N.append((s, q[2]))
+    return N, s
+
+
+def profil(v):
+    """Élévation développée, en mètres, z vers le haut : {"contour" : polygone fermé (premier point non répété), qui part du pied
+    de la première contremarche, monte par les nez et revient par le dessous ; "nez" ; "plein" : massif posé sur le sol}.
+    Un perron et un massif descendent d'aplomb jusqu'au sol. Les autres ont une sous-face parallèle aux marches, menée sous
+    chaque pied de contremarche : elle ne peut pas les recouper, quel que soit leur nombre."""
+    N, fin = _nez(v)
+    plein = v.get("forme") == ep.PERRON or (v.get("retenue") or v.get("structure")) == ec.MASSIF
+    P, z0 = [(N[0][0], 0.0)], 0.0
+    pieds = []                                # pied de chaque contremarche
+    for s, z in N:
+        pieds.append((s, z0))
+        P += [(s, z0), (s, z)] if s > P[-1][0] + 1e-9 else [(s, z)]
+        z0 = z
+    g = float(v.get("giron") or 0.28)
+    fin = fin if fin > N[-1][0] + 1e-6 else N[-1][0] + 0.8 * g      # palier du perron, sinon l'amorce du plancher d'arrivée
+    P.append((fin, z0))
+    h = N[0][1]
+    t = float(v.get("ep_paillasse") or 0.18) * math.hypot(g, h) / max(g, 1e-6)    # épaisseur mesurée d'aplomb
+    if plein or z0 - t <= 1e-6:
+        return {"contour": P + [(fin, 0.0)], "nez": N, "plein": True}
+    D = [(fin, z0 - t)] + [(s, z - t) for s, z in reversed(pieds)]
+    for a, b in zip(D, D[1:]):
+        if b[1] <= 0.0:                       # la sous-face rejoint le sol
+            k = a[1] / (a[1] - b[1])
+            P += [a, (a[0] + k * (b[0] - a[0]), 0.0)]
+            break
+        P.append(a)
+    return {"contour": P, "nez": N, "plein": False}
+
+
 def schema_marches(v, W, Ht):
-    """Coupe d'ensemble, détail d'une marche, plan."""
-    n, h, g = max(2, int(v.get("nb_hauteurs") or 2)), float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
+    """Coupe d'ensemble (les marches du moteur, à l'échelle), détail d'une marche, plan."""
+    h, g = float(v.get("h_marche") or 0.165), float(v.get("giron") or 0.28)
     out, a, b, w = [], 30.0, Ht - 14.0, W * 0.40 - 34
-    sx, sy = w / (n - 1.0), (Ht - 34.0) / n
-    p = [(a, b)]
-    for k in range(1, n):
-        p += [(p[-1][0], b - k * sy), (p[-1][0] + sx, b - k * sy)]
-    p += [(p[-1][0], b - n * sy), (p[-1][0] + 10, b - n * sy), (p[-1][0] + 10, b - n * sy + 9), (p[-1][0], b - n * sy + 9), (a + 13, b)]
-    out += [("f", p, "beton", "marche"), ("l", [(6, b), (a + w + 12, b)], "sol", None),
-            ("c", "hauteur", "A", 15.0, b - n * sy, 15.0, b, 0)]
+    pr = profil(v)
+    C = pr["contour"]
+    x0, haut = C[0][0], max(q[1] for q in C)
+    k = min(w / max(max(q[0] for q in C) - x0, 1e-6), (Ht - 34.0) / max(haut, 1e-6))
+    out += [("f", [(a + k * (q[0] - x0), b - k * q[1]) for q in C], "beton", "marche"), ("l", [(6, b), (a + w + 12, b)], "sol", None),
+            ("c", "hauteur", "A", 15.0, b - k * haut, 15.0, b, 0)]
     X, Y, k = W * 0.47, Ht - 20.0, min(190.0, (Ht - 58.0) / (2.0 * h), W * 0.27 / (2.0 * g))
     G, K = g * k, h * k
-    p = [(X, Y), (X, Y - K), (X + G, Y - K), (X + G, Y - 2 * K), (X + 2 * G, Y - 2 * K), (X + 2 * G, Y - 2.55 * K), (X + 2 * G + 14, Y - 2.55 * K),
-         (X + 2 * G + 14, Y - 1.65 * K), (X + 26, Y)]
+    p = [(X, Y), (X, Y - K), (X + G, Y - K), (X + G, Y - 2 * K), (X + 2 * G, Y - 2 * K), (X + 2 * G, Y - 2.55 * K), (X + 2 * G + 14, Y - 2.55 * K)]
+    p += [(X + 2 * G + 14, Y)] if pr["plein"] else [(X + 2 * G + 14, Y - 1.65 * K), (X + 26, Y)]
     out += [("f", p, "beton", "marche"), ("c", "h_marche", "C", X - 13, Y - K, X - 13, Y, 0),
             ("c", "giron", "D", X, Y - K - 14, X + G, Y - K - 14, 0)]
     return out + _plan(v, W * 0.775, 14.0, W * 0.215, Ht - 28.0, ("largeur",))
