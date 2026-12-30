@@ -30,7 +30,7 @@ RANGEMENT = [
 MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]
 # famille d'une pièce de mobilier -> catégorie
 FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables": u"Tables et bureaux",
-            u"Tables basses": u"Tables et bureaux", u"Lits": u"Lits et chevets"}
+            u"Tables basses": u"Tables et bureaux", u"Lits": u"Lits et chevets", u"Miroirs": u"Rangements"}
 # pièce rangée ailleurs que sa famille : là où on la cherche
 AILLEURS = {"MOBILIER2:chevet": u"Lits et chevets", "MOBILIER2:console": u"Tables et bureaux"}
 # une disposition est rangée avec ce qu'elle pose, après les objets seuls, sous ce titre ; jamais de catégorie à part
@@ -129,7 +129,9 @@ def _meuble(e, pieces):
     e["categorie"] = AILLEURS.get(e["choix"]) or FAMILLES.get(fam, fam)
     e["selection"] = e["choix"].startswith("MOBILIER2:")   # modelé d'après le dossier de références de Boîte à Part
     e["section"] = MENTION if e["selection"] else MAISON
-    e["phrase"] = u"Modelé d'après photo. Réglable après la pose." if e["selection"] else u"Dessiné par Curiosity. Réglable après la pose."
+    e["phrase"] = (u"Dessiné par Curiosity. Réglable après la pose." if not e["selection"] else
+                   u"Modelé d'après photo. Réglable après la pose." if p.get("params") is None else
+                   u"Dessiné d'après plan coté. Réglable après la pose.")
     e["dims"] = dimensions(p["taille"])
 
 

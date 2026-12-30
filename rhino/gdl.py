@@ -59,7 +59,8 @@ _reload(gdl_matieres)
 import gdl_mobilier
 _reload(gdl_mobilier)
 import gdl_mobilier_pieces
-_reload(gdl_mobilier_pieces)
+for _m in (gdl_mobilier_pieces.outils,) + gdl_mobilier_pieces.MODULES + (gdl_mobilier_pieces,):
+    _reload(_m)
 import gdl_dispositions
 _reload(gdl_dispositions)
 import gdl_emprise

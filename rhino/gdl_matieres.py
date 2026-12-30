@@ -32,6 +32,8 @@ ACIER_NOIR = (30, 30, 31)
 STRATIFIE = (112, 113, 115)
 FEUTRE = (236, 236, 230)
 LAITON = (184, 143, 80)
+INOX_SATINE = (186, 188, 190)
+LAITON_SATINE = (190, 150, 88)                # uni : l'image brossée fait des ondes sur les formes rondes
 TRAVERTIN = (222, 208, 186)
 NOYER_FIL = (162, 120, 79)                   # bois à texture : une couleur à soi, une image chacun
 NOYER_RAMAGES = (164, 122, 80)
@@ -58,6 +60,18 @@ LAQUE_CREME = (216, 202, 172)
 LAQUE_ORANGE = (206, 126, 50)
 TECK = (226, 189, 140)
 TOILE_SABLE = (201, 175, 128)
+MARBRE = (232, 230, 226)                     # blanc veiné
+MARBRE_NOIR = (52, 51, 53)
+VERRE = (214, 226, 224)
+VERRE_FUME = (92, 84, 76)
+MIROIR = (222, 228, 230)
+ROTIN = (190, 146, 94)
+RESINE_TRESSEE = (120, 108, 94)              # fil tressé d'extérieur
+CORDE_GRISE = (142, 140, 134)
+PAPIER = (246, 240, 226)                     # abat-jour de papier ou de lin tendu
+ACIER_BLANC = (232, 231, 226)
+ACIER_SABLE = (196, 184, 164)
+PEAU = (236, 226, 206)                       # peau de mouton
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -65,6 +79,8 @@ MATERIAUX = {
     CHROME: ("Métal chromé", 1.0, 0.10, 1.0, 0.0),
     INOX: ("Inox brossé", 1.0, 0.34, 1.0, 0.0),
     LAITON: ("Laiton brossé", 1.0, 0.28, 1.0, 0.0),
+    INOX_SATINE: ("Inox satiné", 1.0, 0.32, 1.0, 0.0),
+    LAITON_SATINE: ("Laiton satiné", 1.0, 0.30, 1.0, 0.0),
     METAL: ("Métal mat", 1.0, 0.50, 1.0, 0.0),
     ACIER_NOIR: ("Acier laqué noir", 0.0, 0.35, 1.0, 0.0),
     CUIR_NOIR: ("Cuir noir", 0.0, 0.92, 1.0, 0.0),
@@ -107,6 +123,18 @@ MATERIAUX = {
     LAQUE_ORANGE: ("Laque orange", 0.0, 0.50, 1.0, 0.0),
     TECK: ("Teck", 0.0, 0.85, 1.0, 0.0),
     TOILE_SABLE: ("Toile sable", 0.0, 1.0, 1.0, 0.0),
+    MARBRE: ("Marbre blanc", 0.0, 0.30, 1.0, 0.0),
+    MARBRE_NOIR: ("Marbre noir", 0.0, 0.28, 1.0, 0.0),
+    VERRE: ("Verre clair", 0.0, 0.05, 0.28, 0.0),
+    VERRE_FUME: ("Verre fumé", 0.0, 0.05, 0.55, 0.0),
+    MIROIR: ("Miroir", 1.0, 0.03, 1.0, 0.0),
+    ROTIN: ("Rotin", 0.0, 0.60, 1.0, 0.0),
+    RESINE_TRESSEE: ("Résine tressée", 0.0, 0.80, 1.0, 0.0),
+    CORDE_GRISE: ("Corde grise", 0.0, 1.0, 1.0, 0.0),
+    PAPIER: ("Abat-jour de papier", 0.0, 0.90, 1.0, 0.12),
+    ACIER_BLANC: ("Acier laqué blanc", 0.0, 0.40, 1.0, 0.0),
+    ACIER_SABLE: ("Acier laqué sable", 0.0, 0.45, 1.0, 0.0),
+    PEAU: ("Peau de mouton", 0.0, 1.0, 1.0, 0.0),
 }
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
@@ -143,6 +171,11 @@ TEXTURES = {
     VELOURS_TAUPE: ("velours_taupe.jpg", 0.45, "droit"),
     CANNAGE: ("cannage.jpg", 0.11, "droit"),
     TRAVERTIN: ("travertin.jpg", 0.80, "droit"),
+    MARBRE: ("marbre_blanc.jpg", 1.20, "droit"),
+    MARBRE_NOIR: ("marbre_noir.jpg", 1.20, "droit"),
+    RESINE_TRESSEE: ("tressage_resine.jpg", 0.20, "droit"),
+    ROTIN: ("rotin.jpg", 0.20, BOIS),
+    PEAU: ("peau_mouton.jpg", 0.40, "droit"),
     INOX: ("inox_brosse.jpg", 0.25, BOIS),
     LAITON: ("laiton_brosse.jpg", 0.25, BOIS),
 }
