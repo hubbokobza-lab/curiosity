@@ -145,7 +145,7 @@ namespace Curiosity
                 Directory.CreateDirectory(Path.GetDirectoryName(f));
                 File.WriteAllText(f, "# Mes macros Curiosity, une par ligne. Elles apparaissent au clic droit sur le bouton de l'outil.\n"
                     + "# clé du bouton | nom | outil:variante | {\"réglage\": valeur}      longueurs en mètres\n"
-                    + "# garde-corps | Garde-corps de balcon | garde-corps:Barreaux | {\"hauteur\": 1.1}\n");
+                    + "# garde-corps | Garde-corps de balcon | garde-corps:Barreaux | {\"hauteur_mode\": \"main\", \"hauteur\": 1.1}\n");
             }
             Application.Instance.Open(f);
         }

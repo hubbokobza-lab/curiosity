@@ -55,7 +55,7 @@ Livrées : Garde-corps à barreaux ; Boiseries ; Escalier dans la trémie ; Corn
 
 ```
 # clé du bouton | nom | outil:variante | {"réglage": valeur}
-garde-corps | Garde-corps de balcon | garde-corps:Barreaux | {"hauteur": 1.1}
+garde-corps | Garde-corps de balcon | garde-corps:Barreaux | {"hauteur_mode": "main", "hauteur": 1.1}
 ```
 
 Les noms des outils et des réglages sont ceux du pilotage par script ([piloter-curiosity.md](piloter-curiosity.md)). Une macro du même nom qu'une macro livrée la remplace. Le menu relit le fichier à chaque clic droit.

@@ -17,5 +17,5 @@ ifc | CuriosityIFC | Importer un fichier IFC | Rhino 8 et 9 |
 ---
 catalogue | Curiosity | Catalogue | tous les objets |
 modifier | CuriosityModifier | Modifier l'objet sélectionné | rouvre ses options |
-regenerer | CuriosityRegenerer | Régénérer | refait les objets dont la courbe a changé |
+regenerer | CuriosityRegenerer | Régénérer | refait les objets dont la courbe ou un bloc a changé |
 mise-a-jour | CuriosityMiseAJour | Mise à jour | cherche la dernière version des pièces |
