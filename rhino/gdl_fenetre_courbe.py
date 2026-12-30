@@ -13,6 +13,7 @@ import Rhino.DocObjects as rdo
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
+import gdl_finitions as FI
 import gdl_lien
 import gdl_matieres
 import gdl_mur
@@ -23,6 +24,7 @@ import fenetre_contour as C
 import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_mur as M
+import fenetre_baie as B
 
 ID = "FENETRE-COURBE"
 PREFIX = "FENETRE:"
@@ -30,7 +32,17 @@ CATEGORIE = u"Fenêtres"
 DERNIERS = "Curiosity derniers réglages de fenêtre d'après courbe"
 ALLEGE = 0.9
 LOIN = 0.60             # m : une courbe à moins que cela d'un mur y est projetée
-MATIERES = dict((c, gdl_menuiserie_plan.MATIERES[c]) for c in ("mat_cadre", "mat_vitrage", "mat_appui"))
+MATIERES = dict((c, gdl_menuiserie_plan.MATIERES[c]) for c in ("mat_vitrage", "mat_appui"))
+BOIS_PEINT, ENDUIT = (229, 223, 208), (226, 220, 206)
+for _rgb, _fiche in ((BOIS_PEINT, (u"Bois peint", 0.0, 0.60, 1.0, 0.0)), (ENDUIT, (u"Enduit", 0.0, 0.95, 1.0, 0.0))):
+    gdl_matieres.MATERIAUX.setdefault(_rgb, _fiche)
+_TEINTE = (FI.LIBRE, u"Teinte libre", None)
+MATIERES["mat_cadre"] = gdl_menuiserie_plan.MATIERES["mat_cadre"] + FI.BOIS + [("bois_peint", u"Bois peint", BOIS_PEINT), _TEINTE]
+MATIERES["mat_dehors"] = [("", u"Comme le cadre", None)] + MATIERES["mat_cadre"]
+_PAROIS = [("enduit", u"Enduit", ENDUIT)] + FI.PIERRES[1:] + FI.BOIS + [("bois_peint", u"Bois peint", BOIS_PEINT)] + FI.METAUX + [("anthracite", u"Laqué anthracite", "LAQUE_ANTHRACITE"), _TEINTE]
+MATIERES["mat_paroi_int"] = MATIERES["mat_paroi_ext"] = [("", u"Comme le mur", None)] + _PAROIS
+MATIERES["mat_encadrement"] = [("blanc", u"Laqué blanc", "LAQUE_BLANCHE")] + _PAROIS
+TEINTES = {"mat_cadre": "coul_cadre", "mat_dehors": "coul_dehors", "mat_paroi_int": "coul_parois", "mat_paroi_ext": "coul_parois", "mat_encadrement": "coul_encadrement"}
 Refus = W.Refus
 
 
@@ -102,11 +114,95 @@ def cintrer(b, guide, y0, demi):
     return b if m.Morph(b) else None
 
 
-def teinte(role, reg):
+def couleur(c, reg):
+    """Couleur, donc matériau, du réglage de matière c ; None : comme le reste."""
+    if reg[c] == FI.LIBRE:
+        return FI.couleur(FI.LIBRE, reg[TEINTES[c]])
+    q = dict((m[0], m[2]) for m in MATIERES[c])[reg[c]]
+    if q in FI.NEUFS:
+        FI._matieres()
+    return getattr(gdl_matieres, q) if q is not None and not isinstance(q, tuple) else q
+
+
+def teinte(role, reg, matiere=None):
     if role in ("poignee", "paumelle"):
         return gdl_matieres.METAL
-    c = {"vitrage": "mat_vitrage", "bavette": "mat_appui"}.get(role, "mat_cadre")
-    return getattr(gdl_matieres, dict((q[0], q[2]) for q in MATIERES[c])[reg[c]])
+    return couleur(matiere or {"vitrage": "mat_vitrage", "bavette": "mat_appui"}.get(role, "mat_cadre"), reg)
+
+
+# ----------------------------------------------------------------------------
+# Autour de la fenêtre : volumes tendus entre des lignes qui se correspondent (fenetre_baie)
+# ----------------------------------------------------------------------------
+def _ligne3(noeuds, P):
+    P = [rg.Point3d(*p) for p in P]
+    if noeuds is None:
+        return rg.LineCurve(P[0], P[1])
+    c = rg.NurbsCurve(3, False, 4, len(P))
+    for i, p in enumerate(P):
+        c.Points.SetPoint(i, p)
+    for i, u in enumerate(noeuds):
+        c.Knots[i] = u
+    return c
+
+
+def _reglee(noeuds, P, Q):
+    """Face réglée entre deux lignes de mêmes noeuds."""
+    s = rg.NurbsSurface.Create(3, False, 2 if noeuds is None else 4, 2, len(P), 2)
+    for i, (p, q) in enumerate(zip(P, Q)):
+        s.Points.SetPoint(i, 0, rg.Point3d(*p))
+        s.Points.SetPoint(i, 1, rg.Point3d(*q))
+    for i, u in enumerate([0.0, 1.0] if noeuds is None else noeuds):
+        s.KnotsU[i] = u
+    s.KnotsV[0], s.KnotsV[1] = 0.0, 1.0
+    return s
+
+
+def _fermer(faces):
+    L = rg.Brep.JoinBreps(faces, 1e-5) or []
+    if len(L) != 1 or not L[0].IsSolid:
+        return None
+    if L[0].SolidOrientation == rg.BrepSolidOrientation.Inward:
+        L[0].Flip()
+    return L[0]
+
+
+def barre(rives):
+    """Pièce de section à quatre côtés, tendue le long de ses quatre rives."""
+    A = [rg.Point3d(*q[0]) for q in rives]     # le premier bout tourne le dos à la pièce : les faces regardent dehors
+    if rg.Vector3d.CrossProduct(A[2] - A[0], A[3] - A[1]) * (rg.Point3d(*rives[0][1]) - A[0]) > 0:
+        rives = [rives[i] for i in (0, 3, 2, 1)]
+    N, P = B.spline(rives)
+    b = rg.Brep()
+    S = [[b.Vertices.Add(rg.Point3d(*q[i]), 0.0) for q in P] for i in (0, -1)]              # sommets des deux bouts
+    long_ = [b.Edges.Add(S[0][i], S[1][i], b.Curves3D.Add(_ligne3(N, P[i])), 0.0) for i in range(4)]
+    bouts = [[b.Edges.Add(q[i], q[(i + 1) % 4], b.Curves3D.Add(_ligne3(None, [P[i][j], P[(i + 1) % 4][j]])), 0.0) for i in range(4)] for q, j in zip(S, (0, -1))]
+    faces = [(_reglee(N, P[i], P[(i + 1) % 4]), [(long_[i], False), (bouts[1][i], False), (long_[(i + 1) % 4], True), (bouts[0][i], True)]) for i in range(4)]
+    a, z = [q[0] for q in P], [q[-1] for q in P]
+    faces.append((_reglee(None, a[:2], [a[3], a[2]]), [(bouts[0][i], False) for i in range(4)]))
+    faces.append((_reglee(None, [z[0], z[3]], [z[1], z[2]]), [(bouts[1][i], True) for i in (3, 2, 1, 0)]))
+    for s, aretes in faces:                    # chaque face est toute sa surface : quatre bords, dans le sens direct
+        u, v = s.Domain(0), s.Domain(1)
+        coins = [(u.T0, v.T0), (u.T1, v.T0), (u.T1, v.T1), (u.T0, v.T1)]
+        boucle = b.Loops.Add(rg.BrepLoopType.Outer, b.Faces.Add(b.AddSurface(s)))
+        for (arete, envers), p, q, iso in zip(aretes, coins, coins[1:] + coins[:1], (rg.IsoStatus.South, rg.IsoStatus.East, rg.IsoStatus.North, rg.IsoStatus.West)):
+            t = b.Trims.Add(arete, envers, boucle, b.Curves2D.Add(rg.LineCurve(rg.Point2d(*p), rg.Point2d(*q))))
+            t.IsoStatus, t.TrimType = iso, rg.BrepTrimType.Mated
+            t.SetTolerances(0.0, 0.0)
+    return b if b.IsValid and b.IsSolid else None
+
+
+def baie_evasee(anneaux, recul):
+    """Volume d'une baie dont les parois s'ouvrent : anneaux de fenetre_baie, reculés de recul."""
+    F, bouts = [], (rg.PolyCurve(), rg.PolyCurve())
+    for cotes in zip(*[L for _y, L in anneaux]):
+        N, P = B.spline([[(x, y + recul, z) for x, z in c] for (y, _L), c in zip(anneaux, cotes)])
+        F += [_reglee(N, a, b).ToBrep() for a, b in zip(P, P[1:])]
+        for q, p in zip(bouts, (P[0], P[-1])):
+            q.Append(_ligne3(N, p))
+    for q, (y, _L) in zip(bouts, (anneaux[0], anneaux[-1])):
+        q.MakeClosed(1e-6)
+        F.append(rg.Brep.CreateTrimmedPlane(rg.Plane(rg.Point3d(0, y + recul, 0), rg.Vector3d.YAxis), q))
+    return _fermer(F) if all(q is not None for q in F) else None
 
 
 _CALCULS = {}
@@ -127,9 +223,31 @@ def _demi(boucle):
     return max(-b[0], b[2]) + 0.5
 
 
-def pieces(reg):
-    """[(volume, couleur, rôle)] en mètres, dans le repère du bloc : x le long du mur, y vers l'extérieur, z vers le haut."""
+def _maigre(P, n=40):
+    return P[::max(1, len(P) // n)] + ([P[-1]] if (len(P) - 1) % max(1, len(P) // n) else [])
+
+
+def _axe(p, r, reg):
+    """Ligne du fil d'une pièce, dans le repère du bloc, ou None."""
+    A, z = p.get("axe"), (p["z0"] + p["z1"]) / 2
+    if not A:
+        return None
+    if not r["suit"]:
+        return [(x, -z, h) for x, h in _maigre(A)]
+    if len(A) == 2:
+        A = [tuple(a + (b - a) * i / 16 for a, b in zip(*A)) for i in range(17)]
+    out = []
+    for s, h in _maigre(A):
+        (x, y), (nx, ny) = r["guide"].en(s)
+        out.append((x - (z + reg["retrait"]) * nx, y - (z + reg["retrait"]) * ny + reg["retrait"], h))
+    return out
+
+
+def pieces(reg, axes=None):
+    """[(volume, couleur, rôle)] en mètres, dans le repère du bloc : x le long du mur, y vers l'extérieur, z vers le haut.
+    axes : liste où ranger, pour chaque pièce, la ligne du fil de son bois."""
     r, out, rates = calcul(reg), [], 0
+    axes = axes if axes is not None else []
     for p in r["pieces"]:
         b = solide(p["contour"], p["trous"], -p["z0"], -p["z1"])
         if b is not None and r["suit"]:
@@ -137,7 +255,16 @@ def pieces(reg):
         if b is None:
             rates += 1
         else:
-            out.append((b, teinte(p["role"], reg), p["role"]))
+            out.append((b, teinte(p["role"], reg, p.get("matiere")), p["role"]))
+            axes.append(_axe(p, r, reg))
+    for p in r["barres"]:
+        b = barre(p["rives"])
+        if b is None:
+            rates += 1
+        else:
+            c = "mat_encadrement" if p["role"] == "encadrement" else "mat_paroi_ext" if p["exterieur"] else "mat_paroi_int"
+            out.append((b, couleur(c, reg), p["role"]))
+            axes.append(_maigre(p["rives"][0]))
     if r["bavette"]:
         p = r["pente"](1.0) - r["pente"](0.0)
         t = rg.Transform.Identity                 # (x, hauteur, y en plan) -> bloc, puis la pente : une seule transformation affine
@@ -150,14 +277,15 @@ def pieces(reg):
             if b.SolidOrientation == rg.BrepSolidOrientation.Inward:
                 b.Flip()
             out.append((b, teinte("bavette", reg), "bavette"))
+            axes.append(None)
     if rates:
         print("Curiosity : fenêtre incomplète, %d pièce(s) non dessinée(s)." % rates)
     return out
 
 
-def _pieces_ou_rien(vals):
+def _pieces_ou_rien(vals, axes=None):
     try:
-        return pieces(normaliser(vals))
+        return pieces(normaliser(vals), axes)
     except Refus as ex:
         print(u"Curiosity : %s" % ex)
         return []
@@ -167,7 +295,11 @@ def trou(reg, k, pied, debords=(0.0, 0.0)):
     """Volume à retirer du mur, dans le repère du bloc, en unités du document."""
     r = calcul(reg)
     b, ya, yb = M.baie(reg, r, pied, debords)
-    v = solide(b, [], ya + reg["retrait"], yb + reg["retrait"])
+    if B.evasee(reg):
+        bas = C.boite(r["baie"])[1]
+        v = baie_evasee(B.anneaux(reg, r, ya, yb, pied - M.SOUS_LE_PIED if pied is not None and abs(bas - pied) < M.SOUS_LE_PIED else None), reg["retrait"])
+    else:
+        v = solide(b, [], ya + reg["retrait"], yb + reg["retrait"])
     if v is not None and r["baie_suit"] and not r["guide"].droit:
         v = cintrer(v, r["guide"], reg["retrait"], _demi(b))
     if v is None:
@@ -381,7 +513,7 @@ def lire_courbe(doc, crv, brep, face, depuis_interieur=False):
             T = [(P[min(i + 1, m)][0] - P[max(i - 1, 0)][0], P[min(i + 1, m)][1] - P[max(i - 1, 0)][1]) for i in range(m + 1)]
             guide = C.coder([C.Cote(P, [(a / math.hypot(a, b), b / math.hypot(a, b)) for a, b in T])])
     p = rg.Point3d(p.X, p.Y, y0 * k)
-    return {"contour": C.coder(boucle), "guide": guide, "mur": round(e / k, 4), "au_sol": y0 - brep.GetBoundingBox(True).Min.Z / k < M.SOUS_LE_PIED, "l": round(x1 - x0, 6), "h": round(C.boite(boucle)[3], 6)}, p, n
+    return {"contour": C.coder(boucle), "guide": guide, "mur": round(e / k, 4), "au_sol": y0 - brep.GetBoundingBox(True).Min.Z / k < M.SOUS_LE_PIED, "sol": y0 - brep.GetBoundingBox(True).Min.Z / k, "l": round(x1 - x0, 6), "h": round(C.boite(boucle)[3], 6)}, p, n
 
 
 # ----------------------------------------------------------------------------
@@ -412,7 +544,7 @@ def volumes(obj, k, pied, debords=(0.0, 0.0)):
 def ajuster(doc, obj, epaisseur, retrait, pied=None):
     """La fenêtre a changé de mur, a été enfoncée dans le sien ou descendue au sol : épaisseur, retrait et bavette relus."""
     reg = reglages(obj)
-    au_sol = reg["au_sol"] if pied is None else pied > -M.SOUS_LE_PIED
+    au_sol = reg["au_sol"] if pied is None else pied > -reg["allege_vitree"] - M.SOUS_LE_PIED
     if abs(reg["mur"] - epaisseur) < 1e-3 and abs(reg["retrait"] - retrait) < 1e-3 and au_sol == reg["au_sol"]:
         return obj
     try:
@@ -427,8 +559,18 @@ def ajuster(doc, obj, epaisseur, retrait, pied=None):
 def spec(_nom=""):
     import gdl_fenetre_options as O
     general, tabs = O.champs()
+    axes = []                                  # des pièces du dernier bloc construit, dans l'ordre : le fil est posé après le maillage
+
+    def construire(vals):
+        del axes[:]
+        return _pieces_ou_rien(vals, axes)
+
+    def fil(g, attr, k):
+        a = axes.pop(0) if axes else None
+        if a is not None:
+            FI.fil(g, attr, k, [rg.Point3d(*p) * k for p in a])
     return {"id": ID, "name": u"Fenêtre", "dialog_title": u"Fenêtre", "general": general, "tabs": tabs, "constrain": O.contraindre,
-            "build": _pieces_ou_rien, "habiller": ancien.habiller, "version": M.VERSION, "habillage": O.habillage, "creer": lambda _s: commande()}
+            "build": construire, "fil": fil, "habiller": ancien.habiller, "version": M.VERSION, "habillage": O.habillage, "creer": lambda _s: commande()}
 
 
 def familles():
@@ -479,6 +621,7 @@ def poser_sur_courbe(doc, courbe_id, reglages_=None, murs=()):
     r.update(reglages_ or {})
     lu, p, n = lire_courbe(doc, crv, brep, face, r.pop("depuis_interieur", False))
     r.update(lu, forme=M.COURBE)
+    r = _dans_le_mur(brep, r, lu["sol"], p, n, k_=core.unit_factor(doc), tol=doc.ModelAbsoluteTolerance)
     return _en_un_pas(doc, u"Fenêtre", lambda: poser(doc, r, p, n, rs.coerceguid(courbe_id)))
 
 
@@ -505,7 +648,42 @@ def poser_au_point(doc, reglages_, mur, pt, allege=ALLEGE):
     cadre = rg.PolylineCurve(P + [P[0]])
     lu, p, n = lire_courbe(doc, cadre, brep, face)
     r.update(guide=lu["guide"], mur=lu["mur"], au_sol=lu["au_sol"])
+    r = _dans_le_mur(brep, r, lu["sol"], p, n, k, doc.ModelAbsoluteTolerance)
     return _en_un_pas(doc, u"Fenêtre", lambda: poser(doc, r, p, n))
+
+
+def _dans_le_mur(brep, reglages_, sol, p, n, k_, tol):
+    """Réglages normalisés d'une fenêtre dont le bas est à sol (m) du pied du mur ; lève Refus si l'imposte, l'allège ou l'embrasure sortent du
+    mur. p, n : comme pour poser. Une fenêtre sans rien de tout cela est acceptée comme elle l'était."""
+    reg = normaliser(reglages_)
+    if not (reg["imposte"] or reg["allege_vitree"] or B.evasee(reg)):
+        return reg
+    if reg["allege_vitree"] > sol + M.SOUS_LE_PIED:
+        raise Refus(u"l'allège vitrée descend sous le pied du mur : %.0f cm au plus sous cette fenêtre." % (100 * max(sol, 0.0)))
+    reg["au_sol"] = sol - reg["allege_vitree"] < M.SOUS_LE_PIED
+    r, xf = calcul(reg), repere(p, n, reg, k_)
+    b = M.hors_tout(reg)
+    for avant, z in ((True, 0.01), (False, reg["mur"] - 0.01)):
+        P = [q for L in r["faces"][avant] for q in L] if avant in r["faces"] else C.points(b)
+        for quoi, q, dx, dy in ((u"en haut", max(P, key=lambda q: q[1]), 0, -1), (u"en bas", min(P, key=lambda q: q[1]), 0, 1),
+                                (u"d'un côté", min(P), 1, 0), (u"d'un côté", max(P), -1, 0)):
+            (x, y), (nx, ny) = r["guide"].en(q[0] + dx * 2e-3)
+            if quoi == u"en bas" and reg["au_sol"]:
+                continue
+            m = rg.Point3d((x - z * nx) * k_, (y - z * ny + reg["retrait"]) * k_, (q[1] + dy * 2e-3) * k_)
+            m.Transform(xf)
+            if not brep.IsPointInside(m, tol, False):
+                raise Refus(u"avec ces réglages la baie sort du mur %s : réduire l'imposte, l'allège ou l'angle de l'embrasure." % quoi)
+    return reg
+
+
+def _mur_de(doc, obj):
+    """Mur sans nos trous où se trouve une fenêtre posée, ou None."""
+    for o in gdl_mur_hote.murs_suivis(doc):
+        d = gdl_mur_hote.lire(o)
+        if d is not None and gdl_mur_hote.traversee(gdl_mur_hote._brep(d["origine"]), obj.InstanceXform, core.unit_factor(doc), hauteur(obj), doc.ModelAbsoluteTolerance):
+            return gdl_mur_hote._brep(d["origine"])
+    return None
 
 
 def _en_un_pas(doc, titre, f):
@@ -531,7 +709,7 @@ def relire_courbe(doc, crv, values):
     try:
         brep, face, _mur = trouver_mur(doc, crv)
         lu, p, n = lire_courbe(doc, crv, brep, face)
-        reg = normaliser(dict(values, forme=M.COURBE, **lu))
+        reg = _dans_le_mur(brep, dict(values, forme=M.COURBE, **lu), lu["sol"], p, n, core.unit_factor(doc), doc.ModelAbsoluteTolerance)
         calcul(reg)
     except Refus as ex:
         raise gdl_lien.Refus(u"%s" % ex)
@@ -743,7 +921,9 @@ def commande(choisis=None):
         else:
             return
     rs.UnselectAllObjects()
-    base = dict((c, v) for c, v in (sc.sticky.get(DERNIERS) or {}).items() if c in ("cadre", "retrait", "chassis", "percement", "mat_cadre", "mat_vitrage", "bavette", "debord", "mat_appui"))
+    base = dict((c, v) for c, v in (sc.sticky.get(DERNIERS) or {}).items() if c in ("cadre", "retrait", "chassis", "percement", "mat_cadre", "mat_vitrage", "bavette", "debord", "mat_appui",
+        "coul_cadre", "mat_dehors", "coul_dehors", "angle_int", "angle_ext", "appui_plat", "encadrement", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement",
+        "mat_paroi_int", "mat_paroi_ext", "coul_parois"))
     poses, refus = [], []
     for c in courbes:
         try:
@@ -760,7 +940,7 @@ def commande(choisis=None):
 
 def _forme_prete(doc, murs):
     vals = dict(M.DEFAUTS, allege=ALLEGE)
-    vals.update(sc.sticky.get(DERNIERS) or {}, retourne=False)
+    vals.update(sc.sticky.get(DERNIERS) or {}, retourne=False, imposte=0.0, allege_vitree=0.0)
     vals = core.ask_options(spec(), dict(vals, contour="", guide=""), doc)
     if not vals or vals == core.SWAP:
         return
@@ -818,6 +998,16 @@ def appliquer(doc, oid, avant, vals, allege=None):
     k = core.unit_factor(doc)
     reg = normaliser(dict(vals, mur=avant["mur"], guide=avant["guide"]))
     calcul(reg)
+    posee = doc.Objects.FindId(oid)
+    mur = _mur_de(doc, posee) if reg["imposte"] or reg["allege_vitree"] or B.evasee(reg) else None
+    if mur is not None:                       # la baie agrandie tient-elle dans le mur ?
+        q, n_ = rg.Point3d(0, avant["retrait"] * k, 0), rg.Vector3d(0, 1, 0)
+        q.Transform(posee.InstanceXform)
+        n_.Transform(posee.InstanceXform)
+        n_.Unitize()
+        if allege is not None and reg["forme"] != M.COURBE:
+            q += rg.Vector3d(0, 0, (vals.get("allege", allege) - allege) * k)
+        reg = _dans_le_mur(mur, reg, q.Z / k - mur.GetBoundingBox(True).Min.Z / k, q, n_, k, doc.ModelAbsoluteTolerance)
 
     def f():
         obj = doc.Objects.FindId(oid)

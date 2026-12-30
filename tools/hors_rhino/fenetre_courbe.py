@@ -49,6 +49,18 @@ def maillage(b):
     return {"v": V, "n": N, "f": T}
 
 
+def volume(b):
+    """Volume d'un solide, d'après son maillage : AreaMassProperties et GetVolume manquent hors de Rhino."""
+    v = 0.0
+    m = maillage(b)
+    for f in m["f"]:
+        P = [m["v"][i] for i in f]
+        for q, r in zip(P[1:], P[2:]):
+            a = P[0]
+            v += (a[0] * (q[1] * r[2] - q[2] * r[1]) - a[1] * (q[0] * r[2] - q[2] * r[0]) + a[2] * (q[0] * r[1] - q[1] * r[0])) / 6.0
+    return v
+
+
 def ecart_cadre(reg):
     """Écart (mm) entre la largeur du cadre et celle demandée, mesuré sur les courbes que Rhino reçoit : chacune est suivie point par
     point, et la distance prise à la corde la plus proche de l'autre (0,002 mm d'erreur au plus). ClosestPoint ne répond pas hors de Rhino."""
@@ -182,13 +194,17 @@ for e in E["fenetres"]:
     reg = G.normaliser(e["reglages"])
     s = {"nom": e["nom"]}
     try:
-        P = G.pieces(reg)
+        axes = []
+        P = G.pieces(reg, axes)
         r = G.calcul(reg)
-        s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count} for q in P]
-        s["attendues"] = len(r["fenetre"]["pieces"]) + len(r["bavette"])
+        s["axes"] = [len(axes) == len(P), sum(1 for q, a in zip(P, axes) if a is None and tuple(q[1]) in [m[2] for m in G.FI.BOIS])]
+        s["volume_trou"] = None
+        s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count, "envers": e.get("sens", False) and volume(q[0]) <= 0} for q in P]
+        s["attendues"] = len(r["pieces"]) + len(r["bavette"]) + len(r["barres"])
         s["cadre"] = ecart_cadre(reg)
         t = G.trou(reg, 1.0, -0.9)
         s["trou"] = [bool(b.IsValid and b.IsSolid) for b in t]
+        s["volume_trou"] = volume(t[0]) if t else 0.0
         s["solution"], s["constats"] = r["fenetre"]["solution"], r["fenetre"]["notes"] + r["constats"]
         s["raisons"] = [[q["cle"], q["retenu"], q["raison"]] for q in r["fenetre"]["compartiments"]]
         if e.get("image"):
