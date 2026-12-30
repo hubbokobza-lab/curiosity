@@ -27,6 +27,7 @@ from gdl_core import P
 import gdl_modulation as M
 import gdl_moulure as MO      # le pinceau de motif commun : blocs répétés, déformés le long de la courbe
 import gdl_repartition as R
+import gdl_bloc_source as BS
 import banquette_plan as B
 import outils_habillage
 
@@ -642,7 +643,8 @@ def spec(preset=None):
         "constrain": constrain, "build": build, "creer": creer, "habillage": lambda s: outils_habillage.banquette(s, B),
         "version": "bq" + VERSION, "valeurs_initiales": initiales, "roles": ROLES_BLOCS,
         "texte_utilisateur": lambda values: {LIEN: values.get("courbe_id") or "",
-                                             "Banquette": values.get("verif") or ""},
+                                             "Banquette": values.get("verif") or "",
+                                             BS.CLE: BS.texte(BS.releve(sc.doc, values, roles_blocs_utiles(values)))},
         "meta": {"author": "Curiosity", "comment": "Banquette générée le long d'une courbe"},
     }
 
@@ -726,6 +728,7 @@ def creer(spec_, cid=None, values=None):
 def poser(doc, cid, spec_, reglages=None, demander=True):
     """Banquette posée sur la courbe cid. reglages : valeurs imposées ; demander=False : sans fenêtre
     (essais, scripts). Rend l'identifiant de l'objet, ou None (refus expliqué)."""
+    _PLAN.clear()
     obj = doc.Objects.FindId(cid) if not isinstance(cid, rdo.RhinoObject) else cid
     crv = obj.Geometry if obj is not None else None
     if not isinstance(crv, rg.Curve):
@@ -803,9 +806,59 @@ def _regenerer(doc, obj, spec_, v):
     return oid
 
 
+# ----------------------------------------------------------------------------
+# Blocs sources : la banquette retient l'empreinte de ses blocs (gdl_bloc_source) et se refait
+# quand l'un d'eux a été retouché (BlockEdit)
+NOM_OBJET = u"Banquette"
+LIBELLES_ROLES = {"bloc_courant": u"motif courant", "bloc_angle": u"angle", "bloc_debut": u"début",
+                  "bloc_fin": u"fin"}
+
+
+def roles_blocs_utiles(values):
+    """Les rôles dont le bloc sert vraiment : un bloc désigné mais remplacé par un choix prédéfini ne compte pas."""
+    return [role for role, choix in (("bloc_courant", "motif"), ("bloc_angle", "angle"), ("bloc_debut", "debut"),
+                                     ("bloc_fin", "fin")) if values.get(choix) == "bloc"]
+
+
+def refaire_blocs(doc, obj):
+    """Banquette refaite depuis ses blocs actuels, tous ses réglages gardés, sa courbe relue.
+    Rend (identifiant, "") ou (None, raison) ; dans ce cas rien n'est touché."""
+    _PLAN.clear()
+    sp = spec()
+    v = core.defaults_of(sp["tabs"], sp["general"])
+    v.update(json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+    manque = [BS.nom_de(v.get(r)) for r in roles_blocs_utiles(v) if not _source(v, r)]
+    if manque:
+        return None, u"le bloc « %s » n'existe plus dans le fichier" % manque[0]
+    v2, trouvee, refus = _relire(doc, obj, v)
+    if trouvee and not refus:
+        v = v2
+    v = constrain(v)
+    res = _plan(v, False)
+    if res["refus"]:
+        return None, res["refus"]
+    return _regenerer(doc, obj, sp, v), ""
+
+
+def mettre_a_jour_blocs(objet=None, doc=None):
+    """« Mettre à jour depuis le bloc ». objet : identifiant d'une banquette posée (None : toutes celles
+    du document). Rend le résultat de gdl_bloc_source.mettre_a_jour ; sa clé "phrase" dit ce qui a été
+    fait, « rien n'a changé » compris."""
+    doc = doc or sc.doc
+    return BS.mettre_a_jour(doc, None if objet is None else [objet])
+
+
+def etat_blocs(objet, doc=None):
+    """{rôle: "inchangé" | "modifié" | "disparu" | "inconnu"} d'une banquette posée (pour griser le bouton)."""
+    doc = doc or sc.doc
+    obj = doc.Objects.FindId(objet if isinstance(objet, System.Guid) else System.Guid(str(objet)))
+    return BS.etat(doc, obj)[0] if obj is not None else {}
+
+
 def modifier(oid, choisir_type=None):
     """Options d'une banquette posée (commande Curiosity, banquette sélectionnée) : la courbe est relue."""
     doc = sc.doc
+    _PLAN.clear()     # un bloc source a pu être retouché depuis le dernier calcul
     obj = doc.Objects.FindId(oid)
     sp = spec()
     v = core.defaults_of(sp["tabs"], sp["general"])
@@ -834,6 +887,7 @@ def modifier(oid, choisir_type=None):
 def recalculer(doc, curve_ids=None, forcer=False):
     """Banquettes dont la courbe a changé (ou liées aux courbes curve_ids) : tracé relu, géométrie
     régénérée sur place. Rend le nombre de banquettes régénérées."""
+    _PLAN.clear()
     ids = set(str(i).lower() for i in curve_ids) if curve_ids else None
     sp = spec()
     n = 0

@@ -30,3 +30,9 @@ doc.Strings.SetString(gdl_lien.SECTION, gdl_lien.MODIFIEES, "")
 res = gdl_lien.mettre_a_jour(doc, ids or None)
 if not ids and not (res["regeneres"] or res["refus"] or res["orphelins"]):
     print("Curiosity : %d objet(s) lié(s) à une courbe, tous à jour." % res["ok"])
+if not ids:   # commande CuriosityRegenerer : aussi les objets dont un bloc source a été retouché
+    try:
+        import gdl_bloc_source
+        gdl_bloc_source.mettre_a_jour(doc)
+    except Exception as e:
+        print("Curiosity : blocs sources non vérifiés (%s)." % e)
