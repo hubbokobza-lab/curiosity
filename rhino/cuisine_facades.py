@@ -134,7 +134,7 @@ TEXTURES = {
 }
 # Hottes (formes : cuisine_hottes.py). Deux listes, pour ne proposer que ce qui convient à la place de la plaque.
 HOTTES_MUR = [("origine", u"Encastrée"), ("voile", u"Voile d'enduit"), ("coffre", u"Coffre plein"), ("tablette", u"Tablette aspirante"),
-              ("plan", u"Dans le plan")]
+              ("plan", u"Dans le plan"), ("aucune", u"Sans hotte")]
 HOTTES_ILOT = [("aucune", u"Sans hotte"), ("coupole", u"Coupole"), ("plan", u"Dans le plan")]
 MATIERES_HOTTE = [("enduit", u"Enduit à la chaux", ENDUIT)] + METAUX + [t for t in TEINTES if t[0] != "inox" and t[2] not in TEXTURES]
 FILS = [("vertical", u"Vertical"), ("horizontal", u"Horizontal")]

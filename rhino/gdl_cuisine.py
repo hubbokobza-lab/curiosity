@@ -541,8 +541,8 @@ def _construire(values):
         # élément haut
         if hauts and t not in C.GRAND and k_ici not in sans_haut:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
-            if h == "hotte" and r["hotte"] == "plan" and not m.get("src_haut"):
-                h = "haut"                 # l'aspiration est dans le plan : un meuble haut comme les autres
+            if h == "hotte" and r["hotte"] in ("plan", "aucune") and not m.get("src_haut"):
+                h = "haut"                 # sans hotte, ou l'aspiration dans le plan : un meuble haut comme les autres
             if h in ("haut", "hotte", "etagere"):
                 zh = z_haut(n_haut[0], 0.5 * (p["s0"] + p["s1"]))
                 n_haut[0] += 1

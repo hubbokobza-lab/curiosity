@@ -527,7 +527,7 @@ def _hotte_silhouette(modele, L, z0, zp, a, b):
     return [(-L / 2.0, z0), (L / 2.0, z0)] + cote + [(-x, z) for x, z in reversed(cote)]
 
 
-def hotte_dessin(modele):
+def hotte_dessin(modele, mur=False):
     """Un linéaire vu de face, sa plaque et sa hotte, 66 x 48."""
     out = [("f", rect(4.0, 2.0, 62.0, 13.0), "trou", None), ("f", rect(4.0, 13.0, 62.0, 15.0), "pierre", None), ("f", rect(24.0, 15.0, 42.0, 16.0), "metal", None)]
     if modele == "origine":
@@ -535,7 +535,9 @@ def hotte_dessin(modele):
                 ("f", rect(24.0, 28.0, 42.0, 31.0), "metal", None), ("f", rect(29.0, 31.0, 37.0, 45.0), "metal", None)]
     elif modele == "plan":
         out += [("f", rect(31.0, 15.0, 35.0, 17.5), "el0", None)] + [("l", [(33.0 + s * x, 25.0), (33.0 + s * 1.5, 19.0)], "metal", None) for x in (4.0, 10.0) for s in (-1, 1)]
-    elif modele != "aucune":
+    elif modele == "aucune":
+        out += [("f", rect(4.0 + 19.5 * i, 28.0, 23.0 + 19.5 * i, 45.0), "trou", None) for i in range(3)] if mur else []
+    else:
         L = {"voile": 30.0, "coupole": 22.0}.get(modele, 18.0)
         out.append(("f", [(33.0 + x, z) for x, z in _hotte_silhouette(modele, L, 28.0, 46.0, -29.0, 29.0)], "bois", None))
     return [(g, [(x, 48.0 - y) for x, y in q], style, None) for g, q, style, _p in out]     # l'image compte vers le bas
@@ -565,7 +567,9 @@ def cuisine(spec):
             formes.append(("f", rect(-L / 2.0, z0, L / 2.0, z0 + CF.BANDEAU), "metal", "hotte_mur"))
             if hauts and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:         # le meuble raccourci qui la cache
                 formes.append(("f", rect(-L / 2.0, z0 + CF.BANDEAU, L / 2.0, z0 + hh), "bois", None))
-        elif modele != "aucune":
+        elif modele == "aucune":
+            formes += [("f", rect(-0.9 + 0.6 * i, top + ec, -0.3 + 0.6 * i, top + ec + hh), "bois", None) for i in range(3)] if hauts else []
+        else:
             formes.append(("f", _hotte_silhouette(modele, L, z0, zp, -1.2, 1.2), "bois", "hotte_mur"))
             if not (modele == "coffre" and hauts):
                 cotes.append(("hauteur_hotte", "O", (-1.0, top), (-1.0, z0), -1, 0))
@@ -704,7 +708,7 @@ def cuisine(spec):
                        "hauteur_hotte": "Hauteur au-dessus du plan (usage : 65 cm)", "largeur_hotte": "Largeur (0 : celle du modèle)", "plafond": "Hauteur sous plafond (0 : inconnue)"},
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
                             "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES],
-                            "hotte_mur": [(k, lab, None, hotte_dessin(k)) for k, lab in CF.HOTTES_MUR],
+                            "hotte_mur": [(k, lab, None, hotte_dessin(k, True)) for k, lab in CF.HOTTES_MUR],
                             "hotte_ilot": [(k, lab, None, hotte_dessin(k)) for k, lab in CF.HOTTES_ILOT]},
             "volume": {"facades": ("facade", "montant"), "fil_facades": ("facade",), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
                        "hotte_mur": ("hotte",), "hotte_ilot": ("hotte",), "matiere_hotte": ("hotte",), "hauteur_hotte": ("hotte",), "largeur_hotte": ("hotte",), "plafond": ("hotte",),

@@ -85,6 +85,8 @@ CUISINES = {
              "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
     "ilot_double": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "dos": "meubles", "sur_ilot": "evier", "assises": 0.0, "facades": "montants",
                     "prise": "levre", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02},
+    "sans_hotte": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_hauts": "blanc", "teinte_plan": "quartz",
+                   "epaisseur": 0.02, "hotte_mur": "aucune"},
     # les cinq hottes dessinées, plafond à 2,60 m
     "hotte_voile": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair", "teinte_plan": "marbre",
                     "epaisseur": 0.02, "hotte_mur": "voile", "plafond": 2.6},
@@ -197,7 +199,7 @@ def composer(v):
             pose(lot, (o[0] + d[0] * dx, o[1] + d[1] * dx), d, 0.0)
         if hauts and t not in C.GRAND and (p["i"], p["k"]) not in sans_haut:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
-            if h == "hotte" and r["hotte"] == "plan":
+            if h == "hotte" and r["hotte"] in ("plan", "aucune"):
                 h = "haut"
             if h == "haut":
                 pose(CF.teinter(CF.module_haut(l, CF.pour(r, "hauts")), "hauts"), o, d, r["zmid"])

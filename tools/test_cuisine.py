@@ -401,6 +401,9 @@ for titre, courbe in (("mur droit", [[0, 0, 0], [4.2, 0, 0]]), ("cuisine en L", 
     CF.sur_hotte = ote
     n_f = [len([g for g in q if isinstance(g[0], _M) and g[2] == "facade"]) for q in (avec, sans)]
     verifie(len([g for g in avec if g[2] == "bloc" and g[0][1].startswith("Hotte")]) == 1 and n_f[0] > n_f[1], "hotte encastrée, %s : fermée au-dessus par un meuble (%s)" % (titre, n_f))
+    nu = K.build(dict(vq, hotte_mur="aucune"))
+    verifie(not [g for g in nu if g[2] == "hotte" or g[2] == "bloc" and g[0][1].startswith("Hotte")]
+            and len([g for g in nu if g[2] == "facade"]) == n_f[0], "sans hotte, %s : ni hotte ni trou dans la rangée de meubles hauts" % titre)
 ote, CF.sur_hotte = CF.sur_hotte, None
 verifie(len(bib(vieux)) == 1 and not hot(vieux), "cuisine posée avant la 0.5.3 : rien n'est ajouté au-dessus de sa hotte")
 verifie(K.build(dict(v_code, hauts=0)), "sans meubles hauts : ni hotte ni meuble au-dessus")
