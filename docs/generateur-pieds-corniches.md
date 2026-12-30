@@ -3,6 +3,34 @@
 Rapport du 06/12/2026, mis à jour le 30/12/2026 (plugin 0.5.2). Interface pour les autres outils :
 [pieds-corniches-interface.md](pieds-corniches-interface.md).
 
+## Plateau (0.5.3, à venir)
+
+Retour d'Hubert sur la 0.5.2 : l'outil ne dessinait pas le plateau.
+
+- **Ce que c'est** : un maillage en quadrilatères, calculé en Python pur par `pieds_plan.plateau(contour, réglages, z, reunir)` et posé par `gdl_pieds.build` (`maillage_plateau`), pièce `"plateau"` de l'aperçu. Le chant est un profil (`profil_chant`) porté par des décalages du contour ; dessus et dessous sont en bandes de quadrilatères quand le contour est convexe, triangulés puis réunis par `gdl_quads.reunir_faces` sinon.
+- **Réglages** (onglet « Plateau », préfixe `pied_`, longueurs en mètres par script) :
+
+| Réglage | Défaut | Bornes |
+|---|---|---|
+| `plateau` | `plateau` pour un objet neuf | `plateau`, `aucun` |
+| `plateau_epaisseur` | 0,030 | 0,006 à 0,150 ; limitée pour qu'il reste 3 cm de pied |
+| `plateau_debord` | 0 (le plateau suit le contour) | 0 à 0,40 |
+| `plateau_angles` (avancé) | 0 | 0 à 1 ; contour rectangulaire seulement, limité au demi petit côté |
+| `plateau_chant` | `droit` | `droit`, `arrondi`, `quart`, `biseau`, `aminci` |
+| `plateau_rayon` | 0,010 | limité à la demi-épaisseur (arrondi : demi-rond) ou à l'épaisseur (quart-de-rond) |
+| `plateau_biseau_cote` | `dessus` | `dessus`, `dessous`, `deux` |
+| `plateau_biseau` | 0,006 | hauteur du biseau sur le chant ; pour `aminci`, le chant qui reste visible |
+| `plateau_biseau_angle` (avancé) | 45 | 10 à 80 degrés, mesuré depuis le dessus |
+| `plateau_matiere` | `chene` | `chene`, `noyer`, `orme`, `laque_noire`, `laque_blanche`, `marbre`, `pierre`, `libre` |
+| `plateau_teinte` | couleur du chêne | pour la matière `libre` |
+
+- **Hauteurs** : la courbe désignée est le dessus du plateau ; « Hauteur totale » va du sol à ce dessus. Les pieds font la hauteur moins l'épaisseur (`hauteur_exacte`, passée à `pietement`, sans arrondi au pas). Sans plateau, rien ne change : la courbe est le dessus des pieds.
+- **Objets déjà posés** : `pied_etat` vaut 4 pour un objet posé avec ces réglages. Un objet de la 0.5.2 (état 3) ou plus ancien est reconstruit sans plateau et rouvre sur « Aucun ». `pietement()` n'a pas changé : les autres générateurs n'ont pas de plateau.
+- **Fenêtre** : schéma « Plateau » (coupe du bord : épaisseur F, débord H), plateau sur le schéma des pieds, profils de chant en images dessinées, réglages sans effet repliés, plateau en bleu quand on le règle.
+- **Vérifié hors Rhino** : `tools/test_pieds.py` (5 contours × 7 chants × 2 débords : maillage fermé et orienté, volume, moins de 8 % de triangles ; limites des chants ; objets anciens), `test_fenetres`, `test_quads` (pieds : 0 triangle), `test_type`, `test_reglages`. Rendus de contrôle : `python3 -B tools/rendu_plateau.py` écrit `travail/revue/pieds-corniches/plateau_chants.svg`.
+- **Non vu dans Rhino** : l'ombrage (arêtes vives séparées par `Mesh.Unweld` à 25 degrés), le plateau dans l'aperçu et dans le bloc posé, les vignettes de chant dans la fenêtre, Rhino 7. Les 14 vignettes du sélecteur montrent encore des pieds sans plateau.
+- **Limites** : le contour reste une courbe fermée, plane et horizontale (pas de surface) ; une matière est une teinte, sans matériau de rendu ; un chant aminci ou biseauté dont le recul dépasse le rayon des angles en plan laisse quelques triangles à ces angles ; les hauteurs par défaut des pieds restent celles de meubles bas (9 à 40 cm).
+
 ## État au 30/12/2026 (plugin 0.5.2)
 
 - **Catalogue** : les pieds ont leur catégorie, « Pieds de meuble » (14 modèles, une vignette chacun). Les corniches sont devenues l'outil Moulure, catégorie « Moulures et boiseries » ([moulure.md](moulure.md)) ; `gdl_corniches.py` lui sert de moteur de balayage et reste disponible par script (outil `corniche`). La catégorie « Pieds et corniches » n'existe plus.

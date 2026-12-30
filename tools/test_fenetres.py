@@ -357,7 +357,7 @@ import types
 # ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
 import banquette_plan as BP
 PIECES = {"GARDE-CORPS": set(("poteau", "main_courante", "lisse", "panneau", "barreau")), "BANQUETTE": set(BP.COULEUR_PIECE),
-          "PIEDS": set(("bloc", "pied", "cadre")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre", "main"))}
+          "PIEDS": set(("bloc", "pied", "cadre", "plateau")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre", "main"))}
 for objet, champ, autre in (("GARDE-CORPS:Barreaux", "hauteur", "entraxe"), ("BANQUETTE:Brasserie capitonnée", "hauteur_dossier", "hauteur_assise"),
                             ("MAIN:GDL_Escalier|quart_balance", "h_marche", "ep_enduit"), ("PIEDS:fuseau", "pied_haut", "pied_cadre")):
     s = E[objet]

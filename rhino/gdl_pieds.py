@@ -583,6 +583,9 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         _ctr, _ex, _ey, Lx, Ly = c.boite_orientee()
         surch["bas"] = max(0.25, 0.55 * min(Lx, Ly))
     v = valeurs(modele, **surch)
+    exacte = (vals or {}).get("hauteur_exacte")      # pieds raccourcis de l'épaisseur d'un plateau : pas d'arrondi au pas
+    if exacte:
+        v["hauteur"] = max(0.01, min(REGLAGES["hauteur"][3], float(exacte)))
     z = c.z if z is None else float(z)
     out = Pietement()
     out.hauteur = v["hauteur"]
@@ -718,7 +721,46 @@ def lire(values, prefixe="pied_"):
 # Commande « Pieds » du sélecteur
 # ----------------------------------------------------------------------------
 _dernier_message = [""]
-ETAT = "pied_etat"   # valeur cachée : 3 = posé avec les réglages de cadre (absente : objet plus ancien)
+ETAT = "pied_etat"   # valeur cachée : 4 = posé avec les réglages du plateau, 3 = avec ceux du cadre seulement (absente : plus ancien)
+ETAT_ACTUEL = 4
+
+
+def parametres_plateau(prefixe="pied_"):
+    """Liste de gdl_core.P des réglages du plateau (pieds_plan.PLATEAU)."""
+    from gdl_core import P, avance
+    ps = []
+    for n in PL.ORDRE_PLATEAU:
+        d = PL.PLATEAU[n]
+        p = P(prefixe + n, d[0], d[1], d[2], d[3], d[4], d[5] if len(d) > 5 else None)
+        if n in ("plateau_biseau_angle", "plateau_angles"):
+            avance(p)
+        ps.append(p)
+    return ps
+
+
+def lire_plateau(values, prefixe="pied_"):
+    """Réglages du plateau (sans préfixe) d'une fenêtre d'options, ou None : pas de plateau (réglé sur « Aucun », ou
+    objet posé avant la 0.5.3, qui n'a pas ce réglage)."""
+    if values.get(prefixe + "plateau") != "plateau":
+        return None
+    return PL.valeurs_plateau(dict((n, values.get(prefixe + n)) for n in PL.ORDRE_PLATEAU))
+
+
+def maillage_plateau(pl):
+    """Le plateau de pieds_plan.plateau en maillage Rhino : quadrilatères, arêtes vives marquées."""
+    m = rg.Mesh()
+    for x, y, z in pl["sommets"]:
+        m.Vertices.Add(x, y, z)
+    for f in pl["faces"]:
+        if len(f) == 4:
+            m.Faces.AddFace(f[0], f[1], f[2], f[3])
+        else:
+            m.Faces.AddFace(f[0], f[1], f[2])
+    m.Normals.ComputeNormals()
+    m.Unweld(math.radians(25.0), True)      # un quart de rond est en pans de 15 degrés : il reste lisse
+    m.Normals.ComputeNormals()
+    m.Compact()
+    return m
 
 
 def build(values):
@@ -732,13 +774,27 @@ def build(values):
     except Exception:
         loi = None
     # la courbe est le dessous du meuble (z = 0 de l'objet) : les pieds descendent sous elle
+    # avec un plateau, la courbe est son dessus et la hauteur réglée va du sol à ce dessus : les pieds sont plus courts
     h = valeurs(modele, **vals)["hauteur"]
+    pv = lire_plateau(values)
+    e = PL.epaisseur_utile(h, pv["plateau_epaisseur"]) if pv else 0.0
+    messages, plateau = [], None
+    if pv and e >= PL.PLATEAU["plateau_epaisseur"][3] - 1e-9:
+        if e < pv["plateau_epaisseur"] - 1e-9:
+            messages.append("Plateau ramené à %.0f mm d'épaisseur : il reste %.0f mm de pied." % (e * 1000, PL.PIED_MINI * 1000))
+        pl = PL.plateau(values.get("contour") or {}, dict(pv, plateau_epaisseur=e), 0.0, gdl_quads.reunir_faces)
+        messages.extend(pl["messages"])
+        if pl["faces"]:
+            plateau = (maillage_plateau(pl), PL.couleur_plateau(pv), "plateau")
+            vals = dict(vals, hauteur_exacte=h - e)
+    elif pv:
+        messages.append("Pieds trop courts pour un plateau : il n'est pas posé.")
     pt = pietement(values.get("contour") or {}, modele, vals, doc=sc.doc, z=-h, loi=loi)
-    msg = "\n".join(pt.messages)
+    msg = "\n".join(list(pt.messages) + messages)
     if msg and msg != _dernier_message[0]:
         print("Pieds : " + msg)
     _dernier_message[0] = msg
-    return pt.geometrie
+    return pt.geometrie + ([plateau] if plateau else [])
 
 
 def changer_type(avant, apres):
@@ -759,7 +815,9 @@ def changer_type(avant, apres):
         dans_l_axe = m0 not in CADRES or abs(v0.get("cadre_retrait", 0.0) - cadre_dans_l_axe(m0, v0)) < 6e-4
     if dans_l_axe and m in CADRES:
         apres["pied_cadre_retrait"] = cadre_dans_l_axe(m, lire(apres)[1])
-    apres[ETAT] = 3
+    if avant.get(ETAT) != ETAT_ACTUEL:       # posé avant le plateau : il reste sans plateau
+        apres["pied_plateau"] = "aucun"
+    apres[ETAT] = ETAT_ACTUEL
     return apres
 
 
@@ -768,8 +826,12 @@ def spec(modele=None):
     modele = modele if modele in CATALOGUE else "fuseau"
     ps = parametres("pied_", modele)
     repartition = ("pied_intermediaires", "pied_retrait", "pied_portee", "pied_nombre")
+    for p in ps:
+        if p.name == "pied_hauteur":
+            p.label = u"Hauteur totale (jusqu'au dessus du plateau, s'il y en a un)"
     tabs = [("Pieds", [p for p in ps if p.name not in repartition]),
-            ("Répartition", [p for p in ps if p.name in repartition])]
+            ("Répartition", [p for p in ps if p.name in repartition]),
+            ("Plateau", parametres_plateau())]
 
     def constrain(values, changed=""):
         if values.get(ETAT) is None:      # objet posé avant le cadre : il garde son aspect à la réouverture
@@ -778,6 +840,10 @@ def spec(modele=None):
                 values["pied_" + n] = CHOIX[n][2]
             values["pied_traverse"] = "auto"
             values[ETAT] = 3
+        if values.get(ETAT) != ETAT_ACTUEL:   # objet posé avant le plateau : il reste sans plateau tant qu'on ne le demande pas
+            values = dict(values)
+            values["pied_plateau"] = "aucun"
+            values[ETAT] = ETAT_ACTUEL
         values = contraindre(values, changed)
         mod = values.get("modulation")
         if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
@@ -808,7 +874,7 @@ def refus_contour(crv, doc):
         return ("la courbe désignée est introuvable dans le document (effacée, ou désignée dans un autre "
                 "document ouvert). Cliquez dans la fenêtre du bon document, puis relancez Curiosity.")
     if not crv.IsClosed:
-        return "la courbe doit être fermée (c'est l'emprise du dessous du meuble)."
+        return "la courbe doit être fermée (c'est l'emprise du meuble)."
     ok, plan = crv.TryGetPlane(doc.ModelAbsoluteTolerance)
     if not ok:
         return "la courbe doit être plane."
@@ -826,7 +892,7 @@ def creer(spec_, cid=None, values=None, demander=True):
     import gdl_core as core
     doc = sc.doc
     if cid is None:
-        cid = rs.GetObject("Contour fermé sous lequel poser les pieds (emprise du dessous du meuble)",
+        cid = rs.GetObject("Contour fermé du meuble : le plateau le suit, les pieds se posent dessous",
                            rs.filter.curve, preselect=True)
     if not cid:
         return None
@@ -846,7 +912,7 @@ def creer(spec_, cid=None, values=None, demander=True):
     vals = core.defaults_of(spec_["tabs"], spec_["general"])
     vals.update(values or {})
     vals["contour"] = desc
-    vals[ETAT] = 3
+    vals[ETAT] = ETAT_ACTUEL
     if demander:
         vals = core.ask_options(spec_, vals, doc)
         if vals is None or vals == core.SWAP:

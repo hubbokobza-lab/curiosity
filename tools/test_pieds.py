@@ -189,16 +189,24 @@ def essai_fenetre():
         verifier(ps["pied_cadre"].default == PL.CATALOGUE[m]["choix"]["cadre"], "%s : défaut du cadre" % m)
         vals = dict((p.name, p.default) for p in ps.values())
         # objet neuf : le cadre du modèle ; objet ancien (sans état) : aucun cadre à la réouverture
-        neuf = sp["constrain"](dict(vals, **{G.ETAT: 3}), "")
+        neuf = sp["constrain"](dict(vals, **{G.ETAT: G.ETAT_ACTUEL}), "")
+        verifier(neuf["pied_plateau"] == "plateau" and G.lire_plateau(neuf) is not None, "%s : objet neuf sans plateau" % m)
+        v052 = sp["constrain"](dict(vals, **{G.ETAT: 3}), "")       # posé par la 0.5.2 : son cadre, pas de plateau
+        verifier(v052["pied_plateau"] == "aucun" and v052["pied_cadre"] == vals["pied_cadre"] and G.lire_plateau(v052) is None,
+                 "%s : objet de la 0.5.2, plateau apparu ou cadre perdu" % m)
+        v052["pied_plateau"] = "plateau"
+        verifier(sp["constrain"](v052, "pied_plateau")["pied_plateau"] == "plateau", "%s : plateau impossible à activer sur un objet de la 0.5.2" % m)
+        sans = dict((n, x) for n, x in vals.items() if not n.startswith("pied_plateau"))
+        verifier(G.lire_plateau(sans) is None, "%s : objet jamais rouvert, plateau apparu" % m)
         verifier(neuf["pied_cadre"] == PL.CATALOGUE[m]["choix"]["cadre"], "%s : objet neuf, cadre perdu" % m)
         ancien = sp["constrain"](dict(vals), "")
-        verifier(ancien["pied_cadre"] == "aucun" and ancien[G.ETAT] == 3, "%s : ancien objet, cadre apparu" % m)
+        verifier(ancien["pied_cadre"] == "aucun" and ancien["pied_plateau"] == "aucun" and ancien[G.ETAT] == G.ETAT_ACTUEL, "%s : ancien objet, cadre apparu" % m)
         ancien["pied_cadre"] = "ceinture"
         verifier(sp["constrain"](ancien, "pied_cadre")["pied_cadre"] == "ceinture", "%s : cadre impossible à activer sur un ancien objet" % m)
         modele, lus = G.lire(neuf)
         verifier(lus.get("cadre") == neuf["pied_cadre"] and "intermediaires" in lus and "traverse" in lus, "%s : lire() oublie les options" % m)
     v = dict((p.name, p.default) for _t, liste in G.spec("rond")["tabs"] for p in liste)
-    v[G.ETAT] = 3
+    v[G.ETAT] = G.ETAT_ACTUEL
     v["pied_retrait"] = 0.10
     v = G.spec("rond")["constrain"](v, "pied_retrait")
     verifier(abs(v["pied_cadre_retrait"] - (0.10 - 0.0125)) < 1e-6, "la ceinture ne suit pas le retrait des pieds (%s)" % v["pied_cadre_retrait"])
@@ -211,7 +219,72 @@ def essai_fenetre():
     print("OK")
 
 
+def _releve(pl):
+    """(fermé et orienté, volume, triangles) d'un maillage de plateau."""
+    S, F = pl["sommets"], pl["faces"]
+    pos = lambda i: tuple(round(x, 6) for x in S[i])
+    aretes, vol = {}, 0.0
+    for f in F:
+        for k in range(len(f)):
+            a = (pos(f[k]), pos(f[(k + 1) % len(f)]))
+            aretes[a] = aretes.get(a, 0) + 1
+        for k in range(1, len(f) - 1):
+            A, B, C = S[f[0]], S[f[k]], S[f[k + 1]]
+            vol += (A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0])) / 6.0
+    ferme = all(aretes.get((b, a), 0) == n for (a, b), n in aretes.items())
+    return ferme, vol, sum(1 for f in F if len(f) == 3)
+
+
+def essai_plateau():
+    print("Plateau : contours, chants, quadrilatères…", end=" ")
+    import gdl_quads
+    for nom, c in CONTOURS:
+        A = abs(aire(PL.contour(c).pts))
+        for chant in [x for x, _l in PL.CHANTS]:
+            for cote in ([x for x, _l in PL.BISEAUX] if chant == "biseau" else ["dessus"]):
+                for debord, angles in ((0.0, 0.0), (0.03, 0.10)):
+                    v = {"plateau_chant": chant, "plateau_biseau_cote": cote, "plateau_debord": debord, "plateau_angles": angles}
+                    pl = PL.plateau(c, v, 0.0, gdl_quads.reunir_faces)
+                    quoi = "%s, chant %s %s, débord %s" % (nom, chant, cote, debord)
+                    ferme, vol, tri = _releve(pl)
+                    verifier(pl["faces"] and ferme, quoi + " : maillage ouvert ou mal orienté")
+                    zs = [s_[2] for s_ in pl["sommets"]]
+                    verifier(abs(max(zs)) < 1e-9 and abs(min(zs) + 0.030) < 1e-9, quoi + " : du dessus au dessous %.4f à %.4f" % (max(zs), min(zs)))
+                    plein = abs(aire(pl["contour"])) * 0.030
+                    verifier(0.80 * plein < vol <= plein + 1e-9, quoi + " : volume %.5f pour %.5f plein" % (vol, plein))
+                    if chant == "droit":
+                        verifier(abs(vol - plein) < 1e-9, quoi + " : chant droit, volume %.6f au lieu de %.6f" % (vol, plein))
+                    if not debord:
+                        verifier(abs(abs(aire(pl["contour"])) - A) < 1e-9, quoi + " : le plateau ne suit pas le contour")
+                    else:
+                        verifier(abs(aire(pl["contour"])) > A, quoi + " : le débord n'agrandit pas le plateau")
+                    part = 100.0 * tri / len(pl["faces"]) if pl["faces"] else 100.0
+                    verifier(part <= 8.0, quoi + " : %.0f %% de triangles" % part)
+    rect = CONTOURS[0][1]
+    verifier(_releve(PL.plateau(rect, {}, 0.0, gdl_quads.reunir_faces))[2] == 0 and len(PL.plateau(rect, {})["contour"]) == 4, "rectangle : plateau par défaut")
+    arr = PL.plateau(rect, {"plateau_angles": 0.10})
+    verifier(len(arr["contour"]) == 4 * (PL.ARC + 1) and abs(arr["rayon_plan"] - 0.10) < 1e-9, "rectangle : angles arrondis en plan (%d points)" % len(arr["contour"]))
+    verifier(abs(PL.plateau(rect, {"plateau_angles": 0.90})["rayon_plan"] - 0.40) < 1e-9, "rectangle : rayon des angles non limité au demi petit côté")
+    verifier(PL.plateau(CONTOURS[3][1], {"plateau_angles": 0.10})["rayon_plan"] == 0.0, "L : angles arrondis alors que ce n'est pas un rectangle")
+    verifier(PL.plateau(rect, {"plateau": "aucun"})["faces"] == [], "plateau « aucun » : maillage rendu")
+    # chants : mesures retenues
+    p, m = PL.profil_chant(0.030, "arrondi", 0.050)
+    verifier(abs(m["rayon"] - 0.015) < 1e-9 and len(p) == 2 * PL.ARC + 1, "arrondi : rayon non limité au demi-rond (%s, %d points)" % (m["rayon"], len(p)))
+    p, m = PL.profil_chant(0.030, "quart", 0.050)
+    verifier(abs(m["rayon"] - 0.030) < 1e-9 and abs(p[-1][0]) < 1e-9 and abs(p[-1][1] + 0.030) < 1e-9, "quart-de-rond : rayon non limité à l'épaisseur")
+    p, m = PL.profil_chant(0.030, "biseau", cote="deux", taille=0.050, angle=45.0)
+    verifier(m["taille"] < 0.015 and len(p) == 4, "biseau des deux côtés : taille non limitée à la demi-épaisseur")
+    p, m = PL.profil_chant(0.030, "biseau", cote="dessus", taille=0.010, angle=30.0)
+    verifier(abs(m["recul"] - 0.010 / math.tan(math.radians(30.0))) < 1e-9 and p[0][1] == 0.0 and p[1] == (0.0, -0.010), "biseau du dessus à 30 degrés : %s" % p)
+    p, m = PL.profil_chant(0.030, "aminci", taille=0.006, angle=45.0)
+    verifier(len(p) == 3 and p[1] == (0.0, -0.006) and abs(p[2][0] - 0.024) < 1e-9 and p[2][1] == -0.030, "chant aminci : %s" % p)
+    verifier(PL.epaisseur_utile(0.25, 0.030) == 0.030 and abs(PL.epaisseur_utile(0.05, 0.030) - 0.020) < 1e-9, "épaisseur utile sous une hauteur donnée")
+    verifier(PL.couleur_plateau({"plateau_matiere": "noyer"}) == PL.NOYER and PL.couleur_plateau({"plateau_matiere": "libre", "plateau_teinte": [1, 2, 3]}) == (1, 2, 3), "matière et teinte du plateau")
+    print("OK")
+
+
 if __name__ == "__main__":
+    essai_plateau()
     essai_ceinture()
     essai_intermediaires()
     essai_anciens()

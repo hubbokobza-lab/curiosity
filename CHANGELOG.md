@@ -12,6 +12,15 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 Vérifié hors de Rhino seulement (fenêtres ouvertes et manipulées par script) ; pas encore vu dans Rhino.
 
+### Pieds de meuble
+
+- **Le plateau est dessiné.** Un nouvel onglet « Plateau » : le plateau suit le contour désigné, avec son épaisseur (3 cm par défaut) et un débord au-delà du contour. « Aucun » le retire. Sous un contour rectangulaire, le rayon des angles en plan se règle, jusqu'au bout arrondi.
+- **Profil du chant, choisi en images** : droit, arrondi (rayon réglable, jusqu'au demi-rond), quart-de-rond, biseauté (dessus, dessous ou les deux ; taille et angle réglables), aminci par dessous (le plateau paraît fin).
+- **La hauteur réglée est celle du dessus du plateau** : les pieds sont raccourcis de son épaisseur, le sol ne bouge pas. Il reste toujours au moins 3 cm de pied.
+- **Matière du plateau à part de celle des pieds** : chêne, noyer, orme, laque noire ou blanche, marbre clair, pierre sombre, ou une teinte au choix.
+- Le schéma de la fenêtre cote l'épaisseur et le débord ; le plateau passe en bleu dans l'aperçu quand on le règle. Le plateau est un maillage en quadrilatères.
+- Un piètement déjà posé reste sans plateau ; rouvrir ses options permet de l'ajouter.
+
 ### Moulure
 
 - **Le motif principal se choisit dans la fenêtre, avec les autres.** Quatre lignes de même forme, dans l'ordre : motif principal, motif d'angle, motif de début, motif de fin. Pour chacune, « Choisir un bloc… » propose un bloc du dessin, une géométrie à désigner après OK, ou « Aucun » ; le motif principal propose en plus les douze profils prédéfinis et le profil dessiné. Un bloc choisi comme motif principal est répété le long du tracé, au pas et avec l'ajustement réglés dessous (étirer, espacer, couper). Jusqu'ici le motif principal ne se changeait que par les images du haut de la fenêtre, sous le nom « Forme », et le bloc répété ne pouvait plus être changé une fois la moulure posée.

@@ -81,9 +81,9 @@ for a in G.MODELES:
         if a == b:
             continue
         fb = G.spec(b)
-        neuf = dict(defauts(fa), **{G.ETAT: 3})
+        neuf = dict(defauts(fa), **{G.ETAT: G.ETAT_ACTUEL})
         r = T.reprendre(fa, neuf, fb, True)
-        controle(r["pied_cadre"] == G.CATALOGUE[b]["choix"]["cadre"] and r[G.ETAT] == 3, "pieds %s -> %s : cadre du modele" % (a, b))
+        controle(r["pied_cadre"] == G.CATALOGUE[b]["choix"]["cadre"] and r[G.ETAT] == G.ETAT_ACTUEL and r["pied_plateau"] == "plateau", "pieds %s -> %s : cadre du modele" % (a, b))
         # retrait changé : la ceinture suit les pieds dans l'ancien modèle, elle doit aussi les suivre dans le nouveau
         v = fa["constrain"](dict(neuf, pied_retrait=0.12), "pied_retrait")
         r = fb["constrain"](T.reprendre(fa, v, fb, True), "")

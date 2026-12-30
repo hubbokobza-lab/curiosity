@@ -234,10 +234,13 @@ def pieds(spec, G):
 
     def face(v, W, Ht):
         m, info, d = lus(v)
-        h, a, b = d["hauteur"], d.get("haut", 0.04), d.get("bas", 0.03)
-        t = max(0.02, 0.06 * h)
+        H, a, b = d["hauteur"], d.get("haut", 0.04), d.get("bas", 0.03)     # H : du sol au dessus ; h : les pieds seuls
+        pv = G.lire_plateau(v)
+        ep = PL.epaisseur_utile(H, pv["plateau_epaisseur"]) if pv else 0.0
+        h = H - ep
+        t = max(0.02, 0.06 * H)
         genre = info["genre"]
-        L = 1.6 * h + 2 * max(a, b)
+        L = 1.6 * H + 2 * max(a, b)
         x = -L / 2 + 0.25 * h + a if genre == "ponctuel" else 0.0
         formes, cotes = [("l", [(-0.62 * L, 0.0), (0.62 * L, 0.0)], "sol", None)], []
         if genre == "contour":
@@ -267,10 +270,49 @@ def pieds(spec, G):
             if genre == "ponctuel" and v.get("pied_cadre") == "ceinture" and ch > 0:
                 formes.append(("f", rect(x, h - ch, -x, h), "bois", "pied_cadre_hauteur"))
                 cotes.append(("pied_cadre_hauteur", "E", (0.0, h - ch), (0.0, h), 0, 0))
-            cotes += [("pied_haut", "B", (x - a / 2, h + t), (x + a / 2, h + t), 0, -10)]
-        formes.append(("f", rect(-L / 2, h, L / 2, h + t), "dessus", None))
-        cotes.insert(0, ("pied_hauteur", "A", (L / 2, 0.0), (L / 2, h), 20, 0))
+            cotes += [("pied_haut", "B", (x - a / 2, H if ep else h + t), (x + a / 2, H if ep else h + t), 0, -10)]
+        if ep:
+            db = pv["plateau_debord"]
+            formes.append(("f", rect(-L / 2 - db, h, L / 2 + db, H), "dessus", "pied_plateau_epaisseur"))
+            cotes.append(("pied_plateau_epaisseur", "F", (-L / 2 - db, h), (-L / 2 - db, H), -14, 0))
+        else:
+            formes.append(("f", rect(-L / 2, h, L / 2, h + t), "dessus", None))
+        cotes.insert(0, ("pied_hauteur", "A", (L / 2, 0.0), (L / 2, H), 20, 0))
         return cadrer(formes, cotes, W, Ht)
+
+    def section(pv, e, large):
+        """Coupe du bord du plateau : polygone (x vers l'extérieur, le chant en x = 0 ; dessus en y = 0)."""
+        prof, mes = PL.profil_chant(e, pv["plateau_chant"], pv["plateau_rayon"], pv["plateau_biseau_cote"], pv["plateau_biseau"],
+                                    pv["plateau_biseau_angle"], large * 0.8)
+        return [(-large, 0.0)] + [(-d_, z_) for d_, z_ in prof] + [(-large, -e)], mes
+
+    def coupe(v, W, Ht):
+        m, info, d = lus(v)
+        pv = G.lire_plateau(v)
+        e = PL.epaisseur_utile(d["hauteur"], pv["plateau_epaisseur"]) if pv else 0.0
+        r, a = d.get("retrait", 0.0), d.get("haut", 0.04)
+        if e <= 0:           # pas de plateau : le bord du contour et le haut d'un pied, seuls
+            return cadrer([("l", [(-0.12, 0.0), (0.0, 0.0)], "sol", None), ("f", rect(-r - a, -0.07, -r, 0.0), "bois", None)], [], W, Ht)
+        db = pv["plateau_debord"]
+        large = max(4.0 * e, db + 2.5 * e)
+        poly, _mes = section(pv, e, large)
+        xp = max(-large, -db - r - (0.0 if info.get("aligne") else a / 2.0) - a)       # face du pied côté intérieur
+        formes = [("f", poly, "dessus", "pied_plateau_epaisseur"),
+                  ("f", rect(xp, -e - 2.2 * e, min(xp + a, -db), -e), "bois", None),
+                  ("l", [(-db, 0.35 * e), (-db, -e - 0.9 * e)], "sol", None)]
+        cotes = [("pied_plateau_epaisseur", "F", (-large, -e), (-large, 0.0), -14, 0)]
+        if db > 1e-6:
+            cotes.append(("pied_plateau_debord", "H", (-db, -e), (0.0, -e), 0, 26))
+        return cadrer(formes, cotes, W, Ht)
+
+    def dessin_chant(chant):
+        """Vignette d'un profil de chant : sa coupe, dans une case de 66 sur 46."""
+        e = 0.03
+        poly, _mes = section(PL.valeurs_plateau({"plateau_chant": chant, "plateau_rayon": 0.015 if chant == "arrondi" else 0.022,
+                                                 "plateau_biseau": 0.008 if chant == "aminci" else 0.010,
+                                                 "plateau_biseau_cote": "dessus"}), e, 0.062)
+        q = 22.0 / e
+        return [("f", [(58.0 + x_ * q, 12.0 - y_ * q) for x_, y_ in poly], "dessus", None)]
 
     def plan(v, W, Ht):
         m, info, d = lus(v)
@@ -307,18 +349,43 @@ def pieds(spec, G):
             s.add("pied_cadre")
         if genre != "ponctuel" or v.get("pied_cadre") != "ceinture":
             s.update("pied_" + n for n in ("cadre_hauteur", "cadre_epaisseur", "cadre_retrait", "traverse"))
+        pv = G.lire_plateau(v)
+        if not pv:
+            s.update("pied_" + n for n in PL.ORDRE_PLATEAU if n != "plateau")
+            return s
+        chant = pv["plateau_chant"]
+        if chant not in ("arrondi", "quart"):
+            s.add("pied_plateau_rayon")
+        if chant != "biseau":
+            s.add("pied_plateau_biseau_cote")
+        if chant not in ("biseau", "aminci"):
+            s.update(("pied_plateau_biseau", "pied_plateau_biseau_angle"))
+        if not (v.get("contour") and PL.est_rectangle(v["contour"])):
+            s.add("pied_plateau_angles")
+        if pv["plateau_matiere"] != "libre":
+            s.add("pied_plateau_teinte")
         return s
     return {"onglets": onglets(spec, {"Pieds": [("", ["pied_modele", "pied_hauteur", "pied_haut", "pied_bas", "pied_inclinaison", "pied_sabot",
                                                      "pied_bagues"]),
                                                 ("Ceinture", ["pied_cadre", "pied_cadre_hauteur", "pied_cadre_epaisseur",
-                                                              "pied_cadre_retrait", "pied_traverse"])]}),
+                                                              "pied_cadre_retrait", "pied_traverse"])],
+                                      "Plateau": [("", ["pied_plateau", "pied_plateau_epaisseur", "pied_plateau_debord", "pied_plateau_angles"]),
+                                                  ("Chant", ["pied_plateau_chant", "pied_plateau_rayon", "pied_plateau_biseau_cote",
+                                                             "pied_plateau_biseau", "pied_plateau_biseau_angle"]),
+                                                  ("Matière", ["pied_plateau_matiere", "pied_plateau_teinte"])]}),
+            "images_dans": {"pied_plateau_chant": [(c_, lab, None, dessin_chant(c_)) for c_, lab in PL.CHANTS]},
             "courts": {"pied_portee": "Portée maximale", "pied_nombre": "Nombre par grand côté", "pied_cadre_hauteur": "Hauteur",
-                       "pied_cadre_epaisseur": "Épaisseur", "pied_cadre_retrait": "Retrait depuis le bord", "pied_hauteur": "Hauteur"},
-            "lettres": {"pied_hauteur": "A", "pied_haut": "B", "pied_bas": "C", "pied_sabot": "D", "pied_cadre_hauteur": "E", "pied_retrait": "G"},
+                       "pied_cadre_epaisseur": "Épaisseur", "pied_cadre_retrait": "Retrait depuis le bord", "pied_hauteur": "Hauteur totale",
+                       "pied_plateau_epaisseur": "Épaisseur", "pied_plateau_debord": "Débord", "pied_plateau_angles": "Rayon des angles, en plan",
+                       "pied_plateau_chant": "Profil", "pied_plateau_rayon": "Rayon de l'arrondi", "pied_plateau_biseau": "Taille du biseau",
+                       "pied_plateau_biseau_angle": "Angle du biseau (°)", "pied_plateau_matiere": "Matière", "pied_plateau_teinte": "Teinte"},
+            "lettres": {"pied_hauteur": "A", "pied_haut": "B", "pied_bas": "C", "pied_sabot": "D", "pied_cadre_hauteur": "E", "pied_retrait": "G", "pied_plateau_epaisseur": "F",
+                        "pied_plateau_debord": "H"},
             "vides": {"Répartition": "Un seul pied, au centre : rien à répartir."},
-            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan}, "haut": HAUT, "sans_effet": sans_effet,
+            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan, "Plateau": coupe}, "haut": HAUT, "sans_effet": sans_effet,
             "volume": dict([("pied_" + n, ("bloc", "pied")) for n in PL.GEOMETRIQUES] + [("pied_" + n, ("cadre",)) for n in
-                           ("cadre", "cadre_hauteur", "cadre_epaisseur", "cadre_retrait", "traverse")])}
+                           ("cadre", "cadre_hauteur", "cadre_epaisseur", "cadre_retrait", "traverse")] +
+                          [("pied_" + n, ("plateau",)) for n in PL.ORDRE_PLATEAU if n not in ("plateau_matiere", "plateau_teinte")])}
 
 
 # ----------------------------------------------------------------------------

@@ -586,3 +586,226 @@ def ceinture(c, modele, vals=None, poses=None, traverse="auto"):
                        for u0, w in ((u - ep / 2, v0), (u + ep / 2, v0), (u + ep / 2, v1), (u - ep / 2, v1))]
                 out["pieces"].append({"pts": pts, "trou": None, "role": "traverse"})
     return out
+
+
+# ----------------------------------------------------------------------------
+# Plateau : contour en plan, profil du chant, maillage en quadrilatères
+# ----------------------------------------------------------------------------
+MARBRE = (226, 222, 214)
+PIERRE = (72, 72, 74)
+CHANTS = [("droit", u"Droit"), ("arrondi", u"Arrondi"), ("quart", u"Quart-de-rond"), ("biseau", u"Biseauté"),
+          ("aminci", u"Aminci par dessous")]
+BISEAUX = [("dessus", u"Dessus"), ("dessous", u"Dessous"), ("deux", u"Dessus et dessous")]
+MATIERES = [("chene", u"Chêne", CHENE), ("noyer", u"Noyer", NOYER), ("orme", u"Orme", ORME),
+            ("laque_noire", u"Laque noire", LAQUE), ("laque_blanche", u"Laque blanche", BLANC),
+            ("marbre", u"Marbre clair", MARBRE), ("pierre", u"Pierre sombre", PIERRE),
+            ("libre", u"Teinte au choix", None)]
+# nom -> (libellé, genre, défaut, minimum, maximum[, choix])
+PLATEAU = {
+    "plateau": (u"Plateau", "choice", "plateau", None, None, [("plateau", u"Plateau"), ("aucun", u"Aucun")]),
+    "plateau_epaisseur": (u"Épaisseur du plateau", "length", 0.030, 0.006, 0.150),
+    "plateau_debord": (u"Débord du plateau au-delà du contour", "length", 0.0, 0.0, 0.400),
+    "plateau_angles": (u"Rayon des angles du plateau, en plan (contour rectangulaire)", "length", 0.0, 0.0, 1.000),
+    "plateau_chant": (u"Profil du chant", "choice", "droit", None, None, CHANTS),
+    "plateau_rayon": (u"Rayon de l'arrondi du chant", "length", 0.010, 0.001, 0.150),
+    "plateau_biseau_cote": (u"Biseau", "choice", "dessus", None, None, BISEAUX),
+    "plateau_biseau": (u"Taille du biseau (chant restant visible, pour un chant aminci)", "length", 0.006, 0.001, 0.140),
+    "plateau_biseau_angle": (u"Angle du biseau avec le dessus (degrés)", "real", 45.0, 10.0, 80.0),
+    "plateau_matiere": (u"Matière du plateau", "choice", "chene", None, None, [(c, lab) for c, lab, _rgb in MATIERES]),
+    "plateau_teinte": (u"Teinte du plateau", "color", [196, 160, 112], None, None),
+}
+ORDRE_PLATEAU = ["plateau", "plateau_epaisseur", "plateau_debord", "plateau_angles", "plateau_chant", "plateau_rayon",
+                 "plateau_biseau_cote", "plateau_biseau", "plateau_biseau_angle", "plateau_matiere", "plateau_teinte"]
+ARC = 6               # segments par quart de rond (chant, angles en plan) : 15 degrés chacun
+PIED_MINI = 0.03      # hauteur de pied qui reste sous le plateau, au moins
+
+
+def valeurs_plateau(vals=None):
+    """Réglages complets du plateau (sans préfixe), ramenés dans leurs bornes ; vals : ceux qu'on donne."""
+    out = {}
+    for n in ORDRE_PLATEAU:
+        d = PLATEAU[n]
+        x = (vals or {}).get(n)
+        if d[1] == "choice":
+            out[n] = x if x in [c for c, _l in d[5]] else d[2]
+        elif d[1] == "color":
+            try:
+                out[n] = [max(0, min(255, int(c))) for c in x][:3] if x is not None and len(x) >= 3 else list(d[2])
+            except (TypeError, ValueError):
+                out[n] = list(d[2])
+        else:
+            try:
+                x = float(x)
+            except (TypeError, ValueError):
+                x = d[2]
+            out[n] = max(d[3], min(d[4], x if x == x else d[2]))
+    return out
+
+
+def couleur_plateau(vals=None):
+    v = valeurs_plateau(vals)
+    rgb = dict((c, col) for c, _l, col in MATIERES).get(v["plateau_matiere"])
+    return tuple(rgb) if rgb else tuple(v["plateau_teinte"])
+
+
+def epaisseur_utile(hauteur, epaisseur):
+    """Épaisseur du plateau, limitée pour qu'il reste PIED_MINI de pied sous lui (la hauteur réglée est celle du dessus)."""
+    return max(0.0, min(float(epaisseur), float(hauteur) - PIED_MINI))
+
+
+def est_rectangle(c):
+    c = contour(c)
+    return c.forme == "polygone" and c.n == 4 and all(abs(abs(c.virage(i)) - math.pi / 2) < 1e-3 for i in range(4))
+
+
+def contour_plateau(c, debord=0.0, rayon=0.0):
+    """Contour du plateau en plan : l'emprise agrandie du débord, ses angles arrondis du rayon si c'est un rectangle.
+    Rend (points, rayon appliqué)."""
+    c = contour(c)
+    pts = c.decale(-debord) if debord > 1e-9 else list(c.pts)
+    if rayon <= 1e-6 or not est_rectangle(c):
+        return pts, 0.0
+    cc = _Contour(pts)
+    r = min(rayon, min(cc.arete(0)[1], cc.arete(1)[1]) / 2.0)
+    out = []
+    for i in range(cc.n):
+        (ax, ay), _l = cc.arete(i - 1)
+        (bx, by), _l = cc.arete(i)
+        x, y = cc.pts[i]
+        ox, oy = x - ax * r + bx * r, y - ay * r + by * r        # centre de l'arc
+        a0 = math.atan2(-by, -bx)                                 # du centre vers le départ de l'arc
+        for j in range(ARC + 1):
+            a = a0 + (math.pi / 2) * j / ARC
+            out.append((ox + r * math.cos(a), oy + r * math.sin(a)))
+    return _Contour(out).pts, r
+
+
+def profil_chant(epaisseur, chant="droit", rayon=0.010, cote="dessus", taille=0.006, angle=45.0, recul_max=None):
+    """Profil du chant, du dessus vers le dessous : [(recul vers l'intérieur, cote sous le dessus <= 0)].
+    recul_max : recul permis par le contour (demi-largeur). Rend (profil, mesures retenues)."""
+    e = float(epaisseur)
+    lim = recul_max if recul_max is not None else 1e9
+    m = {"chant": chant, "rayon": 0.0, "taille": 0.0, "recul": 0.0}
+    if chant in ("arrondi", "quart"):
+        r = max(0.0, min(rayon, e / 2.0 if chant == "arrondi" else e, lim))
+        m["rayon"] = r
+        haut = [(r * (1 - math.sin(a)), -r * (1 - math.cos(a))) for a in [math.pi / 2 * j / ARC for j in range(ARC + 1)]]
+        bas = [(d, -e - z) for d, z in reversed(haut)] if chant == "arrondi" else [(0.0, -e)]
+        p = haut + bas
+    elif chant in ("biseau", "aminci"):
+        t = math.tan(math.radians(max(10.0, min(80.0, angle))))
+        if chant == "aminci":
+            nez = max(0.003, min(taille, e - 0.002))
+            run = min((e - nez) / t, lim)
+            m["taille"], m["recul"] = nez, run
+            p = [(0.0, 0.0), (0.0, -nez), (run, -e)]
+        else:
+            a = max(0.0, min(taille, e / 2.0 - 0.0005 if cote == "deux" else e))
+            run = min(a / t, lim)
+            m["taille"], m["recul"] = a, run
+            p = ([(run, 0.0), (0.0, -a)] if cote in ("dessus", "deux") else [(0.0, 0.0)]) + \
+                ([(0.0, -e + a), (run, -e)] if cote in ("dessous", "deux") else [(0.0, -e)])
+    else:
+        m["chant"] = "droit"
+        p = [(0.0, 0.0), (0.0, -e)]
+    out = []
+    for q in p:
+        if not out or math.hypot(q[0] - out[-1][0], q[1] - out[-1][1]) > 1e-7:
+            out.append(q)
+    return out, m
+
+
+def _trianguler(pts):
+    """Triangles (indices) d'un polygone simple orienté dans le sens direct, par oreilles ; éventail en dernier recours."""
+    idx = list(range(len(pts)))
+    tri = []
+
+    def aire2(a, b, c):
+        return (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0])
+
+    garde = 0
+    while len(idx) > 3 and garde < 4 * len(pts) * len(pts) + 16:
+        fait = False
+        n = len(idx)
+        for k in range(n):
+            a, b, c = idx[k - 1], idx[k], idx[(k + 1) % n]
+            garde += 1
+            s = aire2(a, b, c)
+            if s <= 1e-14:
+                if abs(s) <= 1e-14:        # sommet aligné : on le retire sans faire de triangle
+                    idx.pop(k)
+                    fait = True
+                    break
+                continue
+            if any(aire2(a, b, q) >= -1e-14 and aire2(b, c, q) >= -1e-14 and aire2(c, a, q) >= -1e-14
+                   for q in idx if q not in (a, b, c)):
+                continue
+            tri.append((a, b, c))
+            idx.pop(k)
+            fait = True
+            break
+        if not fait:
+            break
+    if len(idx) == 3:
+        tri.append(tuple(idx))
+    elif len(idx) > 3:
+        tri.extend((idx[0], idx[k], idx[k + 1]) for k in range(1, len(idx) - 1))
+    return tri
+
+
+def _convexe(pts):
+    n = len(pts)
+    for i in range(n):
+        (ax, ay), (bx, by), (cx, cy) = pts[i - 1], pts[i], pts[(i + 1) % n]
+        if (bx - ax) * (cy - by) - (by - ay) * (cx - bx) <= 1e-12:
+            return False
+    return n >= 3
+
+
+def plateau(c, vals=None, z=0.0, reunir=None):
+    """Plateau au-dessus du contour : dessus à la cote z. vals : réglages (sans préfixe), les absents à leur défaut.
+    reunir(sommets, faces) : réunit les triangles des deux faces en quadrilatères (gdl_quads.reunir_faces).
+    Rend {"sommets": [(x, y, z)], "faces": [indices, par 4 ou 3], "contour", "profil", "epaisseur", "mesures", "messages"}."""
+    c = contour(c)
+    v = valeurs_plateau(vals)
+    out = {"sommets": [], "faces": [], "contour": [], "profil": [], "epaisseur": 0.0, "mesures": {}, "messages": []}
+    e = v["plateau_epaisseur"]
+    if v["plateau"] != "plateau" or c.n < 3 or c.aire() < 1e-6 or e <= 0.0:
+        return out
+    bord, r_plan = contour_plateau(c, v["plateau_debord"], v["plateau_angles"])
+    cb = _Contour(bord)
+    _ctr, _ex, _ey, Lx, Ly = cb.boite_orientee()
+    profil, mesures = profil_chant(e, v["plateau_chant"], v["plateau_rayon"], v["plateau_biseau_cote"], v["plateau_biseau"],
+                                   v["plateau_biseau_angle"], max(0.0, min(Lx, Ly) / 2.0 - 0.005))
+    if v["plateau_chant"] == "aminci" and abs(mesures["taille"] - v["plateau_biseau"]) > 1e-6:
+        out["messages"].append(u"Chant aminci : chant visible ramené à %.0f mm." % (mesures["taille"] * 1000))
+    if v["plateau_angles"] > 1e-6 and r_plan <= 0.0:
+        out["messages"].append(u"Rayon des angles : sans effet, le contour n'est pas un rectangle.")
+    n = cb.n
+    S, F = [], []
+    anneaux = {}
+    for d, dz in profil:
+        cle = round(d, 7)
+        if cle not in anneaux:
+            anneaux[cle] = cb.decale(d) if d > 1e-9 else list(cb.pts)
+        S.extend((x, y, z + dz) for x, y in anneaux[cle])
+    for j in range(len(profil) - 1):
+        a, b = j * n, (j + 1) * n
+        F.extend((a + i, b + i, b + (i + 1) % n, a + (i + 1) % n) for i in range(n))
+    # dessus et dessous : leurs propres sommets (arête vive avec le chant), triangulés puis réunis en quadrilatères
+    for j, sens in ((0, 1), (len(profil) - 1, -1)):
+        pts = anneaux[round(profil[j][0], 7)]
+        base = len(S)
+        S.extend((x, y, z + profil[j][1]) for x, y in pts)
+        if _convexe(pts):          # bandes en travers : que des quadrilatères (un triangle au bout si le nombre est impair)
+            m = len(pts)
+            T = [(i, i + 1, m - 2 - i, m - 1 - i) for i in range((m - 2) // 2)]
+            if m % 2:
+                T.append((m // 2 - 1, m // 2, m // 2 + 1))
+        else:
+            T = _trianguler(pts)
+        T = [tuple(base + i for i in (f if sens > 0 else f[::-1])) for f in T]
+        F.extend(reunir(S, T) if reunir is not None else T)
+    out.update({"sommets": S, "faces": F, "contour": bord, "profil": profil, "epaisseur": e, "mesures": mesures,
+                "rayon_plan": r_plan})
+    return out
