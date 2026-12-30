@@ -301,6 +301,8 @@ def constrain(v, changed=""):
     if courbe:
         L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
         v["longueur_foulee"] = round(L, 4)
+        if v.get("longueur") != ea.ARRIVE:                               # l'arrêt du calcul précédent ne compte plus
+            v["_arret"] = None
     _suivre_palier(v, changed)
     if changed == "reglement":
         ep.adapter(v, courbe)
@@ -926,7 +928,8 @@ def lire_foulee(doc, crv, notes=None):
     if ok:
         pl = list(poly)
     else:
-        pc = crv.ToPolyline(tol * 2, math.radians(3), 0, 0)
+        # 0,2 mm suffisent : à la tolérance d'un dessin en millimètres, un arc donnait mille points et chaque réglage prenait des secondes
+        pc = crv.ToPolyline(max(tol * 2, 0.0002 * k), math.radians(3), 0, 0)
         ok, poly = pc.TryGetPolyline() if pc is not None else (False, None)
         pl = list(poly) if ok else [crv.PointAtStart, crv.PointAtEnd]
     return s, [((p.X - s.X) / k, (p.Y - s.Y) / k) for p in pl]

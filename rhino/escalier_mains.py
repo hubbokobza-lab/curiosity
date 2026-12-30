@@ -305,6 +305,11 @@ class Suivie(object):
         return sorted(x for x in out if 0.0 <= x <= self.fin)
 
 
+def _niveau(res, k):
+    """Hauteurs montées au nez k ; le bout d'un palier d'arrivée au niveau de l'étage n'en monte pas une de plus."""
+    return min(k + 1, len(res["marches"])) if res.get("palier_arrivee") else k + 1
+
+
 def trace(v, res, cote):
     """None si rien n'est dessiné, sinon : mode, ligne [(x, y, z)] de l'axe, nez [(s, z du nez, palier)], P et S (plan et abscisses),
     bouts (longueur ajoutée), pieds [(point, sens, z du pied, z du haut, demi-côté)], vide entre barreaux, trop [m au-dessus de h_mc]."""
@@ -350,7 +355,7 @@ def trace(v, res, cote):
     plus = PALIER_PLUS if m == GC else 0.0
     pente = h / g
     # hauteurs : à H de chaque nez ; palier de niveau
-    Z = [[(k + 1) * h + H] for k in range(len(X))]
+    Z = [[_niveau(res, k) * h + H] for k in range(len(X))]
     milieu = {}
     for k, mc in enumerate(M):
         if mc["type"] != "palier":
@@ -358,6 +363,9 @@ def trace(v, res, cote):
         s0, s1, z = X[k], X[k + 1], (k + 1) * h + H
         fin = k == len(M) - 1                                       # palier d'arrivée : la suite est de niveau, une hauteur plus haut
         a, b = s0 + plus / pente, s1 - (h - plus) / pente
+        if fin and res.get("palier_arrivee"):                       # il est au niveau de l'étage : rien ne monte au bout
+            milieu[k], Z[k + 1] = [(min(a, s1), z + plus)], [z + plus]
+            continue
         if a < b - 0.02:
             milieu[k] = [(a, z + plus), (b, z + plus)] if plus else [(b, z)]
         elif not fin or b > s0:
@@ -407,7 +415,7 @@ def trace(v, res, cote):
         if ligne and math.sqrt(sum((x - y) ** 2 for x, y in zip(ligne[-1], q))) < 0.002 and s < S[-1] - EPS:
             continue
         ligne.append(q)
-    nez = [(s, (k + 1) * h, k < len(M) and M[k]["type"] == "palier") for k, s in enumerate(X)]
+    nez = [(s, _niveau(res, k) * h, k < len(M) and M[k]["type"] == "palier") for k, s in enumerate(X)]
     T = dict(mode=m, cote=cote, c=c, ligne=ligne, P=L, S=S, nez=nez, bout=min(X[0], S[-1] - X[-1]), z=zmc, axe=e, mur=mur, sens=sens,
              trop=[zmc(s) - z - H for s, z, pal in nez if not pal], palier=[zmc((X[k] + X[k + 1]) / 2.0) - (k + 1) * h for k in milieu])
     T["fourchette"] = (min(zmc(s) - z for s, z, _p in nez), max(zmc(s) - z for s, z, _p in nez))
@@ -469,7 +477,7 @@ def _barreaux(v, res, T, en):
     cible = max(0.03, regl(v, "vide_gc")) + BARREAU
     limon = v.get("structure") == ec.LIMONS or _massif(v, T["cote"])[1] > 0
     bornes = [(0.0, X[0], 0.0, "sol")] + [(X[k], X[k + 1], (k + 1) * h, mc["type"]) for k, mc in enumerate(res["marches"])] + \
-             [(X[-1], S[-1], len(X) * h, "sol")]
+             [(X[-1], S[-1], _niveau(res, len(X) - 1) * h, "sol")]
     pieds, der = [], len(bornes) - 1
     for j, (a, b, z, typ) in enumerate(bornes):
         l = b - a

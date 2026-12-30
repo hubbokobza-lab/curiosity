@@ -155,6 +155,21 @@ def reglages():
         dire(vieux["longueur"] == ea.TOUT and vieux["_arret"] is None, nom + " : un escalier posé occupe toujours toute sa courbe")
         dire(repr(ep.plan(v)) == repr(ep.plan(vieux)), nom + " : même tracé")
         dire("excedent" in e.sans_effet(v) and "arret" in e.sans_effet(v), nom + " : réglages repliés")
+        b = R.change(neuf(P), longueur=ea.TOUT)
+        dire(b["nb_hauteurs"] == v["nb_hauteurs"] and repr(ep.plan(b)) == repr(ep.plan(v)), nom + " : passer à toute la courbe donne le même escalier")
+        b = R.change(b, longueur=ea.ARRIVE)
+        dire(repr(ep.plan(b)) == repr(ep.plan(neuf(P))), nom + " : revenir à l'arrêt aussi")
+        for k in (dict(), dict(ligne_gc=ec.NEZ), dict(rampe=ec.JOUR, mc_jour=em.MURALE)):      # au palier d'arrivée, rien ne monte ni ne descend
+            for ou in (ea.HAUT, ea.BAS):
+                b = neuf(P, excedent=ou, **k)
+                r = ep.plan(b)
+                for T in [t for t in (em.trace(b, r, c) for c in (em.JOUR, em.MUR)) if t]:
+                    mini = 0.90 if T["mode"] == em.GC else 0.80
+                    dire(T["fourchette"][0] > mini - 1e-3, "%s, %s, %s : %.2f au plus bas" % (nom, ou, sorted(k), T["fourchette"][0]))
+                    if ou == ea.HAUT and r.get("palier_arrivee"):
+                        s0, s1 = T["nez"][-2][0], T["nez"][-1][0]
+                        Z = [T["z"](s0 + (s1 - s0) * i / 10.0) - r["n"] * r["h"] for i in range(4, 11)] + [T["z"](T["S"][-1]) - r["n"] * r["h"]]
+                        dire(max(Z) - min(Z) < 1e-3 and min(Z) > (1.0 if T["mode"] == em.GC else 0.80) - 1e-3, "%s, %s : palier %s" % (nom, sorted(k), Z))
     v = neuf(COURBES["arc"])
     dire("arret" not in e.sans_effet(v), "le côté d'arrêt est montré")
     n = len([p for p in habits._plan(v, 0, 0, 200, 200, ()) if p[0] == "l"])
