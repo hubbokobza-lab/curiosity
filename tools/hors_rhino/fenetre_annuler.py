@@ -56,6 +56,20 @@ def percer(d, outil, dire=None):
 
 gdl_mur.mur_solide = lambda b, p: (p, rg.Vector3d(0, -1, 0), 0.3)
 G.face_sous, H.mettre_a_jour = face_plane, percer
+MUR_BREP = rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(20, 0.3, 3))).ToBrep()
+
+
+class Mur(object):               # IsPointInside manque aussi hors de Rhino
+    def IsPointInside(self, p, tol, strict):
+        return 0 <= n(p.X) <= 20 and 0 <= n(p.Y) <= 0.3 and 0 <= n(p.Z) <= 3
+
+    def GetBoundingBox(self, exact):
+        return MUR_BREP.GetBoundingBox(exact)
+
+
+G._mur_de = lambda d, o: Mur()
+vrai_dans = G._dans_le_mur
+G._dans_le_mur = lambda brep, *a, **k: vrai_dans(Mur(), *a, **k)
 MUR = doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(20, 0.3, 3))).ToBrep())
 A.veiller()
 V = lambda: sc.sticky[A.VEILLE]
@@ -155,6 +169,23 @@ def copier_deux():
 essai(u"copier fenêtre et courbe", copier_deux, lambda: len(fen()) == 3 and len(list(doc.Objects.GetObjectList(rdo.ObjectType.Curve))) == 3)
 essai(u"changer les options", lambda: G.appliquer(doc, F1, G.reglages(f1()), dict(G.reglages(f1()), cadre=.09, retrait=.15, retourne=True)),
       lambda: G.reglages(f1())["cadre"] == .09 and n(f1().InstanceXform.M13) == .15 and centre(c1()) == 5.2, False)
+TOUT = dict(imposte=.3, allege_vitree=.3, angle_int=30.0, angle_ext=10.0, encadrement="deux", mat_paroi_int="chene", mat_paroi_ext="pierre", mat_cadre="noyer", mat_dehors="libre")
+essai(u"tout autour de la fenêtre", lambda: G.appliquer(doc, F1, G.reglages_poses(doc, f1()), dict(G.reglages_poses(doc, f1()), **TOUT)),
+      lambda: all(G.reglages(f1())[c] == v for c, v in TOUT.items()) and centre(c1()) == 5.2, False)
+essai(u"courbe déformée, tout autour gardé", lambda: doc.Objects.Replace(C1, rg.Circle(plan(5.2), .55).ToNurbsCurve()), lambda: G.reglages(f1())["imposte"] == .3 and abs(G.reglages(f1())["l"] - 1.1) < 1e-4)
+essai(u"une autre matière de paroi", lambda: G.appliquer(doc, F1, G.reglages_poses(doc, f1()), dict(G.reglages_poses(doc, f1()), mat_paroi_int="enduit")), None, False)
+for trop, mot in ((dict(imposte=2.0), u"en haut"), (dict(allege_vitree=2.0), u"pied du mur"), (dict(angle_int=70.0, appui_plat=False, imposte=.72), u"en haut")):
+    avant = etat()
+    try:
+        G.appliquer(doc, F1, G.reglages_poses(doc, f1()), dict(G.reglages_poses(doc, f1()), **trop))
+        fautes.append(u"hors du mur, accepté : %s" % sorted(trop))
+    except G.Refus as ex:
+        if mot not in u"%s" % ex:
+            fautes.append(u"hors du mur : raison peu claire, %s" % ex)
+    if etat() != avant:
+        fautes.append(u"hors du mur, refusé, mais le dessin a changé : %s" % sorted(trop))
+essai(u"revenir à la fenêtre seule", lambda: G.appliquer(doc, F1, G.reglages_poses(doc, f1()), dict(G.reglages_poses(doc, f1()), imposte=0, allege_vitree=0, angle_int=0, angle_ext=0, encadrement="aucun")),
+      lambda: not G.calcul(G.reglages(f1()))["faces"] or G.reglages(f1())["imposte"] == 0, False)
 essai(u"supprimer la fenêtre", lambda: doc.Objects.Delete(F1, True), lambda: len(fen()) == 2)
 touche(doc.Undo)
 

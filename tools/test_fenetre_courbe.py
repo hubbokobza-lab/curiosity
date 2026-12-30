@@ -314,6 +314,67 @@ def bavettes():
     return f
 
 
+AUTOUR = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "imposte": 0.4, "allege_vitree": 0.4,
+          "mat_cadre": "chene", "mat_dehors": "libre", "mur": 0.35, "retrait": 0.12}
+CREUX = {"angle_int": 0.0, "angle_ext": 0.0, "allege_vitree": 0.0, "enc_largeur": 0.02}      # tout ce que « contour à creux » accepte
+
+
+def _tout(nom, b, **k):
+    """Réglages d'une courbe d'essai avec toutes les nouveautés à la fois."""
+    return dict(AUTOUR, forme="courbe", contour=C.coder(C.orienter(b)), **dict(CREUX if nom == u"contour à creux" else {}, **k))
+
+
+def autour():
+    """Imposte, allège vitrée, embrasure, encadrement, parois, bois : sur toutes les courbes, sans ouvrir Rhino."""
+    import fenetre_baie as B
+    f, n = [], 0
+    neutre = M.calculer(M.normaliser({}))
+    if neutre["barres"] or neutre["faces"] or any("axe" in p for p in neutre["pieces"]) or C.points(neutre["baie"]) != C.points(M.contour(M.normaliser({}))):
+        f.append(u"une fenêtre sans nouveauté a changé")
+    for nom, b in COURBES:
+        for guide, chassis, retourne in (("", "plane", False), ("", "plane", True), ("arc 6", "plane", False), ("arc 6", "suit", True), ("arc -8", "plane", False)):
+            reg = M.normaliser(_tout(nom, b, guide=guide, chassis=chassis, retourne=retourne))
+            nom_ = u"%s %s %s%s, tout à la fois" % (nom, guide or "droit", chassis, u", retournée" if retourne else u"")
+            try:
+                r = M.calculer(reg)
+            except W.Refus as ex:
+                f.append(u"%s : refusée (%s)" % (nom_, ex))
+                continue
+            n += 1
+            x0, y0, x1, y1 = C.boite(M.contour(reg))
+            X0, Y0, X1, Y1 = C.boite(M.hors_tout(reg))
+            if max(abs(X0 - x0), abs(X1 - x1), abs(Y0 - y0 + reg["allege_vitree"]), abs(Y1 - y1 - reg["imposte"])) > 1e-4:
+                f.append(u"%s : la baie n'est pas agrandie d'autant" % nom_)
+            w = r["fenetre"]
+            aires = [C.aire(p["contour"]) for p in w["pieces"] if p["role"] == "dormant"]
+            if abs(sum(aires) - C.aire(w["contour"])) > 2e-4:
+                f.append(u"%s : fenêtre, imposte et allège se chevauchent ou laissent un vide de %.1f cm2" % (nom_, 1e4 * (sum(aires) - C.aire(w["contour"]))))
+            if [p for p in r["pieces"] if p.get("matiere") == "mat_cadre" and not p.get("axe")]:
+                f.append(u"%s : bois sans fil" % nom_)
+            if not guide and nom != u"contour à creux":          # largeur au nu du mur, de chaque côté
+                for avant in (True, False):
+                    prof = reg["retrait"] if avant else reg["mur"] - reg["retrait"] - W.EP
+                    a = reg["angle_ext"] if avant != retourne else reg["angle_int"]
+                    q = [p[0] for L in r["faces"][avant] for p in L]
+                    if nom in ("rectangle", "large", "cintre", "rond", "ovale", "galet") and abs(max(q) - x1 - prof * math.tan(math.radians(a))) > 2e-3:
+                        f.append(u"%s : embrasure de %.1f mm au lieu de %.1f" % (nom_, 1000 * (max(q) - x1), 1000 * prof * math.tan(math.radians(a))))
+            for p in r["barres"]:
+                if len(set(len(q) for q in p["rives"])) != 1 or len(p["rives"]) != 4:
+                    f.append(u"%s : %s sans correspondance" % (nom_, p["role"]))
+            if not any(p["role"] == "encadrement" and p["exterieur"] for p in r["barres"]) or not any(p["role"] == "encadrement" and not p["exterieur"] for p in r["barres"]):
+                f.append(u"%s : encadrement absent d'un côté" % nom_)
+    for v, mot in (({"imposte": 0.05}, u"imposte"), ({"allege_vitree": 0.05}, u"allège"), (dict(forme="courbe", contour=C.coder(C.orienter(dict(COURBES)[u"contour à creux"])), angle_int=40.0, mur=0.4), u"")):
+        try:
+            M.calculer(M.normaliser(v))
+            f.append(u"accepté à tort : %s" % sorted(v))
+        except W.Refus as ex:
+            if len(u"%s" % ex) < 25 or mot not in u"%s" % ex:
+                f.append(u"refus sans raison claire : %s" % ex)
+    if not any(u"sécurité" in c for c in M.calculer(M.normaliser({"allege_vitree": 0.9, "au_sol": True}))["constats"]):
+        f.append(u"allège vitrée jusqu'au sol : rien sur la chute ni sur le vitrage de sécurité")
+    return f
+
+
 def lancer_rhino():
     """Lance la vérification avec le vrai RhinoCommon, en quatre parts à la fois ; None s'il n'est pas là."""
     if hors_rhino.manque():
@@ -331,6 +392,12 @@ def lancer_rhino():
                       "reglages": {"forme": forme, "l": l, "h": h, "guide": guide, "chassis": chassis, "percement": "normal" if guide else "axe", "mur": 0.25, "retourne": True}})
     for nom, b in COURBES:
         E.append({"nom": nom, "reglages": {"forme": "courbe", "contour": C.coder(C.deplacer(C.orienter(b), 0, 0)), "mur": 0.3}})
+    for nom, b in COURBES:
+        for guide, chassis, retourne in (("", "plane", False), ("arc 6", "plane", True), ("arc -6", "plane", False), ("arc 6", "suit", False)):
+            v = {"encadrement": "ext"} if guide == "arc -6" else {}
+            E.append({"nom": u"%s, mur %s, %s, tout à la fois" % (nom, guide or "droit", chassis), "sens": True, "reglages": _tout(nom, b, guide=guide, chassis=chassis, retourne=retourne, **v)})
+    # trou évasé d'un mur droit : ses dimensions exactes, un tronc de pyramide de chaque côté du châssis
+    E.append({"nom": u"trou évasé", "sens": True, "reglages": dict(AUTOUR, l=1.2, h=1.4, appui_plat=False)})
     R = [{"forme": forme, "taille": M.TAILLES[forme], "mur": 0.25, "rayon": r} for forme in ("rectangle", "goutte", "rond", "cintre") for r in (0, 6, -6)]
     d, L = tempfile.mkdtemp(), []
     for i in range(4):
@@ -363,6 +430,15 @@ def relever(L):
                 f.append(u"%s : %d pièces sur %d, ouvertes : %s" % (q["nom"], len(q["pieces"]), q["attendues"], ouverts))
             if q["trou"] != [True]:
                 f.append(u"%s : volume de la baie ouvert ou absent" % q["nom"])
+            if [p_ for p_ in q["pieces"] if p_["envers"] and p_["role"] in ("paroi", "encadrement")]:
+                f.append(u"%s : parois ou encadrement à l'envers" % q["nom"])
+            if q["axes"] != [True, 0]:
+                f.append(u"%s : pièces de bois sans fil %s" % (q["nom"], q["axes"]))
+            if q["nom"] == u"trou évasé":
+                k = [math.tan(math.radians(a)) * (d_ + M.RECOUVRE) for d_, a in ((0.12, 15.0), (0.35 - 0.12 - W.EP, 30.0))]
+                bon = [-0.6 - max(k), 0.12 - 0.35 - M.RECOUVRE, -0.4 - max(k), 0.6 + max(k), 0.12 + M.RECOUVRE, 1.8 + max(k)]
+                if max(abs(x - y) for x, y in zip(q["boite_trou"], bon)) > 1e-4:
+                    f.append(u"trou évasé : %s au lieu de %s" % (q["boite_trou"], bon))
             if q["cadre"] > 0.15:
                 f.append(u"%s : cadre faux de %.2f mm" % (q["nom"], q["cadre"]))
         for q in r.get("suivi", []):
@@ -381,7 +457,8 @@ def main():
     part = lancer_rhino()                      # tourne pendant le calcul
     p = multiprocessing.Pool(4)
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get()
+    A = p.apply_async(autour)
+    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get() + A.get()
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])

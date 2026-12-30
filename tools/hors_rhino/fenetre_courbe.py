@@ -198,13 +198,13 @@ for e in E["fenetres"]:
         P = G.pieces(reg, axes)
         r = G.calcul(reg)
         s["axes"] = [len(axes) == len(P), sum(1 for q, a in zip(P, axes) if a is None and tuple(q[1]) in [m[2] for m in G.FI.BOIS])]
-        s["volume_trou"] = None
         s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count, "envers": e.get("sens", False) and volume(q[0]) <= 0} for q in P]
         s["attendues"] = len(r["pieces"]) + len(r["bavette"]) + len(r["barres"])
         s["cadre"] = ecart_cadre(reg)
         t = G.trou(reg, 1.0, -0.9)
         s["trou"] = [bool(b.IsValid and b.IsSolid) for b in t]
-        s["volume_trou"] = volume(t[0]) if t else 0.0
+        q = t[0].GetBoundingBox(True) if t else None
+        s["boite_trou"] = [n(v) for v in (q.Min.X, q.Min.Y, q.Min.Z, q.Max.X, q.Max.Y, q.Max.Z)] if t else []
         s["solution"], s["constats"] = r["fenetre"]["solution"], r["fenetre"]["notes"] + r["constats"]
         s["raisons"] = [[q["cle"], q["retenu"], q["raison"]] for q in r["fenetre"]["compartiments"]]
         if e.get("image"):
