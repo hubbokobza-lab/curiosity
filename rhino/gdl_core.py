@@ -88,7 +88,7 @@ SWAP = "__changer_de_type__"  # renvoyé par ask_options quand on demande un aut
 def decimales(k):
     """Décimales d'un champ de longueur dans une unité (k par mètre) : au moins le millimètre. Eto arrondit la valeur à ce qu'il
     affiche ; avec une décimale partout, une marche de 0,165 m devenait 0,2 m dans un dessin en mètres."""
-    return max(1, 3 - int(math.floor(math.log10(k) + 1e-9)))
+    return max(0, 3 - int(math.floor(math.log10(k) + 1e-9)))
 
 
 class OptionsDialog(ef.Dialog[bool]):
