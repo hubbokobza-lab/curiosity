@@ -10,8 +10,8 @@
 Sources (références et libellés à nous : le texte de l'AFNOR n'est pas reproduit) :
 - NF P01-012, édition de novembre 2024 : dépôts d'autorisation depuis le 1er juin 2025, marchés sans autorisation depuis
   le 1er janvier 2026. Articles 5.1.2 à 5.1.4 (hauteur, appuis, dénivelés), 5.2 et 6.2 (escaliers), 6.1 (vides).
-  Précisions prises dans un guide public de fabricant sur cette édition : ce qui compte comme appui (vide de 5 cm au
-  moins au-dessus, 10 cm au moins entre barreaux) et la formule d'une marche proche.
+  Le texte n'a pas été consulté : chaque valeur est recoupée entre plusieurs présentations publiques de cette édition, dont
+  celle du président de la commission de norme. Source et confiance règle par règle : docs/normes-garde-corps.md.
 - Code de la construction et de l'habitation, R134-59 : étages des bâtiments d'habitation.
 - Arrêté du 20/04/2017, art. 7-1 (ERP neufs), arrêté du 24/12/2015, art. 6-1 (habitation, parties communes) : main courante.
 - Code du travail, R4227-10 : rampe ou main courante des escaliers. R4224-5 demande une protection contre les chutes sans
@@ -31,10 +31,12 @@ USAGES = [(HABITATION, "Habitation"), (ERP, "Établissement recevant du public")
 EPAISSEURS = [(0.25, 1.0), (0.30, 0.975), (0.35, 0.95), (0.40, 0.925), (0.45, 0.90), (0.50, 0.85), (None, 0.80)]
 APPUI_BAS, APPUI_HAUT = 0.10, 0.60     # un appui compte entre ces hauteurs (5.1.2)
 VIDE_APPUI = 0.05                      # un vide plus petit au-dessus d'une lisse n'y laisse pas poser le pied
-VIDE_PIED = 0.10                       # entre barreaux : en dessous, le pied ne tient pas sur la lisse basse
-MARCHE_PRES, MARCHE_HAUT = 1.60, 1.0   # une marche plus loin, ou plus haute qu'un mètre, n'entre pas dans la formule (5.1.3)
+VIDE_PIED = 0.10                       # entre barreaux : en dessous, le pied ne passe pas jusqu'à la lisse basse
+MARCHE_PRES, MARCHE_HAUT = 1.60, 1.0   # une marche plus loin, ou plus haute qu'un mètre, n'est pas comptée (5.1.3) ; voir marche_proche
 SPHERE, SPHERE_HAUT, Z_SPHERE = 0.11, 0.18, 0.80       # vides (6.1) : la grande sphère au-dessus de 0,80 m
-JOUR_BAS = 0.05                        # vide horizontal en pied (6.1) : voir bilan
+# Le vide sous la lisse basse est un vide comme un autre : 11 cm (6.1). Les 5 cm « en pied » de la norme sont l'écart en plan avec
+# le nez de dalle, pour une pose en applique : l'outil ne connaît pas la dalle, la note le laisse au dessinateur.
+JOUR_NEZ = 0.05                        # escalier sans limon : de la première lisse aux nez de marche, en travers de la pente (6.2)
 H_ESCALIER = 0.90                      # à la verticale des nez de marche (5.2)
 MC_BAS, MC_HAUT = 0.80, 1.00           # main courante d'escalier, accessibilité
 PENTE_ESCALIER = 0.30                  # au-delà, le tracé est lu comme un escalier (perron de 12 x 40 cm) ; en deçà, comme une
@@ -141,6 +143,14 @@ def appuis(m):
     return out
 
 
+def marche_proche(h, x, y):
+    """Hauteur exigée devant une marche ou une estrade de hauteur x, à la distance y : h + x tant qu'elle est assez près pour
+    qu'on se penche par-dessus depuis son bord, puis 5 cm de moins tous les 5 cm."""
+    if x <= EPS or x > MARCHE_HAUT + EPS or y >= MARCHE_PRES - EPS:
+        return h
+    return max(h, min(h + x, MARCHE_PRES + x - y))
+
+
 def exigence(m):
     """(hauteur exigée au-dessus du sol fini, raison ou "", référence)."""
     if m.tout_escalier:
@@ -152,8 +162,9 @@ def exigence(m):
         x, nom = max(a)
         h, raison, ref = h + x, "car %s sert d'appui" % nom, NF + ", 5.1.2 et 5.1.4"
     x, y = m.marche
-    if EPS < x <= MARCHE_HAUT + EPS and y < MARCHE_PRES - EPS and MARCHE_PRES + x - y > h + EPS:
-        h, raison, ref = MARCHE_PRES + x - y, "à cause de la marche de %s à %s" % (cm(x), metres(y)), NF + ", 5.1.3 et 5.1.4"
+    hm = marche_proche(hauteur_epaisseur(m.epaisseur, m.usage)[0], x, y)
+    if hm > h + EPS:
+        h, raison, ref = hm, "à cause de la marche de %s à %s" % (cm(x), metres(y)), NF + ", 5.1.3 et 5.1.4"
     return h, raison, ref
 
 
@@ -181,10 +192,11 @@ def bilan(m):
         if g >= lim - 1e-4:
             if g > pires.get(lim, (0.0,))[0]:
                 pires[lim] = g, z, b + m.support
-        elif a < EPS and m.support < EPS and g > JOUR_BAS + 1e-4 and not m.tout_escalier:
-            # le résumé dont nous disposons limite à 5 cm le « vide horizontal en pied » sans dire s'il s'agit du jour sous le
-            # garde-corps ou de l'écart en plan avec le bord de la dalle : au-delà, on le fait vérifier
-            reserves.append("jour de %s au pied : 5 cm au plus selon la pose (%s, 6.1)" % (cm(g), NF))
+        elif a < EPS and m.support < EPS and m.escalier:
+            # sources secondaires seulement, et qui ne disent pas toutes l'édition : à vérifier, pas une faute
+            g = (b - a) * math.cos(math.atan(max(m.pentes[0], PENTE_ESCALIER)))
+            if g > JOUR_NEZ + 1e-4:
+                reserves.append("jour de %s au pied : sans limon, 5 cm au plus jusqu'aux nez de marche (%s, 6.2)" % (cm(g), NF))
     for lim in sorted(pires):
         g, a, b = pires[lim]
         fautes.append("vide de %s entre %s et %s, il faut moins de %s (%s, %s)" % (cm(g), metres(a), metres(b), cm(lim), NF, art))
