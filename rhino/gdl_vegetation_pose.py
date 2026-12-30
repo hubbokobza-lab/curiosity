@@ -36,19 +36,20 @@ def _point_a(pts, cumul, s):
 def le_long(pts, entraxe, facteur=None):
     """Sujets le long d'une ligne brisée, tous les « entraxe » mètres (extrémités comprises, écart
     ajusté pour tomber juste). facteur(u, point) -> densité relative (modulation) : l'écart local vaut
-    entraxe / facteur ; sans facteur, écarts égaux."""
+    entraxe / facteur ; sans facteur, écarts égaux.
+    Rend [(x, y, z, u, v, type, bord)], type et bord à None : ils ne servent qu'aux massifs."""
     cumul = [0.0]
     for a, b in zip(pts, pts[1:]):
         cumul.append(cumul[-1] + math.sqrt(sum((b[k] - a[k]) ** 2 for k in range(3))))
     L = cumul[-1]
     if L < 1e-9 or entraxe <= 0:
-        return [tuple(pts[0]) + (0.0, 0.0)]
+        return [tuple(pts[0]) + (0.0, 0.0, None, None)]
     out = []
     if facteur is None:
         n = max(1, int(round(L / entraxe)))
         for i in range(n + 1):
             p = _point_a(pts, cumul, L * i / n)
-            out.append((p[0], p[1], p[2], i / float(n), 0.0))
+            out.append((p[0], p[1], p[2], i / float(n), 0.0, None, None))
         return out
     s = 0.0
     while s <= L + 1e-9 and len(out) < 20000:
