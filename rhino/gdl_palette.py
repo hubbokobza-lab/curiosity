@@ -16,6 +16,7 @@ import gdl_luminaires
 from gdl_catalogue import MEUBLES, DISPOSITIONS, OUTILS as OUTILS_CAT
 
 EMPRISE = u"CURIOSITY-Emprise"  # identifiant des dispositions posées (gdl_disposer.ID)
+PARTERRE = u"CURIOSITY-Parterre"  # gdl_parterre.ID
 DOSSIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "palette")
 CLE = "Curiosity.palette"        # la même dans plugin/Palette.cs
 VALIDE = 20.0                    # secondes : une demande plus ancienne vient d'une commande qui n'a pas abouti
@@ -30,10 +31,10 @@ OUTILS = {
     "cuisine": (u"CUISINE:Complète", (u"CUISINE",)),
     "pieds": (u"PIEDS:fuseau", (u"PIEDS",)),
     "cadres": (None, (u"CADRE",)),
-    "mobilier": (None, (u"MOBILIER", u"DISPOSITION-")),
+    "mobilier": (None, (u"MOBILIER", u"DISPOSITION-", PARTERRE)),
     "luminaires": (None, ()),
     "vegetation": (None, (u"VEGETATION",)),
-    "dispositions": (None, (EMPRISE, u"DISPOSITION-")),    # sans bouton depuis la 0.5.3 : la commande reste, en alias
+    "dispositions": (None, (EMPRISE, u"DISPOSITION-", PARTERRE)),    # sans bouton depuis la 0.5.3 : la commande reste, en alias
 }
 # Bouton d'une famille -> catégories du catalogue qu'il montre : ses objets un à un, puis ses dispositions. Il n'y a pas de
 # bouton « Dispositions » : on cherche une disposition avec ce qu'elle pose (même règle que gdl_catalogue.DISPOSITIONS).
@@ -43,7 +44,8 @@ ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escal
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
 BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
           "corniche": "moulure", "banquette": "banquette", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres",
-          "vegetation": "vegetation", "emprise": "mobilier", "disposition": "mobilier", "mobilier": "mobilier"}
+          "vegetation": "vegetation", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
+          "mobilier": "mobilier"}
 
 
 def bouton_macro(outil, reglages=None):
@@ -141,7 +143,7 @@ def reduites(dem, entrees):
     """Entrées du sélecteur à montrer pour cette demande."""
     cle = dem.get("outil")
     if cle == "dispositions":                         # ancienne commande : toutes les dispositions, d'où qu'elles soient
-        return [e for e in entrees if _u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:"))]
+        return [e for e in entrees if _u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:", u"PARTERRE:"))]
     cats = FAMILLES.get(cle)
     return [e for e in entrees if _u(e["categorie"]) in cats] if cats else entrees
 
@@ -149,7 +151,7 @@ def reduites(dem, entrees):
 def famille_du_choix(choix):
     """Bouton de famille d'un choix du sélecteur, ou None."""
     p, _s, v = _u(choix).partition(u":")
-    if p in (u"EMPRISE", u"DISPOSITION"):
+    if p in (u"EMPRISE", u"DISPOSITION", u"PARTERRE"):
         c = DISPOSITIONS.get(str(v))
     elif gdl_luminaires.est_luminaire(_u(choix)):
         c = gdl_luminaires.CATEGORIE

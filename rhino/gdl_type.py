@@ -22,7 +22,7 @@ import json
 # identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
 OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
-    "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
@@ -196,7 +196,7 @@ class Changeur(object):
             return _mod("gdl_cadre").rectangle(g, doc)[0].Origin
         if self.outil in ("MOULURE", "CORNICHE"):
             o = _mod("gdl_corniches").decrire(g, k)[0]["travees"][0]["pts"][0]
-        elif self.outil in ("BANQUETTE", "EMPRISE"):
+        elif self.outil in ("BANQUETTE", "EMPRISE", "PARTERRE"):
             o = v.get("origine")
         elif self.outil == "VEGETATION":
             V = _mod("gdl_vegetation")
@@ -237,7 +237,7 @@ class Changeur(object):
                 return u"la courbe d'origine n'existe plus"
         if meme and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
-        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", MUR) \
+        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", MUR) \
             or variante in ("courbe", "tremie")
         if self.nature == POINT:
             if o == "CADRE" or self.outil == "CADRE":
@@ -272,6 +272,8 @@ class Changeur(object):
                 return u"se pose sur l'objet entier, pas sur une de ses faces"
             s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
             return None if s else u" ; ".join(refus) or u"rien à planter"
+        if o == "PARTERRE":
+            return u"demande aussi une ligne de scène"
         if o == "EMPRISE":
             D = _mod("gdl_disposer")
             return D.refus(doc, oid, self.face, D.PRESETS[variante]["mode"])

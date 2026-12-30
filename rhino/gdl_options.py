@@ -31,6 +31,7 @@ STYLES = {"beton": (ed.Color.FromArgb(208, 206, 201), ENCRE, 1.0), "metal": (ed.
           "dessus": (ed.Color.FromArgb(236, 229, 211), ENCRE, 1.0), "brique": (ed.Color.FromArgb(196, 122, 95), ENCRE, 1.0),
           "bois": (ed.Color.FromArgb(205, 172, 126), ENCRE, 1.0), "sol": (None, ENCRE, 1.6), "fil": (None, ENCRE, 1.0),
           "emprise": (ed.Color.FromArgb(255, 255, 255), ENCRE, 1.6), "trou": (ed.Color.FromArgb(228, 226, 222), GRIS, 1.0),
+          "allee": (ed.Color.FromArgb(238, 243, 247), ed.Color.FromArgb(205, 214, 222), 0.6), "scene": (None, ENCRE, 3.0),
           "el0": (ed.Color.FromArgb(222, 205, 172), GRIS, 0.8), "el1": (ed.Color.FromArgb(176, 202, 178), GRIS, 0.8),
           "el2": (ed.Color.FromArgb(214, 178, 158), GRIS, 0.8), "el3": (ed.Color.FromArgb(178, 192, 208), GRIS, 0.8),
           "el4": (ed.Color.FromArgb(206, 188, 208), GRIS, 0.8)}

@@ -15,7 +15,7 @@ import gdl_type as T
 from importlib import import_module as mod
 
 MODULES = {"GARDE-CORPS": "gdl_garde_corps", "MOULURE": "gdl_moulure", "BANQUETTE": "gdl_banquette", "PIEDS": "gdl_pieds",
-           "CADRE": "gdl_cadre", "EMPRISE": "gdl_disposer", "VEGETATION": "gdl_vegetation"}
+           "CADRE": "gdl_cadre", "EMPRISE": "gdl_disposer", "PARTERRE": "gdl_parterre", "VEGETATION": "gdl_vegetation"}
 
 
 def fiche(choix):
@@ -175,6 +175,10 @@ for points, ferme, permis in ((SOL, True, lambda v: v != "appliques"), (MUR_, Tr
     for v, _l in GD.VARIANTES:
         controle(ferme and v != "luminaires_ligne" or (c.refus("EMPRISE:" + v) is None) == (v == "luminaires_ligne" and not ferme),
                  "disposition %s, courbe effacée" % v)
+    c.outil, c.nature, c.entree, c._vus = "PARTERRE", T.COURBE, type("O", (), {"Id": "a", "Geometry": Courbe()})(), {}
+    controle(c.refus("PARTERRE:parterre") is None and (c.refus("EMPRISE:tables") is None) == ferme, "parterre changé en tables et chaises")
+    c.outil = "EMPRISE"
+    controle(c.refus("PARTERRE:parterre"), "un parterre sans ligne de scène")
 GD.lire_emprise = vrai
 
 # -- luminaires : le type d'un objet posé suit son format ; changé en un autre usage de la même pièce, il en prend le format

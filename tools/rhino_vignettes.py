@@ -110,6 +110,8 @@ def scene(choix):
         return "cadre:" + var, pt(0, 0, 1.5), {"direction": -90}, MUR, False
     if outil == "DISPOSITION":           # se font aussi sans Rhino : tools/vignettes_mobilier.py
         return "disposition:" + var, pt(0, 0), {}, REGARD, False
+    if outil == "PARTERRE":              # de même
+        return "parterre", (rectangle(9.0, 9.0), ligne((2.5, 0.6), (4.5, 1.0), (6.5, 0.6))), {}, REGARD, False
     if outil == "EMPRISE":
         if var == "cadres":                  # un mur, vu presque de face
             return "emprise:" + var, ligne((0, 0, 0.9), (1.9, 0, 0.9), (1.9, 0, 2.1), (0, 0, 2.1), (0, 0, 0.9)), {}, MUR, True
@@ -365,7 +367,7 @@ def importer_familles():
     fams = {}
     esc = importlib.import_module("escalier").SPEC
     fams["Escaliers"] = {"Escalier": [(l, "MAIN:GDL_Escalier|%s" % v if v else "MAIN:GDL_Escalier", None) for l, v in esc["variantes"]]}
-    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
+    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
             "gdl_vegetation", "gdl_mur_rideau", "gdl_menuiserie", "gdl_mobilier_pieces")
     for n in noms:
         for c, f in importlib.import_module(n).familles().items():

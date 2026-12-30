@@ -149,6 +149,18 @@ def scene_mobilier(t):
     return out
 
 
+def scene_parterre():
+    """Un petit parterre devant une scène bombée, placé par le calcul du vrai outil : (chaises, ligne de scène)."""
+    import parterre_plan as PP
+    import gdl_mobilier_pieces as mp
+    ligne = [(6.0 * math.sin(math.radians(a)), -8.4 + 6.0 * math.cos(math.radians(a))) for a in range(-22, 23, 2)]
+    cle, _m, (A, B, Z), reg = mp.a_la_place("Chaise empilable")
+    pl = PP.calculer([(-2.9, -4), (2.9, -4), (2.9, 2.0), (-2.9, 2.0)], [], ligne,
+                     {"forme": "arc", "recul": 0.9, "largeur": A, "profondeur": B, "entraxe": A + 0.05, "entre_rangs": 0.95, "centrale": 0.9,
+                      "laterales": "aucune", "fond": 0.0, "pmr_nombre": "choisi", "nb_pmr": 0})
+    return [(cle, dict(reg, A=A, B=B, ZZYZX=Z), s["x"], s["y"], 0.0, s["rotation"]) for s in pl["sieges"]], [(x, y, 0.012) for x, y in ligne]
+
+
 def scene(cle):
     """Une disposition de luminaires : ([(pièce, réglages, x, y, z, rotation)], [ligne bleue], [pan de mur (4 coins)], regard).
     Places calculées par gdl_emprise, le calcul du vrai outil, sur une géométrie d'exemple."""
@@ -159,6 +171,9 @@ def scene(cle):
     import gdl_dispositions as GD
     if cle.startswith("DISPOSITION:"):
         return scene_mobilier(cle.partition(":")[2]), [], [], cat.REGARD
+    if cle.startswith("PARTERRE:"):
+        places, ligne = scene_parterre()
+        return places, ligne, [], cat.REGARD
     if cle == "luminaires_ligne":
         pts = [(0.9 * x, 0.55 * math.sin(x * 1.25), 0.0) for x in [i * 0.1 for i in range(36)]]
         ps = E.ligne(pts, lambda r, i: (0, 0.45, 0.45), 0.72, 0.05, 0.15)
@@ -245,7 +260,7 @@ def preparer(demandes, sortie):
                                       "reflet": mt.REFLET.get(rgb), "image": os.path.join(mt.IMAGES, im) if im else None}
             ms.append({"v": [place(tuple(p)) for p in m.Vertices.l], "f": m.Faces.l, "n": [normale(tuple(q)) for q in m.Normals.l],
                        "t": [(q.X, q.Y) for q in m.TextureCoordinates.l], "m": k})
-        lot["pieces"].append({"cle": cle, "maillages": ms, "sortie": chemin, "regard": regard, "sol": not sc_ or cle.startswith("DISPOSITION:")})
+        lot["pieces"].append({"cle": cle, "maillages": ms, "sortie": chemin, "regard": regard, "sol": not sc_ or cle.startswith(("DISPOSITION:", "PARTERRE:"))})
     return lot
 
 
@@ -308,10 +323,11 @@ def main():
     toutes.update((c, "EMPRISE:" + c) for c in ("luminaires_ligne", "luminaires_grappe", "appliques"))
     import gdl_dispositions as GD
     toutes.update((GD.PREFIX + t, GD.PREFIX + t) for t, _n in GD.VARIANTES)      # « DISPOSITION:table_rect »
+    toutes["PARTERRE:parterre"] = "PARTERRE:parterre"
     chemin = lambda c: os.path.join(sortie or cat.VIGNETTES, cat.fichier(toutes[c]) + ".jpg")
     dem = []
     for n, a in enumerate(arg):              # « clé » ou « clé:réglage=valeur,… » : une seule ouverture de Blender pour tout
-        c, _s, r = a.partition(":") if not a.startswith("DISPOSITION:") else (a, "", "")
+        c, _s, r = a.partition(":") if not a.startswith(("DISPOSITION:", "PARTERRE:")) else (a, "", "")
         fiche = mp.PIECES.get(c) or {}
         q = dict(reg)
         for k, v in (z.split("=") for z in r.split(",") if z):

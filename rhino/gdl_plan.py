@@ -4,6 +4,7 @@
 Un plan est un dictionnaire, en mètres : {"bords": [contour], "trous": [contour], "elements": [(points, rang)],
 "cotes": [(réglage, lettre, (x1, y1), (x2, y2))]}. Il est tiré de ce que l'outil vient de poser, pas d'un second calcul.
 Une cote mesure le réglage lui-même, posée là où il agit : écart entre deux voisins, marge au bord le plus proche…
+Le parterre y ajoute "zones" (allées), "lignes" (scène) et, à chaque élément, la partie à colorer.
 dessiner() en fait les primitives de gdl_habillage."""
 from __future__ import division, print_function, absolute_import
 import math
@@ -27,20 +28,22 @@ def dessiner(plan, W, Ht):
     """Primitives du plan, à l'échelle, le nord en haut."""
     if not plan or not (plan["elements"] or plan["bords"]):
         return []
-    tout = [p for b in plan["bords"] for p in b] or [p for q, _i in plan["elements"] for p in q]
+    tout = [p for b in plan["bords"] for p in b] or [p for e in plan["elements"] for p in e[0]]
     if plan["bords"]:            # couronnes qui débordent du contour
         pas = max(1, len(plan["elements"]) // 400)
-        tout = tout + [p for q, _i in plan["elements"][::pas] for p in q]
+        tout = tout + [p for e in plan["elements"][::pas] for p in e[0]] + [p for q, _p in plan.get("lignes", ()) for p in q]
     x0, x1 = min(p[0] for p in tout), max(p[0] for p in tout)
     y0, y1 = min(p[1] for p in tout), max(p[1] for p in tout)
     k = min((W - 2 * MARGE) / max(x1 - x0, 1e-6), (Ht - 2 * MARGE) / max(y1 - y0, 1e-6))
     ox, oy = W / 2.0 - k * (x0 + x1) / 2.0, Ht / 2.0 + k * (y0 + y1) / 2.0
     P = lambda p: (ox + k * p[0], oy - k * p[1])
     out = [("f" if plan.get("ferme", True) else "l", [P(p) for p in b], "emprise", "emprise") for b in plan["bords"]]
+    out += [("f", [P(p) for p in q], "allee", partie) for q, partie in plan.get("zones", ())]
     out += [("f", [P(p) for p in b], "trou", None) for b in plan.get("trous", ())]
     n = max(1, len(plan["elements"]) // TROP)
-    for q, i in plan["elements"][::n]:
-        out.append(("f", [P(p) for p in q], TEINTES[i % len(TEINTES)], None))
+    for e in plan["elements"][::n]:              # (points, rang), et la partie à colorer s'il y en a une
+        out.append(("f", [P(p) for p in e[0]], TEINTES[e[1] % len(TEINTES)], e[2] if len(e) > 2 else None))
+    out += [("l", [P(p) for p in q], "scene", partie) for q, partie in plan.get("lignes", ())]
     lettres = []
     for nom, lettre, a, b in plan["cotes"]:
         (ax, ay), (bx, by) = P(a), P(b)

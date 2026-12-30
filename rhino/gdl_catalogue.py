@@ -43,12 +43,14 @@ DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "lum
                 # posées en un point (gdl_dispositions)
                 "table_rect": u"Tables et bureaux", "table_ronde": u"Tables et bureaux", "chaises": u"Chaises et tabourets",
                 "sieges": u"Chaises et tabourets", "canape": u"Canapés", "lit": u"Lits et chevets", "poste": u"Tables et bureaux",
-                "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux"}
+                "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux",
+                "parterre": u"Chaises et tabourets"}
 
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
 
+SALLE = u"dans une salle, face à une ligne de scène"
 PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
 # disposition qui se pose autrement que dans une emprise
 POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
@@ -67,6 +69,7 @@ OUTILS = {
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
     "DISPOSITION": (None, POINT, u"Un ensemble dont chaque pièce se choisit et se règle."),
+    "PARTERRE": (None, SALLE, u"Remplit la salle de rangs tournés vers la scène, avec allées et places PMR, et compte les places."),
     "VEGETATION": (u"Végétation", PLANTER, u"Plante générée, toutes un peu différentes."),
 }
 # choix -> (nom, phrase) quand la variante déclarée est trop longue ou ne dit pas assez
@@ -180,7 +183,7 @@ def entrees(fams, pieces=None, extra=None):
                     e["section"] = u""
                     if prefixe == u"VEGETATION":
                         e["section"] = _u(fam)
-                    elif prefixe == u"DISPOSITION":
+                    elif prefixe in (u"DISPOSITION", u"PARTERRE"):
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
                     elif prefixe == u"EMPRISE":
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES

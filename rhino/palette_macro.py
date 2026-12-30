@@ -53,6 +53,10 @@ def entrees(outil, variante, reglages):
         mode = reglages.get("mode") or gdl_disposer.PRESETS.get(variante, {}).get("mode")
         r = gdl_disposer.designer(sc.doc, gdl_disposer.INVITES.get(mode, gdl_disposer.INVITES[None]))
         return [] if r is None else [(r[0], {} if r[1] is None else {"face": r[1]})]
+    if outil == "parterre":
+        import gdl_parterre
+        r = gdl_parterre.designer(sc.doc)
+        return [] if r is None else [((r[0][0], r[1]), dict({"poteaux": r[2]}, **({} if r[0][1] is None else {"face": r[0][1]})))]
     if outil == "vegetation":
         r = _objets("Points, courbes ou surfaces à planter", COURBE | SURFACE | POINT, True)
         return [(r, {})] if r else []

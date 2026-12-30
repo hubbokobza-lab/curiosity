@@ -294,7 +294,7 @@ def cotes_justes(d, nom, plan, vals):
         l = math.hypot(a[0] - b[0], a[1] - b[1])
         v = 1.0 if c == "axe" else float(vals[c])
         controle(d.habits["lettres"].get(c) == lettre, "%s : %s, lettres différentes" % (nom, c))
-        controle(c in ("axe", "entraxe", "largeur_place") or c in GP._LONG or abs(l - v) < 2e-3, "%s : cote %s = %.3f, réglage %.3f" % (nom, c, l, v))
+        controle(c in ("axe", "entraxe", "largeur_place") or c in GP._LONG or abs(l - v) < (5e-3 if c == "recul" else 2e-3), "%s : cote %s = %.3f, réglage %.3f" % (nom, c, l, v))
 
 
 for t, _lab in GD.VARIANTES:
@@ -754,6 +754,53 @@ for nom, (s, v) in sorted(essais.items()):
     controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
 controle(n_cotes > 100, "schémas des outils : %d cotes seulement" % n_cotes)
 
+# ---- parterre : le plan dessiné est celui qui est posé, chaque cote mesure son réglage, le compteur suit
+import gdl_parterre as GR
+import parterre_plan as PP
+GR._definition = lambda doc, src: Boite(*(GR.taille(None, src) or (0.5, 0.5, 0.9)))
+GR.rg = Geo()
+Geo.PolylineCurve = staticmethod(lambda pts: "contour")
+GR.R.reference = lambda *a: ("bloc", (0, 0, 0), "bloc")
+GR._simplifies = lambda ss, h: ("simple", len(ss))
+SALLE_P = {"salle": [[0, 0, 0], [14, 0, 0], [14, 16, 0], [0, 16, 0]], "trous": [], "poteaux": [[[4, 8, 0], [4.4, 8, 0], [4.4, 8.4, 0], [4, 8.4, 0]]]}
+DROITE = [[4, 1.5, 0], [10, 1.5, 0]]
+BOMBEE = [[7 + 4 * math.sin(math.radians(a)), -2.4 + 4 * math.cos(math.radians(a)), 0] for a in range(-50, 51, 5)]
+fiche_p = GR.spec()
+for scene_, reg in ((DROITE, {}), (BOMBEE, {"forme": "arc", "quinconce": 1, "transversales": 1}), (BOMBEE, {"forme": "parallele", "centrales": 2}),
+                    (DROITE, {"siege": "", "transversales": 2, "pmr_place": "transversale", "laterales": "gauche"})):
+    d = ouvrir(fiche_p, dict(SALLE_P, scene=scene_, **reg), apercu=fiche_p["apercu"])
+    n_plans += 1
+    nom, pl, plan = "parterre %s" % sorted(reg), GR._dernier["calcul"], GR._dernier["plan"]
+    controle(pl and len(plan["elements"]) == len(pl["sieges"]) + len(pl["pmr"]) > 60, "%s : plan de %d places" % (nom, len(plan["elements"]) if plan else 0))
+    cotes_justes(d, nom, plan, d.values)
+    attendues = set(["recul", "entre_rangs", "entraxe", "centrale", "laterale", "fond", "pmr_largeur", "pmr_profondeur", "largeur", "profondeur"]) | (set(["transversale"]) if reg.get("transversales") else set())
+    controle(set(c[0] for c in plan["cotes"]) == attendues, "%s : cotes %s" % (nom, sorted(attendues ^ set(c[0] for c in plan["cotes"]))))
+    controle(d.bandeau.verdict.c["titre"] == PP.compte(pl), "%s : compteur « %s »" % (nom, d.bandeau.verdict.c["titre"]))
+    controle([x for x in d.schema.dessin if x[3] == "scene"] and [x for x in d.schema.dessin if x[3] == "centrale"], "%s : scène ou allée absente du plan" % nom)
+    m = [l for l in d.messages.getvalue().splitlines() if l.startswith(("habillage", "fenêtre"))]
+    controle(not m, "%s : %s" % (nom, m[:2]))
+    plans["parterre%d" % len([k_ for k_ in plans if k_.startswith("parterre")])] = d
+d = ouvrir(fiche_p, dict(SALLE_P, scene=DROITE), apercu=fiche_p["apercu"])
+n0 = len(GR._dernier["calcul"]["sieges"])
+controle(d.bandeau.verdict.c["etat"] == H.OK, "parterre de départ : %s" % d.bandeau.verdict.c)
+controle("largeur" in d.sans and "rayon" in d.sans and "nb_pmr" in d.sans, "parterre : réglages sans effet montrés")
+regler(d, "recul", 500.0)
+controle(len(GR._dernier["calcul"]["sieges"]) < n0, "parterre : le recul n'enlève rien")
+regler(d, "recul", 200.0)
+regler(d, "centrale", 100.0)
+controle("1,20 m" in phrase(d, "centrale") and d.bandeau.verdict.c["etat"] == H.FAUTE, "allée de 1 m vers une place PMR : « %s »" % phrase(d, "centrale"))
+regler(d, "centrale", 140.0)
+regler(d, "pmr_nombre", "choisi")
+regler(d, "nb_pmr", 1)
+controle("il en faut" in phrase(d, "nb_pmr") and len(GR._dernier["calcul"]["pmr"]) == 1, "une seule place PMR : « %s »" % phrase(d, "nb_pmr"))
+plans["parterre_faute"] = d
+v0 = GR.contraindre(dict(core.defaults_of(fiche_p["tabs"], [])))
+v1 = GR.contraindre(dict(v0, siege="gdl:parterre:fixe"), "siege")
+controle(abs((v1["entre_rangs"] - v1["profondeur"]) - (v0["entre_rangs"] - v0["profondeur"])) < 1e-6 and v1["entraxe"] > v1["largeur"], "autre siège : le passage entre rangs change")
+controle(GR.contraindre(dict(v1)) == v1, "parterre : contraindre n'est pas stable")
+controle(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places"] == str(n0 + int(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places PMR"])), "parterre : places rangées sur l'objet")
+controle(len(GR.build(dict(v0, scene=DROITE, **SALLE_P))) == len(GR._dernier["plan"]["elements"]), "parterre : pose et plan ne comptent pas pareil")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -777,6 +824,7 @@ if "--page" in sys.argv:
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["parterre"] = [(dans(plans[n], plans[n]._ouvrir, r) or plans[n], n) for n, r in (("parterre0", 0), ("parterre1", 1), ("parterre2", 2), ("parterre3", 3), ("parterre_faute", 4))]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
     P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 3), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]

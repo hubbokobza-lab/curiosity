@@ -114,9 +114,9 @@ def outils(G):
     verifier(P.choix_direct({"outil": "pieds"}, None, {"pieds": "PIEDS:disparu"}, lambda: liste) == P.OUTILS["pieds"][0], "type retiré du catalogue encore posé")
     # chaque famille montre ses objets et ses dispositions ; aucune entrée dans deux familles, aucune disposition sans famille
     montre = dict((b, set(P._u(e["choix"]) for e in P.reduites({"outil": b}, liste))) for b in P.FAMILLES)
-    pose = set(P._u(e["choix"]) for e in liste if P._u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:")))
+    pose = set(P._u(e["choix"]) for e in liste if P._u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:", u"PARTERRE:")))
     attendu = {"cadres": (u"CADRE:Baguette chêne", u"EMPRISE:cadres"), "vegetation": (u"VEGETATION:pelouse", u"EMPRISE:vegetation"),
-               "mobilier": (u"MOBILIER2:chaise_coque", u"EMPRISE:tables", u"EMPRISE:salons", u"EMPRISE:contour", u"EMPRISE:vitrines", u"DISPOSITION:table_rect", u"DISPOSITION:lit"),
+               "mobilier": (u"MOBILIER2:chaise_coque", u"EMPRISE:tables", u"EMPRISE:salons", u"EMPRISE:contour", u"EMPRISE:vitrines", u"DISPOSITION:table_rect", u"DISPOSITION:lit", u"PARTERRE:parterre"),
                "luminaires": (u"MOBILIER2:rivage_22", u"MOBILIER2:lanterne_papier|plafonnier", u"EMPRISE:luminaires",
                               u"EMPRISE:luminaires_ligne", u"EMPRISE:luminaires_grappe", u"EMPRISE:appliques")}
     verifier(set(attendu) == set(montre), "familles de la palette : %s" % sorted(montre))
