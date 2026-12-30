@@ -230,14 +230,39 @@ for nom in ("onde U", "onde UV"):
     n = nm + 1
 
 out, an = poser("onde U", forme=MR.FORME_TRIANGLES)
-controle(compte(out)["panneau", "bloc"] == 2 * n and max(d for _q, d, _r in an) < 1e-6, "onde U, facettes : une par maille, toutes planes")
+controle(compte(out)["panneau", "bloc"] == 2 * n and max(d for _q, d, _r, _s in an) < 1e-6, "onde U, facettes : une par maille, toutes planes")
 out, an = poser("onde UV", forme=MR.FORME_PLANS)
-pire = max(d for _q, d, _r in an)
+pire = max(d for _q, d, _r, _s in an)
 controle(compte(out)["panneau", "bloc"] == len(an) and pire > 0.5, "onde UV, facettes planes : une par maille, écart %.1f mm" % (pire * 10))
-devs = [d for _q, d, _r in an]
+devs = [d for _q, d, _r, _s in an]
 t = MR._phrase_ecart(devs, 0.5, 100.0, MR.FORME_PLANS)
 controle("triangul" in t and "%.1f mm" % (pire * 10) in t, "la mesure propose la triangulation : %s" % t)
 gauches = sum(1 for d in devs if d > 0.5)
+# surface très gauche (selle de 2 m sur 6 x 3 m), une seule facette par maille : le panneau passe au milieu de ses quatre coins, et
+# l'écart annoncé est bien celui de ce qui est posé. Avant, il partait du premier coin et sortait de plus du double.
+SURF["selle"] = Surface(lambda x, z: 2.0 * (x / 6.0) * (z / 3.0) + 0.8 * math.sin(math.pi * x / 6) * math.sin(math.pi * z / 3))
+for mode, quoi in ((MR.MODE_FACETTE, {}), (MR.MODE_FACETTE, {"decalage": 2}), (MR.MODE_SUIVRE, {}), (MR.MODE_SUIVRE, {"panneau_src": "bloc:Cassette"})):
+    out, an = poser("selle", mode=mode, forme=MR.FORME_PLANS, largeurs="200", **quoi)
+    coins = dict((r, (Q, d, s)) for Q, d, r, s in an)
+    ratio, dehors, annonce = 0.0, 0.0, max(s for _q, _d, _r, s in an)
+    for _cat, nom, _v, xf, cle, _m, _e in out:
+        if not cle.startswith("panneau"):
+            continue
+        Q, d, sortie = coins[cle]
+        z = Vector3d.CrossProduct(xf.plan.x, xf.plan.y)
+        z.Unitize()
+        e = [abs((q - xf.plan.o) * z) for q in Q]
+        ratio = max(ratio, max(e) / d)
+        i, j = [int(q) for q in cle.split("|")[1:]]
+        c = Point3d(*[sum(getattr(q, a) for q in Q) / 4.0 for a in "XYZ"])
+        dehors = max(dehors, max(e), abs((SURF["selle"].PointAt(c.X / 600.0, c.Z / 300.0) - xf.plan.o) * z))
+    controle(len(coins) >= 6 and ratio < 1.001 and dehors <= annonce * 1.001, "selle, une facette par maille %s : coins à %.0f mm au plus, "
+             "surface à %.0f mm, annoncé %.0f mm" % (quoi, 10 * max(d for _q, d, _r, _s in an), 10 * dehors, 10 * annonce))
+sel = dict(core.defaults_of(sp["tabs"], []), largeurs="200", hauteurs="150", mode=MR.MODE_FACETTE, forme=MR.FORME_PLANS)
+annonce = max(s for _q, _d, _r, s in poser("selle", mode=MR.MODE_FACETTE, forme=MR.FORME_PLANS, largeurs="200")[1])
+t = MR._apercu(SURF["selle"], 100.0).constat(sel)
+controle("jusqu'à %.0f mm" % (annonce * 10) in t, "la fenêtre annonce le même chiffre : %s" % t)
+
 out, an = poser("onde UV", forme=MR.FORME_TRIANGLES)
 controle(compte(out)["panneau", "bloc"] == len(devs) + gauches, "onde UV, triangulées si besoin : %d mailles gauches sur %d coupées en deux" % (gauches, len(devs)))
 
@@ -250,12 +275,39 @@ for _cat, nom, _v, xf, cle, _m, _e in out:
     if cle.startswith("panneau"):
         i, j = [int(q) for q in cle.split("|")[1:]]
         z = Vector3d.CrossProduct(xf.plan.x, xf.plan.y)
-        N = SURF["onde UV"].NormalAt((i + 0.5) / n, (j + 0.5) / 2)
-        ecart = max(ecart, math.degrees(math.acos(min(1.0, z * N / z.Length))))
-controle(ecart < 5.0, "blocs de panneau : tournés selon la normale de leur maille, à %.1f degrés près" % ecart)
+        a, b, c_, d = [SURF["onde UV"].PointAt((i + p) / float(n), (j + q) / 2.0) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        N = Vector3d.CrossProduct(c_ - a, d - b)
+        ecart = max(ecart, math.degrees(math.acos(min(1.0, z * N / z.Length / N.Length))))
+controle(ecart < 5.0, "blocs de panneau : tournés selon le plan moyen de leur maille, à %.1f degrés près" % ecart)
 
 c = compte(poser("onde UV", panneau_gdl=u"gdl:Panneau Boîte MR 27", bord="gdl:Autre cadre 27")[0])
 controle(c["panneau", "déformé"] == len(devs) and ("bord", "volume") not in c, "autres composants : déformés sur la surface %s" % c)
+# éléments retirés (« Aucun »)
+import gdl_repartition as R
+for surface, genre in (("plan", "bloc"), ("onde UV", "volume")):
+    tout = compte(poser(surface)[0])
+    for reglage, role in (("montant_src", "montant"), ("traverse_src", "traverse"), ("panneau_src", "panneau"), ("bord", "bord")):
+        out, _an = poser(surface, **{reglage: "" if reglage == "bord" else R.SANS})
+        c = compte(out)
+        autres = set(r for r, _g in tout if r != role)
+        controle(set(r for r, _g in c) == autres and c["panneau", genre] == tout["panneau", genre] if role != "panneau" else
+                 set(r for r, _g in c) == autres, "%s, sans %s : le reste est posé %s" % (surface, role, c))
+out, _an = poser("onde UV", montant_src=R.SANS)
+controle(compte(out)["traverse", "volume"] == 1, "sans montant : la traverse est d'un seul tenant")
+
+
+def largeurs(role, cle, **reglages):
+    return sorted(set(round(v[cle], 3) for _c, _n, v, _x, r, _m, _e in poser("plan", **reglages)[0] if r.startswith(role)))
+
+
+controle(largeurs("traverse", "ZZYZX") == [1.14] and largeurs("traverse", "ZZYZX", montant_src=R.SANS)[-1] == 1.2,
+         "plan, sans montant : traverses bout à bout, plus de vide à la place du montant %s" % largeurs("traverse", "ZZYZX", montant_src=R.SANS))
+controle(largeurs("panneau", "A") == [1.17] and largeurs("panneau", "A", montant_src=R.SANS) == [1.18, 1.19],
+         "plan, sans montant : panneaux joints à 1 cm %s" % largeurs("panneau", "A", montant_src=R.SANS))
+controle(largeurs("panneau", "B", montant_src=R.SANS) == largeurs("panneau", "B"), "sans montant : hauteur des panneaux inchangée")
+controle(all(MR._apercu(SURF["plan"], 100.0).constat(dict(core.defaults_of(sp["tabs"], []), panneau_src=x)).startswith(t)
+             for x, t in ((R.SANS, "Aucun panneau"), ("", "Surface plane"))), "constat : panneaux retirés")
+
 c = compte(poser("onde UV", porte="gdl:Porte MR 27")[0])
 controle(c["porte", "bloc"] == 1 and c["panneau", "volume"] == len(devs) - 1, "porte : plane dans sa maille")
 c = compte(poser("onde U", decalage=2)[0])

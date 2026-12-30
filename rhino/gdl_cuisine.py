@@ -1124,9 +1124,7 @@ def regenerer(doc, cuisine_id, values, cle_a_selectionner=None):
         defs.add(o.InstanceDefinition.Index)
         doc.Objects.Delete(o, True)
     for i in defs:
-        d = doc.InstanceDefinitions[i]
-        if d is not None and not d.IsDeleted and len(d.GetReferences(1)) == 0:
-            doc.InstanceDefinitions.Delete(i, True, True)
+        core.effacer_bloc(doc, doc.InstanceDefinitions[i])
     ids = poser_pieces(doc, values, origine, cuisine_id, courbe, calque)
     doc.Views.Redraw()
     return ids.get(cle_a_selectionner) if cle_a_selectionner else None

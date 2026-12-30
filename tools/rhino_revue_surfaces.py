@@ -178,6 +178,9 @@ def murs():
             w(u"      " + constat)
             capturer("mur-" + nom, ids)
             MR.supprimer(doc, mid)
+            if reglages.get("panneau_src", "").startswith("bloc:"):      # plus posé nulle part : il doit rester dans le fichier
+                verifier(doc.InstanceDefinitions.Find(reglages["panneau_src"][5:]) is not None,
+                         u"%s : le bloc du dessin est gardé quand le mur est retiré" % nom)
             doc.Objects.Delete(oid, True)
         except Exception:
             verifier(False, nom + u"\n" + traceback.format_exc())

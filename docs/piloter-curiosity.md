@@ -73,7 +73,8 @@ print(curiosity.lire(ids[0])["reglages"]["A"])
 
 # Garde-corps : une courbe
 ids = curiosity.poser("garde-corps:Barreaux", ligne((0, 5), (4, 5), (4, 8)), hauteur=1.1)
-ids = curiosity.modifier(ids[0], espacement=0.12)
+ids = curiosity.modifier(ids[0], espacement=0.12)          # un chiffre donné l'emporte sur celui calculé d'après la norme
+ids = curiosity.modifier(ids[0], poteau_src="aucun")       # retirer un élément ; de même barreau_src, panneau_src, main_courante_src, lisse_src
 # sur un arc ou une courbe libre : panneaux et blocs cintrés (sur_courbe="suivre", par défaut) ou droits ("facettes")
 arc = rg.ArcCurve(rg.Arc(pt(8, 5), pt(10, 7), pt(12, 5)))
 ids = curiosity.poser("garde-corps:Panneaux", arc, sur_courbe="suivre")

@@ -443,14 +443,9 @@ class Changeur(object):
             objets = C.pieces_de(doc, self.obj.Attributes.GetUserString(C.T_CUISINE)) or objets
         defs = set()
         for x in objets:
-            defs.add(x.InstanceDefinition.Index)
+            defs.add((x.InstanceDefinition.Index, x.Attributes.GetUserString(_mod("gdl_core").USER_ID)))
             doc.Objects.Delete(x, True)
-        for i in defs:
-            try:
-                d = doc.InstanceDefinitions[i]
-                if d is not None and not d.IsDeleted and not d.InUse(0):
-                    doc.InstanceDefinitions.Delete(i, True, True)
-            except Exception:
-                pass
+        for i, ident in defs:
+            _mod("gdl_core").effacer_bloc(doc, doc.InstanceDefinitions[i], ident)
         if self.outil == "VEGETATION":
             _mod("gdl_vegetation").purger(doc)
