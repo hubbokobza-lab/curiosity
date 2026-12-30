@@ -12,14 +12,17 @@ import io
 import json
 import os
 import unicodedata
+import gdl_luminaires
+from gdl_catalogue import MEUBLES, DISPOSITIONS, OUTILS as OUTILS_CAT
 
+EMPRISE = u"CURIOSITY-Emprise"  # identifiant des dispositions posées (gdl_disposer.ID)
+PARTERRE = u"CURIOSITY-Parterre"  # gdl_parterre.ID
 DOSSIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "palette")
 CLE = "Curiosity.palette"        # la même dans plugin/Palette.cs
 VALIDE = 20.0                    # secondes : une demande plus ancienne vient d'une commande qui n'a pas abouti
 
 # bouton -> (choix du sélecteur par défaut, début des identifiants des objets posés par l'outil). Le dernier choix fait
-# dans le sélecteur pour cet outil remplace le défaut. Choix None : l'outil a trop de types différents pour en supposer
-# un, le sélecteur s'ouvre, réduit à ces types.
+# dans le sélecteur pour cet outil remplace le défaut. Choix None : le bouton est celui d'une famille (FAMILLES).
 OUTILS = {
     "garde-corps": (u"GARDE-CORPS:Panneaux", (u"GARDE-CORPS",)),
     "escalier": (u"MAIN:GDL_Escalier|droit", (u"GDL_Escalier",)),
@@ -27,22 +30,37 @@ OUTILS = {
     "banquette": (u"BANQUETTE:Art déco cannelée", (u"BANQUETTE",)),
     "cuisine": (u"CUISINE:Complète", (u"CUISINE",)),
     "pieds": (u"PIEDS:fuseau", (u"PIEDS",)),
-    "cadres": (u"CADRE:Baguette chêne", (u"CADRE",)),
+    "cadres": (None, (u"CADRE",)),
+    "mobilier": (None, (u"MOBILIER", u"DISPOSITION-", PARTERRE)),
+    "luminaires": (None, ()),
     "vegetation": (None, (u"VEGETATION",)),
-    "dispositions": (None, (u"CURIOSITY-Emprise", u"DISPOSITION-")),
-    "mobilier": (None, (u"MOBILIER",)),
+    "dispositions": (None, (EMPRISE, u"DISPOSITION-", PARTERRE)),    # sans bouton depuis la 0.5.3 : la commande reste, en alias
 }
-# Préfixes ou choix entiers montrés. Le végétal va tout entier au bouton Végétation, ses dispositions comprises :
-# on cherche une plante là où sont les plantes, pas avec le mobilier (même règle que gdl_catalogue.DISPOSITIONS).
-VEGETAL = (u"EMPRISE:vegetation",)
-REDUIT = {"dispositions": (u"EMPRISE",), "mobilier": (u"MOBILIER", u"MOBILIER2"),
-          "vegetation": (u"VEGETATION",) + VEGETAL}
-ECARTE = {"dispositions": VEGETAL}      # choix retirés d'un bouton, parce qu'un autre les montre
+# Bouton d'une famille -> catégories du catalogue qu'il montre : ses objets un à un, puis ses dispositions. Il n'y a pas de
+# bouton « Dispositions » : on cherche une disposition avec ce qu'elle pose (même règle que gdl_catalogue.DISPOSITIONS).
+FAMILLES = {"cadres": (OUTILS_CAT["CADRE"][0],), "mobilier": tuple(MEUBLES), "luminaires": (gdl_luminaires.CATEGORIE,),
+            "vegetation": (OUTILS_CAT["VEGETATION"][0],)}
 ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escalier|tremie"
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
 BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
           "corniche": "moulure", "banquette": "banquette", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres",
-          "vegetation": "vegetation", "emprise": "dispositions", "disposition": "dispositions", "mobilier": "mobilier"}
+          "vegetation": "vegetation", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
+          "mobilier": "mobilier"}
+
+
+def bouton_macro(outil, reglages=None):
+    """Bouton où ranger la macro « outil:variante » ; None si l'outil ne s'enregistre pas. Une disposition va avec ce qu'elle
+    pose : la famille de ses éléments quand ils y sont écrits, sinon celle de sa variante."""
+    nom, _s, variante = _u(outil).partition(u":")
+    if nom == u"mobilier" and gdl_luminaires.est_luminaire(gdl_luminaires.PREFIX + variante):
+        return "luminaires"
+    if nom == u"emprise":
+        source = _u((reglages or {}).get("element_a") or u"")
+        if source.startswith(u"gen:"):
+            import gdl_disposer
+            return gdl_disposer.famille(reglages) or "mobilier"
+        return famille_du_choix(u"EMPRISE:" + variante) or "mobilier"
+    return BOUTON.get(str(nom))
 
 
 def _u(t):
@@ -89,14 +107,19 @@ def demande():
         return {}
 
 
-def concerne(dem, identifiant):
+def concerne(dem, identifiant, famille=None):
     """L'objet sélectionné est-il à modifier ? Oui sans demande de la palette ; avec un bouton, seulement un objet de cet
-    outil ; jamais quand on demande le catalogue."""
+    outil ; jamais quand on demande le catalogue. famille : fonction qui rend la famille d'une disposition posée."""
     if "catalogue" in dem:
         return False
     if "outil" not in dem:
         return True
-    return _u(identifiant or u"").startswith(OUTILS[dem["outil"]][1])
+    cle, ident = dem["outil"], _u(identifiant or u"")
+    if ident == EMPRISE and cle in FAMILLES:          # contenu inconnu (gabarits, blocs du dessin) : tous ces boutons l'ouvrent
+        return (famille() if famille else None) in (cle, None)
+    if gdl_luminaires.est_luminaire(ident):
+        return cle == "luminaires"
+    return ident.startswith(OUTILS[cle][1])
 
 
 def choix_direct(dem, courbe=None, derniers=None, entrees=None):
@@ -118,19 +141,35 @@ def choix_direct(dem, courbe=None, derniers=None, entrees=None):
 
 def reduites(dem, entrees):
     """Entrées du sélecteur à montrer pour cette demande."""
-    p, sans = REDUIT.get(dem.get("outil")), ECARTE.get(dem.get("outil"), ())
-    if not p:
-        return entrees
-    return [e for e in entrees if (_u(e["choix"]).partition(u":")[0] in p or _u(e["choix"]) in p)
-            and _u(e["choix"]) not in sans]
+    cle = dem.get("outil")
+    if cle == "dispositions":                         # ancienne commande : toutes les dispositions, d'où qu'elles soient
+        return [e for e in entrees if _u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:", u"PARTERRE:"))]
+    cats = FAMILLES.get(cle)
+    return [e for e in entrees if _u(e["categorie"]) in cats] if cats else entrees
+
+
+def famille_du_choix(choix):
+    """Bouton de famille d'un choix du sélecteur, ou None."""
+    p, _s, v = _u(choix).partition(u":")
+    if p in (u"EMPRISE", u"DISPOSITION", u"PARTERRE"):
+        c = DISPOSITIONS.get(str(v))
+    elif gdl_luminaires.est_luminaire(_u(choix)):
+        c = gdl_luminaires.CATEGORIE
+    elif p in (u"MOBILIER", u"MOBILIER2"):
+        return "mobilier"
+    else:
+        c = OUTILS_CAT[p][0] if p in (u"CADRE", u"VEGETATION") else None
+    return next((k for k, cats in FAMILLES.items() if c in cats), None)
 
 
 def outil_du_choix(choix):
     p = _u(choix).partition(u":")[0]
-    for cle, (defaut, _ids) in OUTILS.items():
-        if defaut and defaut.partition(u":")[0] == p:
-            return cle
-    return None
+    return next((cle for cle, (defaut, _ids) in OUTILS.items() if defaut and defaut.partition(u":")[0] == p), None) or famille_du_choix(choix)
+
+
+def dernier(dem):
+    """Choix à montrer d'avance dans le sélecteur d'un bouton de famille : le dernier fait par ce bouton, sinon None."""
+    return lire_derniers().get(dem.get("outil")) if dem.get("outil") in FAMILLES else None
 
 
 def _fichier(nom):
@@ -149,7 +188,7 @@ def lire_derniers():
 
 
 def retenir(choix):
-    """Le type choisi dans le sélecteur devient celui que pose le bouton de l'outil."""
+    """Le type choisi dans le sélecteur devient celui que pose le bouton de l'outil, ou qu'il montre d'avance."""
     cle = outil_du_choix(choix)
     if cle is None:
         return
@@ -178,6 +217,9 @@ def fichier_macros():
     return _fichier("macros.txt")
 
 
+ANCIEN = u"dispositions"     # bouton retiré : ses macros vont avec ce qu'elles posent (de même dans plugin/PaletteDonnees.cs)
+
+
 def _lire_macros(chemin):
     out = []
     for l in _lignes(chemin):
@@ -185,7 +227,8 @@ def _lire_macros(chemin):
             r = json.loads(l[3]) if len(l) > 3 and l[3] else {}
             if not isinstance(r, dict) or not l[2]:
                 raise ValueError(u"réglages attendus entre accolades")
-            out.append({"bouton": l[0], "nom": l[1], "outil": l[2], "reglages": r})
+            bouton = l[0] if l[0] != ANCIEN else bouton_macro(l[2], r) or "mobilier"
+            out.append({"bouton": bouton, "nom": l[1], "outil": l[2], "reglages": r})
         except Exception as ex:
             print(u"Curiosity : macro illisible dans %s : « %s » (%s)." % (_u(os.path.basename(chemin)), u" | ".join(l or []), ex))
     return out

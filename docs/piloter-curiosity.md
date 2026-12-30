@@ -129,6 +129,9 @@ ids = curiosity.modifier(ids[0], longueur=2.4)
 
 # Disposition dans une emprise : une courbe fermée
 ids = curiosity.poser("emprise:salons", ligne((0, 65), (8, 65), (8, 71), (0, 71), (0, 65)))
+
+# Parterre de sièges : la salle, puis la ligne de scène
+ids = curiosity.poser("parterre", (ligne((0, 80), (14, 80), (14, 96), (0, 96), (0, 80)), ligne((4, 81.5), (10, 81.5))), centrales=2)
 ids = curiosity.modifier(ids[0], graine=2)
 
 # Cuisine : le pied du mur. Rend le plan de travail, puis les autres pièces
@@ -163,7 +166,7 @@ Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Ch
 
 - **L'identifiant peut changer** à chaque modification : toujours reprendre celui que rend `modifier`.
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
-- **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
+- **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, parterre, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
 - **Garde-corps posé avant la 0.5.2** : il est lu avec `sur_courbe="facettes"` et garde son aspect ; `modifier(objet, sur_courbe="suivre")` le cintre.
 - **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
 - **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).

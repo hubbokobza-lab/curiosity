@@ -19,7 +19,7 @@ Le résultat est un seul objet Curiosity, fait d'instances de blocs.
 
 | Fichier | Rôle |
 |---|---|
-| `rhino/gdl_emprise.py` | Calcul en Python pur : plan de l'emprise, refus, mode serré, mode semis. Contrôlé par `tools/test_emprise.py`. |
+| `rhino/gdl_emprise.py` | Calcul en Python pur : plan de l'emprise, refus, modes serré, semis, ligne et rangée. Contrôlé par `tools/test_emprise.py`. |
 | `rhino/gdl_disposer.py` | Partie Rhino : sélection de l'emprise, fenêtre, éléments, blocs, modulation, interface de branchement. |
 | `rhino/gdl.py` | Entrée dans le sélecteur ; réouverture des options d'un objet posé. |
 | `docs/disposition-interface.md` | Comment une autre branche (cadres, végétation, armoire) fournit ses éléments. |
@@ -68,7 +68,32 @@ Points répartis :
 
 On peut **mélanger** jusqu'à trois éléments (A, B, C) selon leurs parts, et faire varier leur **taille** (± %) et leur **rotation** (± °). Les éléments restent dans l'emprise : leur centre est tenu à une demi-diagonale du bord. Avec « **Éléments sans contact** » (coché par défaut), la distance minimale est relevée à leur taille, quelle que soit leur rotation.
 
-« **Plafond : suspendre** » accroche le dessus de l'élément au plan, pour les suspensions.
+« **Plafond : suspendre** » accroche le dessus de l'élément au plan, pour les suspensions. « **Câbles de longueurs variées (±)** »
+fait varier la hauteur totale de chaque suspension, au pas de 5 cm, sans descendre sous la longueur minimale de sa fiche ;
+l'abat-jour garde sa taille. Sans effet sur un élément dont le câble ne se règle pas : l'outil le dit.
+
+### Trame en U et en V (0.5.3)
+
+En trame ou en quinconce, chaque sens se règle par un nombre de rangs ou par un pas. Nombre seul : les rangs sont répartis
+d'une marge à l'autre ; pas seul : autant qu'il en tient, centrés ; les deux : ce nombre à ce pas ; aucun : d'après la
+densité, comme avant. U et V suivent les axes du plan de l'emprise. L'emprise doit être plane.
+
+### Grille en U et en V, et réglages de l'ensemble (0.5.3)
+
+- En mode serré, les mêmes réglages (`nb_u`, `pas_u`, `nb_v`, `pas_v`) font une grille : le pas est l'entraxe. Deux cases ne se chevauchent jamais, et les rangs de trop sont ôtés. Sans réglage, chaque stratégie reste ce qu'elle était.
+- Une disposition qui répète un ensemble (table et chaises, salon) a un premier onglet par ensemble. `spec(None, réglages)` rend la fenêtre d'un objet posé avec les onglets de ses ensembles. Un ensemble coché dans « Éléments » n'a ses réglages qu'à la réouverture de l'objet.
+
+### Mode « le long d'une courbe » (`ligne`, 0.5.3)
+
+Une ou plusieurs files parallèles (entraxe réglé, une sur deux décalée au choix), à pas régulier mesuré sur la courbe vue de dessus, ouverte ou fermée. Ouverte : une marge à chaque bout, le reste réparti ;
+fermée : le pas est ajusté pour tomber juste. Chaque élément reste vertical, à la hauteur de la courbe à cet endroit. Il est
+centré sur la courbe, ou dos à elle d'un côté, avec un retrait. C'est le seul mode qui accepte une courbe ouverte ; les autres
+la refusent en le disant.
+
+### Mode « rangée sur un mur » (`rangee`, 0.5.3)
+
+Le contour doit être vertical. Les éléments ont leur centre à la même hauteur depuis le bas du mur, au même pas, centrés sur la
+largeur. Une place qui déborde ou qui touche une ouverture reste vide, sans décaler les autres.
 
 ### Éléments
 

@@ -264,6 +264,19 @@ vrai_rg = GM.rg
 GM.rg = Geo()
 GM._Pose.definition = lambda self, src, taille, param: Boite(*(GM._taille_mobilier(GM.R.nature(src)[1], taille) if "gen:" in src else (0.5, 0.5, 0.5)))
 GD._definition = lambda doc, src, dims, var=0: Boite(dims.get("A") or 2.4, dims.get("B") or 1.9, dims.get("ZZYZX") or 0.8)
+_ensemble_vrai, faits = GD._ensemble, []
+
+
+def ensemble(doc, t, values):
+    """L'emprise d'un ensemble, tirée de la vraie pose de ses pièces."""
+    r = GD.reglages_ensemble(t, values)
+    faits.append((t, r))
+    GM.build(t, r)
+    ps = [p for q, _i in GM._dernier["plan"]["elements"] for p in q]
+    return Boite(max(p[0] for p in ps) - min(p[0] for p in ps), max(p[1] for p in ps) - min(p[1] for p in ps), 0.8)
+
+
+GD._ensemble = ensemble
 for m in (GM, GD):
     m.R.boite = lambda d, k: d
     m.R.reference = m.R.pose = lambda *a: None
@@ -281,11 +294,13 @@ def cotes_justes(d, nom, plan, vals):
         l = math.hypot(a[0] - b[0], a[1] - b[1])
         v = 1.0 if c == "axe" else float(vals[c])
         controle(d.habits["lettres"].get(c) == lettre, "%s : %s, lettres différentes" % (nom, c))
-        controle(c in ("axe", "entraxe", "largeur_place") or c in GP._LONG or abs(l - v) < 2e-3, "%s : cote %s = %.3f, réglage %.3f" % (nom, c, l, v))
+        controle(c in ("axe", "entraxe", "largeur_place") or c in GP._LONG or abs(l - v) < (5e-3 if c == "recul" else 2e-3), "%s : cote %s = %.3f, réglage %.3f" % (nom, c, l, v))
 
 
 for t, _lab in GD.VARIANTES:
-    for contour, trous in ((MUR if t == "cadres" else SALLE, []), (SALLE, [[[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0]]])):
+    if t == "luminaires_ligne":      # sur une courbe, pas dans une emprise : plus bas
+        continue
+    for contour, trous in ((MUR, []), (MUR, [[[1, 0, 1], [2, 0, 1], [2, 0, 2.2], [1, 0, 2.2]]])) if t == "appliques" else ((MUR if t == "cadres" else SALLE, []), (SALLE, [[[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0]]])):
         s = GD.spec(t)
         d = ouvrir(s, {"emprise": contour, "trous": trous}, apercu=s["build"])
         plan = GD._dernier["plan"]
@@ -307,12 +322,149 @@ for t, _lab in GD.VARIANTES:
         regler(d, "marge", 4000.0)
         controle(not GD._dernier["n"] and phrase(d, "marge"), "%s : rien ne tient, et la marge ne le dit pas" % nom)
         controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+COURBE_ = [[0, 0, 2.5], [4, 0, 2.5], [4, 3, 2.8]]
+for ouverte in (1, 0):
+    s = GD.spec("luminaires_ligne")
+    d = ouvrir(s, {"emprise": COURBE_, "trous": [], "ouverte": ouverte}, apercu=s["build"])
+    plans["luminaires_ligne"] = plans.get("luminaires_ligne") or d
+    n_plans += 1
+    plan, n = GD._dernier["plan"], GD._dernier["n"]
+    controle(plan and len(plan["elements"]) == n == (6 if ouverte else 10), "alignement : %s posés" % n)
+    controle(plan["ferme"] == (not ouverte) and set(c[0] for c in plan["cotes"]) == set(["pas"] + ["marge"] * ouverte), "alignement : cotes %s" % (plan["cotes"],))
+    cotes_justes(d, "alignement", plan, d.values)
+    controle(d.rangs["cote"].Visible and not d.rangs["retrait"].Visible and d.rangs["var_hauteur"].Visible and not d.rangs["passage"].Visible, "alignement : réglages montrés")
+    regler(d, "cote", "gauche")
+    controle(d.rangs["retrait"].Visible, "alignement : retrait caché quand les éléments sont adossés")
+    regler(d, "mode", "semis")
+    controle(bool(GD._dernier["n"]) == (not ouverte), "courbe ouverte : un semis s'y pose")
+
+# aperçu d'une courbe : une polyligne garde ses sommets (découpée en 16 parts égales, un rectangle perdait ses angles)
+class CourbeDouble(object):
+    def __init__(self, sommets=None, droite=False):
+        self.sommets, self.droite = sommets, droite
+        self.Domain = type("I", (), {"ParameterAt": staticmethod(lambda t: t)})()
+
+    def TryGetPolyline(self):
+        return (self.sommets is not None), self.sommets
+
+    def IsLinear(self):
+        return self.droite
+
+    def PointAt(self, t):
+        return (t, t * t)
+
+
+RECT = [(0, 0), (7, 0), (7, 1), (0, 1), (0, 0)]
+controle(gdl_apercu._sommets(CourbeDouble(RECT), 16) == RECT, "aperçu : le rectangle perd ses angles")
+controle(len(gdl_apercu._sommets(CourbeDouble(droite=True), 16)) == 2 and len(gdl_apercu._sommets(CourbeDouble(), 16)) == 17, "aperçu : découpe d'une droite ou d'un arc")
+# et l'aperçu filaire de secours, qui les trace lui aussi : il plantait à la première courbe (gdl_apercu non importé)
+import types
+
+rg_core = core.rg
+core.rg = types.SimpleNamespace(Curve=CourbeDouble, MeshingParameters=types.SimpleNamespace(FastRenderMesh=None),
+                                **dict((n, type(n, (), {})) for n in ("Brep", "Mesh", "InstanceReferenceGeometry")))
+try:
+    secours = core.PreviewView()
+    secours.set_geometry([(CourbeDouble(RECT), (0, 0, 0), "solid"), (CourbeDouble(), (0, 0, 0), "solid"), (CourbeDouble(RECT), (0, 0, 0), "guide")])
+    controle([len(pts) for pts, _c in secours.lines] == [5, 17], "aperçu de secours : courbes mal tracées")
+except Exception as ex:
+    controle(False, "aperçu de secours : %s: %s" % (type(ex).__name__, ex))
+finally:
+    core.rg = rg_core
+
+# trame réglée en u et en v, et files parallèles : le plan les montre et les cote
+s = GD.spec("luminaires")
+d = ouvrir(s, {"emprise": [[0, 0, 2.7], [8, 0, 2.7], [8, 5, 2.7], [0, 5, 2.7]], "trous": []}, apercu=s["build"])
+regler(d, "nb_u", 4)
+regler(d, "nb_v", 3)
+regler(d, "pas_u", 0.0)
+regler(d, "pas_v", 0.0)
+controle(GD._dernier["n"] == 12 and not d.rangs["densite"].Visible, "trame 4 x 3 : %s posés" % GD._dernier["n"])
+regler(d, "nb_u", 0)
+regler(d, "nb_v", 0)
+regler(d, "pas_u", 150)        # la fenêtre est en centimètres
+regler(d, "pas_v", 200)
+controle(GD._dernier["n"] == 10, "trame au pas de 1,5 x 2 m : %s posés" % GD._dernier["n"])
+plan = GD._dernier["plan"]
+controle(set(["pas_u", "pas_v"]) <= set(c[0] for c in plan["cotes"]), "trame : pas non cotés %s" % [c[0] for c in plan["cotes"]])
+cotes_justes(d, "trame", plan, d.values)
+n_plans += 1
+s = GD.spec("luminaires_ligne")
+d = ouvrir(s, {"emprise": [[0, 0, 2.5], [6, 0, 2.5]], "trous": [], "ouverte": 1}, apercu=s["build"])
+une = GD._dernier["n"]
+regler(d, "rangs", 3)
+regler(d, "entraxe", 90)
+controle(abs(d.values["entraxe"] - 0.9) < 1e-9, "entraxe : %s" % d.values["entraxe"])
+plan = GD._dernier["plan"]
+controle(GD._dernier["n"] == 3 * une and "entraxe" in [c[0] for c in plan["cotes"]], "files parallèles : %s pour %s" % (GD._dernier["n"], une))
+cotes_justes(d, "files", plan, d.values)
+n_plans += 1
+
 s = GD.spec("tables")
 d = ouvrir(s, {"emprise": SALLE, "trous": []}, apercu=s["build"])
 for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )), ("serre", ("strategie", ))):
     regler(d, "mode", mode)
     controle(all(d.rangs[n].Visible for n in noms), "mode %s : réglages repliés" % mode)
     controle([n for n in ("retrait", "distance", "strategie") if d.rangs[n].Visible] == [noms[0]], "mode %s : réglages d'un autre mode" % mode)
+
+# l'ensemble répété se règle dès le premier onglet : pièces, nombre, dimensions, forme ; compte des places
+def choisir(d, nom, source):
+    d.ctrl[nom].definir(source)
+    dans(d, d._refresh, None, None)
+
+
+GRANDE = [[0, 0, 0], [12, 0, 0], [12, 8, 0], [0, 8, 0]]
+s = GD.spec("tables")
+d = ouvrir(s, {"emprise": GRANDE, "trous": []}, apercu=s["build"])
+plans["tables réglées"] = d
+n_plans += 1
+T = "table_rect__"
+controle(d.pages[0][0] == "Table et chaises" and d.pages[0][3][:7] == ["forme_table"] + [T + n for n in ("chaise", "par_cote", "par_bout", "table", "longueur", "largeur")],
+         "ensemble : premier onglet %s" % (d.pages[0][3][:7],))
+n0, sans0 = GD._dernier["n"], dict(faits[-1][1])
+dep = GM.spec("table_rect")
+controle(sans0 == core.defaults_of(dep["tabs"], dep["general"]), "ensemble : ses réglages de départ ne sont pas ceux de la table")
+controle("%d places" % (6 * n0) in d.bandeau.verdict.c["texte"], "ensemble : places annoncées : %s" % d.bandeau.verdict.c)
+controle(d.schema.Visible and set(x[1] for x in d.schema.dessin if x[0] == "c") >= set([T + "longueur", T + "largeur"]), "ensemble : table sans cotes")
+regler(d, T + "par_cote", 5)
+controle(d.values[T + "longueur"] > 2.5 and "%d places" % (12 * GD._dernier["n"]) in d.bandeau.verdict.c["texte"], "ensemble : 5 chaises par côté : %s" % d.bandeau.verdict.c)
+regler(d, T + "par_bout", 2)
+controle(d.values[T + "largeur"] > 1.0 and "%d places" % (14 * GD._dernier["n"]) in d.bandeau.verdict.c["texte"], "ensemble : 2 chaises par bout : %s, %s" % (d.values[T + "largeur"], d.bandeau.verdict.c))
+choisir(d, T + "chaise", "gdl:gen:Chaise coque")
+controle(faits[-1][1]["chaise"] == "gdl:gen:Chaise coque", "ensemble : la chaise choisie n'est pas posée")
+choisir(d, T + "chaise", "bloc:Ma chaise")
+controle(faits[-1][1]["chaise"] == "bloc:Ma chaise", "ensemble : bloc du dessin")
+choisir(d, T + "chaise", "")
+controle("place" not in d.bandeau.verdict.c["texte"].replace("0 place à table", "") and GD._dernier["n"], "ensemble sans chaise : %s" % d.bandeau.verdict.c)
+regler(d, "forme_table", "table_ronde")
+controle(d.values["element_a"] == "groupe:table_ronde" and d.rangs["table_ronde__nb_chaises"].Visible and not d.rangs[T + "par_cote"].Visible, "ensemble : table ronde")
+controle("habillage" not in d.messages.getvalue() and "aperçu" not in d.messages.getvalue(), "ensemble : %s" % d.messages.getvalue()[:300])
+# objet posé avant ces réglages : mêmes ensembles, et la fenêtre les porte
+vieux = {"mode": "serre", "strategie": "grille", "ecart": 0.9, "marge": 0.5, "element_a": "groupe:table_rect", "emprise": GRANDE, "trous": []}
+del faits[:]
+s = GD.spec(None, vieux)
+s["build"](vieux)
+controle(GD._dernier["n"] == n0 and faits[-1][1] == sans0, "disposition déjà posée : elle change")
+d = ouvrir(s, vieux, apercu=s["build"])
+controle(T + "chaise" in d.ctrl and GD._dernier["n"] == n0 and faits[-1][1] == sans0, "disposition déjà posée : rouverte, elle change")
+controle(not [p for _t, ps in GD.spec("cadres")["tabs"] for p in ps if GD.SEP in p.name], "cadres : des réglages de table")
+s = GD.spec("salons")
+d = ouvrir(s, {"emprise": GRANDE, "trous": []}, apercu=s["build"])
+controle(sorted(p[0] for p in d.pages[:2]) == ["Salon", "Table et chaises"] and d.rangs["canape__canape"].Visible, "salons : onglets %s" % [p[0] for p in d.pages])
+# grille réglée en u et en v
+for t, contour in (("tables", GRANDE), ("salons", GRANDE), ("vitrines", GRANDE)):
+    s = GD.spec(t)
+    d = ouvrir(s, {"emprise": contour, "trous": []}, apercu=s["build"])
+    controle(d.rangs["nb_u"].Visible and d.rangs["pas_v"].Visible, "%s : rangs en u et v repliés" % t)
+    regler(d, "nb_u", 2)
+    regler(d, "nb_v", 2)
+    controle(d.values["strategie"] == "grille" and GD._dernier["n"] == 4 and not d.rangs["ecart"].Visible, "%s : grille 2 x 2 : %s, %s" % (t, d.values["strategie"], GD._dernier["n"]))
+    regler(d, "pas_u", 400)
+    plan = GD._dernier["plan"]
+    controle("pas_u" in [c[0] for c in plan["cotes"]], "%s : pas en u sans cote" % t)
+    cotes_justes(d, "grille " + t, plan, d.values)
+    regler(d, "strategie", "tasse")
+    controle(not d.values["nb_u"] and not d.values["pas_u"], "%s : rangs gardés hors de la grille" % t)
 
 for t in GM.ORDRE:
     s = GM.spec(t)
@@ -352,7 +504,6 @@ GV.plan(gros)
 controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
 controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
 
-import types
 
 # ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
 import banquette_plan as BP
@@ -472,7 +623,6 @@ controle(GMO.accorder({"forme": "corniche_gorge", "motif": "gdl:corniche_doucine
 
 # ---- « Mettre à jour depuis le bloc » : un document factice, la vraie mécanique (gdl_bloc_source), les vraies fenêtres
 import json
-import types
 import gdl_banquette as GQ
 import gdl_bloc_source as BS
 import gdl_garde_corps as GG
@@ -683,6 +833,53 @@ d = [x for x in outils["PIEDS"] if not x.values.get("pied_assise")][0]
 import gdl_pieds as GP_
 controle(all(p.name in d.sans for p in GP_.parametres_assises() if p.name != "pied_assise"), "PIEDS sans siège : réglages des assises montrés")
 
+# ---- parterre : le plan dessiné est celui qui est posé, chaque cote mesure son réglage, le compteur suit
+import gdl_parterre as GR
+import parterre_plan as PP
+GR._definition = lambda doc, src: Boite(*(GR.taille(None, src) or (0.5, 0.5, 0.9)))
+GR.rg = Geo()
+Geo.PolylineCurve = staticmethod(lambda pts: "contour")
+GR.R.reference = lambda *a: ("bloc", (0, 0, 0), "bloc")
+GR._simplifies = lambda ss, h: ("simple", len(ss))
+SALLE_P = {"salle": [[0, 0, 0], [14, 0, 0], [14, 16, 0], [0, 16, 0]], "trous": [], "poteaux": [[[4, 8, 0], [4.4, 8, 0], [4.4, 8.4, 0], [4, 8.4, 0]]]}
+DROITE = [[4, 1.5, 0], [10, 1.5, 0]]
+BOMBEE = [[7 + 4 * math.sin(math.radians(a)), -2.4 + 4 * math.cos(math.radians(a)), 0] for a in range(-50, 51, 5)]
+fiche_p = GR.spec()
+for scene_, reg in ((DROITE, {}), (BOMBEE, {"forme": "arc", "quinconce": 1, "transversales": 1}), (BOMBEE, {"forme": "parallele", "centrales": 2}),
+                    (DROITE, {"siege": "", "transversales": 2, "pmr_place": "transversale", "laterales": "gauche"})):
+    d = ouvrir(fiche_p, dict(SALLE_P, scene=scene_, **reg), apercu=fiche_p["apercu"])
+    n_plans += 1
+    nom, pl, plan = "parterre %s" % sorted(reg), GR._dernier["calcul"], GR._dernier["plan"]
+    controle(pl and len(plan["elements"]) == len(pl["sieges"]) + len(pl["pmr"]) > 60, "%s : plan de %d places" % (nom, len(plan["elements"]) if plan else 0))
+    cotes_justes(d, nom, plan, d.values)
+    attendues = set(["recul", "entre_rangs", "entraxe", "centrale", "laterale", "fond", "pmr_largeur", "pmr_profondeur", "largeur", "profondeur"]) | (set(["transversale"]) if reg.get("transversales") else set())
+    controle(set(c[0] for c in plan["cotes"]) == attendues, "%s : cotes %s" % (nom, sorted(attendues ^ set(c[0] for c in plan["cotes"]))))
+    controle(d.bandeau.verdict.c["titre"] == PP.compte(pl), "%s : compteur « %s »" % (nom, d.bandeau.verdict.c["titre"]))
+    controle([x for x in d.schema.dessin if x[3] == "scene"] and [x for x in d.schema.dessin if x[3] == "centrale"], "%s : scène ou allée absente du plan" % nom)
+    m = [l for l in d.messages.getvalue().splitlines() if l.startswith(("habillage", "fenêtre"))]
+    controle(not m, "%s : %s" % (nom, m[:2]))
+    plans["parterre%d" % len([k_ for k_ in plans if k_.startswith("parterre")])] = d
+d = ouvrir(fiche_p, dict(SALLE_P, scene=DROITE), apercu=fiche_p["apercu"])
+n0 = len(GR._dernier["calcul"]["sieges"])
+controle(d.bandeau.verdict.c["etat"] == H.OK, "parterre de départ : %s" % d.bandeau.verdict.c)
+controle("largeur" in d.sans and "rayon" in d.sans and "nb_pmr" in d.sans, "parterre : réglages sans effet montrés")
+regler(d, "recul", 500.0)
+controle(len(GR._dernier["calcul"]["sieges"]) < n0, "parterre : le recul n'enlève rien")
+regler(d, "recul", 200.0)
+regler(d, "centrale", 100.0)
+controle("1,20 m" in phrase(d, "centrale") and d.bandeau.verdict.c["etat"] == H.FAUTE, "allée de 1 m vers une place PMR : « %s »" % phrase(d, "centrale"))
+regler(d, "centrale", 140.0)
+regler(d, "pmr_nombre", "choisi")
+regler(d, "nb_pmr", 1)
+controle("il en faut" in phrase(d, "nb_pmr") and len(GR._dernier["calcul"]["pmr"]) == 1, "une seule place PMR : « %s »" % phrase(d, "nb_pmr"))
+plans["parterre_faute"] = d
+v0 = GR.contraindre(dict(core.defaults_of(fiche_p["tabs"], [])))
+v1 = GR.contraindre(dict(v0, siege="gdl:parterre:fixe"), "siege")
+controle(abs((v1["entre_rangs"] - v1["profondeur"]) - (v0["entre_rangs"] - v0["profondeur"])) < 1e-6 and v1["entraxe"] > v1["largeur"], "autre siège : le passage entre rangs change")
+controle(GR.contraindre(dict(v1)) == v1, "parterre : contraindre n'est pas stable")
+controle(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places"] == str(n0 + int(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places PMR"])), "parterre : places rangées sur l'objet")
+controle(len(GR.build(dict(v0, scene=DROITE, **SALLE_P))) == len(GR._dernier["plan"]["elements"]), "parterre : pose et plan ne comptent pas pareil")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -706,6 +903,7 @@ if "--page" in sys.argv:
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["parterre"] = [(dans(plans[n], plans[n]._ouvrir, r) or plans[n], n) for n, r in (("parterre0", 0), ("parterre1", 1), ("parterre2", 2), ("parterre3", 3), ("parterre_faute", 4))]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
     P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 3), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Disposition dans une emprise : remplir un contour fermé d'éléments, sans Rhino (Python pur).
 
-Deux modes, pour ne plus placer les objets un par un :
+Cinq modes, pour ne plus placer les objets un par un :
 
     serre(...)  « nesting » : des rectangles de tailles variées, écart réglable, sans chevauchement ni
                 débord (cadres sur un mur, vitrines dans une pièce). Stratégies : grille, rangées
@@ -11,6 +11,8 @@ Deux modes, pour ne plus placer les objets un par un :
     semis(...)  des points répartis dans l'emprise : densité, distance minimale, mélange d'éléments
                 avec proportions, variation de taille et de rotation (luminaires, végétation).
                 Répartition aléatoire (Poisson) ou en trame (droite ou en quinconce, avec désordre).
+    ligne(...)  à pas régulier le long d'une courbe, ouverte ou fermée (suspensions, bornes).
+    rangee(...) à la même hauteur et à pas régulier sur un mur, hors de ses ouvertures (appliques).
 
 Tout se passe dans le plan de l'emprise, en mètres : plan_local() donne ce plan (x horizontal, y vers
 le haut pour un mur) et les coordonnées 2D du contour. gdl_disposer.py fait le lien avec Rhino (courbe,
@@ -222,8 +224,9 @@ def _lire(reglage, nom, x, y, i, base):
 
 
 def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, maximum=0,
-          alignement="bas", axe=0.5, reglage=None):
+          alignement="bas", axe=0.5, reglage=None, pas=(0.0, 0.0), nombre=(0, 0)):
     """Remplit le contour 2D de rectangles. tirer(rng, i) -> (type, largeur, hauteur) : l'élément suivant.
+    pas, nombre : en grille, entraxe et nombre de rangs dans le sens u (x) puis v (y) ; 0 : autant qu'il en tient, à l'écart.
     reglage(nom, x, y, i, base) -> valeur modulée de « ecart » ou « taille » (voir en tête du fichier).
     Rend [(type, cx, cy, largeur, hauteur)] (centres, dans le plan)."""
     rng = random.Random(graine)
@@ -251,29 +254,37 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
         r = (x0, y0, x0 + w, y0 + h)
         return rect_dedans(poly, r[0], r[1], r[2], r[3], marge) and _libre(r, places, g)
 
-    pas = max(0.01, min(W, H) / 400.0)
+    finesse = max(0.01, min(W, H) / 400.0)
     if strategie == "grille":
         # cellules à la taille du plus grand élément proposé, centrées dans l'emprise
         echant = [tirer(random.Random(k), k) for k in range(40)]
         cw = max(e[1] for e in echant)
         ch = max(e[2] for e in echant)
         g = ec(bx0 + W / 2, by0 + H / 2, 0)
-        nc = max(1, int((W - 2 * marge + g) // (cw + g)))
-        nl = max(1, int((H - 2 * marge + g) // (ch + g)))
-        ox = bx0 + (W - (nc * (cw + g) - g)) / 2.0
-        oy = by0 + (H - (nl * (ch + g) - g)) / 2.0
+        reglee = any(pas) or any(nombre)
+        if reglee:      # même calcul que la trame d'un semis ; deux cases ne se chevauchent jamais, et tout tient entre les marges
+            (nc, px), (nl, py) = [(min(n, int(max(0.0, l) / p + 1e-6) + 1), p) for n, p, l in (
+                (n, max(p, c), l) for (n, p), c, l in ((_rangs(max(0.0, W - 2 * marge - cw), cw + g, pas[0], nombre[0]), cw, W - 2 * marge - cw),
+                                                       (_rangs(max(0.0, H - 2 * marge - ch), ch + g, pas[1], nombre[1]), ch, H - 2 * marge - ch)))]
+        else:
+            px, py = cw + g, ch + g
+            nc = max(1, int((W - 2 * marge + g) // px))
+            nl = max(1, int((H - 2 * marge + g) // py))
+        ox = bx0 + (W - (nc - 1) * px - cw) / 2.0
+        oy = by0 + (H - (nl - 1) * py - ch) / 2.0
         i = 0
         for l in range(nl):
             for c in range(nc):
                 if len(places) >= maximum:
                     break
-                cx, cy = ox + c * (cw + g) + cw / 2.0, oy + l * (ch + g) + ch / 2.0
+                cx, cy = ox + c * px + cw / 2.0, oy + l * py + ch / 2.0
                 t, w, h = element(i, cx, cy)
                 w, h = min(w, cw), min(h, ch)
-                if essai(cx - w / 2, cy - h / 2, w, h, 0.0):
+                r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                if rect_dedans(poly, r[0], r[1], r[2], r[3], marge - (1e-6 if reglee else 0.0)) and _libre(r, places, 0.0):   # réglée : pile sur la marge
                     poser(t, cx - w / 2, cy - h / 2, w, h)
                 i += 1
-        if len(places) < min(nc * nl, maximum):
+        if len(places) < min(nc * nl, maximum) and not reglee:
             # emprise qui n'est pas un rectangle (L, biais…) : des cases de la grille tombent sur le bord.
             # Des rangées calées sur le contour en posent souvent plus : on garde le mieux rempli.
             autre = serre(poly, tirer, "rangees", ecart, marge, graine, maximum, "bas", axe, reglage)
@@ -349,7 +360,7 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
             g = ec(x0, y0, i)
             for (dx, dy) in ((0.0, -1.0), (-1.0, 0.0), (0.0, -1.0)):
                 sp = max(W, H) / 8.0
-                while sp >= max(pas, 0.005):
+                while sp >= max(finesse, 0.005):
                     if essai(x0 + dx * sp, y0 + dy * sp, w, h, g):
                         x0, y0 = x0 + dx * sp, y0 + dy * sp
                     else:
@@ -396,7 +407,7 @@ def serre(poly, tirer, strategie="rangees", ecart=0.05, marge=0.05, graine=1, ma
                     if essai(xx, y0, w, hh, ec(xx, y0, i)):
                         ok = True
                         break
-                    xx += pas
+                    xx += finesse
                 if ok:
                     poser(t, xx, y0, w, hh)
                     x = xx + w + ec(xx + w, y0, i)
@@ -427,15 +438,26 @@ def choisir(rng, proportions):
     return len(proportions) - 1
 
 
+def _rangs(libre, defaut, pas, nombre):
+    """(nombre de rangs, pas) sur la longueur libre entre les marges. Nombre donné sans pas : répartis d'un bord à l'autre ;
+    pas donné sans nombre : autant qu'il en tient ; ni l'un ni l'autre : le pas tiré de la densité."""
+    nombre, pas = int(nombre or 0), float(pas or 0.0)
+    if nombre:
+        return nombre, pas or (max(0.0, libre) / (nombre - 1) if nombre > 1 else 0.0)
+    p = max(0.02, pas or defaut)
+    return (int(libre / p + 1e-6) + 1 if libre >= -1e-9 else 0), p
+
+
 def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5, marge=0.0, graine=1,
           maximum=0, desordre=0.0, var_taille=0.0, rotation=0.0, var_rotation=0.0, reglage=None,
-          rayons=None, recouvrement=0.0):
+          rayons=None, recouvrement=0.0, pas=(0.0, 0.0), nombre=(0, 0)):
     """Points dans le contour 2D. proportions : poids des éléments du mélange.
     reglage(nom, x, y, i, base) -> densité, distance, taille, rotation modulées.
     rayons : demi-encombrement de chaque type (m) ou None. Donnés, chaque type reste à son rayon du
     bord (au moins marge), et deux éléments sont tenus à la somme de leurs rayons × (1 - recouvrement)
     au moins (en plus de la distance minimale) : un arbre et une touffe d'herbe ne demandent pas la
     même place. Répartition aléatoire seulement ; en trame, le plus grand rayon tient le bord.
+    pas, nombre : en trame, le pas et le nombre de rangs dans le sens u (x) puis v (y) ; 0 : d'après la densité.
     Rend [(type, x, y, rotation en degrés, échelle)]."""
     rng = random.Random(graine)
     reglage = reglage or _neutre
@@ -452,7 +474,7 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         m = marge
         if rayons:
             m = max(m, rayons[t] if t is not None else max(rayons))
-        return dedans(poly, x, y) and (m <= 0 or _dist_bord(poly, x, y) >= m)
+        return dedans(poly, x, y) and (m <= 0 or _dist_bord(poly, x, y) >= m - 1e-9)
 
     # densité modulée : moyenne et maximum relevés sur une grille de l'emprise ; le semis vise la
     # moyenne et éclaircit (tirage) en proportion de d / maximum, que la modulation monte ou descende
@@ -475,8 +497,11 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         # trame : un point par 1/densité m² (ou à la distance minimale si elle est plus grande)
         p = max(borner("distance", distance), 1.0 / math.sqrt(max(1e-6, dmax)))
         dy = p * (math.sqrt(3) / 2.0 if repartition == "quinconce" else 1.0)
-        nx = int((bx1 - bx0) // p) + 1
-        ny = int((by1 - by0) // dy) + 1
+        # compte de rangs qui tient entre les marges : compter sur toute la boîte, puis retirer les rangs trop près du bord,
+        # laissait une suspension au milieu d'une pièce de 5 × 4 m
+        m = 2 * max([marge] + list(rayons or []))
+        nx, p = _rangs(bx1 - bx0 - m, p, pas[0], nombre[0])
+        ny, dy = _rangs(by1 - by0 - m, dy, pas[1], nombre[1])
         ox = bx0 + ((bx1 - bx0) - (nx - 1) * p) / 2.0
         oy = by0 + ((by1 - by0) - (ny - 1) * dy) / 2.0
         for l in range(ny):
@@ -668,6 +693,97 @@ def contour(poly, tirer, pas=0.0, retrait=0.0, ecart=0.05, marge=0.05, passage=0
             t += p_ if p_ > 1e-9 else w + e_
         s0 += L
     return [e[:6] for e in poses]
+
+
+# ----------------------------------------------------------------------------
+# Modes ligne et rangée : à pas régulier
+# ----------------------------------------------------------------------------
+COTES = [("axe", "Centrés sur la courbe"), ("gauche", "Dos à la courbe, côté gauche"), ("droite", "Dos à la courbe, côté droit")]
+
+
+def nombre_au_pas(long_, pas, maximum=0):
+    """Combien d'éléments au pas sur une longueur, un à chaque bout du reste centré."""
+    if long_ < -1e-9:
+        return 0
+    n = int(math.floor(max(0.0, long_) / max(0.02, pas) + 1e-6)) + 1
+    return min(n, int(maximum or 0) or 20000)
+
+
+def ligne(pts, tirer, pas=1.0, ecart=0.05, marge=0.0, cote="axe", retrait=0.0, fermee=False, graine=1, maximum=0,
+          rangs=1, entraxe=1.0, quinconce=False):
+    """Le long de la courbe pts (points 3D en mètres), à pas régulier mesuré sur la courbe vue de dessus.
+    tirer(rng, i) -> (type, largeur, profondeur). pas 0 : largeur du plus large de cinq tirages + écart. Courbe ouverte :
+    marge à chaque bout, reste réparti ; fermée : le pas est ajusté pour tomber juste. cote : centré, ou dos à la courbe
+    d'un côté, décalé de retrait. rangs : files parallèles à la courbe, à entraxe l'une de l'autre, de part et d'autre ;
+    quinconce : une file sur deux décalée d'un demi-pas. Rend [(type, x, y, z, rotation en degrés)], file après file."""
+    rng = random.Random(graine)
+    pts = [tuple(float(c) for c in p) for p in pts]
+    if fermee:
+        pts = pts + pts[:1]
+    segs, L = [], 0.0
+    for a, b in zip(pts, pts[1:]):
+        l = math.hypot(b[0] - a[0], b[1] - a[1])
+        if l > 1e-9:
+            segs.append((L, l, a, b))
+            L += l
+    if not segs:
+        raise Refus("La courbe est verticale ou réduite à un point : tracez-la au plafond ou au sol.")
+    if pas <= 1e-9:
+        essai = random.Random(graine)
+        pas = max(tirer(essai, i)[1] for i in range(5)) + ecart
+    if fermee:
+        n = max(1, int(round(L / max(0.02, pas))))
+        n = min(n, int(maximum or 0) or 20000)
+        debut, pas = 0.0, L / n
+    else:
+        n = nombre_au_pas(L - 2 * marge, pas, maximum)
+        debut = (L - (n - 1) * pas) / 2.0
+    rangs = max(1, int(rangs or 1))
+    places = []                       # (abscisse sur la courbe, écart de la file à la courbe)
+    for k in range(rangs):
+        lat = (k - (rangs - 1) / 2.0) * entraxe
+        demi = pas / 2.0 if quinconce and k % 2 else 0.0
+        places += [((debut + i * pas + demi) % L if fermee else debut + i * pas + demi, lat) for i in range(n)
+                   if fermee or debut + i * pas + demi <= L - marge + 1e-9]
+    out = []
+    for i, (s, lat) in enumerate(places[:int(maximum or 0) * rangs or 20000]):
+        s0, l, a, b = next((q for q in segs if s <= q[0] + q[1] + 1e-9), segs[-1])
+        t = min(1.0, max(0.0, (s - s0) / l))
+        dx, dy = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+        x, y, z = [a[c] + (b[c] - a[c]) * t for c in range(3)]
+        typ, _w, d = tirer(rng, i)
+        x, y = x - dy * lat, y + dx * lat
+        if cote == "axe":
+            rot = math.degrees(math.atan2(dy, dx))
+            dec = 0.0
+        else:                            # le dos (+y de l'élément) contre la courbe, l'avant du côté choisi
+            sens = 1.0 if cote == "gauche" else -1.0
+            rot = math.degrees(math.atan2(-dy * sens, -dx * sens))
+            dec = sens * (retrait + d / 2.0)
+        out.append((typ, x - dy * dec, y + dx * dec, z, rot))
+    return out
+
+
+def rangee(poly, tirer, hauteur=1.7, pas=1.2, ecart=0.05, marge=0.3, graine=1, maximum=0, trous=()):
+    """Sur un mur (contour 2D, y vers le haut) : des éléments au même niveau, leur centre à hauteur du bas du contour, à
+    pas régulier et centrés sur sa largeur. Une place qui déborde du mur ou touche une ouverture reste vide, sans
+    décaler les autres. tirer(rng, i) -> (type, largeur, hauteur). Rend [(type, x, y, largeur, hauteur)]."""
+    rng = random.Random(graine)
+    x0, y0, x1, _y1 = boite(poly)
+    if pas <= 1e-9:
+        essai = random.Random(graine)
+        pas = max(tirer(essai, i)[1] for i in range(5)) + ecart
+    large = tirer(random.Random(graine), 0)[1]
+    n = nombre_au_pas(x1 - x0 - 2 * marge - large, pas)
+    debut, y, out = (x0 + x1 - (n - 1) * pas) / 2.0, y0 + hauteur, []
+    for i in range(n):
+        typ, w, h = tirer(rng, i)
+        x = debut + i * pas
+        q = rectangle(x, y, w, h, 0.0)
+        if len(out) < (int(maximum or 0) or 20000) and quad_dedans(poly, rectangle(x, y, w + 2 * marge, h, 0.0)) \
+                and not (trous and touche_trou(q, trous)):
+            out.append((typ, x, y, w, h))
+    return out
 
 
 def _lire_u(reglage, nom, x, y, i, base, u):

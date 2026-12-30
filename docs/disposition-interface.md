@@ -85,6 +85,8 @@ La fonction doit rendre l'élément **à la taille demandée**. La disposition n
 | `famille` | Rubrique de la liste à cocher (« Arbres », « Assises »…). Par défaut, le texte entre parenthèses à la fin du libellé (« Chêne pédonculé (arbre) » → « Arbre »). |
 | `variantes` | Nombre de variantes (défaut 1). Chaque place en tire une au hasard, de façon reproductible (même tirage, même résultat), et la fonction la reçoit dans `reglages["variante"]` (de 0 à n − 1). Le réglage « Variantes par élément » de la fenêtre peut en demander davantage. |
 
+Un module peut exposer `disposables()`, une fonction qui rend la même liste, quand elle se calcule à la demande (`gdl_luminaires.py`).
+
 ## 4. Ce que fait la disposition
 
 - **Une définition de bloc par élément et par taille.** Elle est réutilisée par toutes les occurrences, puis posée en instances.
@@ -131,7 +133,7 @@ Tout est porté par la disposition. L'objet posé garde l'id de sa courbe (texte
 ## 6. Autres éléments, sans rien déclarer
 
 - **Objet de la bibliothèque** : à sa propre taille, quand on laisse « Tailles » vide. Son encombrement est la boîte de l'objet exécuté à ses réglages par défaut.
-- **Groupe de `gdl_dispositions`** (`groupe:<type>`, par exemple `groupe:table_rect`) : posé comme un seul élément.
+- **Groupe de `gdl_dispositions`** (`groupe:<type>`, par exemple `groupe:table_rect`) : posé comme un seul élément. Ses réglages sont ceux de `gdl_dispositions`, rangés dans la disposition sous `<type>__<réglage>` (`table_rect__par_cote`) ; absents, ceux de départ. `gdl_disposer.reglages_ensemble` les relit.
 - **Choix modulé** : le réglage modulable « choix » (1 = A … 5 = E) impose l'élément à chaque place.
 - **Le long du contour** : `gdl_emprise.contour(poly, tirer, pas, retrait, ecart, marge, passage, …)`, avec `tirer(rng, i, x, y, u) -> (type, largeur, profondeur)`, rend `[(type, cx, cy, rotation, largeur, profondeur)]`. Son `reglage` reçoit un 6ᵉ argument, `u` : l'abscisse sur le contour.
 
@@ -146,6 +148,8 @@ python3 tools/test_emprise.py
 On peut aussi appeler les fonctions directement :
 
 - `gdl_emprise.serre(poly, tirer, strategie, ...)` ;
-- `gdl_emprise.semis(poly, proportions, ...)`.
+- `gdl_emprise.semis(poly, proportions, ...)` ;
+- `gdl_emprise.ligne(points, tirer, pas, ...)`, le long d'une courbe ;
+- `gdl_emprise.rangee(poly, tirer, hauteur, pas, ...)`, sur un mur.
 
 Elles prennent un contour 2D en mètres et rendent des places. Il n'est pas nécessaire de passer par la disposition pour s'en servir : la branche armoire, par exemple, peut appeler `serre()` pour ranger des modules dans une façade.

@@ -55,6 +55,18 @@ namespace Curiosity
             return r;
         }
 
+        /// Bouton d'une macro écrite avec la clé « dispositions », retirée en 0.5.3 (de même dans gdl_palette.bouton_macro).
+        static string Famille(string outil)
+        {
+            switch (outil)
+            {
+                case "emprise:cadres": return "cadres";
+                case "emprise:vegetation": return "vegetation";
+                case "emprise:luminaires": return "luminaires";
+                default: return "mobilier";
+            }
+        }
+
         /// Macros du paquet puis de l'utilisateur ; à nom égal, celle de l'utilisateur l'emporte (comme gdl_palette.macros).
         public static List<MacroPalette> Macros(string livrees, string miennes)
         {
@@ -66,7 +78,7 @@ namespace Curiosity
                 {
                     if (t.Length < 3 || t[1].Length == 0) continue;
                     r.RemoveAll(m => string.Equals(m.Nom, t[1], StringComparison.CurrentCultureIgnoreCase));
-                    r.Add(new MacroPalette { Bouton = t[0], Nom = t[1] });
+                    r.Add(new MacroPalette { Bouton = t[0] == "dispositions" ? Famille(t[2]) : t[0], Nom = t[1] });
                 }
             }
             return r;

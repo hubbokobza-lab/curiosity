@@ -17,7 +17,8 @@ Un panneau ancrable, un bouton par outil. Il s'installe et se désinstalle avec 
 Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un type par défaut. Trois cas à part :
 
 - **Escalier** : la sélection décide. Rectangle ou courbe fermée, il va dans la trémie ; courbe ouverte, il suit la ligne de foulée ; rien, il se pose en un point.
-- **Mobilier, Dispositions et Végétation** : leurs types sont trop différents pour en supposer un. Le catalogue s'ouvre, réduit à ces types. Végétation montre tout le végétal : les essences une à une et la disposition « Semis de plantes », qui n'est plus au bouton Dispositions (30/12).
+- **Cadres, Mobilier, Luminaires et Végétation** : un bouton par famille. Le catalogue s'ouvre, réduit à cette famille : ses objets un à un, puis ses dispositions (accrochage de cadres ; tables, salons, assises et bibliothèques ; luminaires sur trame, alignés, en grappe ou en rangée ; semis de plantes). Le dernier type choisi est montré d'avance. Il n'y a pas de bouton « Dispositions ».
+- **Disposition posée, sélectionnée** : ses options se rouvrent par le bouton de ce qu'elle pose. Si rien ne le dit (gabarits, blocs du dessin), chacun de ces quatre boutons les rouvre.
 - **Fenêtre, mur-rideau, import IFC** : ce sont les commandes directes qui existaient déjà.
 
 ### Les boutons
@@ -31,24 +32,24 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Moulure (corniche, plinthe, cimaise) | `CuriosityMoulure` | sur une courbe |
 | Cuisine | `CuriosityCuisine` | sur le pied du mur, une courbe |
 | Banquette | `CuriosityBanquette` | sur une courbe, côté mur |
-| Cadre | `CuriosityCadres` | sur un rectangle, ou en un point au mur |
-| Mobilier | `CuriosityMobilier` | en un point |
+| Cadres | `CuriosityCadres` | un à un (rectangle, ou point au mur), ou en accrochage sur un mur |
+| Mobilier | `CuriosityMobilier` | un à un, ou en disposition dans une pièce |
+| Luminaires | `CuriosityLuminaires` | un à un, alignés sur une courbe, en trame, en grappe, ou en rangée sur un mur |
 | Pieds de meuble | `CuriosityPieds` | sous une courbe fermée |
-| Dispositions de mobilier | `CuriosityDispositions` | dans une courbe fermée |
-| Végétation | `CuriosityVegetation` | sur des points, des courbes ou des surfaces |
+| Végétation | `CuriosityVegetation` | une à une, en alignement, en massif ou en semis |
 | Importer un fichier IFC | `CuriosityIFC` | Rhino 8 et 9 |
 | Catalogue | `Curiosity` | |
 | Modifier l'objet sélectionné | `CuriosityModifier` | |
 | Régénérer | `CuriosityRegenerer` | |
 | Mise à jour | `CuriosityMiseAJour` | |
 
-Chaque commande peut aussi servir d'alias ou de raccourci clavier dans Rhino.
+Chaque commande peut aussi servir d'alias ou de raccourci clavier dans Rhino. `CuriosityDispositions` n'a plus de bouton depuis la 0.5.3, mais marche toujours : elle montre toutes les dispositions. Une macro enregistrée sous l'ancienne clé `dispositions` est rangée au bouton de ce qu'elle pose, sans toucher au fichier.
 
 ## Macros
 
 Une macro est un outil et ses réglages, posés sans fenêtre d'options sur la sélection. On la trouve au clic droit sur le bouton de l'outil.
 
-Livrées : Garde-corps à barreaux ; Boiseries ; Escalier dans la trémie ; Corniche à doucine ; Plinthe droite ; Cuisine sans meubles hauts ; Banquette cannelée ; Cadre en chêne ; Pieds de table ronds (hauteur 72 cm) ; Tables et chaises ; Salons ; Alignement de tilleuls ; Pelouse.
+Livrées : Garde-corps à barreaux ; Boiseries ; Escalier dans la trémie ; Corniche à doucine ; Plinthe droite ; Cuisine sans meubles hauts ; Banquette cannelée ; Cadre en chêne ; Pieds de table ronds (hauteur 72 cm) ; Tables et chaises ; Salons ; Suspensions au pas de 1 m ; Rangée d'appliques ; Alignement de tilleuls ; Pelouse.
 
 **En ajouter une, sans rien écrire** : poser l'objet, le régler, le sélectionner, puis clic droit sur un bouton, « Enregistrer l'objet sélectionné comme macro… », et donner un nom. Seuls les réglages qui diffèrent du défaut sont gardés.
 
@@ -146,11 +147,11 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
 4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.
-5. **Clic sans sélection.** Chaque outil demande son entrée ; Échap annule sans message d'erreur. Mobilier, Dispositions et Végétation ouvrent un catalogue réduit ; « Semis de plantes » est dans celui de Végétation et pas dans celui de Dispositions.
+5. **Clic sans sélection.** Chaque outil demande son entrée ; Échap annule sans message d'erreur. Cadres, Mobilier, Luminaires et Végétation ouvrent un catalogue réduit à leur famille, dispositions comprises ; aucun luminaire dans celui de Mobilier.
 6. **Clic pendant une commande.** Lancer `_Line`, puis cliquer un bouton : la ligne est abandonnée, l'outil part.
 7. **Objet sélectionné.** Garde-corps posé et sélectionné : le bouton Garde-corps rouvre ses options, le bouton Pieds non ; « Modifier l'objet sélectionné » les rouvre aussi.
 8. **Clic droit.** Le catalogue s'ouvre sur la bonne catégorie. Y choisir un autre type, puis cliquer le bouton : c'est ce type qui est posé.
-9. **Macros.** Poser les 13 macros livrées. Enregistrer un garde-corps modifié, le poser par le clic droit, puis par `_CuriosityMacro`. Ouvrir le fichier des macros.
+9. **Macros.** Poser les 15 macros livrées. Enregistrer un garde-corps modifié, le poser par le clic droit, puis par `_CuriosityMacro`. Ouvrir le fichier des macros.
 10. **Deux documents ouverts (Mac).** L'outil pose dans le document au premier plan.
 11. **Mise à jour.** Installer par-dessus un paquet de version supérieure : la palette ne se rouvre pas d'elle-même si elle était fermée, les macros de l'utilisateur sont gardées.
 12. **Temps de démarrage.** Palette laissée ouverte, relancer Rhino, attendre l'affichage de la palette, puis `_-CuriosityPalette _Mesures _Enter` : la ligne de commande donne le chargement du plugin (`OnLoad`), la fabrication du panneau et la lecture des icônes. Noter trois lancements et comparer aux plafonds de « Coût au démarrage ». Pour ce que Rhino y ajoute, chronométrer du clic sur l'icône de Rhino à la fenêtre prête, cinq fois par cas, le premier lancement écarté : palette ouverte ; palette fermée mais réglage à Oui ; réglage à Non. Comparer les médianes. Recommencer un lancement avec `CuriosityDev` sur le serveur, serveur débranché : aucune attente.

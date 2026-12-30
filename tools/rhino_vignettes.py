@@ -108,9 +108,19 @@ def scene(choix):
         return "pieds:" + var, rectangle(0.9, 0.45, 0), {}, REGARD, True
     if outil == "CADRE":
         return "cadre:" + var, pt(0, 0, 1.5), {"direction": -90}, MUR, False
+    if outil == "DISPOSITION":           # se font aussi sans Rhino : tools/vignettes_mobilier.py
+        return "disposition:" + var, pt(0, 0), {}, REGARD, False
+    if outil == "PARTERRE":              # de même
+        return "parterre", (rectangle(9.0, 9.0), ligne((2.5, 0.6), (4.5, 1.0), (6.5, 0.6))), {}, REGARD, False
     if outil == "EMPRISE":
         if var == "cadres":                  # un mur, vu presque de face
             return "emprise:" + var, ligne((0, 0, 0.9), (1.9, 0, 0.9), (1.9, 0, 2.1), (0, 0, 2.1), (0, 0, 0.9)), {}, MUR, True
+        if var == "luminaires_ligne":        # ces trois-là se font aussi sans Rhino : tools/vignettes_mobilier.py
+            return "emprise:" + var, ligne((0, 0), (1.6, 0.5), (3.2, 0)), {"pas": 0.7, "marge": 0.1}, REGARD, True
+        if var == "luminaires_grappe":
+            return "emprise:" + var, rectangle(1.2, 1.2), {}, REGARD, True
+        if var == "appliques":
+            return "emprise:" + var, ligne((0, 0), (3.2, 0), (3.2, 0, 2.4), (0, 0, 2.4), (0, 0)), {"pas": 0.7}, MUR, True
         a, b = {"salons": (8.5, 6.0), "tables": (8.5, 5.5), "luminaires": (4.2, 3.0), "vegetation": (3.2, 2.3)}.get(var, (6.0, 4.5))
         reg = {"densite": 1.0, "distance": 1.0} if var == "luminaires" else {}
         return "emprise:" + var, rectangle(a, b), reg, rg.Vector3d(-0.55, 0.80, -0.80), True
@@ -357,7 +367,7 @@ def importer_familles():
     fams = {}
     esc = importlib.import_module("escalier").SPEC
     fams["Escaliers"] = {"Escalier": [(l, "MAIN:GDL_Escalier|%s" % v if v else "MAIN:GDL_Escalier", None) for l, v in esc["variantes"]]}
-    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
+    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
             "gdl_vegetation", "gdl_mur_rideau", "gdl_menuiserie", "gdl_mobilier_pieces")
     for n in noms:
         for c, f in importlib.import_module(n).familles().items():

@@ -56,10 +56,11 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Banquette](#banquette) | une courbe | une banquette continue |
 | [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
 | [Cuisine](#cuisine) | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
-| [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume | des objets répartis dans l'emprise |
+| [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
 | [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
 | [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
 | [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
+| [Luminaires](#luminaires) | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
 | [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
 | [Pilotage par script](#pilotage-par-script) | un script Python | les mêmes objets, sans fenêtre |
 
@@ -156,11 +157,15 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 ### Dispositions
 
 - **On part d'** une emprise : une courbe fermée plane, une surface plane, ou la face d'un volume (le dessus d'une dalle, la face d'un mur). Le plan peut être un sol, un plafond ou un mur.
-- **Il pose** plusieurs objets d'un coup, en un seul objet Curiosity. Sept dispositions, chacune rangée au catalogue avec ce qu'elle pose : accrochage de cadres, bibliothèques en rangées, luminaires sur trame, semis de plantes, tables avec leurs chaises, salons, assises le long des murs.
-- **Deux modes** : serré (rangées, grille, accrochage centré sur un axe, aléatoire tassé), ou semis (aléatoire, trame droite ou en quinconce, avec variation de taille et de rotation). Un numéro de tirage donne une autre variante.
+- **Il pose** plusieurs objets d'un coup, en un seul objet Curiosity. Dix dispositions, chacune rangée avec ce qu'elle pose, au catalogue comme dans la palette : accrochage de cadres ; tables et chaises dans une salle, salons, assises le long des murs, bibliothèques en rangées ; semis de plantes ; luminaires sur trame, alignés le long d'une courbe, en grappe, ou en rangée sur un mur.
+- **Le long d'une courbe** : à pas régulier, sur une courbe ouverte ou fermée. **En rangée sur un mur** : à la même hauteur et à pas régulier, hors des ouvertures.
+- **Dans une emprise, deux modes** : serré (rangées, grille, accrochage centré sur un axe, aléatoire tassé), ou semis (aléatoire, trame droite ou en quinconce, avec variation de taille et de rotation). Un numéro de tirage donne une autre variante.
 - **Réglages** : écart, marge au bord, passages entre groupes, nombre maximal d'éléments.
 - Chaque refus est expliqué (courbe ouverte, non plane, qui se recoupe). Rien n'est posé dans les trous d'une surface découpée. Quand rien ne tient, l'outil le dit, avec les passages en cause.
 - **Après coup** : tous les réglages ; l'objet retient son emprise et la relit quand on rouvre ses options.
+- **Tables et chaises** : le premier onglet choisit la chaise, la table (rectangulaire ou ronde), leur nombre et les dimensions ; la fenêtre annonce le nombre de places.
+- **En un point** : table et ses chaises, rangs de chaises, salon, lit et chevets, bureaux, chaque pièce au choix, sont rangés avec le mobilier.
+- **Parterre de sièges face à une scène** : on désigne la salle et la ligne de scène ; l'outil pose les rangs, les allées et les places PMR, et compte les places. Note : [docs/generateur-parterre.md](docs/generateur-parterre.md).
 - Note : [docs/generateur-dispositions.md](docs/generateur-dispositions.md).
 
 ### Végétation
@@ -192,6 +197,12 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 - **Après coup** : les dimensions se règlent en rouvrant l'objet. « Changer de type… » remplace un meuble par un autre à la même place.
 - Ces pièces servent aussi aux dispositions (tables, salons, assises le long des murs).
 - Note : [docs/liste-mobilier.md](docs/liste-mobilier.md), la liste des pièces par catégorie.
+
+### Luminaires
+
+- **Un à un** : les 43 luminaires du mobilier, rangés par usage (appliques, suspensions, lampes à poser, lampadaires, plafonniers), les trois lampes Rivage en tête. Une pièce qui existe en plusieurs usages a une entrée dans chacun : la lanterne de papier est aussi une suspension, une applique, une lampe et un plafonnier. C'est la même pièce, ouverte sur un autre « Format ».
+- **À plusieurs** : alignement le long d'une courbe, trame sur un plafond, grappe de suspensions à câbles de longueurs variées, rangée d'appliques sur un mur.
+- Pour des suspensions, la courbe ou le contour se trace au plafond.
 
 ### Import IFC
 

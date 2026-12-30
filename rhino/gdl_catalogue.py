@@ -9,6 +9,7 @@ tools/test_vignettes.py échoue s'il en manque une. Ce fichier ne dépend pas de
 from __future__ import division, print_function, absolute_import
 import os
 import unicodedata
+import gdl_luminaires
 
 VIGNETTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vignettes")
 REGARD = (-0.55, 0.80, -0.48)     # axonométrie des vignettes et de l'aperçu : de l'avant droit, un peu au-dessus
@@ -24,23 +25,35 @@ RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
     (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
-                  u"Rangements", u"Lits et chevets", u"Luminaires", u"Extérieur", u"Pieds de meuble"]),
+                  u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
+    (u"Éclairer", [u"Luminaires"]),
     (u"Planter", [u"Végétation"]),
 ]
-MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]
+MEUBLES = [c for c in RANGEMENT[2][1] if c not in (SELECTION, u"Pieds de meuble")]     # sans les luminaires
 # famille d'une pièce de mobilier -> catégorie
 FAMILLES = {u"Chaises": u"Chaises et tabourets", u"Tabourets": u"Chaises et tabourets", u"Tables": u"Tables et bureaux",
             u"Tables basses": u"Tables et bureaux", u"Lits": u"Lits et chevets", u"Miroirs": u"Rangements"}
 # pièce rangée ailleurs que sa famille : là où on la cherche
 AILLEURS = {"MOBILIER2:chevet": u"Lits et chevets", "MOBILIER2:console": u"Tables et bureaux"}
 # une disposition est rangée avec ce qu'elle pose, après les objets seuls, sous ce titre ; jamais de catégorie à part
-ENSEMBLES = u"Dispositions, pour remplir un contour"
-DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires",
-                "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés"}
+ENSEMBLES = u"Dispositions, pour en poser plusieurs d'un coup"
+DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "luminaires": u"Luminaires", "luminaires_ligne": u"Luminaires",
+                "luminaires_grappe": u"Luminaires", "appliques": u"Luminaires",
+                "vegetation": u"Végétation", "tables": u"Tables et bureaux", "salons": u"Canapés", "contour": u"Canapés",
+                # posées en un point (gdl_dispositions)
+                "table_rect": u"Tables et bureaux", "table_ronde": u"Tables et bureaux", "chaises": u"Chaises et tabourets",
+                "sieges": u"Chaises et tabourets", "canape": u"Canapés", "lit": u"Lits et chevets", "poste": u"Tables et bureaux",
+                "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux",
+                "parterre": u"Chaises et tabourets"}
 
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
+
+SALLE = u"dans une salle, face à une ligne de scène"
+PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
+# disposition qui se pose autrement que dans une emprise
+POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
 
 # préfixe du choix -> (catégorie, façon de poser, phrase)
 OUTILS = {
@@ -55,6 +68,8 @@ OUTILS = {
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
+    "DISPOSITION": (None, POINT, u"Un ensemble dont chaque pièce se choisit et se règle."),
+    "PARTERRE": (None, SALLE, u"Remplit la salle de rangs tournés vers la scène, avec allées et places PMR, et compte les places."),
     "VEGETATION": (u"Végétation", PLANTER, u"Plante générée, toutes un peu différentes."),
 }
 # choix -> (nom, phrase) quand la variante déclarée est trop longue ou ne dit pas assez
@@ -79,10 +94,22 @@ PRECISIONS = {
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),
     u"EMPRISE:cadres": (u"Accrochage de cadres", u"Plusieurs cadres serrés sur un mur. Le contour se dessine sur le mur."),
     u"EMPRISE:vitrines": (u"Bibliothèques en rangées", u"Bibliothèques serrées dans une pièce, avec le passage entre elles."),
-    u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires répartis sur une trame régulière."),
+    u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires pendus à un plafond, sur une trame régulière."),
+    u"EMPRISE:luminaires_ligne": (u"Alignement le long d'une courbe", u"Luminaires à pas régulier le long d'une courbe tracée au plafond, ouverte ou fermée."),
+    u"EMPRISE:luminaires_grappe": (u"Grappe de suspensions", u"Suspensions groupées, câbles de longueurs variées. Le contour se trace au plafond."),
+    u"EMPRISE:appliques": (u"Rangée d'appliques", u"Appliques à la même hauteur et à pas régulier sur un mur, hors des ouvertures."),
     u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
-    u"EMPRISE:tables": (u"Tables avec leurs chaises", u"Plusieurs tables et leurs chaises dans une salle, passage d'un mètre."),
-    u"EMPRISE:salons": (u"Salons", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
+    u"EMPRISE:tables": (u"Tables et chaises dans une salle", u"Remplit une salle de tables ; la chaise, la table et leur nombre se choisissent."),
+    u"DISPOSITION:table_rect": (None, u"Chaise, table et nombre de places au choix."),
+    u"DISPOSITION:table_ronde": (None, u"Chaise, table et nombre de places au choix."),
+    u"DISPOSITION:chaises": (None, u"Rangs droits, en arc ou en quinconce."),
+    u"DISPOSITION:sieges": (None, u"Rangs de sièges pour une salle, avec gradins si on en veut."),
+    u"DISPOSITION:canape": (None, u"Canapés face à face, fauteuils et table basse, chacun au choix."),
+    u"DISPOSITION:lit": (None, u"Lit, chevets et lampes, chacun au choix."),
+    u"DISPOSITION:poste": (None, u"Un bureau et sa chaise."),
+    u"DISPOSITION:ilot": (None, u"Quatre bureaux en moulinet, ou face à face."),
+    u"DISPOSITION:lineaire": (None, u"Bureaux côte à côte, en une ou deux rangées."),
+    u"EMPRISE:salons": (u"Salons dans une pièce", u"Canapés et fauteuils face à face, tables rondes, dans une pièce."),
     u"EMPRISE:contour": (u"Assises le long des murs", u"Canapés et fauteuils contre les murs d'une pièce."),
 }
 # rubriques dans une catégorie : (début du choix après le préfixe, rubrique)
@@ -134,6 +161,8 @@ def _meuble(e, pieces):
                    u"Dessiné d'après plan coté. Réglable après la pose.")
     e["phrase"], e["tete"] = _u(p.get("phrase")) or e["phrase"], bool(p.get("tete"))
     e["dims"] = dimensions(p["taille"])
+    if gdl_luminaires.est_luminaire(e["choix"]):          # rangé par usage ; un autre format n'est pas une pièce de plus
+        e["section"], e["format"] = gdl_luminaires.usage(e["choix"]), gdl_luminaires.autre(e["choix"]) is not None
 
 
 def entrees(fams, pieces=None, extra=None):
@@ -154,8 +183,11 @@ def entrees(fams, pieces=None, extra=None):
                     e["section"] = u""
                     if prefixe == u"VEGETATION":
                         e["section"] = _u(fam)
+                    elif prefixe in (u"DISPOSITION", u"PARTERRE"):
+                        e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
                     elif prefixe == u"EMPRISE":
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
+                        e["pose"] = POSES.get(choix.partition(u":")[2], EMPRISE)
                     elif choix == u"MUR-RIDEAU:Boiseries":
                         e["categorie"], e["section"] = OUTILS["MOULURE"][0], BOISERIES
                     elif prefixe == u"MOULURE":
@@ -174,11 +206,11 @@ def entrees(fams, pieces=None, extra=None):
         out.append({"choix": extra[nom], "nom": _u(nom), "categorie": u"Portés à la main", "section": u"", "phrase": u"",
                     "pose": POINT, "dims": u"", "selection": False, "image": None, "dossier": None, "rang": 0, "archicad": True})
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
-    sections = [MENTION, MAISON, u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
+    sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
                             99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
                             e["section"], 0 if e.get("tete") else 1,
-                            sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e["archicad"] else e["rang"]))
+                            sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e.get("format") is not None or e["archicad"] else e["rang"]))
     for e in out:
         e["cherche"] = sans_accents(u" ".join((e["nom"], e["categorie"], e["section"], e["pose"], e["phrase"])))
     return out
@@ -200,17 +232,40 @@ def meilleure(liste, recherche):
     return liste[min(range(len(liste)), key=rang)] if liste else None
 
 
+def _selection(liste):
+    """Les pièces de la sélection de Boîte à Part, chacune une fois (les autres formats d'un luminaire n'en sont pas)."""
+    return [e for e in liste if e["selection"] and not e.get("format")]
+
+
+# catégorie dont les rubriques sont aussi des lignes de la liste de gauche, sous elle : « catégorie › rubrique »
+A_SOUS_CATEGORIES = (gdl_luminaires.CATEGORIE,)
+SOUS = u" \u203a "
+
+
+def libelle(ligne):
+    """(texte à écrire, c'est une sous-catégorie) d'une ligne de la liste de gauche."""
+    _c, s, rubrique = ligne.partition(SOUS)
+    return (rubrique.partition(u",")[0], True) if s else (ligne, False)
+
+
 def colonnes(liste):
-    """Liste de gauche : [(titre, [(catégorie, nombre)])], sans catégorie vide ; Tout en premier."""
-    n = {}
+    """Liste de gauche : [(titre, [(catégorie, nombre)])], sans catégorie vide ; Tout en premier. Les luminaires ont leurs
+    types en sous-catégories."""
+    n, sous = {}, {}
     for e in liste:
         n[e["categorie"]] = n.get(e["categorie"], 0) + 1
-    n[SELECTION] = len([e for e in liste if e["selection"]])
+        if e["categorie"] in A_SOUS_CATEGORIES:
+            r = sous.setdefault(e["categorie"], [])
+            if not r or r[-1][0] != e["section"]:
+                r.append([e["section"], 0])
+            r[-1][1] += 1
+    lignes = lambda c: [(c, n[c])] + [(c + SOUS + r, k) for r, k in sous.get(c, [])]
+    n[SELECTION] = len(_selection(liste))
     out = [(u"", [(TOUT, len(liste))])]
     connues = set()
     for titre, cats in RANGEMENT:
         connues.update(cats)
-        out.append((titre, [(c, n[c]) for c in cats if n.get(c)]))
+        out.append((titre, [l for c in cats if n.get(c) for l in lignes(c)]))
     out.append((u"Archicad", [(c, n[c]) for c in sorted(n) if c not in connues]))
     return [(t, cs) for t, cs in out if cs]
 
@@ -221,9 +276,10 @@ def grille(liste, categorie):
     if categorie == TOUT:
         cle, choisies = "categorie", liste
     elif categorie == SELECTION:
-        cle, choisies = "categorie", [e for e in liste if e["selection"]]
+        cle, choisies = "categorie", _selection(liste)
     else:
-        cle, choisies = "section", [e for e in liste if e["categorie"] == categorie]
+        c, _s, rubrique = categorie.partition(SOUS)
+        cle, choisies = "section", [e for e in liste if e["categorie"] == c and (not rubrique or e["section"] == rubrique)]
     out = []
     for e in choisies:
         if not out or out[-1][0] != e[cle]:

@@ -131,6 +131,7 @@ def essai(titre, entree, poser, suites, lien=None):
         a = doc.Objects.FindId(oid).Attributes.Duplicate()
         a.LayerIndex = CALQUE
         doc.Objects.ModifyAttributes(oid, a, True)
+        d_ou = None      # un mur-rideau range ses pièces dans ses calques : ce qui vient après lui n'a pas de calque à reprendre
         for actions, ident, attendus in suites:
             rs.UnselectAllObjects()
             rs.SelectObject(oid)
@@ -151,8 +152,9 @@ def essai(titre, entree, poser, suites, lien=None):
                 titre, actions[1], t, len(neufs), len(partis), len(pic[1]) if pic else "?", pic and pic[2], cal == set([CALQUE])))
             if t != ident:
                 fautes.append(u"%s : attendu %s, obtenu %s" % (titre, ident, t))
-            if "MUR-RIDEAU" not in (ident, mr) and cal != set([CALQUE]):      # un mur-rideau garde ses propres calques, dans les deux sens
+            if "MUR-RIDEAU" not in (ident, d_ou) and cal != set([CALQUE]):
                 fautes.append(u"%s : calque perdu" % titre)
+            d_ou = ident
             for n, v in attendus.items():
                 w = vals.get(n)
                 if w != v and not (isinstance(v, float) and isinstance(w, (int, float)) and abs(w - v) < 1e-6):

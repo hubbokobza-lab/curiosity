@@ -10,7 +10,9 @@ cuisine | Cuisine sans meubles hauts | cuisine:Sans hauts | {}
 banquette | Banquette cannelée | banquette:Art déco cannelée | {}
 cadres | Cadre en chêne | cadre:Baguette chêne | {}
 pieds | Pieds de table ronds | pieds:rond | {"pied_hauteur": 0.72}
-dispositions | Tables et chaises | emprise:tables | {}
-dispositions | Salons | emprise:salons | {}
+mobilier | Tables et chaises | emprise:tables | {}
+mobilier | Salons | emprise:salons | {}
+luminaires | Suspensions au pas de 1 m | emprise:luminaires_ligne | {"pas": 1.0}
+luminaires | Rangée d'appliques | emprise:appliques | {}
 vegetation | Alignement de tilleuls | vegetation:tilleul_rue | {}
 vegetation | Pelouse | vegetation:pelouse | {}

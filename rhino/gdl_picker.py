@@ -163,7 +163,8 @@ class Categories(ef.Drawable):
                 fond = ACCENT if actif else _fondu(encre, 0.07)
                 g.FillPath(fond, ed.GraphicsPath.GetRoundRect(ed.RectangleF(4, y, LARGEUR_LISTE - 8, LIGNE - 1), 5))
             c = CARTE if actif else encre
-            g.DrawText(self.police, c, 12, y + 3, nom)
+            texte, dessous = cat.libelle(nom)
+            g.DrawText(self.police, c, 26 if dessous else 12, y + 3, texte)
             t = str(n)
             g.DrawText(self.police, c if actif else _fondu(encre, 0.5),
                        LARGEUR_LISTE - 14 - self.police.MeasureString(t).Width, y + 3, t)

@@ -4,6 +4,7 @@
 Un plan est un dictionnaire, en mètres : {"bords": [contour], "trous": [contour], "elements": [(points, rang)],
 "cotes": [(réglage, lettre, (x1, y1), (x2, y2))]}. Il est tiré de ce que l'outil vient de poser, pas d'un second calcul.
 Une cote mesure le réglage lui-même, posée là où il agit : écart entre deux voisins, marge au bord le plus proche…
+Le parterre y ajoute "zones" (allées), "lignes" (scène) et, à chaque élément, la partie à colorer.
 dessiner() en fait les primitives de gdl_habillage."""
 from __future__ import division, print_function, absolute_import
 import math
@@ -27,20 +28,22 @@ def dessiner(plan, W, Ht):
     """Primitives du plan, à l'échelle, le nord en haut."""
     if not plan or not (plan["elements"] or plan["bords"]):
         return []
-    tout = [p for b in plan["bords"] for p in b] or [p for q, _i in plan["elements"] for p in q]
+    tout = [p for b in plan["bords"] for p in b] or [p for e in plan["elements"] for p in e[0]]
     if plan["bords"]:            # couronnes qui débordent du contour
         pas = max(1, len(plan["elements"]) // 400)
-        tout = tout + [p for q, _i in plan["elements"][::pas] for p in q]
+        tout = tout + [p for e in plan["elements"][::pas] for p in e[0]] + [p for q, _p in plan.get("lignes", ()) for p in q]
     x0, x1 = min(p[0] for p in tout), max(p[0] for p in tout)
     y0, y1 = min(p[1] for p in tout), max(p[1] for p in tout)
     k = min((W - 2 * MARGE) / max(x1 - x0, 1e-6), (Ht - 2 * MARGE) / max(y1 - y0, 1e-6))
     ox, oy = W / 2.0 - k * (x0 + x1) / 2.0, Ht / 2.0 + k * (y0 + y1) / 2.0
     P = lambda p: (ox + k * p[0], oy - k * p[1])
     out = [("f" if plan.get("ferme", True) else "l", [P(p) for p in b], "emprise", "emprise") for b in plan["bords"]]
+    out += [("f", [P(p) for p in q], "allee", partie) for q, partie in plan.get("zones", ())]
     out += [("f", [P(p) for p in b], "trou", None) for b in plan.get("trous", ())]
     n = max(1, len(plan["elements"]) // TROP)
-    for q, i in plan["elements"][::n]:
-        out.append(("f", [P(p) for p in q], TEINTES[i % len(TEINTES)], None))
+    for e in plan["elements"][::n]:              # (points, rang), et la partie à colorer s'il y en a une
+        out.append(("f", [P(p) for p in e[0]], TEINTES[e[1] % len(TEINTES)], e[2] if len(e) > 2 else None))
+    out += [("l", [P(p) for p in q], "scene", partie) for q, partie in plan.get("lignes", ())]
     lettres = []
     for nom, lettre, a, b in plan["cotes"]:
         (ax, ay), (bx, by) = P(a), P(b)
@@ -120,6 +123,16 @@ def cote_ecart(nom, lettre, places, d):
     return cote(nom, lettre, *best[1]) if best else []
 
 
+def cote_rang(nom, lettre, points, d, axe):
+    """Pas d'une trame dans le sens axe (0 : u, 1 : v), entre deux voisins d'un même rang ; rien s'il n'y en a pas."""
+    for a in points[:200]:
+        for b in points[:200]:
+            ecart = (b[0] - a[0], b[1] - a[1])
+            if abs(ecart[axe] - d) < 1e-6 and abs(ecart[1 - axe]) < 1e-6:
+                return cote(nom, lettre, a, b)
+    return []
+
+
 def cote_distance(nom, lettre, points, d):
     """Distance d d'axe en axe, entre les deux sujets les plus proches."""
     points = points[:250]
@@ -142,6 +155,24 @@ def plan_emprise(values, poly, trous, places):
     rects = [(x, y, w, h, rot) for _r, w, h, x, y, rot in places]
     quads = [E.rectangle(*r) for r in rects]
     cotes = []
+    if mode == "ligne":
+        c = [(p[3], p[4]) for p in places]
+        if values.get("ouverte") and len(poly) > 1 and f("marge") > 1e-6:
+            cotes += cote("marge", "A", poly[0], vers(poly[0], poly[1], f("marge")))
+        cotes += cote("pas", "E", c[0], vers(c[0], c[1], f("pas"))) if len(c) > 1 and f("pas") > 1e-6 else []
+        if int(values.get("rangs") or 1) > 1 and not values.get("quinconce"):
+            d = f("entraxe")
+            q = next((q for q in c[1:] if abs(math.hypot(q[0] - c[0][0], q[1] - c[0][1]) - d) < 1e-6), None)
+            cotes += cote("entraxe", "I", c[0], q) if q else []
+        return {"bords": [poly], "ferme": not values.get("ouverte"), "trous": [], "elements": [(q, p[0]) for q, p in zip(quads, places)],
+                "cotes": cotes}
+    if mode == "rangee":
+        x0, y0, x1, _y1 = E.boite(poly)
+        if rects:
+            cotes += cote("marge", "A", (x0, y0 + f("hauteur")), (x0 + f("marge"), y0 + f("hauteur"))) if f("marge") > 1e-6 else []
+            cotes += cote("hauteur", "F", (rects[-1][0], y0), (rects[-1][0], y0 + f("hauteur")))
+            cotes += cote_distance("pas", "E", [r[:2] for r in rects], f("pas"))
+        return {"bords": [poly], "trous": trous, "elements": [(q, p[0]) for q, p in zip(quads, places)], "cotes": cotes}
     if mode == "contour":
         a, b = poly[0], poly[1]
         cotes += cote("marge", "A", a, vers(a, b, f("marge"))) if f("marge") > 1e-6 else []
@@ -154,36 +185,61 @@ def plan_emprise(values, poly, trous, places):
         cotes += cote_ecart("ecart", "B", rects, f("ecart")) if f("pas") <= 1e-6 else []
     else:
         cotes += cote_bord("marge", "A", [poly], [p for q in quads for p in q], f("marge"))
+        if values.get("repartition") in ("trame", "quinconce") if mode == "semis" else values.get("strategie") == "grille":
+            for nom, lettre, axe in (("pas_u", "G", 0), ("pas_v", "H", 1)):
+                if f(nom) > 1e-6:
+                    cotes += cote_rang(nom, lettre, [(r[0], r[1]) for r in rects], f(nom), axe)
         if mode == "serre":
-            cotes += cote_ecart("ecart", "B", rects, f("ecart"))
+            cotes += cote_ecart("ecart", "B", rects, f("ecart")) if "ecart" not in sans_effet_emprise(values) else []
             if values.get("strategie") == "salon":
                 x0, y0, x1, y1 = E.boite(poly)
                 cotes += cote("axe", "C", (x0, y0), (x0, y0 + (y1 - y0) * f("axe")))
         else:
-            cotes += cote_distance("distance", "B", [(r[0], r[1]) for r in rects], f("distance"))
+            if not (f("pas_u") or f("pas_v") or f("nb_u") or f("nb_v")):
+                cotes += cote_distance("distance", "B", [(r[0], r[1]) for r in rects], f("distance"))
     return {"bords": [poly], "trous": trous, "elements": [(q, p[0]) for q, p in zip(quads, places)], "cotes": cotes}
 
 
 PLAN = "Disposition"
 DISTANCES = {"marge": "Marge au bord", "ecart": "Écart entre éléments"}
-LETTRES_EMPRISE = {"marge": "A", "ecart": "B", "distance": "B", "axe": "C", "retrait": "C", "passage": "D"}
-SERRE, CONTOUR, SEMIS = ("strategie", "alignement", "axe"), ("pas", "retrait", "passage"), (
-    "repartition", "densite", "distance", "sans_contact", "recouvrement", "var_taille", "var_rotation", "rotation", "desordre")
+LETTRES_EMPRISE = {"marge": "A", "ecart": "B", "distance": "B", "axe": "C", "retrait": "C", "passage": "D", "pas": "E", "hauteur": "F", "pas_u": "G", "pas_v": "H", "entraxe": "I"}
+TRAME = ("nb_u", "pas_u", "nb_v", "pas_v")
+SERRE, CONTOUR, LIGNE, RANGEE, SEMIS = ("strategie", "alignement", "axe") + TRAME, ("pas", "retrait", "passage"), ("pas", "cote", "retrait", "rotation", "rangs", "entraxe", "quinconce"), ("pas", "hauteur"), (
+    "nb_u", "pas_u", "nb_v", "pas_v", "repartition", "densite", "distance", "sans_contact", "recouvrement", "var_taille", "var_rotation", "rotation", "desordre")
 
 
 def sans_effet_emprise(v):
     mode = v.get("mode") or "serre"
     s = set()
-    for m, noms in (("serre", SERRE), ("contour", CONTOUR), ("semis", SEMIS)):
-        if m != mode:
-            s.update(noms)
+    propres = {"serre": SERRE, "contour": CONTOUR, "semis": SEMIS, "ligne": LIGNE, "rangee": RANGEE}
+    for noms in propres.values():
+        s.update(n for n in noms if n not in propres[mode])
+    if mode == "ligne" and v.get("cote") in (None, "axe"):
+        s.add("retrait")
+    if mode == "ligne" and int(v.get("rangs") or 1) < 2:
+        s.update(["entraxe", "quinconce"])
+    if not v.get("suspendre") or mode == "rangee":
+        s.update(["longueur"])
+    if mode != "semis" or not v.get("suspendre"):
+        s.add("orientation")
+    if mode in ("ligne", "rangee"):
+        s.update(["ecart"] if float(v.get("pas") or 0.0) > 1e-6 else [])
+        s.update(["retourner"] if mode == "ligne" else ["suspendre"])
+    if not v.get("suspendre") or mode == "rangee":
+        s.add("var_hauteur")
     if mode == "semis":
         s.add("ecart")
         s.update([] if v.get("repartition") in ("trame", "quinconce") else ["desordre"])
+        if v.get("repartition") not in ("trame", "quinconce"):
+            s.update(["nb_u", "pas_u", "nb_v", "pas_v"])
+        elif (v.get("nb_u") or float(v.get("pas_u") or 0)) and (v.get("nb_v") or float(v.get("pas_v") or 0)):
+            s.update(["densite", "distance"])
         s.update([] if v.get("sans_contact") and v.get("repartition") not in ("trame", "quinconce") else ["recouvrement"])
     if mode == "serre":
         s.update([] if v.get("strategie") == "rangees" else ["alignement"])
-        s.update([] if v.get("strategie") == "salon" else ["axe"])
+        s.update(TRAME if v.get("strategie") == "salon" else ["axe"])
+        if v.get("strategie") == "grille" and all(v.get("nb_" + c) or float(v.get("pas_" + c) or 0) for c in "uv"):
+            s.add("ecart")
     if mode == "contour" and float(v.get("pas") or 0.0) > 1e-6:
         s.add("ecart")
     pris = [n for n in "abcde" if v.get("element_" + n)]
@@ -207,12 +263,13 @@ def habillage_emprise(dernier):
                 "Rien n'est posé", "texte": (msg[:1].upper() + msg[1:]) if msg and not champ else "",
                 "points": [{"champ": champ, "nature": H.FAUTE, "texte": (msg[:1].upper() + msg[1:]).rstrip("."), "source": ""}] if champ else []}
     slots = [n + e for e in "abcde" for n in ("element_", "proportion_", "tailles_", "epaisseur_")]
-    return {"onglets": [(PLAN, "repartition", [("", ["mode"]), ("Distances", ["marge", "ecart", "retrait", "passage", "pas"]),
+    return {"onglets": [(PLAN, "repartition", [("", ["mode"]), ("Distances", ["marge", "ecart", "retrait", "passage", "pas", "hauteur", "cote", "rangs", "entraxe", "quinconce"]),
+                                               ("Trame", ["nb_u", "pas_u", "nb_v", "pas_v"]),
                                                ("Rangement", ["strategie", "alignement", "axe"]),
                                                ("Semis", list(SEMIS)), ("Tirage", ["graine", "maximum"]),
-                                               ("Pose", ["suspendre", "retourner"])]),
+                                               ("Pose", ["suspendre", "longueur", "var_hauteur", "orientation", "retourner"])]),
                         ("Éléments", "elements", [("", ["coches", "variantes"]), ("Hors de la liste", slots + ["ajuster"])])],
-            "courts": {"mode": "Mode", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
+            "courts": {"nb_u": "Rangs en U (0 : pas)", "pas_u": "Pas en U", "nb_v": "Rangs en V (0 : pas)", "pas_v": "Pas en V", "rangs": "Files parallèles", "entraxe": "Entraxe des files", "quinconce": "Quinconce", "longueur": "Hauteur suspendue", "orientation": "En pente", "mode": "Mode", "hauteur": "Hauteur du centre", "cote": "Place", "var_hauteur": "Câbles variés (±)", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
                        "retrait": "Retrait du mur", "pas": "Pas (0 : largeur + écart)", "distance": "Distance entre deux",
                        "graine": "Tirage n°", "maximum": "Nombre maximal (0 : sans)", "axe": "Hauteur de l'axe (0 à 1)",
                        "alignement": "Alignement", "recouvrement": "Recouvrement admis", "sans_contact": "Sans contact"},

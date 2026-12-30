@@ -532,6 +532,17 @@ def _poser_courbe(d):
         return d.spec["creer"](d.spec)
 
 
+def _poser_parterre(d):
+    """Une salle et une ligne de scène, puis les options."""
+    x = d.brut
+    if not isinstance(x, (list, tuple)) or len(x) != 2:
+        raise Erreur(u"« parterre » attend (salle, scène) : un contour fermé ou un sol de niveau, et une courbe ouverte.")
+    salle, scene = d.objet(("courbe", "surface"), u"la salle", x[0]), d.objet(("courbe",), u"la ligne de scène", x[1])
+    poteaux = [d.objet(("courbe", "surface"), u"un poteau", p) for p in d.extras.get("poteaux") or ()]
+    with d.avec():
+        return d.spec["creer"](d.spec, (rs.coerceguid(salle), d.extras.get("face"), rs.coerceguid(scene), [rs.coerceguid(p) for p in poteaux]))
+
+
 def _poser_moulure(d):
     cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
     M = _mod("gdl_moulure")
@@ -771,11 +782,16 @@ OUTILS = {
                            u"degrés (défaut : -90, vers le sud)", None)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
-    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n)",
+    "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n) ; "
+                                                 u"variante « luminaires_ligne » : une courbe, ouverte ou fermée ; « appliques » : un mur",
                     poser=_poser_courbe,
                     extras=[("face", u"nombre", u"Emprise sur un volume ou une polysurface : numéro de la face à remplir "
                              u"(0 = la première)", None)],
                     variantes=lambda: _mod("gdl_disposer").VARIANTES),
+    "parterre": dict(module="gdl_parterre", entree=u"(salle, ligne de scène) : un contour fermé ou un sol de niveau, et une courbe ouverte",
+                     poser=_poser_parterre, variantes=lambda: [("", "")],
+                     extras=[("poteaux", u"liste", u"Contours fermés ou volumes à éviter", None),
+                             ("face", u"nombre", u"Salle prise sur un volume ou une polysurface : numéro de la face", None)]),
     "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),
                     variantes=lambda: [(u"Complète", u"Complète"), (u"Sans hauts", u"Sans hauts")]),
@@ -791,7 +807,7 @@ OUTILS = {
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
 ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
-         "emprise", "cuisine", "pieds", "corniche", "mobilier", "ifc")
+         "emprise", "parterre", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
                     ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
@@ -806,11 +822,13 @@ AVEC_PIECES = ("cuisine", "garde-corps", "mur-rideau")   # assemblent des pièce
 def _pieces_mobilier():
     """[(clé, nom)] du mobilier de Curiosity, par ordre alphabétique des noms."""
     MP = _mod("gdl_mobilier_pieces")
-    return sorted([(c, p["nom"]) for d in (_mod("gdl_mobilier").PIECES, MP.PIECES) for c, p in d.items()], key=lambda x: _norm(x[1]))
+    autres = [(c + "|" + f, n) for c, f, _u, n in _mod("gdl_luminaires").AUTRES]       # un luminaire à un autre usage
+    return sorted([(c, p["nom"]) for d in (_mod("gdl_mobilier").PIECES, MP.PIECES) for c, p in d.items()] + autres, key=lambda x: _norm(x[1]))
 
 
 def _spec_mobilier(cle):
-    return _mod("gdl_mobilier").spec(cle) or _mod("gdl_mobilier_pieces").spec(cle)
+    L = _mod("gdl_luminaires")
+    return L.spec(L.PREFIX + cle) or _mod("gdl_mobilier").spec(cle) or _mod("gdl_mobilier_pieces").spec(cle)
 
 
 def _biblio():
@@ -973,14 +991,15 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "pieds", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "parterre", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
             v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
-            return n, v or "", _mod(OUTILS[n]["module"]).spec(v), vals
+            m = _mod(OUTILS[n]["module"])
+            return n, v or "", m.spec(None, vals) if n == "emprise" else m.spec(v), vals
     raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
 
 
-SUPPORTS = ("Curiosity Courbe", "Curiosity courbe", "Curiosity Support", "Curiosity Emprise", u"Curiosity Ligne de foulée",
+SUPPORTS = ("Curiosity Courbe", "Curiosity courbe", "Curiosity Support", "Curiosity Emprise", u"Curiosity Scène", u"Curiosity Ligne de foulée",
             "Curiosity Mur-rideau Surface")
 
 

@@ -15,7 +15,7 @@ import gdl_type as T
 from importlib import import_module as mod
 
 MODULES = {"GARDE-CORPS": "gdl_garde_corps", "MOULURE": "gdl_moulure", "BANQUETTE": "gdl_banquette", "PIEDS": "gdl_pieds",
-           "CADRE": "gdl_cadre", "EMPRISE": "gdl_disposer", "VEGETATION": "gdl_vegetation"}
+           "CADRE": "gdl_cadre", "EMPRISE": "gdl_disposer", "PARTERRE": "gdl_parterre", "VEGETATION": "gdl_vegetation"}
 
 
 def fiche(choix):
@@ -147,6 +147,59 @@ for lien, forme, outil, attendu, face in (("a", Courbe(), "EMPRISE", T.COURBE, N
     a = type("A", (), {"GetUserString": staticmethod(lambda n: lien if n == cle else None)})()
     nature, _o = c._entree(a, core, MR)
     controle((nature, c.face) == (attendu, face), "lien %s : %s, face %s" % (lien, nature, c.face))
+
+# -- dispositions : ce que l'entrée permet
+import gdl_disposer as GD
+SOL = [(0, 0, 0), (4, 0, 0), (4, 3, 0), (0, 3, 0)]
+MUR_ = [(0, 0, 0), (4, 0, 0), (4, 0, 2.5), (0, 0, 2.5)]
+
+
+def lire(points, ferme):
+    def f(doc, oid, face=None, ouverte=False):
+        if not ferme and not ouverte:
+            raise GD.E.Refus("ouverte")
+        return points, [], face
+    return f
+
+
+vrai = GD.lire_emprise
+for points, ferme, permis in ((SOL, True, lambda v: v != "appliques"), (MUR_, True, lambda v: True), (SOL[:3], False, lambda v: v == "luminaires_ligne")):
+    GD.lire_emprise = lire(points, ferme)
+    c = T.Changeur.__new__(T.Changeur)
+    c.doc, c.outil, c.mur, c.face, c._vus, c.nature, c.ecart = None, "EMPRISE", False, None, {}, T.COURBE, 0
+    c.entree, c.choix = type("O", (), {"Id": "a", "Geometry": Courbe()})(), None
+    c.valeurs = {"ouverte": int(not ferme)}
+    for v, _l in GD.VARIANTES:
+        controle((c.refus("EMPRISE:" + v) is None) == permis(v), "disposition %s sur %s : %s" % (v, "un contour" if ferme else "une courbe ouverte", c.refus("EMPRISE:" + v)))
+    c.nature, c.entree, c._vus = T.PERDUE, None, {}      # courbe effacée
+    for v, _l in GD.VARIANTES:
+        controle(ferme and v != "luminaires_ligne" or (c.refus("EMPRISE:" + v) is None) == (v == "luminaires_ligne" and not ferme),
+                 "disposition %s, courbe effacée" % v)
+    c.outil, c.nature, c.entree, c._vus = "PARTERRE", T.COURBE, type("O", (), {"Id": "a", "Geometry": Courbe()})(), {}
+    controle(c.refus("PARTERRE:parterre") is None and (c.refus("EMPRISE:tables") is None) == ferme, "parterre changé en tables et chaises")
+    c.outil = "EMPRISE"
+    controle(c.refus("PARTERRE:parterre"), "un parterre sans ligne de scène")
+GD.lire_emprise = vrai
+
+# -- luminaires : le type d'un objet posé suit son format ; changé en un autre usage de la même pièce, il en prend le format
+GL = mod("gdl_luminaires")
+for p_, f, _u, _n in GL.AUTRES:
+    base, autre = mod("gdl_mobilier_pieces").spec(p_), GL.spec(GL.PREFIX + p_ + "|" + f)
+    v = defauts(base)
+    r = T.reprendre(base, v, autre, False)
+    controle(r["format"] == f and GL.choix_pose(autre["id"], r) == GL.PREFIX + p_ + "|" + f, "luminaire %s -> %s : format %s" % (p_, f, r["format"]))
+    r = T.reprendre(autre, defauts(autre), base, False)
+    controle(r["format"] == v["format"] and GL.choix_pose(base["id"], r) == GL.PREFIX + p_, "luminaire %s, de %s à son usage de départ" % (p_, f))
+for ident, fam in (("Rivage 22", "luminaires"), ("Plafonnier en papier", "luminaires")):
+    controle(GD.famille({"element_a": GD.GEN + ident}) == fam, "disposition de « %s » : %s" % (ident, GD.famille({"element_a": GD.GEN + ident})))
+for v, fam in (("cadres", "cadres"), ("vegetation", "vegetation"), ("luminaires", "luminaires"), ("luminaires_grappe", "luminaires"), ("tables", "mobilier"),
+               ("salons", "mobilier"), ("contour", "mobilier"), ("vitrines", "mobilier"), ("appliques", "luminaires"), ("luminaires_ligne", "luminaires")):
+    controle(GD.famille(defauts(GD.spec(v))) in (fam, None), "disposition %s : famille %s" % (v, GD.famille(defauts(GD.spec(v)))))
+    if GD.famille(defauts(GD.spec(v))) is None:
+        print("  disposition %s : famille non déterminée (éléments sans origine)" % v)
+# grappe : câbles variés, dans les limites de la fiche, l'abat-jour intact
+bas, haut = GL.hauteurs("Suspension globe à filets")
+controle(bas > 0.3 and GL.hauteurs("Suspension en feutre plissé") is None and GL.hauteurs("Rivage 22") is None, "hauteurs réglables des luminaires")
 
 # -- garde-corps : « Sur une courbe » visible et sur « suivre » pour chaque type ; un objet posé avant garde ses facettes
 GC = mod("gdl_garde_corps")

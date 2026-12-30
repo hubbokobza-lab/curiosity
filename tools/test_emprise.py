@@ -259,6 +259,68 @@ for usage in ("tables", "salons", "bibliothèques"):
             my = (min(p[1] for p in poly) + max(p[1] for p in poly)) / 2
             verifier(abs(gx - mx) < 0.01 and abs(gy - my) < 0.01, "%s dans %s : ensemble non centré" % (usage, piece))
 
+print("Trame en u et v")
+sol = [(0, 0), (8, 0), (8, 3), (0, 3)]
+tr = lambda **k: E.semis(sol, [1.0], k.pop("rep", "trame"), 0.25, 1.5, 0.5, **k)
+q = tr(nombre=(5, 2))
+xs, ys = sorted(set(round(p[1], 6) for p in q)), sorted(set(round(p[2], 6) for p in q))
+verifier(len(q) == 10 and xs == [0.5, 2.25, 4.0, 5.75, 7.5] and ys == [0.5, 2.5], "trame 5 x 2 : %s %s" % (xs, ys))
+q = tr(pas=(1.0, 1.0))
+verifier(len(q) == 24, "trame au pas de 1 m : %d" % len(q))
+q = tr(pas=(2.0, 0.0), nombre=(3, 1))
+verifier(sorted(round(p[1], 6) for p in q) == [2.0, 4.0, 6.0] and all(abs(p[2] - 1.5) < 1e-9 for p in q), "trame nombre et pas, un rang : %s" % q)
+verifier(len(tr(rep="quinconce", nombre=(4, 3))) == 11, "quinconce 4 x 3 : %d" % len(tr(rep="quinconce", nombre=(4, 3))))
+droite = [(0, 0, 3), (6, 0, 3)]
+q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=3, entraxe=0.8)
+verifier(len(q) == 21 and sorted(set(round(p[2], 6) for p in q)) == [-0.8, 0.0, 0.8], "trois files : %d %s" % (len(q), set(p[2] for p in q)))
+q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=2, entraxe=0.8, quinconce=True)
+verifier(len(q) == 13 and abs(q[7][1] - 0.5) < 1e-9, "deux files en quinconce : %d" % len(q))
+print("Grille réglée en u et en v")
+salle = [(0, 0), (12, 0), (12, 8), (0, 8)]
+gr = lambda **k: E.serre(salle, lambda r, i: (0, 2.4, 1.8), "grille", 0.9, 0.5, **k)
+verifier([(p[1], p[2]) for p in gr()] == [(p[1], p[2]) for p in gr(pas=(0, 0), nombre=(0, 0))], "grille sans réglage : elle change")
+q = gr(nombre=(4, 2))
+xs, ys = sorted(set(round(p[1], 6) for p in q)), sorted(set(round(p[2], 6) for p in q))
+verifier(len(q) == 8 and abs(xs[0] - 1.7) < 1e-6 and abs(xs[-1] - 10.3) < 1e-6 and abs(ys[0] - 1.4) < 1e-6 and abs(ys[1] - 6.6) < 1e-6, "grille 4 x 2 d'un bord à l'autre : %s %s" % (xs, ys))
+q = gr(pas=(3.0, 0), nombre=(2, 0))
+verifier(sorted(set(round(p[1], 6) for p in q)) == [4.5, 7.5], "grille, deux rangs au pas de 3 m : %s" % q)
+for reg in (dict(nombre=(30, 30)), dict(pas=(0.5, 0.5)), dict(pas=(9.0, 9.0), nombre=(5, 5))):
+    q = gr(**reg)
+    verifier(q and all(0.5 - 1e-9 <= p[1] - 1.2 and p[1] + 1.2 <= 11.5 + 1e-9 and 0.5 - 1e-9 <= p[2] - 0.9 and p[2] + 0.9 <= 7.5 + 1e-9 for p in q), "grille %s : débord" % reg)
+    verifier(all(abs(a[1] - b[1]) >= 2.4 - 1e-6 or abs(a[2] - b[2]) >= 1.8 - 1e-6 for i, a in enumerate(q) for b in q[:i]), "grille %s : chevauchement" % reg)
+print("Trame entre les marges")
+for (a, b), n in (((5, 4), 4), ((4.2, 3.0), 2), ((8, 6), 12), ((1.0, 1.0), 0), ((5.2, 5.2), 9)):
+    q = E.semis([(0, 0), (a, 0), (a, b), (0, b)], [1.0], "trame", 0.25, 1.5, 0.6)
+    verifier(len(q) == n, "trame dans %s x %s : %d éléments au lieu de %d" % (a, b, len(q), n))
+    verifier(not q or abs(min(p[1] for p in q) + max(p[1] for p in q) - a) < 1e-9, "trame dans %s x %s : pas centrée" % (a, b))
+print("Alignement le long d'une courbe, rangée sur un mur")
+droite, tirer = [(0, 0, 2.5), (6, 0, 2.5)], lambda r, i: (i, 0.3, 0.2)
+q = E.ligne(droite, tirer, 1.2, 0.05, 0.3)
+xs = [p[1] for p in q]
+verifier(len(q) == 5 and all(abs(b - a - 1.2) < 1e-9 for a, b in zip(xs, xs[1:])), "alignement : pas non tenu")
+verifier(abs(xs[0] - (6 - xs[-1])) < 1e-9 and xs[0] >= 0.3 - 1e-9, "alignement : marge ou centrage")
+for cote, y, avant in (("gauche", 0.6, 1), ("droite", -0.6, -1)):
+    for _t, _x, y_, z, rot in E.ligne(droite, tirer, 1.2, 0.05, 0.3, cote, 0.5):
+        # l'avant de l'élément est -y dans son repère
+        verifier(abs(y_ - y) < 1e-9 and z == 2.5 and abs(-math.cos(math.radians(rot)) - avant) < 1e-9, "alignement, dos à la courbe côté %s" % cote)
+carre = [(0, 0, 0), (4, 0, 0), (4, 4, 1), (0, 4, 1)]
+q = E.ligne(carre, tirer, 1.1, fermee=True)
+verifier(len(q) == 15 and len(set((round(p[1], 6), round(p[2], 6)) for p in q)) == 15, "alignement fermé : %d éléments" % len(q))
+verifier(all(abs(p[3] - p[2] / 4.0) < 1e-9 for p in q), "alignement : la hauteur ne suit pas la courbe")
+verifier(len(E.ligne(droite, tirer, 1.2, maximum=2)) == 2 and len(E.ligne(droite, tirer, 0.0)) == 18, "alignement : maximum, ou pas à 0")
+verifier(not E.ligne(droite, tirer, 1.2, 0.05, 3.5), "alignement : marge plus grande que la courbe")
+try:
+    E.ligne([(0, 0, 0), (0, 0, 3)], tirer)
+    verifier(False, "courbe verticale acceptée")
+except E.Refus:
+    pass
+mur, porte = [(0, 0), (6, 0), (6, 2.5), (0, 2.5)], [(2.4, 0), (3.6, 0), (3.6, 2.1), (2.4, 2.1)]
+pose = lambda r, i: (0, 0.3, 0.3)
+q, p = E.rangee(mur, pose, 1.7, 1.0, 0.05, 0.3), E.rangee(mur, pose, 1.7, 1.0, 0.05, 0.3, trous=[porte])
+verifier(len(q) == 6 and all(abs(e[2] - 1.7) < 1e-9 for e in q), "rangée : %d éléments" % len(q))
+verifier(0 < len(p) < len(q) and not [e for e in p if E.touche_trou(E.rectangle(*(e[1:] + (0,))), [porte])] and set(e[1] for e in p) <= set(e[1] for e in q),
+         "rangée : une applique sur la porte, ou les autres décalées")
+verifier(not E.rangee(mur, pose, 2.45, 1.0), "rangée : applique qui dépasse du haut du mur")
 print("Trous d'une surface découpée")
 trou = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
 cas = [("dans le trou", (1.5, 1.5, 0.4, 0.4, 0), True), ("à cheval sur le bord", (0.9, 1.5, 0.4, 0.4, 0), True),

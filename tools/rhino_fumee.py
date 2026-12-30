@@ -200,6 +200,7 @@ ESSAIS = [
     ("disposition:table_rect", POINT, {}, {"longueur": 2.4}, False),
     ("disposition:canape", POINT, {}, {}, False),
     ("emprise:tables", lambda l: l.rect(8, 6), {}, {"graine": 2}, False),
+    ("parterre", lambda l: (l.rect(12, 12), l.ligne((4, 1), (8, 1))), {}, {"centrales": 2}, False),
     ("emprise:vegetation", lambda l: l.rect(20, 15), {}, {"graine": 2}, False),
     ("cuisine", lambda l: l.ligne((0, 0), (4, 0)), {}, {"debord": 0.03}, False),
     ("pieds", lambda l: l.rect(1.6, 0.6), {}, None, False),

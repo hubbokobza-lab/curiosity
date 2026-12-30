@@ -83,6 +83,7 @@ Le bouton est dans l'onglet des réglages qui désignent un bloc (ses rôles, ou
 | Corniches | profil | hauteur et saillie |
 | Cuisine | coupe | le plan du linéaire est déjà dans la fenêtre |
 | Dispositions, mobilier groupé, végétation | plan | voir plus haut |
+| Parterre de sièges | plan : salle, scène, rangs, allées, places PMR | recul, entre-rangs, entraxe, largeur de chaque allée, emplacement PMR ; compteur de places sous l'aperçu |
 | Moulure | aucun | une échelle et des choix ; les formes sont en images. Les réglages sans effet sont repliés |
 | Mobilier | aucun | deux ou trois réglages |
 

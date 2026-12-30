@@ -45,7 +45,7 @@ PREFIXE_DEF = "Curiosity végétation "     # blocs des variantes
 SUPPORT = "Curiosity Support"             # texte utilisateur : identifiants des objets d'origine
 ROLE = "plante"                           # rôle des sujets dans la modulation
 PROVENANCE = "Curiosity"
-VERSION = "veg2+" + V.VERSION
+VERSION = "veg3+" + V.VERSION            # veg3 : matériaux de rendu
 MAX_SUJETS = 20000
 
 # Ce que la modulation peut faire varier, avec les bornes et le pas par défaut du générateur.
@@ -138,6 +138,29 @@ def _mesh(sommets, faces, k):
     return me
 
 
+def habiller(doc, attributs, rgb):
+    """Couleur d'objet, et matériau mat de la même couleur (créé au besoin) : en mode Rendu, la couleur d'objet
+    ne se voit pas. Sert aussi au semis de plantes (gdl_disposer)."""
+    rgb = tuple(int(q) for q in rgb[:3])
+    attributs.ObjectColor = Color.FromArgb(*rgb)
+    attributs.ColorSource = rdo.ObjectColorSource.ColorFromObject
+    nom = "Curiosity - végétation %d-%d-%d" % rgb
+    i = next((m.Index for m in doc.Materials if not m.IsDeleted and m.Name == nom), -1)
+    if i < 0:
+        m = rdo.Material()
+        m.Name = nom
+        m.DiffuseColor = Color.FromArgb(*rgb)
+        m.ToPhysicallyBased()
+        p = m.PhysicallyBased
+        p.BaseColor = Rhino.Display.Color4f(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, 1.0)
+        p.Metallic, p.Roughness, p.Opacity = 0.0, 0.9, 1.0
+        i = doc.Materials.Add(m)
+    if i >= 0:
+        attributs.MaterialIndex = i
+        attributs.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
+    return attributs
+
+
 def variantes(doc, cle, detail="intermediaire", nombre=4, graine=1, courbure=1.0, feuillage=1.0, saison="ete"):
     """Blocs des variantes d'une essence (créés au besoin), pied à l'origine, à l'échelle du modèle."""
     e = V.ESPECES[cle]
@@ -158,9 +181,7 @@ def variantes(doc, cle, detail="intermediaire", nombre=4, graine=1, courbure=1.0
             geoms.append(_mesh(sommets, faces, k))
             a = rdo.ObjectAttributes()
             a.Name = matiere
-            c = m.couleurs.get(matiere, (120, 140, 90))
-            a.ObjectColor = Color.FromArgb(int(c[0]), int(c[1]), int(c[2]))
-            a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+            habiller(doc, a, m.couleurs.get(matiere, (120, 140, 90)))
             attrs.append(a)
         desc = "%s (%s), %s, variante %d : %d faces" % (e["nom"], e["latin"], detail, i + 1, m.nb_faces())
         idx = doc.InstanceDefinitions.Add(nom, desc, rg.Point3d.Origin, geoms, attrs)
