@@ -31,6 +31,8 @@ import gdl_maillage_leger
 import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
+import cuisine_facades as CF
+import gdl_matieres
 import gdl_modulation as M
 import outils_habillage
 
@@ -175,7 +177,7 @@ def _reglages(values):
         for cle, param, lim in (("prof", "profondeur", (0.55, 0.9)), ("ep", "epaisseur", (0.01, 0.2))):
             v = M.valeur(values, MOD_CUISINE, param, 0.0, base=r[cle])
             r[cle] = round(M.garde_fou(param, float(v), lim), 4)
-    return r
+    return CF.reglages(values, r)
 
 
 # ----------------------------------------------------------------------------
@@ -282,9 +284,27 @@ class _Pose(object):
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
         self.values = values
         self.r = _reglages(values)
+        self.code = self.r["facade"] != CF.ORIGINE
+        self.couleurs = CF.couleurs(values)
 
     def source(self, role, propre=""):
         return propre or self.values.get(role) or DEFAUT.get(role, "")
+
+    def dessine(self, source):
+        """Vrai si cet élément est dessiné en code : façades choisies, et un meuble de la bibliothèque à cette place
+        (un bloc du dessin ou un appareil choisi par l'utilisateur est posé tel quel)."""
+        if not self.code:
+            return False
+        t, nom = R.nature(source)
+        return t == "gdl" and _meuble(nom)
+
+    def lot(self, lot, o, d, z):
+        """Pose un lot de cuisine_facades dans le repère d'un meuble : origine o, mur le long de d, à l'altitude z."""
+        xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d[0], d[1], 0)), rg.Transform.Translation(0, 0, z))
+        for S, F, mat, piece in lot.par_matiere():
+            m = _maillage(S, F)
+            m.Transform(xf)
+            self.out.append((m, self.couleurs.get(mat, CF.CAISSON), piece))
 
     def definition(self, source, largeur=None, angle=None, profondeur=None):
         t, nom = R.nature(source)
@@ -354,6 +374,19 @@ class _Pose(object):
             c = (o[0] - d_in[0] * a / 2.0 + d_out[0] * a / 2.0, o[1] - d_in[1] * a / 2.0 + d_out[1] * a / 2.0)
             xf = R.pose(defn, self.k, _v(c, z), rg.Vector3d(d_out[0] - d_in[0], d_out[1] - d_in[1], 0))
         self.out.append(R.reference(defn, xf, self.k))
+
+
+def _maillage(S, F):
+    """Maillage Rhino d'un morceau de cuisine_facades : quadrilatères, arêtes vives."""
+    m = rg.Mesh()
+    for p in S:
+        m.Vertices.Add(p[0], p[1], p[2])
+    for f in F:
+        m.Faces.AddFace(*f)
+    m.Normals.ComputeNormals()
+    m.Unweld(0.4, True)
+    m.Compact()
+    return m
 
 
 def _rect(c, d, n, w, p):
@@ -438,7 +471,9 @@ def _construire(values):
         n = C.droite(d)
         out.cle = ("m", p["i"], p["k"])
         out.reperes[out.cle] = (o, d, z)
-        if t == "fileuse":
+        if t == "fileuse" and pose.code:
+            pose.lot(CF.fileuse(l, r), o, d, z)
+        elif t == "fileuse":
             c = (o[0] + d[0] * l / 2.0 + n[0] * (r["prof"] - 0.02) / 2.0, o[1] + d[1] * l / 2.0 + n[1] * (r["prof"] - 0.02) / 2.0)
             contour = [(c[0] + d[0] * sx * l / 2.0 + n[0] * sy * (r["prof"] - 0.02) / 2.0,
                         c[1] + d[1] * sx * l / 2.0 + n[1] * sy * (r["prof"] - 0.02) / 2.0)
@@ -447,7 +482,15 @@ def _construire(values):
                 out.append((g, COUL_FILEUSE, "solid"))
         elif C.ROLE.get(t):
             role = C.ROLE[t]
-            pose.module(pose.source(role, m.get("src")), o, d, l, z, ajuster=ajuster and t not in C.GRAND)
+            src = pose.source(role, m.get("src"))
+            if pose.code and role == "lave_vaisselle" and src == DEFAUT[role]:
+                pose.lot(CF.module_bas(l, r, "integre"), o, d, z)          # lave-vaisselle derrière une façade
+            elif pose.dessine(src) and t in C.GRAND:
+                pose.lot(CF.module_colonne(l, r, t == "four"), o, d, z)
+            elif pose.dessine(src):
+                pose.lot(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None)), o, d, z)
+            else:
+                pose.module(src, o, d, l, z, ajuster=ajuster and t not in C.GRAND)
         # élément dans le plan de travail
         role_plan = C.SUR_PLAN.get(t)
         if role_plan:
@@ -464,31 +507,66 @@ def _construire(values):
         # élément haut
         if hauts and t not in C.GRAND:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
-            if h in ("haut", "hotte"):
+            if h in ("haut", "hotte", "etagere"):
                 zh = z_haut(n_haut[0], 0.5 * (p["s0"] + p["s1"]))
                 n_haut[0] += 1
-                pose.module(pose.source(h, m.get("src_haut")), o, d, l, zh, ajuster=ajuster)
+                src = pose.source(h, m.get("src_haut"))
+                if h == "etagere":
+                    pose.lot(CF.etagere(l, r), o, d, zh)
+                elif h == "haut" and pose.dessine(src):
+                    pose.lot(CF.module_haut(l, r), o, d, zh)
+                else:
+                    pose.module(src, o, d, l, zh, ajuster=ajuster)
     for c in coins:
         m = c["m"]
         if c["nature"] != "angle" or m.get("type") != "angle":
             continue
         out.cle = ("c", c["c"])
         out.reperes[out.cle] = (c["o"], c["d_out"], z)
-        pose.coin(pose.source("angle_bas", m.get("src")), c["o"], c["d_out"], z)
+        src = pose.source("angle_bas", m.get("src"))
+        if pose.dessine(src):
+            pose.lot(CF.coin_bas(r), c["o"], c["d_out"], z)
+        else:
+            pose.coin(src, c["o"], c["d_out"], z)
         if hauts:
             s_coin = sum(s_[2] for s_ in C.segments(pts)[:c["c"] + 1])
-            pose.coin(pose.source("angle_haut", m.get("src_haut")), c["o"], c["d_out"], z_haut(None, s_coin))
+            src = pose.source("angle_haut", m.get("src_haut"))
+            if pose.dessine(src):
+                pose.lot(CF.coin_haut(r), c["o"], c["d_out"], z_haut(None, s_coin))
+            else:
+                pose.coin(src, c["o"], c["d_out"], z_haut(None, s_coin))
     # plan de travail continu (interrompu par les colonnes) et crédence
     out.cle = ("plan",)
     out.reperes[out.cle] = (pts[0], C.segments(pts)[0][3], z)
+    coul_plan = pose.couleurs["plan"] if pose.code else COUL_PLAN
+    coul_credence = pose.couleurs["credence"] if pose.code else COUL_CREDENCE
+    joues = (values.get("joues") or "aucune") if pose.code else "aucune"
+    segs = C.segments(pts)
+    grands = [(p["s0"], p["s1"]) for p in mods if p["m"]["type"] in C.GRAND]
+    for bout, s_bout, dirn in (("debut", 0.0, segs[0][3]), ("fin", total, segs[-1][3])):
+        if joues in (bout, "deux") and not C.ferme(pts):
+            # joue au bout du tracé, hors du linéaire : le plan de travail la recouvre
+            haute = any(abs((a if bout == "debut" else b) - s_bout) < 1e-6 for a, b in grands)
+            pt = pts[0] if bout == "debut" else pts[-1]
+            ox = -CF.JOUE if bout == "debut" else 0.0
+            pose.lot(CF.joue(r, haute), (pt[0] + dirn[0] * ox, pt[1] + dirn[1] * ox), dirn, z)
     for s0, s1 in C.intervalles_plan(pts, disp, r["prof"], r["angle"]):
         contour = C.bande(pts, s0, s1, r["prof"] + r["deb"])
+        nc = len(contour) // 2
+        if joues in ("debut", "deux") and s0 < 1e-6 and not C.ferme(pts):
+            e = CF.JOUE + r["deb"]
+            contour[0] = (contour[0][0] - segs[0][3][0] * e, contour[0][1] - segs[0][3][1] * e)
+            contour[-1] = (contour[-1][0] - segs[0][3][0] * e, contour[-1][1] - segs[0][3][1] * e)
+        if joues in ("fin", "deux") and s1 > total - 1e-6 and not C.ferme(pts):
+            e = CF.JOUE + r["deb"]
+            contour[nc - 1] = (contour[nc - 1][0] + segs[-1][3][0] * e, contour[nc - 1][1] + segs[-1][3][1] * e)
+            contour[nc] = (contour[nc][0] + segs[-1][3][0] * e, contour[nc][1] + segs[-1][3][1] * e)
         for g in _dalle(contour, trous, z + H, ep):
-            out.append((g, COUL_PLAN, "solid"))
+            out.append((g, coul_plan, "plan"))
         if values.get("credence", 1):
             hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
-            for g in _dalle(C.bande(pts, s0, s1, 0.01), [], haut_plan, hc):
-                out.append((g, COUL_CREDENCE, "solid"))
+            for g in _dalle(C.bande(pts, s0, s1, 0.01 if not pose.code else min(ep, 0.02)), [], haut_plan, hc):
+                out.append((g, coul_credence, "credence"))
     msg = M.message_bornes()
     if msg and msg != _dernier_message[0]:  # une fois par réglage, pas à chaque aperçu
         print(msg)
@@ -875,18 +953,38 @@ def plan_cuisine(nom, libelle):
 
 def _tabs():
     cb = lambda role: F.choix_bloc(role, LIBELLE_ROLE[role], COMPOSANTS[role], _vignette, None, DEFAUT[role])
+    choix = lambda liste: [(k, lab) for k, lab, _c in liste]
+    comme = lambda texte: [(CF.COMME, texte)]
     return [
+        (u"Façades", [
+            P("facades", u"Façades", "choice", "lisse",
+              options=list(CF.FACADES) + [(CF.ORIGINE, u"De la bibliothèque (cuisines d'avant la 0.5.3)")]),
+            P("prise", u"Prise de main", "choice", "gorge", options=list(CF.PRISES)),
+            P("decoupe", u"Meubles bas", "choice", "portes", options=list(CF.DECOUPES)),
+            P("teinte_facades", u"Teinte des façades", "choice", "blanc", options=choix(CF.TEINTES)),
+            P("teinte_prises", u"Teinte des prises de main", "choice", CF.COMME,
+              options=comme(u"Comme les façades") + choix(CF.METAUX)),
+            core.avance(P("hauteur_plinthe", u"Hauteur de la plinthe (0 : meubles jusqu'au sol)", "length", 0.1, 0.0, 0.25)),
+            core.avance(P("hauteur_hauts", u"Hauteur des meubles hauts", "length", 0.7, 0.3, 1.6)),
+            core.avance(P("profondeur_hauts", u"Profondeur des meubles hauts", "length", 0.35, 0.2, 0.6)),
+        ]),
         ("Meubles", [cb("bas"), cb("haut"), cb("colonne"), cb("angle_bas"), cb("angle_haut"),
                      P("ajuster", u"Ajuster les blocs à la largeur de leur case", "bool", 0)]),
         (u"Électroménager", [cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
         ("Plan de travail", [
+            P("teinte_plan", u"Matière du plan de travail", "choice", "quartz", options=choix(CF.PLANS)),
             P("epaisseur", u"Épaisseur du plan de travail", "length", 0.04, 0.01, 0.2),
             P("debord", u"Débord avant du plan de travail", "length", 0.02, 0.0, 0.2),
             P("credence", u"Crédence", "bool", 1),
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
+            P("teinte_credence", u"Matière de la crédence", "choice", CF.COMME,
+              options=comme(u"Comme le plan de travail") + choix(CF.PLANS)),
+            P("joues", u"Joues en bout de linéaire", "choice", "aucune",
+              options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
+                       ("deux", u"Aux deux bouts")]),
         ]),
         ("Dimensions", [
-            core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (meubles Archicad : 90 cm fixes)",
+            core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (façades de la bibliothèque : 90 cm fixes)",
                           "length", 0.9, 0.5, 1.2)),
             P("profondeur", u"Profondeur des meubles bas (55 cm au moins : électroménager standard)",
               "length", 0.6, 0.55, 1.0),
@@ -936,7 +1034,7 @@ def spec(preset=None):
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "apres_options": apres_options,
         "modulation": cibles, "habillage": lambda s: outils_habillage.cuisine(s),
-        "meta": {"source": u"Éléments de cuisine et équipement ménager d'Archicad 27, assemblés par Curiosity",
+        "meta": {"source": u"Meubles et façades dessinés par Curiosity ; évier, plaques, hotte et appareils d'Archicad 27",
                  "licence": u"CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }
 
@@ -1068,6 +1166,12 @@ def _definition_piece(doc, nom, cadre, items, k):
         a = rdo.ObjectAttributes()
         a.ObjectColor = System.Drawing.Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
         a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+        if isinstance(h, rg.Mesh):         # morceaux dessinés en code : matériau de rendu et image du bois
+            h = gdl_matieres.plaquer_tout([(h, rgb, kind)])[0][0]
+        try:
+            gdl_matieres.habiller(doc, a, rgb)
+        except Exception as ex:
+            print(u"Cuisine : matériau indisponible : %s" % ex)
         geoms.append(h)
         attrs.append(a)
     if not geoms:
@@ -1238,6 +1342,13 @@ def choix_pour(values, cle):
                                 mettre(t, src_plan="" if G + nom == DEFAUT.get(C.SUR_PLAN[t]) else G + nom)))
             else:
                 out.append((u"%s (%g cm)" % (lab, round(l * 100, 1)), mettre(t)))
+        # façades de ce meuble, quand elles sont dessinées par Curiosity
+        if (values.get("facades") or CF.ORIGINE) != CF.ORIGINE and m["type"] in ("bas", "plaques") and not m.get("src"):
+            for dec, lab in CF.DECOUPES:
+                def decoupe(v, dec=dec):
+                    v["modules"]["troncons"][i][kk]["decoupe"] = dec
+                    return v
+                out.append((u"Façade : %s" % lab.lower(), decoupe))
         # combinaisons qui tiennent dans la même place : deux meubles bas de largeurs standard
         for a in C.LARGEURS:
             b = round(l - a, 4)
@@ -1319,6 +1430,7 @@ def changer(oid, choisir_type=None):
     if not rep:
         return None
     if rep == REGLAGES:
+        values.setdefault("facades", CF.ORIGINE)   # cuisine d'avant la 0.5.3 : ses façades restent tant qu'on n'en choisit pas d'autres
         spec_ = spec()
         spec_, v, remplacee = core.options_ou_type(spec_, values, doc, choisir_type)
         if v is None:

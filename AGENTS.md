@@ -75,7 +75,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
 | Pieds de meuble | `gdl_pieds.py`, `pieds_plan.py` (calcul) | contour | `docs/pieds-corniches-interface.md`, `docs/generateur-pieds-corniches.md` |
 | Banquette (pinceau de motif : courant, angle, début, fin ; coussins réguliers pour une banquette neuve, `coussins_decoupe` ; une banquette déjà posée garde son garnissage continu) | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
-| Cuisine | `gdl_cuisine.py`, `gdl_cuisine_plan.py` | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
+| Cuisine (meubles, façades et prises de main dessinés en code ; évier, plaques et hotte de la bibliothèque) | `gdl_cuisine.py`, `gdl_cuisine_plan.py`, `cuisine_facades.py` (façades, sans Rhino) | courbe | `docs/generateur-cuisine.md`, `docs/cuisine.md` |
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
@@ -89,7 +89,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 
 **Fenêtre dans un mur.** L'outil lit la bibliothèque FRA-SUI d'Archicad là où elle est installée (dossier `hsf/` du poste de développement ou dossier de données de Curiosity) ; ses sources ne sont **jamais** dans git ni dans une publication (macros en CC BY-ND). Si elle manque, un message dit quoi faire. Une copie du mur d'origine est rangée dans l'objet mur (`gdl_mur_hote.py`) ; le mur visible est l'origine moins les trous des fenêtres présentes, recalculé quand une fenêtre est modifiée, déplacée, copiée ou supprimée.
 
-Convention de découpage : le **calcul** est dans un module en Python pur (`*_plan.py`, `gdl_emprise.py`, `gdl_vegetation_formes.py`, `mur_rideau_surface.py`, `garde_corps_normes.py`, `escalier_fiche.py`, `*_habillage.py`, `gdl_quads.py`), testable sans Rhino ; la **pose** est dans le module `gdl_*.py` correspondant.
+Convention de découpage : le **calcul** est dans un module en Python pur (`*_plan.py`, `gdl_emprise.py`, `gdl_vegetation_formes.py`, `mur_rideau_surface.py`, `cuisine_facades.py`, `garde_corps_normes.py`, `escalier_fiche.py`, `*_habillage.py`, `gdl_quads.py`), testable sans Rhino ; la **pose** est dans le module `gdl_*.py` correspondant.
 
 ### 3.4 Les commandes du plugin
 
@@ -191,6 +191,8 @@ python3 -B tools/test_banquette.py               # chaque pièce balayée est un
 python3 -B tools/test_banquette_coussins.py      # coussins réguliers : rectangulaires, égaux par portion droite, séparés par un joint
 python3 -B tools/test_pieds.py                   # piètements : positions, pieds intermédiaires, ceinture, traverse
 python3 -B tools/test_cuisine.py                 # linéaire, puis construction avec un Rhino simulé (sautée sans bibliothèque)
+python3 -B tools/test_cuisine_facades.py         # façades de cuisine : morceaux fermés en quadrilatères à tous les réglages, puis avec le vrai RhinoCommon (30 s)
+python3 -B tools/rendu_cuisine.py                # rendus de contrôle d'une cuisine sans Rhino, par Blender, dans travail/rendus/ (--apercu : rapide)
 python3 -B tools/test_vegetation.py              # plafonds de faces, temps de génération, semis (1 min)
 python3 -B tools/test_modulation.py              # modulateurs (code caché, §8)
 python3 -B tools/test_poignees.py                # poignées de la bibliothèque : demande le dossier hsf/ du dépôt

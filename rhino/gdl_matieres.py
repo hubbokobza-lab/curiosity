@@ -194,6 +194,8 @@ TEXTURES = {
     INOX: ("inox_brosse.jpg", 0.25, BOIS),
     LAITON: ("laiton_brosse.jpg", 0.25, BOIS),
 }
+import cuisine_facades
+MATERIAUX.update((k, f) for k, f in cuisine_facades.MATERIAUX.items() if k not in MATERIAUX)   # laques, pierres et caisson de la cuisine
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
 
 

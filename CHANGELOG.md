@@ -8,6 +8,23 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
+
+### Cuisine
+
+- **Façades et prises de main au choix.** Les meubles bas, hauts, d'angle et les colonnes sont désormais dessinés par Curiosity, et non plus tirés de la bibliothèque d'Archicad. Un nouvel onglet « Façades » règle toute la cuisine, chaque modèle avec son image :
+  - façades : lisse, panneaux entre montants, à cadre fin, à cadre, cannelée, à tasseaux ;
+  - prise de main : aucune (pousse-lâche), gorge filante, prise de main en chant, poignée incrustée ronde ou oblongue (fraisée dans la façade, avec ou sans cuvette de métal), lèvre en bois filante, patte en chant haut, bouton, barre fine. Une prise de main qui ne va pas avec la façade choisie est remplacée (pas de poignée incrustée dans des cannelures). Les meubles hauts n'ont pas de poignée rapportée : la porte descend sous le caisson ;
+  - meubles bas : portes, trois tiroirs, deux grands tiroirs, un tiroir et une porte, niche ouverte. Un meuble se règle à part : le sélectionner, lancer Curiosity, « Façade : … ».
+- **Teintes et matières** des façades (neuf laques, chêne clair, chêne, noyer, inox), des prises de main (comme les façades, laiton, inox, noir), du plan de travail et de la crédence (pierres, marbres, travertin, béton ciré, inox, bois, stratifié), avec leur matériau de rendu.
+- **Hauteurs réglables** : la hauteur sous le plan de travail agit enfin (elle était figée à 90 cm par les meubles de la bibliothèque) ; hauteur de la plinthe (0 : meubles jusqu'au sol), hauteur et profondeur des meubles hauts. Les colonnes s'alignent sur le dessus des meubles hauts.
+- **Nouveaux éléments** : colonne avec four, lave-vaisselle derrière une façade, étagère à la place d'un meuble haut, joue en bout de linéaire (le plan de travail la recouvre).
+- La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
+- **Une cuisine déjà posée garde ses meubles d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
+- Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

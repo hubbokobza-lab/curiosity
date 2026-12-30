@@ -194,6 +194,9 @@ v = {}
 for p in sp["general"] + [q for _t, ps in sp["tabs"] for q in ps]:
     v[p.name] = p.default
 v["courbe"] = [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]]
+v_code = K.constrain(dict(v))          # façades dessinées par Curiosity (0.5.3) : essayées plus bas
+verifie(v["facades"] == "lisse" and v["prise"] == "gorge", "cuisine neuve : façades lisses à gorge")
+v["facades"] = "origine"               # cuisine d'avant la 0.5.3 : meubles de la bibliothèque, comme avant
 v = K.constrain(v)
 geo = K.build(v)
 blocs = [g for g in geo if g[2] == "bloc"]
@@ -291,6 +294,56 @@ verifie(m4["type"] == "evier" and abs(m4["l"] - 0.8) < 1e-6 and "_choisi" not in
         "évier de 80 posé et retrouvé pour la sélection")
 verifie(abs(sum(m["l"] for m in v4["modules"]["troncons"][0]) - sum(m["l"] for m in v["modules"]["troncons"][0])) < 1e-6,
         "le tronçon garde sa longueur")
+
+# --- façades dessinées par Curiosity (0.5.3) ---
+import cuisine_facades as CF
+
+
+class _M(object):
+    def __init__(self, S, F):
+        self.S, self.F, self.xf = S, F, None
+
+    def Transform(self, xf):
+        self.xf = xf
+
+
+K._maillage = lambda S, F: _M(S, F)
+vieux = dict(v)
+vieux.pop("facades")
+verifie([g[0][1] for g in K.build(vieux) if g[2] == "bloc"] == noms,
+        "cuisine posée avant la 0.5.3 (sans réglage de façade) : mêmes meubles de la bibliothèque")
+geo = K.build(v_code)
+noms5 = [g[0][1] for g in geo if g[2] == "bloc"]
+verifie(not [n for n in noms5 if K._meuble(n)] and "Lave-vaisselle encastrable 27" not in noms5,
+        "façades dessinées : plus aucun meuble de la bibliothèque, lave-vaisselle derrière une façade")
+verifie(noms5.count(u"Evier à double bacs 27") == 1 and noms5.count("Table de cuisson encastrable 27") == 1
+        and noms5.count("Hotte encastrable 27") == 1, "évier, plaques et hotte restent ceux de la bibliothèque")
+mailles = [g for g in geo if isinstance(g[0], _M)]
+pieces5 = set(g[2] for g in mailles)
+verifie(set(["facade", "caisson", "plinthe", "gorge"]) <= pieces5, "pièces posées : façades, caissons, plinthes, gorges (%s)" % sorted(pieces5))
+verifie(all(g[0].xf is not None for g in mailles), "chaque morceau est mis à la place de son meuble")
+verifie(all(not any(len(f) != 4 for f in g[0].F) for g in mailles), "rien que des quadrilatères (%d faces)" % sum(len(g[0].F) for g in mailles))
+teinte = CF.couleurs(v_code)
+verifie(set(g[1] for g in mailles if g[2] == "facade") == set([teinte["facade"]])
+        and any(g[1] == teinte["plan"] and g[2] == "plan" for g in geo), "façades et plan de travail dans leur teinte")
+v6 = dict(v_code, facades="montants", prise="levre", decoupe="casseroliers", teinte_facades="noyer", teinte_plan="granit",
+          hauts=0, joues="fin", epaisseur=0.02, hauteur_credence=0.38)
+geo6 = K.build(K.constrain(v6))
+p6 = set(g[2] for g in geo6 if isinstance(g[0], _M))
+verifie(set(["montant", "prise", "joue"]) <= p6 and not [g for g in geo6 if g[2] == "bloc" and g[0][1].startswith(("Armoire", "Hotte"))],
+        "panneaux entre montants, lèvre en bois, joue en bout, sans hauts (%s)" % sorted(p6))
+cle = ("m", 0, [k for k, m in enumerate(v_code["modules"]["troncons"][0]) if m["type"] == "bas"][0])
+ch = [c for c in K.choix_pour(v_code, cle) if c[0].startswith(u"Façade")]
+verifie(len(ch) == len(CF.DECOUPES) and not [c for c in K.choix_pour(v, cle) if c[0].startswith(u"Façade")],
+        "choix d'un meuble bas : ses façades (%d découpes), pas pour une cuisine de la bibliothèque" % len(ch))
+v7 = K.appliquer(v_code, ch[1][1])
+verifie(v7["modules"]["troncons"][0][cle[2]].get("decoupe") == CF.DECOUPES[1][0]
+        and sum(len(g[0].F) for g in K.build(v7) if isinstance(g[0], _M)) > sum(len(g[0].F) for g in mailles),
+        "façade d'un seul meuble changée : trois tiroirs à la place d'une porte")
+four = [c for c in K.choix_pour(v_code, ("m", 0, 0)) if u"four" in c[0]]
+verifie(len(four) == 1 and any(g[2] == "four" for g in K.build(K.appliquer(v_code, four[0][1]))), "colonne changée en colonne avec four")
+et = [c for c in K.choix_pour(v_code, cle) if u"Étagère" in c[0]]
+verifie(len(et) == 1 and any(g[2] == "etagere" for g in K.build(K.appliquer(v_code, et[0][1]))), "étagère à la place d'un meuble haut")
 
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

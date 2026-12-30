@@ -32,21 +32,23 @@ TYPES = [
     ("lave_vaisselle", u"Lave-vaisselle"),
     ("frigo", u"Réfrigérateur (colonne)"),
     ("colonne", u"Colonne"),
+    ("four", u"Colonne avec four"),
     ("fileuse", u"Fileuse (bouche le jeu)"),
     ("vide", u"Vide (plan de travail seul)"),
 ]
 LIBELLE = dict(TYPES)
 ROLE = {"bas": "bas", "evier": "bas", "plaques": "bas", "lave_vaisselle": "lave_vaisselle",
-        "frigo": "frigo", "colonne": "colonne", "fileuse": "", "vide": ""}
+        "frigo": "frigo", "colonne": "colonne", "four": "colonne", "fileuse": "", "vide": ""}
 SUR_PLAN = {"evier": "evier", "plaques": "plaques"}          # élément posé dans le plan de travail
 HAUT_DEFAUT = {"bas": "haut", "evier": "haut", "plaques": "hotte", "lave_vaisselle": "haut",
-               "frigo": "aucun", "colonne": "aucun", "fileuse": "aucun", "vide": "haut"}
-GRAND = ("frigo", "colonne")                                  # interrompent plan de travail et hauts
-HAUTS = [("", u"Selon le type"), ("haut", u"Meuble haut"), ("hotte", u"Hotte"), ("aucun", u"Rien")]
+               "frigo": "aucun", "colonne": "aucun", "four": "aucun", "fileuse": "aucun", "vide": "haut"}
+GRAND = ("frigo", "colonne", "four")                                  # interrompent plan de travail et hauts
+HAUTS = [("", u"Selon le type"), ("haut", u"Meuble haut"), ("hotte", u"Hotte"), ("etagere", u"Étagère"),
+         ("aucun", u"Rien")]
 COINS = [("angle", u"Meuble d'angle"), ("vide", u"Plan de travail seul")]
 # Lettres du plan (fenêtre) : repère rapide de chaque type
 LETTRE = {"bas": u"", "evier": u"Év", "plaques": u"Pl", "lave_vaisselle": u"LV", "frigo": u"Fr",
-          "colonne": u"Col", "fileuse": u"", "vide": u"—"}
+          "colonne": u"Col", "four": u"Four", "fileuse": u"", "vide": u"—"}
 
 
 # ----------------------------------------------------------------------------
@@ -496,6 +498,7 @@ LARGEURS_TYPE = {
     "plaques": (0.6, 0.75, 0.9),
     "lave_vaisselle": (0.45, 0.6),
     "colonne": (0.45, 0.6),
+    "four": (0.6,),
     "frigo": (0.6,),
 }
 LARGEUR_MIN, LARGEUR_MAX = 0.3, 0.9   # meubles bas de remplissage (modulation)

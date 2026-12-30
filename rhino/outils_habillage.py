@@ -409,19 +409,80 @@ def corniche(spec, CO):
 # ----------------------------------------------------------------------------
 # Cuisine : la coupe (le plan du linéaire est déjà un réglage de la fenêtre)
 # ----------------------------------------------------------------------------
+def _rond(cx, cy, r, s=0.0, n=16):
+    return [(cx + (s if math.cos(2 * math.pi * k / n) > 1e-9 else (-s if math.cos(2 * math.pi * k / n) < -1e-9 else 0.0))
+             + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+def facade_dessin(modele):
+    """Une porte de ce modèle, de face, 66 x 48."""
+    x0, y0, x1, y1 = 15.0, 4.0, 51.0, 44.0
+    out = [("f", rect(x0, y0, x1, y1), "trou" if modele == "origine" else "bois", None)]
+    if modele == "montants":
+        out = [("f", rect(x0 + 3, y0, x1 - 3, y1), "el0", None), ("f", rect(x0, y0, x0 + 3, y1), "bois", None),
+               ("f", rect(x1 - 3, y0, x1, y1), "bois", None), ("f", rect(x0 + 3, y0 + 1, x1 - 3, y0 + 4), "bois", None)]
+    elif modele in ("cadre", "cadre_large"):
+        c = 2.5 if modele == "cadre" else 7.0
+        out.append(("f", rect(x0 + c, y0 + c, x1 - c, y1 - c), "el0", None))
+    elif modele == "cannelee":
+        out += [("l", [(x0 + 2.0 * i, y0), (x0 + 2.0 * i, y1)], "metal", None) for i in range(1, 18)]
+    elif modele == "tasseaux":
+        out = [("f", rect(x0, y0, x1, y1), "trou", None)] + [("f", rect(x0 + 0.5 + 4.5 * i, y0, x0 + 4.0 + 4.5 * i, y1), "bois", None) for i in range(8)]
+    elif modele == "origine":
+        out.append(("f", rect(x1 - 5, y0 + 4, x1 - 3.5, y0 + 14), "metal", None))
+    return out
+
+
+def prise_dessin(prise):
+    """Deux tiroirs de face et leur prise de main, 66 x 48."""
+    x0, x1 = 13.0, 53.0
+    entre = {"gorge": 3.0, "chant": 1.6, "levre": 1.0, "patte": 0.6}.get(prise, 0.4)
+    out = []
+    for y in (4.0 + entre, 24.0 + entre):
+        y1 = y + 20.0 - entre
+        out.append(("f", rect(x0, y, x1, y1), "bois", None))
+        cx = (x0 + x1) / 2.0
+        if prise == "gorge":
+            out.append(("f", rect(x0, y - entre, x1, y), "metal", None))
+        elif prise == "chant":
+            out.append(("l", [(x0, y + 1.6), (x1, y + 1.6)], "metal", None))
+        elif prise == "cuvette":
+            out.append(("f", _rond(cx, y + 5.5, 2.6), "trou", None))
+        elif prise == "cuvette_longue":
+            out.append(("f", _rond(cx, y + 5.0, 1.8, 4.5), "trou", None))
+        elif prise == "levre":
+            out.append(("f", rect(x0, y, x1, y + 2.8), "el0", None))
+        elif prise == "patte":
+            out.append(("f", rect(cx - 2.5, y - 0.6, cx + 2.5, y + 1.4), "metal", None))
+        elif prise == "bouton":
+            out.append(("f", _rond(cx, y + 5.0, 1.5), "metal", None))
+        elif prise == "barre":
+            out.append(("f", rect(cx - 11, y + 4.2, cx + 11, y + 5.4), "metal", None))
+    return out
+
+
 def cuisine(spec):
+    import cuisine_facades as CF
+
     def coupe(v, W, Ht):
         h, ep, deb, pr = _f(v, "hauteur_bas", 0.9), _f(v, "epaisseur", 0.04), _f(v, "debord", 0.02), _f(v, "profondeur", 0.6)
         ec, hc = _f(v, "ecart_hauts", 0.6), _f(v, "hauteur_credence") or _f(v, "ecart_hauts", 0.6)
         top = h + ep
-        formes = [("l", [(-0.05, 0.0), (pr + 0.5, 0.0)], "sol", None), ("l", [(0.0, 0.0), (0.0, top + (ec + 0.34 if v.get("hauts", 1) else max(hc, 0.3) + 0.1))], "sol", None),
-                  ("f", rect(0.0, 0.1, pr, h), "bois", "hauteur_bas"), ("f", rect(0.0, 0.0, pr - 0.06, 0.1), "bois", None),
+        code = (v.get("facades") or CF.ORIGINE) != CF.ORIGINE
+        hp = _f(v, "hauteur_plinthe", 0.1) if code else 0.1
+        hh, ph = (_f(v, "hauteur_hauts", 0.7), _f(v, "profondeur_hauts", 0.35)) if code else (0.3, 0.35)
+        formes = [("l", [(-0.05, 0.0), (pr + 0.5, 0.0)], "sol", None), ("l", [(0.0, 0.0), (0.0, top + (ec + hh + 0.04 if v.get("hauts", 1) else max(hc, 0.3) + 0.1))], "sol", None),
+                  ("f", rect(0.0, hp, pr, h), "bois", "hauteur_bas"), ("f", rect(0.0, 0.0, pr - 0.05, hp), "bois", "hauteur_plinthe"),
                   ("f", rect(0.0, h, pr + deb, top), "pierre", "epaisseur")]
         cotes = [("hauteur_bas", "A", (pr, 0.0), (pr, h), 22, 0), ("profondeur", "B", (0.0, 0.0), (pr, 0.0), 0, 12),
                  ("epaisseur", "C", (pr + deb, h), (pr + deb, top), 10, 0), ("debord", "D", (pr, top), (pr + deb, top), 0, -8)]
         if v.get("hauts", 1):
-            formes.append(("f", rect(0.0, top + ec, 0.35, top + ec + 0.3), "bois", None))
+            formes.append(("f", rect(0.0, top + ec, ph, top + ec + hh), "bois", "hauteur_hauts"))
+            if code:
+                cotes.append(("hauteur_hauts", "G", (ph, top + ec), (ph, top + ec + hh), 12, 0))
             cotes.append(("ecart_hauts", "E", (0.3, top), (0.3, top + ec), 0, 0))
+        if code and hp > 0.005:
+            cotes.append(("hauteur_plinthe", "H", (pr - 0.05, 0.0), (pr - 0.05, hp), -12, 0))
         if v.get("credence", 1):
             formes.append(("f", rect(0.0, top, 0.02, top + hc), "dessus", "hauteur_credence"))
             if _f(v, "hauteur_credence") > 0:
@@ -429,13 +490,22 @@ def cuisine(spec):
         return cadrer(formes, cotes, W, Ht)
 
     def sans_effet(v):
-        s = set() if v.get("credence", 1) else set(["hauteur_credence"])
+        s = set() if v.get("credence", 1) else set(["hauteur_credence", "teinte_credence"])
+        if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
+            s.update(["prise", "decoupe", "teinte_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
+                      "teinte_plan", "teinte_credence", "joues"])
         s.update([] if v.get("hauts", 1) else ["ecart_hauts", "haut", "angle_haut", "hotte"])
         return s
     o = onglets(dict(spec, general=[]))
     o[0] = (o[0][0], o[0][1], [("", ["cote", "hauts"])] + o[0][2])
     return {"onglets": o, "dessus": ("modules",), "hauteur": 450,
             "courts": {"cote": "Côté de la pièce", "hauteur_bas": "Hauteur sous le plan de travail", "profondeur": "Profondeur des meubles bas",
-                       "epaisseur": "Épaisseur", "debord": "Débord avant", "ecart_hauts": "Écart sous les meubles hauts"},
-            "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F"},
-            "schemas": {"Dimensions": coupe, "Plan de travail": coupe}, "haut": HAUT, "sans_effet": sans_effet}
+                       "epaisseur": "Épaisseur", "debord": "Débord avant", "ecart_hauts": "Écart sous les meubles hauts", "hauteur_plinthe": "Hauteur de la plinthe",
+                       "hauteur_hauts": "Hauteur des meubles hauts", "profondeur_hauts": "Profondeur des meubles hauts"},
+            "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
+                            "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
+            "volume": {"facades": ("facade", "montant"), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
+                       "joues": ("joue",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
+            "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
+                        "hauteur_hauts": "G", "hauteur_plinthe": "H"},
+            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe}, "haut": HAUT, "sans_effet": sans_effet}

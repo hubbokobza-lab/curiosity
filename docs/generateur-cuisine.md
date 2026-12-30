@@ -13,6 +13,29 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 - La courbe modifiée n'est toujours pas suivie d'elle-même.
 - Le rapport qui suit est celui du 06/12/2026.
 
+## Façades dessinées par Curiosity (0.5.3, à venir)
+
+Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; **pas encore vu dans Rhino**.
+
+**Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier, plaques, hotte, réfrigérateur posé.
+
+- **Calcul** : `rhino/cuisine_facades.py`, sans Rhino. Un meuble est un `Lot` de morceaux fermés en quadrilatères `(sommets, faces, matière, pièce)`, dans le repère des meubles de la bibliothèque (origine au pied du mur à gauche, X le long du mur, la pièce vers -Y). `module_bas`, `module_haut`, `module_colonne`, `fileuse`, `coin_bas`, `coin_haut`, `etagere`, `joue`.
+- **Pose** : `gdl_cuisine._Pose.lot` en fait des maillages (`_maillage`, arêtes vives), `_definition_piece` leur donne le matériau de rendu et l'image du bois (`gdl_matieres`). Un élément est dessiné en code quand la cuisine a un modèle de façade et que sa source est un meuble de la bibliothèque ; un bloc du dessin ou un appareil choisi est posé comme avant.
+- **Réglages** (onglet « Façades ») : `facades`, `prise`, `decoupe`, `teinte_facades`, `teinte_prises`, `hauteur_plinthe`, `hauteur_hauts`, `profondeur_hauts` ; onglet « Plan de travail » : `teinte_plan`, `teinte_credence`, `joues`. Par module : `decoupe` (« Façade : … » dans les choix du module), type `four`, haut `etagere`.
+- **Cuisine d'avant la 0.5.3** : sans réglage `facades`, elle vaut `origine` et tout se construit comme avant. `changer()` inscrit `origine` avant d'ouvrir la fenêtre : rien ne change tant qu'on ne choisit pas un modèle.
+
+| Façade | Prises de main permises |
+|---|---|
+| Lisse | toutes |
+| Panneaux entre montants | aucune, lèvre en bois, patte, bouton, barre |
+| À cadre fin, à cadre, cannelée, à tasseaux | aucune, gorge, chant, patte, bouton, barre |
+
+Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 3 mm, gorge de 30 mm, jour de 20 mm au-dessus d'un chant profilé, poignée incrustée ronde de 48 mm ou oblongue de 102 × 30 mm, creuse de 12 mm, montant de 25 mm, lèvre de 24 mm.
+
+**Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier, les plaques et la hotte y sont des volumes simples.
+
+**Reste à faire** : vignettes du sélecteur (dans Rhino) ; îlot (un tracé sans mur, façades des deux côtés) ; retombée du plan de travail en jambage ; plan et crédence à bout ou angle arrondi ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble ; sens du fil du bois au choix (il suit aujourd'hui la plus grande dimension de la façade).
+
 ## Comment ça marche
 
 1. On trace une polyligne au pied des murs (la pièce est à **droite** du sens de tracé), on la
@@ -89,7 +112,7 @@ Vu dans Rhino 9, par script, sur des calques d'essai vidés ensuite (`tools/essa
   - profondeur : 0,55 à 0,70 m, pas de 0,05 ;
   - largeur des modules : 0,30 à 0,90 m, pas de 0,15 ;
   - hauteur du plan de travail : figée par les meubles Archicad.
-- **Styles et références.** Les façades sont celles d'Archicad 27, sans style.
+- **Styles et références.** Fait en partie en 0.5.3 : voir « Façades dessinées par Curiosity ». Les façades d'origine sont celles d'Archicad 27, sans style.
   - Les styles revival années 30, Art déco, japandi, bohème, années 50 et années 70 ne sont pas
     faits.
   - Il faudrait des façades et des poignées par style : briques `poignees` et `pieds-corniches`,
