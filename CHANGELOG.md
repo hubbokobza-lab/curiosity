@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+- **Fabriquer son propre objet** : un modèle à copier (`modeles/objet/`), un tutoriel écrit pour une IA (`docs/creer-un-objet.md`) et un contrôle hors de Rhino (`tools/controle_objet.py`). Rien de cela n'est dans le paquet ni dans le catalogue. Pas encore essayé dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

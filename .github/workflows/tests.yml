@@ -22,6 +22,8 @@ jobs:
       - name: Encodage (Rhino 7, IronPython 2.7)
         run: python tools/verif_py27.py
       - name: Syntaxe
-        run: python -m compileall -q gdl rhino tools "editeurs"
+        run: python -m compileall -q gdl rhino tools modeles "editeurs"
+      - name: Modèle d'objet et tutoriel (sans Rhino)
+        run: python -B tools/test_modele_objet.py
       - name: Lint (erreurs réelles seulement)
-        run: pip install "ruff<1" && ruff check --select E9,F63,F7,F82,F811 --output-format concise gdl rhino tools editeurs
+        run: pip install "ruff<1" && ruff check --select E9,F63,F7,F82,F811 --output-format concise gdl rhino tools modeles editeurs

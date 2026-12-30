@@ -8,6 +8,7 @@ Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau
 
 - Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 7, 8 et 9
 - Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
+- Fabriquer son propre objet, seul ou avec une IA : [docs/creer-un-objet.md](docs/creer-un-objet.md), avec un modèle à copier
 - Version publique, version de test et ce qui a été vérifié : voir [État](#état)
 
 Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son nom actuel depuis la 0.3.

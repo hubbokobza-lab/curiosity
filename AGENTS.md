@@ -28,6 +28,7 @@ plugin/   lanceur C# : commandes, palette, poignées, copie locale du code (Curi
 tools/    essais, diagnostic, publication
 docs/     une note par générateur et par interface commune
 editeurs/ objets d'éditeurs hors bibliothèque Archicad
+modeles/  modèle d'objet à copier, hors du plugin publié (docs/creer-un-objet.md)
 data/     liste des images libres de droits des cadres (les images elles-mêmes sont téléchargées)
 ```
 
@@ -118,6 +119,8 @@ Convention de découpage : le **calcul** est dans un module en Python pur (`*_pl
 
 ## 5. Ajouter ou modifier un générateur
 
+Pour créer un objet de zéro, suivre [docs/creer-un-objet.md](docs/creer-un-objet.md) : modèle à copier, contrôle hors de Rhino, essai chez soi, puis branchement au dépôt.
+
 Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 
 - `ID` : l'identifiant écrit dans le texte utilisateur des objets posés ;
@@ -177,6 +180,7 @@ python3 -B tools/test_mobilier.py                # chaque pièce relevée sur pl
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino, et solides passés par gdl_maillage_leger.finir (45 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
+python3 -B tools/test_modele_objet.py            # modèle d'objet, contrôle des objets et tutoriel (10 s) ; tools/controle_objet.py <dossier> contrôle un objet
 python3 -B tools/test_emprise.py                 # disposition dans une emprise : ni chevauchement ni débord, refus expliqués (30 s)
 python3 -B tools/test_garde_corps.py             # répartition le long d'une courbe, pièces allégées (vrais composants si la bibliothèque est là)
 python3 -B tools/test_garde_corps_hauteur.py     # ce qui est refait quand la hauteur change
