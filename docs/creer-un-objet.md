@@ -7,7 +7,7 @@ L'objet se fait en deux temps, à ne pas confondre :
 - **Chez soi** (étapes 1 à 6) : l'objet vit dans un dossier à part, on l'essaie dans Rhino avec un script. Rien du dépôt ni du plugin n'est modifié. **C'est ce qu'il faut faire par défaut.**
 - **Dans le dépôt** (étape 7) : l'objet entre dans le catalogue de Curiosity. Seulement si la personne le demande.
 
-**Droits.** Les fichiers de `modeles/` peuvent être copiés et adaptés par chacun pour fabriquer ses propres objets ; tout le reste de Curiosity, moteur compris, garde ses droits réservés et ne se copie pas ([LICENCE.md](../LICENCE.md)).
+**Droits.** Les fichiers de `modeles/` peuvent être copiés et adaptés par chacun pour fabriquer ses propres objets, que leur auteur peut publier et partager ; tout le reste de Curiosity, moteur compris, garde ses droits réservés et ne se copie pas ([LICENCE.md](../LICENCE.md)).
 
 ## 1. Demander avant de coder
 

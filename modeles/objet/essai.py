@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets ; le reste de Curiosity, non (LICENCE.md).
+# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets,
+# que leur auteur peut publier et partager ; le reste de Curiosity, non (LICENCE.md).
 """Essai du calcul, sans Rhino : ce que tools/controle_objet.py ne peut pas deviner de l'objet (cotes, espacements, refus).
 
     python3 -B modeles/objet/essai.py"""
