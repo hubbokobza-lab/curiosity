@@ -487,6 +487,30 @@ def adapter(v, courbe=False):
     return v
 
 
+def palier_propose(v, n):
+    """Quand l'usage limite la volée (25 marches en ERP et au travail) et que n hauteurs la dépassent : un escalier droit reçoit un
+    palier intermédiaire, un escalier à palier voit ses marches réparties de part et d'autre. Renvoie la phrase à montrer, ou None
+    si rien ne change. Un seul palier : au-delà de deux volées pleines, l'écart reste signalé. La forme choisie ensuite à la main
+    est gardée (constrain n'appelle ceci que si la hauteur, le nombre de marches ou l'usage vient de changer)."""
+    r = regle(v.get("reglement", "libre"))
+    if not r or not r["vmax"] or v.get("forme") not in (DROIT, PALIER, QUART, DEMI):
+        return None
+    vmax, src = r["vmax"], r["src"]["vmax"][1]
+    if v["forme"] == DROIT:
+        if n - 1 <= vmax:
+            return None
+        W = float(v["largeur"])
+        v["forme"], v["nb_avant"] = PALIER, 0
+        v["long_palier"] = max(float(v.get("long_palier") or W), W, PALIER_MEME_SENS + 0.05)     # plus de 1 m entre volées de même sens
+        return "Palier intermédiaire ajouté : %d marches de suite, %d au plus par volée (%s)." % (n - 1, vmax, src)
+    reste, k = n - 2, int(v.get("nb_avant") or 0)          # marches hors palier ; 0 : par moitié
+    avant = max(0, min(k, reste)) if k > 0 else (reste + 1) // 2
+    if max(avant, reste - avant) <= vmax or (reste + 1) // 2 > vmax:
+        return None
+    v["nb_avant"] = 0
+    return "Marches réparties de part et d'autre du palier : %d au plus par volée (%s)." % (vmax, src)
+
+
 def _courte(k, mini):
     return ("volée trop courte : %d marche(s), %d au moins" % (k, mini)) if k else "une seule hauteur isolée après un palier"
 

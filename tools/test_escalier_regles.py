@@ -81,7 +81,7 @@ def hors_norme():
         ("erp", dict(nb_hauteurs=16), "hauteur", "20/04/2017, art. 7-1"), ("erp", dict(largeur=1.20), "passage", "20/04/2017, art. 7-1"),
         ("erp", dict(structure=ec.LIMONS, contremarches=0), "recouvrement", "CO 51"), ("erp", dict(structure=ec.LIMONS, nez=0.03), "nez", "20/04/2017, art. 7-1"),
         ("erp", dict(forme=ep.QUART_BALANCE, trace_quart=ep.RAYONNANT), "balancement", "CO 56"),
-        ("erp", dict(hauteur=4.5), "volée", "CO 55"), ("erp_existant", dict(largeur=1.0), "passage", "08/12/2014, art. 7"),
+        ("erp", dict(hauteur=4.5, forme=ep.DROIT), "volée", "CO 55"), ("erp_existant", dict(largeur=1.0), "passage", "08/12/2014, art. 7"),
         ("erp_existant", dict(nb_hauteurs=15), "hauteur", "08/12/2014, art. 7"),
         ("travail", dict(largeur=0.80), "passage", "R. 4216-5"), ("travail", dict(structure=ec.LIMONS, contremarches=0, nez=0.02), "recouvrement", "R. 4216-12"),
         ("collectif", dict(rampe=ec.JOUR, largeur=1.35, h_rampe=0.80), "garde-corps", "NF P01-012"),
@@ -119,9 +119,52 @@ def fiches():
     dire(not ecarts(v) and "l'impose" in v["fiche"], "passage réduit dans l'existant : " + v["verif"])
 
 
+def paliers():
+    """Volée plus longue que l'usage ne l'admet : un palier est proposé quand elle le devient, et la forme voulue ensuite est gardée."""
+    vol = lambda v: ep.volees_de(ep.plan(v)["marches"])
+    for u, source in (("erp", "CO 55"), ("erp_existant", "CO 55"), ("travail", "R. 4216-12")):
+        vmax = ep.regle(u)["vmax"]
+        for H in (4.5, 6.0, 8.0):
+            v = change(change(neuf(e.GENERAL, e.TABS), reglement=u), hauteur=H)
+            qui = "%s, %.2f m" % (u, H)
+            dire(v["forme"] == ep.PALIER and max(vol(v)) <= vmax and min(vol(v)) >= 3, "%s : volées %s, forme %s" % (qui, vol(v), v["forme"]))
+            dire("volée" not in ecarts(v) and "palier" not in ecarts(v), "%s : %s" % (qui, v["verif"]))
+            dire("Palier intermédiaire ajouté" in v["verif"] and source in v["verif"], "%s : palier ajouté sans le dire : %s" % (qui, v["verif"]))
+            dire("Palier intermédiaire ajouté" not in dict(e.constrain(dict(v), ""))["verif"], "%s : la phrase reste à la réouverture" % qui)
+        # l'usage choisi sur un escalier déjà haut
+        v = change(neuf(e.GENERAL, e.TABS, hauteur=4.5), reglement=u)
+        dire(v["forme"] == ep.PALIER and max(vol(v)) <= vmax, "%s choisi à 4,50 m : volées %s" % (u, vol(v)))
+        # le nombre de marches imposé : il est gardé, le palier vient quand même
+        v = change(change(neuf(e.GENERAL, e.TABS, hauteur=4.5), reglement=u), nb_hauteurs=30)
+        dire(v["nb_hauteurs"] == 30 and v["forme"] == ep.PALIER and max(vol(v)) <= vmax, "%s, 30 hauteurs : %s, volées %s" % (u, v["nb_hauteurs"], vol(v)))
+        # l'escalier droit voulu ensuite : gardé, signalé avec le nombre de marches et la source, même en rouvrant l'objet
+        v = change(change(change(neuf(e.GENERAL, e.TABS), reglement=u), hauteur=4.5), forme=ep.DROIT)
+        v = dict(e.constrain(dict(e.constrain(v, "c_marches")), ""))
+        x, k = ecarts(v), max(vol(v))
+        dire(v["forme"] == ep.DROIT and "volée" in x and x["volée"]["mesure"] == k > vmax and source in x["volée"]["source"],
+             "%s, droit voulu : forme %s, écarts %s" % (u, v["forme"], sorted(x)))
+        dire("À revoir : volée trop longue : %d marches, %d au plus" % (k, vmax) in v["verif"] and "%d marches" % k in v["fiche"].split("RESPECTÉ")[1]
+             and "N'EST PAS RESPECTÉ" in v["fiche"], "%s, droit voulu : %s" % (u, v["verif"]))
+        # un palier mal placé : les marches sont réparties
+        v = change(change(change(neuf(e.GENERAL, e.TABS), reglement=u), forme=ep.DEMI), hauteur=6.0, nb_avant=29)
+        dire(max(vol(v)) > vmax, "%s, demi-tour, 29 marches avant le palier : volées %s" % (u, vol(v)))
+        v = change(v, hauteur=6.1)
+        dire(max(vol(v)) <= vmax and "réparties" in v["verif"], "%s, demi-tour puis hauteur : volées %s, %s" % (u, vol(v), v["verif"]))
+        # plus de deux volées pleines : un seul palier ne suffit pas, l'écart reste dit
+        v = change(change(neuf(e.GENERAL, e.TABS), reglement=u), hauteur=9.5)
+        dire(max(vol(v)) > vmax and "volée" in ecarts(v), "%s, 9,50 m : volées %s, écarts %s" % (u, vol(v), sorted(ecarts(v))))
+    # habitation : aucun texte ne limite la volée ; rien ne change, un conseil
+    for u in ("individuel", "collectif", "collectif_existant"):
+        v = change(change(neuf(e.GENERAL, e.TABS), reglement=u), hauteur=4.5)
+        doux = [x["regle"] for x in ep.alertes(v, ep.plan(v)) if x["nature"] == ep.CONSEIL]
+        dire(ep.regle(u)["vmax"] is None and v["forme"] == ep.DROIT and "volée longue" in doux and "volée" not in ecarts(v),
+             "%s, 4,50 m : forme %s, conseils %s" % (u, v["forme"], doux))
+
+
 if __name__ == "__main__":
     conformes()
     hors_norme()
+    paliers()
     fiches()
     print("%d essais, %d fautes" % (essais[0], len(fautes)))
     sys.exit(1 if fautes else 0)

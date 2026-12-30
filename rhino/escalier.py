@@ -287,6 +287,8 @@ def constrain(v, changed=""):
             n = max(n, int(math.ceil(H / r["hmax"] - 1e-9)))
     h = H / n
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
+    # volée plus longue que l'usage ne l'admet : un palier est proposé au moment où elle le devient, pas imposé ensuite
+    palier = ep.palier_propose(v, n) if changed in ("reglement", "hauteur", "nb_hauteurs", "h_marche") and not courbe else None
     if courbe:   # le giron découle de la longueur de la ligne de foulée
         v["giron"] = round(ep.longueur_utile(v) / max(1, n - 1), 4)
     elif v.get("blondel"):
@@ -314,7 +316,7 @@ def constrain(v, changed=""):
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    plus = _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
+    plus = ([palier] if palier else []) + _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)
     if a > 0 and not res.get("perron"):
