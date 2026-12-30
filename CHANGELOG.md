@@ -16,6 +16,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
   courbe, est percé sur toute son épaisseur ; si la courbe change, `CuriosityRegenerer` refait la fenêtre. Sans courbe, sept formes prêtes.
 - **L'outil cherche ce qui peut s'ouvrir** : battant s'il y a un côté droit vertical, soufflet s'il est en bas, sinon pivotant ou basculant, sinon un
   rectangle ouvrant inscrit avec des fixes autour, sinon fixe. Un ouvrant qui toucherait son dormant en tournant est refusé.
+- Découpage en images : « Fixe » (un seul vitrage) s'obtient d'un clic ; le rectangle ouvrant est tenu par le moins de barres possible.
 - Onglet « Ouvrants » : on clique un compartiment dans l'élévation ; une ouverture impossible est grisée, avec sa raison.
 - **Mur courbe** : châssis plan (ouvrable) ou qui suit le mur (fixe) ; percement parallèle à l'axe ou perpendiculaire au mur.
 - Il ne demande plus la bibliothèque FRA-SUI. Les fenêtres déjà posées gardent leur moteur et restent modifiables.

@@ -168,10 +168,13 @@ def main():
     E = [(n, c[n], "", "plane", "axe") for n in ("rond", "ovale", u"carré arrondi", u"rectangle arrondi", "goutte", "feuille", "galet", "courbe libre", "rectangle", "cintre", "anse",
                                                  u"contour à creux")]
     E += [(n, c[n], "arc 6", ch, pe) for n in ("rond", u"carré arrondi", "goutte", u"contour à creux") for ch, pe in (("plane", "axe"), ("suit", "normal"))]
+    VARIANTES = [(n, d) for n in ("courbe libre", u"contour à creux") for d in ("inscrit", "fixe")]
+    TITRES = {"inscrit": u"montants entiers", "fixe": u"fixe, sans découpage"}
+    E = [e + ("auto",) for e in E] + [(n, c[n], "", "plane", "axe", d) for n, d in VARIANTES]
     L = []
-    for i, (n, b, g, ch, pe) in enumerate(E):
+    for i, (n, b, g, ch, pe, dec) in enumerate(E):
         x0, y0, x1, y1 = C.boite(b)
-        reg = {"forme": "courbe", "contour": C.coder(C.deplacer(C.orienter(b), -(x0 + x1) / 2, -y0)), "guide": g, "chassis": ch, "percement": pe, "mur": 0.3}
+        reg = {"forme": "courbe", "contour": C.coder(C.deplacer(C.orienter(b), -(x0 + x1) / 2, -y0)), "guide": g, "chassis": ch, "percement": pe, "mur": 0.3, "decoupage": dec}
         L.append({"nom": n, "reglages": reg, "image": True})
     parts = []
     for i in range(4):
@@ -217,15 +220,16 @@ def main():
         for _c, t, raison in v["raisons"]:
             if t == "fixe" and raison and raison not in fixes and raison not in v["solution"]:
                 fixes.append(raison)
-        titre = e[0][0].upper() + e[0][1:] + (u"" if not e[2] else u", châssis plan" if e[3] == "plane" else u", châssis qui suit le mur")
+        titre = e[0][0].upper() + e[0][1:] + (u"" if not e[2] else u", châssis plan" if e[3] == "plane" else u", châssis qui suit le mur") + (u", " + TITRES[e[5]] if e[5] in TITRES else u"")
         dit = u"".join(u"<p class=f>Fixe : %s</p>" % html.escape(x) for x in fixes) + u"".join(u"<p class=n>%s</p>" % html.escape(x) for x in v["constats"])
         cartes.append(u"<figure><img src='data:image/png;base64,%s' alt=''><figcaption><h3>%s</h3><p>%s</p>%s</figcaption></figure>" % (
             img, html.escape(titre), html.escape(v["solution"][0].upper() + v["solution"][1:]), dit))
     page = (u"<!doctype html><html lang=fr><meta charset=utf-8><title>Fenêtre d'après une courbe</title><style>body{margin:32px;font:14px/1.4 -apple-system,Helvetica,sans-serif;color:#222;"
             u"background:#fff}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 12px}div{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}figure{margin:0}img{width:100%%;"
             u"display:block}h3{font-size:15px;margin:8px 0 2px}p{margin:0 0 3px}.f{color:#555}.n{color:#8a4b00}</style><h1>Fenêtre d'après une courbe</h1><p>Vues de l'intérieur. Pièces faites par "
-            u"le générateur, sans ouvrir Rhino ; mur percé et rendu par Blender. L'ouverture est celle que l'outil propose sans réglage.</p><h2>Mur droit</h2><div>%s</div><h2>Mur de 6 m de "
-            u"rayon</h2><div>%s</div></html>") % (u"".join(cartes[:12]), u"".join(cartes[12:]))
+            u"le générateur, sans ouvrir Rhino ; mur percé et rendu par Blender. L'ouverture est celle que l'outil propose sans réglage, sauf en dernière ligne.</p><h2>Mur droit</h2><div>%s</div><h2>Mur de 6 m de "
+            u"rayon</h2><div>%s</div><h2>Autres découpages, au choix dans la fenêtre d'options</h2><div>%s</div></html>") % (
+        u"".join(cartes[:12]), u"".join(cartes[12:-len(VARIANTES)]), u"".join(cartes[-len(VARIANTES):]))
     with io.open(os.path.join(sortie, "planche.html"), "w", encoding="utf-8") as f:
         f.write(page)
     print("Planche : %d fenêtres, %s" % (len(cartes), os.path.join(sortie, "planche.html")))

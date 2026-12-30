@@ -22,8 +22,11 @@ Dans l'ordre, pour chaque compartiment :
 | Battant | un côté droit vertical assez long pour deux paumelles, au bord de la forme |
 | Pivotant, basculant | un axe près du centre de gravité, pas de creux devant lui, deux parts équilibrées |
 | Soufflet | un côté droit horizontal en bas |
-| Rectangle inscrit | sinon, le plus grand rectangle utile, avec des fixes autour |
+| Rectangle inscrit | sinon, le plus grand rectangle utile, avec des fixes autour ; à chaque coin, un seul bout de barre le tient, du côté où le bord est le plus près |
 | Fixe | sinon, avec la raison |
+
+Le découpage se change d'un clic, en images : au mieux, fixe (un seul vitrage, sans découpage), un seul ouvrant, grille, rectangle, ou rectangle entre deux
+montants qui vont d'un bord à l'autre. La poignée est posée là où le cadre de l'ouvrant est assez large pour elle : jamais dans une pointe.
 
 Partout, le débattement est calculé : un ouvrant qui toucherait son dormant est refusé, avec la valeur de l'accroc. Jusqu'à 3 mm au bout d'une pointe,
 un pivotant est admis et l'outil signale le chant à délarder. Au-delà de 1 m de large, il préfère deux vantaux. Un battant qui bute contre

@@ -2,6 +2,7 @@
 """Fenêtre d'options de l'outil Fenêtre (gdl_fenetre_courbe) : formes prêtes en images, élévation dont chaque compartiment se règle d'un clic,
 découpage, mur courbe, matières. Ce qui ne peut pas s'ouvrir est grisé dans le menu, avec sa raison."""
 from __future__ import division, print_function, absolute_import
+import math
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_core as core
@@ -194,7 +195,7 @@ class Compartiments(ef.Drawable):
         _tracer(g, trait, c, X, Y)
         for pts, genre in self.w["traits"]:
             _tracer(g, ed.Pen(OUVRANT, 1.2 if genre == "ouverture" else 0.8), pts, X, Y, False)
-        g.DrawText(police, gdl_fenetre.TRAIT, 4.0, float(self.HAUT - 17), u"Vue de l'intérieur. Cliquer un compartiment pour choisir son ouverture.")
+        g.DrawText(police, gdl_fenetre.TRAIT, 4.0, float(self.HAUT - 17), u"Vue de l'intérieur. Cliquer un compartiment pour le changer.")
 
 
 def _widget(nom, libelle, classe):
@@ -293,8 +294,27 @@ def _phrase(t):
     return t if t.endswith(u".") else t + u"."
 
 
+def _croquis(d):
+    """Petit dessin d'un découpage, dans la case de 66 x 52 des choix en images."""
+    ovale = [(33 + 22 * math.cos(math.radians(a)), 26 - 23 * math.sin(math.radians(a))) for a in range(0, 360, 10)]
+    out = [("f", ovale, "verre", None)]
+    droites = {"grille": [((33, 3), (33, 49)), ((12, 18), (54, 18))],
+               "inscrit_court": [((15, 11), (46, 11)), ((20, 41), (51, 41)), ((20, 11), (20, 45)), ((46, 7), (46, 41))],
+               "inscrit": [((20, 7), (20, 45)), ((46, 7), (46, 45)), ((20, 12), (46, 12)), ((20, 40), (46, 40))]}
+    out += [("l", list(q), "fil", None) for q in droites.get(d, [])]
+    ouvre = {"auto": [], "aucun": [(33, 3), (55, 26), (33, 49)], "inscrit_court": [(46, 11), (20, 26), (46, 41)], "inscrit": [(46, 12), (20, 26), (46, 40)]}.get(d)
+    if d == "auto":                        # une étoile : l'outil choisit
+        out.append(("f", [(33 + r * math.sin(math.radians(45 * i)), 26 - r * math.cos(math.radians(45 * i))) for i, r in enumerate((13, 4) * 4)], "emprise", None))
+    if ouvre:
+        out.append(("l", ouvre, "verre", None))
+    return out
+
+
+COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "grille": u"Grille", "inscrit_court": u"Rectangle", "inscrit": u"Montants entiers"}
+
+
 def habillage(_fiche):
-    return {"dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
+    return {"images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
             "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
                         (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"Cadre", ["cadre", "retrait"])]),
                         (u"Mur courbe", "forme", [("", ["chassis", "percement"])]),

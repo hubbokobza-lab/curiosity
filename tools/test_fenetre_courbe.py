@@ -76,6 +76,24 @@ def touche(vide, t, axe):
     return 1000 * pire
 
 
+def _pieces(nom, b, w, d):
+    """Pour chaque découpage : la somme des morceaux fait le tout, les poignées sont sur leur cadre, « fixe » l'est."""
+    f = []
+    pleins = [p for p in w["pieces"] if p["role"] in ("montant", "traverse", "remplissage")]
+    a = C.aire(b) - sum(C.aire(z) for z in C.decaler(b, 0.06)) + sum(C.aire(p["contour"]) for p in pleins) + sum(C.aire(q["boucle"]) for q in w["compartiments"])
+    if abs(a - C.aire(b)) > 2e-4:
+        f.append(u"%s, %s : %.1f cm2 manquent ou se recouvrent" % (nom, d, 1e4 * abs(a - C.aire(b))))
+    if d == "fixe" and (any(q["retenu"] != W.FIXE for q in w["compartiments"]) or pleins):
+        f.append(u"%s : fixe, sans découpage, mais découpé ou ouvrant" % nom)
+    for p in w["pieces"]:
+        if p["role"] == "poignee":
+            o = next(q for q in w["pieces"] if q["role"] == "ouvrant" and q["compartiment"] == p["compartiment"])
+            L = [u for c in p["contour"] for i in range(5) for u in [(c.pts[0][0] + (c.pts[1][0] - c.pts[0][0]) * i / 4, c.pts[0][1] + (c.pts[1][1] - c.pts[0][1]) * i / 4)]]
+            if any(not C.dedans(u, C.points(o["contour"])) or any(C.dedans(u, C.points(t)) for t in o["trous"]) for u in L):
+                f.append(u"%s, %s : poignée hors du cadre de l'ouvrant" % (nom, d))
+    return f
+
+
 def calcul():
     f = []
     for nom, b in COURBES:
@@ -84,6 +102,8 @@ def calcul():
             e = ecart(b, d)
             if e > 0.15:
                 f.append(u"%s, cadre de %.0f cm : %.2f mm d'écart" % (nom, 100 * d, e))
+        for d in [q for q, _l in W.DECOUPAGES]:
+            f += _pieces(nom, b, W.fenetre(b, {"decoupage": d}), d)
         w = W.fenetre(b)
         vu = [q["retenu"] for q in w["compartiments"] if q["retenu"] != W.FIXE]
         if nom != "large" and vu != ATTENDU[nom] or nom == "large" and len(vu) < 2:
@@ -99,11 +119,6 @@ def calcul():
         n = len([p for p in w["pieces"] if p["role"] == "poignee"])
         if vu == ["battant_g", "battant_d"] and n != 1:
             f.append(u"%s : %d poignées pour une croisée" % (nom, n))
-        # la somme des morceaux fait le tout
-        pleins = [p for p in w["pieces"] if p["role"] in ("montant", "traverse", "remplissage")]
-        a = C.aire(b) - sum(C.aire(z) for z in C.decaler(b, 0.06)) + sum(C.aire(p["contour"]) for p in pleins) + sum(C.aire(q["boucle"]) for q in w["compartiments"])
-        if abs(a - C.aire(b)) > 2e-4:
-            f.append(u"%s : %.1f cm2 manquent ou se recouvrent" % (nom, 1e4 * abs(a - C.aire(b))))
     return f
 
 
@@ -132,7 +147,7 @@ def hasard(graine=7, n=15):
     for i in range(n):
         coef = [(k, g.uniform(-1, 1) * a, g.uniform(-1, 1) * a) for k, a in ((2, 0.22), (3, 0.20), (4, 0.15), (5, 0.12), (7, 0.06))]
         b = C.orienter(F._libre(g.uniform(0.4, 2.6), g.uniform(0.4, 2.2), coef))
-        for reg in ({}, {"decoupage": "grille", "vantaux": g.choice((2, 3)), "traverses": "0,9"}, {"cadre": g.uniform(0.03, 0.15), "decoupage": "inscrit"}):
+        for reg in ({}, {"decoupage": "grille", "vantaux": g.choice((2, 3)), "traverses": "0,9"}, {"cadre": g.uniform(0.03, 0.15), "decoupage": "inscrit"}, {"decoupage": "inscrit_court"}):
             try:
                 w = W.fenetre(b, reg)
                 for p in w["pieces"]:
@@ -268,7 +283,7 @@ def main():
         fautes += r[0]
     for x in fautes:
         print(u"NON " + x)
-    print(u"Fenêtre d'après une courbe : %d courbes, %d ouvrants tournés sans toucher, %d refus fondés, 180 fenêtres au hasard (%d refusées)." % (
+    print(u"Fenêtre d'après une courbe : %d courbes, %d ouvrants tournés sans toucher, %d refus fondés, 240 fenêtres au hasard (%d refusées)." % (
         len(COURBES), permis, refuses, non))
     print(u"Avec RhinoCommon : %s." % (u"%d vérifications" % r[1] if r is not None else u"NON VÉRIFIÉ, introuvable sur ce poste : " + hors_rhino.manque()))
     print(u"%d faute(s)." % len(fautes))

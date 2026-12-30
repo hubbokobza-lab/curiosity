@@ -38,7 +38,9 @@ LARGE = 1.00            # au-delà, deux vantaux plutôt qu'un
 BATTEMENT = 0.05
 
 DEFAUTS = {"cadre": 0.06, "decoupage": "auto", "vantaux": 1, "montants_fixes": False, "traverses": "", "choix": {}, "retrait": 0.10}
-DECOUPAGES = [("auto", u"Le mieux pour cette forme"), ("aucun", u"D'un seul tenant"), ("grille", u"Montants et traverses"), ("inscrit", u"Ouvrant rectangulaire inscrit")]
+DECOUPAGES = [("auto", u"Le mieux pour cette forme"), ("fixe", u"Fixe, sans découpage"), ("aucun", u"D'un seul tenant"), ("grille", u"Montants et traverses"),
+              ("inscrit_court", u"Ouvrant inscrit, tenu au plus court"), ("inscrit", u"Ouvrant inscrit, entre deux montants")]
+INSCRITS = ("inscrit_court", "inscrit")
 
 
 class Refus(Exception):
@@ -235,6 +237,35 @@ def _grille(zones, X, Y):
     return M, T, K
 
 
+def _autour(zones, inscrit, court):
+    """Découpe autour du rectangle inscrit, qui reste le compartiment (1, 1). court : le rectangle est tenu à chaque coin par un seul bout de barre,
+    du côté où le bord est le plus près ; sinon deux montants vont d'un bord à l'autre."""
+    a, b, c, g = inscrit
+    if not court:
+        return _grille(zones, [(a - MENEAU, a), (c, c + MENEAU)], lambda col: [(b - MENEAU, b), (g, g + MENEAU)] if col == 1 else [])
+    P = [C.points(z) for z in zones]
+    m, X, Y = MENEAU / 2, (a - MENEAU, c + MENEAU), (b - MENEAU, g + MENEAU)
+
+    def reste(axe, val, de, sens):
+        """Du coin au bord, dans un sens."""
+        return min([sens * (v - de) for q in P for v in C.sections(q, axe, val) if sens * (v - de) > -m] or [0.0])
+    # couche[i][j] : au coin i (gauche, droite), j (bas, haut), la barre part à l'horizontale
+    couche = [[reste(1, (b - m, g + m)[j], X[i], 2 * i - 1) <= reste(0, (a - m, c + m)[i], Y[j], 2 * j - 1) + 0.005 for j in (0, 1)] for i in (0, 1)]
+
+    def coupe(x0, x1, y0, y1):
+        return C.bande(C.bande(zones, 0, x0, x1), 1, y0, y1)
+    M, T, K = coupe(X[0], a, b, g) + coupe(c, X[1], b, g), [], []
+    for j, (y0, y1) in enumerate(((Y[0], b), (g, Y[1]))):
+        T += coupe(None if couche[0][j] else X[0], None if couche[1][j] else X[1], y0, y1)
+        for i, (x0, x1) in enumerate(((X[0], a), (c, X[1]))):
+            if not couche[i][j]:
+                M += coupe(x0, x1, Y[1] if j else None, None if j else Y[0])
+        K += [(1, 2 * j, q) for q in coupe(None if couche[0][j] else a, None if couche[1][j] else c, Y[1] if j else None, None if j else Y[0])]
+    for i in (0, 1):
+        K += [(2 * i, 1, q) for q in coupe(X[1] if i else None, None if i else X[0], b if couche[i][0] else None, g if couche[i][1] else None)]
+    return M, T, K + [(1, 1, q) for q in coupe(a, c, b, g)]
+
+
 def fenetre(contour, reg=None, interdit=None):
     """Tout ce qu'il faut pour dessiner et poser la fenêtre d'un contour. Lève Refus.
       pieces         [{role, contour, trous, z0, z1, compartiment}]
@@ -262,19 +293,18 @@ def fenetre(contour, reg=None, interdit=None):
     else:
         possibles_ = possibles
     entiere = possibles_(zones[0]) if len(zones) == 1 else (dict((t, None if t == FIXE else u"la courbe se resserre") for t, _n in TYPES), {})
-    inscrit = rectangle_inscrit(zones[0]) if d in ("auto", "inscrit") and not interdit else None
+    inscrit = rectangle_inscrit(zones[0]) if d in ("auto",) + INSCRITS and not interdit else None
     trav, fixes = hauteurs(r["traverses"]), r["montants_fixes"]
     if d == "auto":
         d, n = _mieux(zones, entiere[0], inscrit) if not interdit else ("aucun", 1)
         trav, fixes = [], False
-    if d == "inscrit" and inscrit is None:
+    if d in INSCRITS and inscrit is None:
         d = "aucun"
         if not interdit:
             notes.append(u"Aucun rectangle d'au moins %.0f cm ne tient dans cette courbe." % (100 * UTILE))
     paires = set()                    # colonnes c dont le vantail bat contre celui de c + 1
-    if d == "inscrit":
-        a, b, c, g = inscrit
-        M, T, K = _grille(zones, [(a - MENEAU, a), (c, c + MENEAU)], lambda col: [(b - MENEAU, b), (g, g + MENEAU)] if col == 1 else [])
+    if d in INSCRITS:
+        M, T, K = _autour(zones, inscrit, d == "inscrit_court")
     elif d == "grille":
         Y = [(y0 + v - MENEAU / 2, y0 + v + MENEAU / 2) for v in trav if e < v < y1 - y0 - e]
         M, T, K, paires = _vantaux(zones, n, Y, fixes or bool(interdit), r["choix"] or {})
@@ -298,19 +328,19 @@ def fenetre(contour, reg=None, interdit=None):
         vus[cle] = vus.get(cle, 0) + 1
         if vus[cle] > 1:
             cle += ".%d" % vus[cle]
-        P, axes = entiere if d == "aucun" and len(zones) == 1 else possibles_(b)
+        P, axes = entiere if d in ("aucun", "fixe") and len(zones) == 1 else possibles_(b)
         choix = (r["choix"] or {}).get(cle, AUTO)
         auto = prefere(P, c % 2 == 0)
-        if d == "inscrit":                                # seul l'ouvrant inscrit s'ouvre de lui-même
-            auto = auto if (c, rang) == (1, 1) else FIXE
+        if d == "fixe" or d in INSCRITS and (c, rang) != (1, 1):      # seul l'ouvrant inscrit s'ouvre de lui-même
+            auto = FIXE
         t = auto if choix == AUTO or choix not in P else choix
         raison = None
         if P[t] is not None:
             notes.append(u"%s impossible ici (%s) : compartiment fixe." % (NOMS[t], P[t]))
             t = FIXE
         if t == FIXE:
-            raison = pourquoi_fixe(P) if all(v is not None for k, v in P.items() if k != FIXE) else \
-                (u"laissé fixe autour de l'ouvrant inscrit" if d == "inscrit" and choix == AUTO else u"choisi fixe")
+            raison = u"choisi fixe, d'un seul vitrage" if d == "fixe" and choix == AUTO else pourquoi_fixe(P) if all(v is not None for k, v in P.items() if k != FIXE) else \
+                (u"laissé fixe autour de l'ouvrant inscrit" if d in INSCRITS and choix == AUTO else u"choisi fixe")
         if axes.get((t, "delarder")):
             notes.append(u"Ouvrant pivotant : chant à délarder de %d mm au bout de sa pointe, pour qu'il passe." % math.ceil(1000 * axes[t, "delarder"]))
         comp.append({"cle": cle, "boucle": b, "possibles": P, "retenu": t, "raison": raison, "axe": axes.get(t)})
@@ -324,7 +354,7 @@ def fenetre(contour, reg=None, interdit=None):
                     for q in C.bande(C.bande([b], 0, xm - BATTEMENT / 2, xm + BATTEMENT / 2), 1, lo, hi):
                         piece("battement", q, [], EP - FEUILLURE + EP_VANTAIL, EP - FEUILLURE + EP_VANTAIL + 0.012, "%d.0" % c)
     ouvrants = [q for q in comp if q["retenu"] != FIXE]
-    if d == "inscrit" and ouvrants:
+    if d in INSCRITS and ouvrants:
         s = u"ouvrant rectangulaire inscrit, fixes autour (d'un seul tenant : %s)" % pourquoi_fixe(entiere[0])
     elif ouvrants:
         s = _enumerer([q["retenu"] for q in ouvrants])
@@ -380,7 +410,7 @@ def _mieux(zones, P, inscrit):
             return "grille", n
     if t != FIXE or inscrit is None:
         return "aucun", 1
-    return "inscrit", 1
+    return "inscrit_court", 1
 
 
 COURTS = {BATTANT_G: u"battant", BATTANT_D: u"battant", OSCILLO_G: u"oscillo-battant", OSCILLO_D: u"oscillo-battant", SOUFFLET: u"soufflet",
@@ -433,7 +463,7 @@ def _remplir(piece, traits, b, t, axe, cle, poignee=True):
     x0, y0, x1, y1 = C.boite(V)
     P = C.points(V)
     f = z + EP_VANTAIL
-    pm, fm = VANTAIL / 2, 0.011
+    pm = VANTAIL / 2
     if pivot:
         v = t == PIVOT
         S = C.sections(P, 0 if v else 1, axe)
@@ -445,11 +475,10 @@ def _remplir(piece, traits, b, t, axe, cle, poignee=True):
         bout = (max(q), m) if v else max(P, key=lambda p: p[1])
         traits.append(([(axe, a), bout, (axe, c)] if v else [(a, axe), bout, (c, axe)], "ouverture"))
         if v:
-            px, py = max(q) - pm, m
+            bouts = [((x, m), 90) for x in (max(q) - pm, min(q) + pm)]
         else:
-            px = max(P, key=lambda p: p[1])[0]
-            py = y1 - pm
-        piece("poignee", _bloc(px - fm, py - 0.065, px + fm, py + 0.065) if v else _bloc(px - 0.065, py - fm, px + 0.065, py + fm), [], f, f + 0.03, cle)
+            bouts = [((k(P, key=lambda p: p[1])[0], y), 0) for k, y in ((max, y1 - pm), (min, y0 + pm))]
+        piece("poignee", _poignee(P, V, J, bouts), [], f, f + 0.03, cle)
         return
     sens = {BATTANT_G: "g", OSCILLO_G: "g", BATTANT_D: "d", OSCILLO_D: "d", SOUFFLET: "b"}[t]
     Q = _tourner(P, sens)
@@ -471,8 +500,36 @@ def _remplir(piece, traits, b, t, axe, cle, poignee=True):
         piece("paumelle", _bloc(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])), [], EP, EP + 0.012, cle)
     if not poignee:                       # croisée : une seule poignée, sur le vantail qui s'ouvre le premier
         return
-    p, q = ret(loin - pm - fm, mi - 0.065), ret(loin - pm + fm, mi + 0.065)
-    piece("poignee", _bloc(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])), [], f, f + 0.03, cle)
+    piece("poignee", _poignee(P, V, J, [(ret(loin - pm, mi), 0 if sens == "b" else 90)]), [], f, f + 0.03, cle)
+
+
+def _plaque(centre, angle):
+    """Platine de poignée, 130 x 22 mm, tournée de angle (degrés)."""
+    a = math.radians(angle)
+    u, v = (0.065 * math.cos(a), 0.065 * math.sin(a)), (-0.011 * math.sin(a), 0.011 * math.cos(a))
+    q = [(centre[0] + i * u[0] + j * v[0], centre[1] + i * u[1] + j * v[1]) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    return [C.segment(a, b) for a, b in zip(q, q[1:] + q[:1])]
+
+
+def _poignee(P, V, J, bouts):
+    """Platine posée tout entière sur le cadre de l'ouvrant V (points P, vitrage J). bouts : [(centre, angle)] par ordre de préférence, le premier qui
+    convient ; sinon l'endroit du cadre le plus proche du premier bout où elle tient, couchée le long du cadre."""
+    trous = [C.points(b) for b in J]
+
+    def tient(centre, angle):
+        K = [q for c in _plaque(centre, angle) for q in (c.pts[0], ((c.pts[0][0] + c.pts[1][0]) / 2, (c.pts[0][1] + c.pts[1][1]) / 2))]
+        return all(C.dedans(q, P) and C.distance(q, P) > 0.002 and not any(C.dedans(q, t) for t in trous) for q in K)
+    for c, a in bouts:
+        if tient(c, a):
+            return _plaque(c, a)
+    (x, y), _a = bouts[0]
+    L = [(math.hypot(p[0] - x, p[1] - y), p, math.degrees(math.atan2(t[1], t[0]))) for b in C.decaler(V, VANTAIL / 2) for c in b
+         for p, t in ([(((c.pts[0][0] * (9 - i) + c.pts[1][0] * i) / 9, (c.pts[0][1] * (9 - i) + c.pts[1][1] * i) / 9), c.tan[0]) for i in range(10)] if c.droit
+                      else zip(c.pts, c.tan))]
+    for _d, p, a in sorted(L):
+        if tient(p, a):
+            return _plaque(p, a)
+    return _plaque(*bouts[0])
 
 
 def _coin(Q, ax, opp, s):
