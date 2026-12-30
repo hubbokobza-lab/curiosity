@@ -172,8 +172,13 @@ def _definition(doc, source, dims, variante=0):
     if variante:
         cle = cle + [("variante", int(variante))]
     habiller = None
-    if t == "gen" and (registre().get(nom) or {}).get("module") in MOBILIER:
+    module = (registre().get(nom) or {}).get("module") if t == "gen" else None
+    if module in MOBILIER:
         from gdl_matieres import habiller
+    elif module == "gdl_vegetation":
+        import gdl_vegetation
+        habiller = gdl_vegetation.habiller
+        cle = cle + [gdl_vegetation.VERSION]        # les blocs d'avant, sans matériau, ne sont pas repris
     return R.definition(doc, src, lambda _n: _executer(source, dims, variante), cle, habiller)
 
 

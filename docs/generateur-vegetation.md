@@ -473,7 +473,7 @@ d'options (à la main), Rhino 7 et 8, Windows.
 - Un arbuste bas (laurier-tin) est traité comme un arbre : son pied seul est tenu dans l'emprise.
 - Mur végétal : une face verticale est refusée, la plantation se fait vue de dessus.
 - Pots, jarres, jardinières (profil de révolution réutilisable) et plantes d'intérieur : **pas commencé**.
-- Lien avec l'Historique de Rhino, matériaux de rendu.
+- Lien avec l'Historique de Rhino.
 
 ### (c) Non vérifié
 

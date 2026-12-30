@@ -2,7 +2,9 @@
 
 Une salle, une ligne de scène : l'outil remplit la salle de rangs tournés vers la scène, garde les allées et les places PMR, et compte les places. Au catalogue, « Chaises et tabourets », sous les dispositions ; par script, `curiosity.poser("parterre", (salle, scène), poteaux=[…])`.
 
-État au 30/12/2026 : calcul, fenêtre et pose vérifiés hors de Rhino (contrôles factices, et vrai RhinoCommon par `tools/hors_rhino.py`). **Pas encore vu dans Rhino.**
+État au 30/12/2026 : calcul, fenêtre et pose vérifiés hors de Rhino (contrôles factices, et vrai RhinoCommon par `tools/hors_rhino.py`). Vu dans Rhino 9 (Mac) le 30/12/2026, posé par script, en Ombré et en Rendu : rangs droits dans une salle en L à deux poteaux, arcs en quinconce dans un trapèze, fauteuils fixes avec allée transversale et places PMR dans une salle à pans coupés ; relire et modifier aussi. **Pas encore vu : la fenêtre d'options, la désignation à la souris, Rhino 7 et 8, Windows.**
+
+Vu aussi : en quinconce, un bloc étroit entre deux allées peut garder un rang de trois sièges devant un rang vide (le rang d'après n'en logeait que deux). « Sièges au moins par morceau de rang » à 4 le retire.
 
 ## Ce qu'on désigne
 
