@@ -34,7 +34,7 @@ def _disp(*troncons):
 CUISINES = {
     # linéaire bas en noyer : panneaux entre montants, lèvre filante, deux grands tiroirs par meuble, pierre fine, crédence basse
     "noyer": {"courbe": [(0, 0), (3.3, 0)], "hauts": 0, "facades": "montants", "prise": "levre", "decoupe": "casseroliers",
-              "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38,
+              "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38, "rayon_credence": 0.05,
               "joues": "fin", "hauteur_plinthe": 0.09,
               "modules": _disp([_m("evier", 0.6, decoupe="casseroliers"), _m("plaques", 0.9), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
     "gorge": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.4)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair",
@@ -56,6 +56,12 @@ CUISINES = {
     "tasseaux": {"courbe": [(0, 0), (3.0, 0)], "facades": "tasseaux", "prise": "aucune", "teinte_facades": "chene", "teinte_plan": "quartz",
                  "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.2, "joues": "deux",
                  "modules": _disp([_m("bas", 0.6), _m("evier", 0.6), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
+    # bout et angle arrondis, façades cintrées
+    "arrondis": {"courbe": [(0, 0), (3.0, 0), (3.0, -2.5)], "facades": "lisse", "prise": "gorge", "teinte_facades": "sauge", "teinte_plan": "quartz",
+                 "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.38, "rayon_credence": 0.12, "bouts_arrondis": "deux", "angles_arrondis": 1,
+                 "rayon_meubles": 0.35,
+                 "modules": {"troncons": [[_m("bas", 0.6), _m("evier", 0.8), _m("bas", 0.6)], [_m("plaques", 0.9), _m("bas", 0.6)]],
+                             "coins": [{"type": "angle", "src": "", "src_haut": ""}]}},
     # îlot à assises, retombée du plan aux deux bouts, dos en façades
     "ilot": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_plan": "travertin",
              "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
@@ -112,9 +118,15 @@ def composer(v):
     H, ep = r["H"], r["ep"]
     haut_plan = H + ep
     hauts = bool(v.get("hauts", 1)) and not r["ilot"]
+    ronds = CF.bouts_arrondis(C, pts, mods, r)
     for p in mods:
         m, o, d, l, t = p["m"], p["o"], p["d"], float(p["m"]["l"]), p["m"]["type"]
-        if t == "fileuse":
+        rond = ronds.get((p["i"], p["k"]), False)
+        if rond is None:
+            continue
+        if rond:
+            pose(CF.module_bout(rond[1], r, rond[0], m.get("decoupe")), o, d, 0.0)
+        elif t == "fileuse":
             pose(CF.fileuse(l, r), o, d, 0.0)
         elif t in C.GRAND:
             pose(CF.module_colonne(l, r, t == "four"), o, d, 0.0)
@@ -146,11 +158,14 @@ def composer(v):
     plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
     for lot, o, d in lots:
         pose(lot, o, d, 0.0)
-    for haut, bas in plans:
-        dalle(haut, H, haut_plan, coul["plan"], bas)
+    for haut, bas, rayons in plans:
+        dalle(CF.arrondir(haut, rayons), H, haut_plan, coul["plan"], CF.arrondir(bas, rayons))
     if v.get("credence", 1):
         hc = f("hauteur_credence", 0.0) or r["ecart"]
-        for contour in credences:
+        for contour, arrondis in credences:
+            if arrondis:
+                pose(CF.credence_arrondie(contour, hc, r["arr_cred"], arrondis), (0.0, 0.0), (1.0, 0.0), haut_plan)
+                continue
             dalle(contour, haut_plan, haut_plan + hc, coul["credence"])
     for m in out:
         xs = [[p[i] for p in m["v"]] for i in range(3)]

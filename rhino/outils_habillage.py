@@ -491,6 +491,30 @@ def cuisine(spec):
                 cotes.append(("hauteur_credence", "F", (0.0, top), (0.0, top + hc), -14, 0))
         return cadrer(formes, cotes, W, Ht)
 
+    def arrondis(v, W, Ht):
+        """Plan d'un bout de linéaire, et au-dessus la crédence vue de face."""
+        pr, deb, L = _f(v, "profondeur", 0.6), _f(v, "debord", 0.02), 1.5
+        hc = _f(v, "hauteur_credence") or _f(v, "ecart_hauts", 0.6)
+        r = CF.reglages(v, {"prof": pr, "deb": deb})
+        rond = r["arr_bouts"] != "aucun"
+        R = CF.rayon_bout(0.6, r) if rond else 0.0
+        rp = R + deb if rond else min(r["arr_plan"], pr)
+        plan = CF.arrondir([(0.0, 0.0), (L + deb, 0.0), (L + deb, -pr - deb), (0.0, -pr - deb)], {2: rp})
+        meuble = CF.arrondir([(0.0, 0.0), (L, 0.0), (L, -pr), (0.0, -pr)], {2: R})
+        formes = [("f", plan, "pierre", "rayon_plan"), ("l", meuble + [meuble[0]], "sol", None), ("l", [(-0.1, 0.0), (L + 0.3, 0.0)], "sol", None)]
+        cotes = []
+        if rond:
+            cotes.append(("rayon_meubles", "M", (L - R, -pr), (L, -pr), 0, 14))
+        elif rp > 0.01:
+            cotes.append(("rayon_plan", "K", (L + deb - rp, -pr - deb), (L + deb, -pr - deb), 0, 14))
+        if v.get("credence", 1):
+            rc = min(r["arr_cred"], hc - 0.01)
+            z = 0.15
+            formes.append(("f", CF.arrondir([(0.0, z), (L, z), (L, z + hc), (0.0, z + hc)], {2: rc}), "dessus", "rayon_credence"))
+            if rc > 0.01:
+                cotes.append(("rayon_credence", "L", (L, z + hc - rc), (L, z + hc), 14, 0))
+        return cadrer(formes, cotes, W, Ht)
+
     def coupe_ilot(v, W, Ht, h, ep, deb, pr):
         top, hp = h + ep, _f(v, "hauteur_plinthe", 0.1)
         r = CF.reglages(v, {"H": h, "ep": ep, "deb": deb, "prof": pr})
@@ -508,13 +532,15 @@ def cuisine(spec):
         return cadrer(formes, cotes, W, Ht)
 
     def sans_effet(v):
-        s = set() if v.get("credence", 1) else set(["hauteur_credence", "teinte_credence"])
+        s = set() if v.get("credence", 1) else set(["hauteur_credence", "teinte_credence", "rayon_credence"])
+        if (v.get("bouts_arrondis") or "aucun") == "aucun" and not v.get("angles_arrondis"):
+            s.add("rayon_meubles")
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
             s.update(["prise", "decoupe", "teinte_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
-                      "teinte_plan", "teinte_credence", "joues", "ilot"])
+                      "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles"])
         if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
             s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
-                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle"])
+                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "rayon_credence"])
             if v.get("dos") != "meubles":
                 s.add("profondeur_dos")
         else:
@@ -530,7 +556,7 @@ def cuisine(spec):
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
                             "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
             "volume": {"facades": ("facade", "montant"), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
-                       "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "assises": ("plan",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
+                       "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
-                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J"},
-            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe}, "haut": HAUT, "sans_effet": sans_effet}
+                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M"},
+            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, "Arrondis": arrondis}, "haut": HAUT, "sans_effet": sans_effet}

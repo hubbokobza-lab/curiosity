@@ -148,7 +148,10 @@ def reglages(v, r=None):
     r.update({"ilot": bool(v.get("ilot")) and facade != ORIGINE, "dos": v.get("dos") or "facade",
               "pd": f("profondeur_dos", 0.35), "assises": max(0.0, f("assises", 0.3)),
               "joues": (v.get("joues") or "aucune") if facade != ORIGINE else "aucune",
-              "jambage": v.get("jambage") or "aucun"})
+              "jambage": v.get("jambage") or "aucun",
+              "arr_plan": max(0.0, f("rayon_plan", 0.0)), "arr_cred": max(0.0, f("rayon_credence", 0.0)),
+              "arr_bouts": (v.get("bouts_arrondis") or "aucun") if facade != ORIGINE else "aucun",
+              "arr_angles": bool(v.get("angles_arrondis")) and facade != ORIGINE, "arr_R": max(0.1, f("rayon_meubles", 0.3))})
     r.setdefault("deb", 0.02)
     r["zmid"] = r["H"] + r["ep"] + r["ecart"]          # dessous des meubles hauts
     r["Hc"] = r["zmid"] + r["hh"]                      # dessus des colonnes, aligné sur les hauts
@@ -695,14 +698,48 @@ def _bras(l, r, haut, cote):
     return lot
 
 
+def rayon_coin(r, haut=False):
+    """Rayon de la façade cintrée d'un meuble d'angle ; 0 : coin droit."""
+    libre = r["angle"] - (r["ph"] if haut else r["prof"])
+    if not r.get("arr_angles") or libre < 0.12:
+        return 0.0
+    R = min(r["arr_R"], libre)
+    return libre if libre - R < 0.12 else R         # pas de façade droite plus étroite que 12 cm à côté
+
+
 def _coin(r, haut):
     lot = Lot()
     a = r["angle"]
     p = r["ph"] if haut else r["prof"]
+    R = rayon_coin(r, haut)
     z0, z1 = (0.0, r["hh"]) if haut else (r["hp"], r["H"])
     c = p - E - VIDE - r.get("retrait", 0.0)   # profondeur du caisson
     lot.boite(0.0, a, -c, 0.0, z0, z1, "caisson", "caisson")
     lot.boite(0.0, c, -a, -c, z0, z1, "caisson", "caisson")
+    if R:
+        # façade cintrée, creuse vers la pièce, raccordée aux deux façades droites
+        def place(u, w):
+            t = math.pi / 2.0 + u / R
+            return p + R + (R + w) * math.cos(t), -(p + R) + (R + w) * math.sin(t)
+        L = R * math.pi / 2.0
+        rc = _en_haut(r) if haut else r
+        w0 = r.get("retrait", 0.0)
+        bas = -(SOUS if haut and rc["prise"] == "aucune" else 0.0) if haut else r["hp"]
+        dessus = r["hh"] if haut else r["H"] - _dessus(r)
+        facade_cintree(lot, place, L, bas, dessus, rc, w0, "bas" if haut else "haut")
+        if not haut:
+            if r["prise"] == "gorge":
+                _ruban(lot, place, L, w0 + E + VIDE - 0.001, w0 + E + VIDE, dessus, dessus + GORGE, "gorge", "gorge")
+            if r["hp"] > 0.005:
+                _ruban(lot, place, L, r["rp"], r["rp"] + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
+                q = p - r["rp"]
+                if a - p - R > 0.001:
+                    lot.boite(p + R, a, -q, -q + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
+                    lot.boite(q - PLINTHE, q, -a, -(p + R), 0.0, r["hp"], "plinthe", "plinthe")
+        if a - p - R > 0.001:
+            lot.verse(_bras(a - p - R, r, haut, "droite"), 0, p + R, 0.0)
+            lot.verse(_bras(a - p - R, r, haut, "gauche"), 1, 0.0, -a)
+        return lot
     if not haut and r["hp"] > 0.005:
         q = p - r["rp"]
         lot.boite(q - PLINTHE, a, -q, -q + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
@@ -726,6 +763,215 @@ def coin_haut(r):
 
 
 # ----------------------------------------------------------------------------
+# Façades cintrées : meuble de bout et meuble d'angle arrondis
+# ----------------------------------------------------------------------------
+def _ruban(lot, place, L, w0, w1, z0, z1, matiere, piece, n=12):
+    """Bande cintrée d'épaisseur w0 à w1. place(u, w) : point (x, y) à la distance u le long de l'arc."""
+    S, F = f_profil([(L * i / n, w0) for i in range(n + 1)], z1 - z0, w1)
+    lot.ajoute(([place(u, w) + (z0 + v,) for u, v, w in S], F), matiere, piece)
+
+
+def facade_cintree(lot, place, L, z0, z1, r, w0=0.0, bord="haut"):
+    """Façade qui suit un arc de longueur L. Un cadre ne se cintre pas ici : la façade est alors lisse ; une poignée
+    incrustée ne se fraise pas dans une façade courbe : elle s'ouvre en la poussant."""
+    j = JEU / 2.0
+    W, h = L - JEU, z1 - z0 - JEU
+    if W < 0.05 or h < 0.02:
+        return
+    if r["facade"] == "cannelee":
+        profil = profil_cannele(W)
+    elif r["facade"] == "tasseaux":
+        profil = profil_tasseaux(W)
+    else:
+        profil = [(W * i / 12.0, 0.0) for i in range(13)]
+    S, F = f_profil(profil, h)
+    lot.ajoute(([place(j + u, w0 + w) + (z0 + j + v,) for u, v, w in S], F), "facade", "facade")
+    prise = r["prise"]
+    if prise == "levre":
+        v = z0 + j + (h - LEVRE if bord == "haut" else 0.0)
+        s = max(r.get("retrait", 0.0), 0.012)
+        S, F = f_profil([(W * i / 12.0, -s) for i in range(13)], LEVRE, 0.0)
+        lot.ajoute(([place(j + u, w0 + w) + (v + vv,) for u, vv, w in S], F), "prise", "prise")
+        return
+    u0 = W / 2.0
+    pieces = []
+    if prise == "bouton":
+        pieces = [bouton(0.0, h - 0.05 if bord == "haut" else 0.05)]
+    elif prise == "patte":
+        v1 = h if bord == "haut" else 0.003
+        pieces = [boite(-0.02, 0.02, v1 - 0.003, v1, -0.016, 0.004)]
+    elif prise == "barre" and h > 0.16:
+        T = min(0.18, h - 0.06)
+        pieces = barre(0.0, (h - 0.03 - T / 2.0) if bord == "haut" else 0.03 + T / 2.0, T, True)
+    # pièces droites : posées dans le plan tangent au milieu de l'arc
+    a, b, c = place(j + u0, w0), place(j + u0 + 1e-4, w0), place(j + u0, w0 + 1e-4)
+    tu, tw = ((b[0] - a[0]) * 1e4, (b[1] - a[1]) * 1e4), ((c[0] - a[0]) * 1e4, (c[1] - a[1]) * 1e4)
+    for S, F in pieces:
+        lot.ajoute(([(a[0] + u * tu[0] + w * tw[0], a[1] + u * tu[1] + w * tw[1], z0 + j + v) for u, v, w in S], F), "prise", "prise")
+
+
+def _rangs(decoupe, r):
+    """Rangs de façades d'un meuble bas, de bas en haut : [(genre, z0, z1)]."""
+    parts = PARTS.get(decoupe, PARTS["portes"])
+    haut, entre = r["H"] - _dessus(r), _dessus(r)
+    libre = haut - r["hp"] - entre * (len(parts) - 1)
+    z, out = r["hp"], []
+    for i, (genre, part) in enumerate(parts):
+        z1 = haut if i == len(parts) - 1 else z + libre * part
+        out.append((genre, z, z1))
+        z = z1 + entre
+    return out
+
+
+def rayon_bout(l, r):
+    return max(0.05, min(r["arr_R"], l - 0.15, r["prof"] - 0.05))
+
+
+def module_bout(l, r, bout="fin", decoupe=None):
+    """Meuble bas de bout de linéaire, arrondi du côté libre : façade droite, façade cintrée, retour droit jusqu'au
+    mur. bout : "fin" (côté droit) ou "debut" (côté gauche)."""
+    R, p = rayon_bout(l, r), r["prof"]
+    lot = Lot()
+    w0 = r.get("retrait", 0.0) * 0.0        # pas de montants sur un meuble cintré : panneaux à fleur
+    wc = w0 + E + VIDE
+    L = R * math.pi / 2.0
+
+    def place(u, w):
+        t = -math.pi / 2.0 + u / R
+        return l - R + (R - w) * math.cos(t), -(p - R) + (R - w) * math.sin(t)
+    # caisson : bandes entre l'avant, qui tourne, et le mur
+    avant = [(0.0, -(p - wc))] + [place(L * i / 12.0, wc) for i in range(13)]
+    n = len(avant)
+    S = [(x, y, z) for z in (r["hp"], r["H"]) for x, y in avant] + [(x, 0.0, z) for z in (r["hp"], r["H"]) for x, _y in avant]
+    F = [(0, n, 3 * n, 2 * n), (n - 1, 3 * n - 1, 4 * n - 1, 2 * n - 1)]
+    for i in range(n - 1):
+        F += [(i, i + 1, n + i + 1, n + i), (2 * n + i, 3 * n + i, 3 * n + i + 1, 2 * n + i + 1),
+              (i, 2 * n + i, 2 * n + i + 1, i + 1), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i)]
+    lot.ajoute((S, F), "caisson", "caisson")
+    if r["hp"] > 0.005:
+        rp = min(r["rp"], R - PLINTHE - 0.01)
+        lot.boite(0.0, l - R, -(p - rp), -(p - rp) + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
+        _ruban(lot, place, L, rp, rp + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
+        lot.boite(l - rp - PLINTHE, l - rp, -(p - R), 0.0, 0.0, r["hp"], "plinthe", "plinthe")
+    rf = dict(r, retrait=0.0, mont=0.0)
+    decoupe = decoupe or r["decoupe"]
+    rangs = _rangs("portes" if decoupe == "niche" else decoupe, r)
+    for genre, z0, z1 in rangs:
+        if genre == "porte":
+            _portes(lot, 0.0, l - R, z0, z1, -p, rf, "haut", None, "droite")
+        else:
+            facade(lot, 0.0, l - R, z0, z1, -p, rf, "tiroir")
+        facade_cintree(lot, place, L, z0, z1, rf)
+        j = JEU / 2.0
+        lot.boite(l - E, l, -(p - R) + j, 0.0, z0 + j, z1 - j, "facade", "facade")
+        if r["prise"] == "gorge":
+            _gorge(lot, 0.0, l - R, z1, -p + wc)
+            _ruban(lot, place, L, wc - 0.001, wc, z1, z1 + GORGE, "gorge", "gorge")
+            lot.boite(l - wc, l - wc + 0.001, -(p - R), 0.0, z1, z1 + GORGE, "gorge", "gorge")
+    if bout == "debut":
+        lot.morceaux = [([(l - x, y, z) for x, y, z in S], [tuple(reversed(f)) for f in F], m, q) for S, F, m, q in lot.morceaux]
+    return lot
+
+
+def bouts_arrondis(C, pts, mods, r):
+    """Meubles de bout à arrondir : {(i, k): (bout, largeur)} ; None pour la fileuse absorbée par son voisin.
+    Seul un meuble bas dessiné en code s'arrondit, à un bout libre et sans retombée."""
+    out = {}
+    if not mods or C.ferme(pts):
+        return out
+    total = sum(s[2] for s in C.segments(pts))
+    bon = lambda p: p["m"]["type"] == "bas" and not p["m"].get("src") and float(p["m"]["l"]) >= 0.3
+    for b in ("debut", "fin"):
+        if r["arr_bouts"] not in (b, "deux") or r["jambage"] in (b, "deux"):
+            continue
+        rang = sorted(mods, key=lambda p: p["s0"] if b == "debut" else -p["s1"])
+        p = rang[0]
+        if abs(p["s0"] if b == "debut" else p["s1"] - total) > 1e-6:
+            continue
+        l, absorbe = 0.0, None
+        if b == "fin" and p["m"]["type"] == "fileuse" and len(rang) > 1 and rang[1]["i"] == p["i"]:
+            absorbe, l, p = p, float(p["m"]["l"]), rang[1]
+        k = (p["i"], p["k"])
+        if bon(p) and k not in out:
+            out[k] = (b, float(p["m"]["l"]) + l)
+            if absorbe is not None:
+                out[absorbe["i"], absorbe["k"]] = None
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Contours arrondis
+# ----------------------------------------------------------------------------
+def arrondi_au_sommet(a, b, c, rayon):
+    """Congé au sommet b : (point sur ab, point sur bc, centre, rayon), rayon réduit à la place disponible."""
+    u, v = (a[0] - b[0], a[1] - b[1]), (c[0] - b[0], c[1] - b[1])
+    lu, lv = math.hypot(*u), math.hypot(*v)
+    if lu < 1e-9 or lv < 1e-9 or rayon < 1e-6:
+        return None
+    u, v = (u[0] / lu, u[1] / lu), (v[0] / lv, v[1] / lv)
+    demi = math.acos(max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1]))) / 2.0
+    if demi > math.pi / 2.0 - 1e-3 or demi < 1e-3:
+        return None
+    t = rayon / math.tan(demi)
+    k = min(1.0, (min(lu, lv) - 1e-4) / t)
+    rayon, t = rayon * k, t * k
+    m = (u[0] + v[0], u[1] + v[1])
+    lm = math.hypot(*m)
+    d = rayon / math.sin(demi)
+    return ((b[0] + u[0] * t, b[1] + u[1] * t), (b[0] + v[0] * t, b[1] + v[1] * t),
+            (b[0] + m[0] / lm * d, b[1] + m[1] / lm * d), rayon)
+
+
+def arrondir(contour, rayons, n=12):
+    """Contour dont les sommets donnés ({rang: rayon}) sont remplacés par des arcs de n segments."""
+    out, N = [], len(contour)
+    for i, b in enumerate(contour):
+        c = arrondi_au_sommet(contour[i - 1], b, contour[(i + 1) % N], rayons.get(i, 0.0))
+        if c is None:
+            out.append(b)
+            continue
+        p, q, o, R = c
+        a0 = math.atan2(p[1] - o[1], p[0] - o[0])
+        d = math.atan2(q[1] - o[1], q[0] - o[0]) - a0
+        d = (d + math.pi) % (2.0 * math.pi) - math.pi
+        out += [(o[0] + R * math.cos(a0 + d * j / n), o[1] + R * math.sin(a0 + d * j / n)) for j in range(n + 1)]
+    return out
+
+
+def credence_arrondie(contour, h, rayon, bouts, n=10):
+    """Crédence dont l'angle supérieur est arrondi à ses bouts libres. contour : bande au pied du mur (C.bande)."""
+    nc = len(contour) // 2
+    dos, face = list(contour[:nc]), list(reversed(contour[nc:]))
+    seg = lambda P, i, j: math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1])
+    R = min(rayon, h - 0.005)
+    for b in bouts:
+        i, j = (0, 1) if b == "debut" else (-1, -2)
+        R = min(R, (min(seg(dos, i, j), seg(face, i, j)) - 0.005) / (2.0 if len(dos) == 2 and len(bouts) > 1 else 1.0))
+    dessus = [h] * nc
+    for b in bouts:
+        i, j = (0, 1) if b == "debut" else (-1, -2)
+        pas = [R * (1.0 - math.cos(math.pi * k / (2.0 * n))) for k in range(n + 1)]
+        col = []
+        for t in pas:
+            f = lambda P: tuple(P[i][q] + (P[j][q] - P[i][q]) * t / seg(P, i, j) for q in (0, 1))
+            col.append((f(dos), f(face), h - R + math.sqrt(max(0.0, R * R - (R - t) ** 2))))
+        if b == "debut":
+            dos, face, dessus = [c[0] for c in col] + dos[1:], [c[1] for c in col] + face[1:], [c[2] for c in col] + dessus[1:]
+        else:
+            col.reverse()
+            dos, face, dessus = dos[:-1] + [c[0] for c in col], face[:-1] + [c[1] for c in col], dessus[:-1] + [c[2] for c in col]
+    m = len(dos)
+    S = [p + (0.0,) for p in dos] + [p + (0.0,) for p in face] + [p + (z,) for p, z in zip(dos, dessus)] + [p + (z,) for p, z in zip(face, dessus)]
+    F = [(0, m, 3 * m, 2 * m), (m - 1, 3 * m - 1, 4 * m - 1, 2 * m - 1)]
+    for i in range(m - 1):
+        F += [(i, i + 1, m + i + 1, m + i), (2 * m + i, 3 * m + i, 3 * m + i + 1, 2 * m + i + 1),
+              (i, 2 * m + i, 2 * m + i + 1, i + 1), (m + i, m + i + 1, 3 * m + i + 1, 3 * m + i)]
+    lot = Lot()
+    lot.ajoute((S, F), "credence", "credence")
+    return lot
+
+
+# ----------------------------------------------------------------------------
 # Îlot : dos habillé et flancs. Plan de travail : contour, jambages, joues
 # ----------------------------------------------------------------------------
 DOS = [("facade", u"Comme les façades"), ("lisse", u"Panneau lisse"), ("plan", u"Matière du plan de travail"),
@@ -745,10 +991,13 @@ def epaisseur_dos(r):
     return r["ep"] if r["dos"] == "plan" else E
 
 
-def dos_ilot(l, r):
-    """Dos d'un îlot derrière un meuble de largeur l, dans le repère du meuble (le dos est vers +Y)."""
+def dos_ilot(l, r, arrondi=None):
+    """Dos d'un îlot derrière un meuble de largeur l, dans le repère du meuble (le dos est vers +Y).
+    arrondi : bout arrondi du meuble ("debut", "fin"), repris par les meubles du dos."""
     s = Lot()
-    if r["dos"] == "meubles":
+    if r["dos"] == "meubles" and arrondi:
+        s = module_bout(l, dict(r, prof=r["pd"]), "debut" if arrondi == "fin" else "fin")
+    elif r["dos"] == "meubles":
         s = module_bas(l, dict(r, prof=r["pd"]), "portes" if r["decoupe"] == "niche" else None)
     elif r["dos"] == "plan":
         s.boite(0.0, l, -r["ep"], 0.0, 0.0, r["H"], "plan", "dos")
@@ -791,11 +1040,11 @@ def _decale(p, d, k):
 
 def plan_de_travail(C, pts, disp, r):
     """Ce qui couvre et ferme le linéaire. C : gdl_cuisine_plan.
-    Rend (plans, lots, credences) : plans [(contour du dessus, contour du dessous)], lots [(Lot, origine, direction)]
-    (joues, flancs, dos d'îlot, jambages), credences [contour]."""
+    Rend (plans, lots, credences) : plans [(contour du dessus, contour du dessous, {sommet: rayon})], lots
+    [(Lot, origine, direction)] (joues, flancs, dos d'îlot, jambages), credences [(contour, bouts à arrondir)]."""
     segs = C.segments(pts)
     total = sum(s[2] for s in segs)
-    mods, _coins = C.placements(pts, disp, r["prof"], r["angle"])
+    mods, coins = C.placements(pts, disp, r["prof"], r["angle"])
     grands = [(p["s0"], p["s1"]) for p in mods if p["m"]["type"] in C.GRAND]
     ilot = r["ilot"] and len(pts) == 2
     ouvert = not C.ferme(pts)
@@ -803,12 +1052,18 @@ def plan_de_travail(C, pts, disp, r):
     bouts = (("debut", 0.0, pts[0], segs[0][3]), ("fin", total, pts[-1], segs[-1][3]))
     haute = dict((b, any(abs((x if b == "debut" else y) - s) < 1e-6 for x, y in grands)) for b, s, _p, _d in bouts)
     retombe = dict((b, ouvert and r["jambage"] in (b, "deux") and not haute[b] and bool(intervalles)) for b, _s, _p, _d in bouts)
-    bord = dict((b, ouvert and not retombe[b] and (ilot or r["joues"] in (b, "deux"))) for b, _s, _p, _d in bouts)
+    ronds = bouts_arrondis(C, pts, mods, r)
+    rond = dict((x[0], x[1]) for x in ronds.values() if x)
+    bord = dict((b, ouvert and not retombe[b] and b not in rond and (ilot or r["joues"] in (b, "deux"))) for b, _s, _p, _d in bouts)
     yb = epaisseur_dos(r) + max(r["assises"], r["deb"]) if ilot else 0.0
     lots = []
     if ilot:
         for p in mods:
-            lots.append((dos_ilot(float(p["m"]["l"]), r), p["o"], p["d"]))
+            a = ronds.get((p["i"], p["k"]), False)
+            if a is not None:
+                lots.append((dos_ilot(a[1], r, a[0]) if a and r["dos"] == "meubles" else dos_ilot(float(p["m"]["l"]), r), p["o"], p["d"]))
+            elif r["dos"] != "meubles":
+                lots.append((dos_ilot(float(p["m"]["l"]), r), p["o"], p["d"]))
     for b, _s, pt, d in bouts:
         if bord[b]:
             o = _decale(pt, d, -JOUE if b == "debut" else 0.0)
@@ -823,18 +1078,39 @@ def plan_de_travail(C, pts, disp, r):
             n = C.droite(segs[0][3])
             haut[0], haut[nc - 1] = _decale(haut[0], n, -yb), _decale(haut[nc - 1], n, -yb)
         bas = list(haut)
+        rayons, libres = {}, []
+        for c in coins:             # angle rentrant : le plan suit la façade cintrée
+            R = rayon_coin(r)
+            if R and c["nature"] == "angle" and c["m"].get("type") == "angle":
+                for i in range(1, nc - 1):
+                    if math.hypot(haut[i][0] - c["o"][0], haut[i][1] - c["o"][1]) < 1e-6:
+                        rayons[2 * nc - 1 - i] = max(0.02, R - r["deb"])
         for b, s, _p, d in bouts:
-            if abs((s0 if b == "debut" else s1) - s) > 1e-6:
+            if abs((s0 if b == "debut" else s1) - s) > 1e-6 or not ouvert:
                 continue
+            libres.append(b)
             sens = -1.0 if b == "debut" else 1.0
+            devant, derriere = (2 * nc - 1, 0) if b == "debut" else (nc, nc - 1)
+            if b in rond:
+                for i in (devant, derriere):
+                    haut[i] = bas[i] = _decale(haut[i], d, sens * r["deb"])
+                rayons[devant] = rayon_bout(rond[b], r) + r["deb"]
+                if ilot and r["dos"] == "meubles":
+                    rayons[derriere] = rayon_bout(rond[b], dict(r, prof=r["pd"])) + r["deb"]
+            elif r["arr_plan"] > 1e-4 and not retombe[b]:
+                large = r["prof"] + r["deb"] + yb
+                rayons[devant] = min(r["arr_plan"], large / 2.0 - 0.001 if ilot else large - 0.001)
+                if ilot:
+                    rayons[derriere] = rayons[devant]
             for i in ((0, -1) if b == "debut" else (nc - 1, nc)):
                 if bord[b]:
                     haut[i] = bas[i] = _decale(haut[i], d, sens * (JOUE + r["deb"]))
                 elif retombe[b]:
                     haut[i] = _decale(haut[i], d, sens * r["ep"])
-        plans.append((haut, bas))
+        plans.append((haut, bas, rayons))
         if not ilot:
-            credences.append(C.bande(pts, s0, s1, min(r["ep"], 0.02) if r["facade"] != ORIGINE else 0.01))
+            credences.append((C.bande(pts, s0, s1, min(r["ep"], 0.02) if r["facade"] != ORIGINE else 0.01),
+                              libres if r["arr_cred"] > 1e-4 else []))
     return plans, lots, credences
 
 

@@ -472,13 +472,19 @@ def _construire(values):
         return haut_plan + M.garde_fou("ecart", float(v.get("ecart", r["ecart"])), (0.3, 1.5))
     n_haut = [0]
     trous = []
+    ronds = CF.bouts_arrondis(C, pts, mods, r)
     for p in mods:
         m, o, d = p["m"], p["o"], p["d"]
         t, l = m["type"], float(m["l"])
         n = C.droite(d)
         out.cle = ("m", p["i"], p["k"])
         out.reperes[out.cle] = (o, d, z)
-        if t == "fileuse" and pose.code:
+        rond = ronds.get((p["i"], p["k"]), False)
+        if rond is None:
+            pass                                    # fileuse reprise par le meuble de bout arrondi
+        elif rond and pose.dessine(pose.source("bas", m.get("src"))):
+            pose.lot(CF.module_bout(rond[1], r, rond[0], m.get("decoupe")), o, d, z)
+        elif t == "fileuse" and pose.code:
             pose.lot(CF.fileuse(l, r), o, d, z)
         elif t == "fileuse":
             c = (o[0] + d[0] * l / 2.0 + n[0] * (r["prof"] - 0.02) / 2.0, o[1] + d[1] * l / 2.0 + n[1] * (r["prof"] - 0.02) / 2.0)
@@ -550,12 +556,15 @@ def _construire(values):
     plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
     for lot, o, d in lots:
         pose.lot(lot, o, d, z)
-    for haut, bas in plans:
-        for g in (_dalle(haut, trous, z + H, ep) if bas == haut else _dalle_biaise(haut, bas, trous, z + H, ep)):
+    for haut, bas, rayons in plans:
+        for g in (_dalle_biaise(haut, bas, trous, z + H, ep, rayons) if rayons or bas != haut else _dalle(haut, trous, z + H, ep)):
             out.append((g, coul_plan, "plan"))
     if values.get("credence", 1):
         hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
-        for contour in credences:
+        for contour, arrondis in credences:
+            if arrondis:
+                pose.lot(CF.credence_arrondie(contour, hc, r["arr_cred"], arrondis), (0.0, 0.0), (1.0, 0.0), haut_plan)
+                continue
             for g in _dalle(contour, [], haut_plan, hc):
                 out.append((g, coul_credence, "credence"))
     msg = M.message_bornes()
@@ -982,6 +991,13 @@ def _tabs():
             P("joues", u"Joues en bout de linéaire", "choice", "aucune",
               options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
                        ("deux", u"Aux deux bouts")]),
+        ]),
+        (u"Arrondis", [
+            P("rayon_plan", u"Bouts du plan de travail : rayon (0 : droits)", "length", 0.0, 0.0, 0.6),
+            P("rayon_credence", u"Angle supérieur de la crédence : rayon (0 : droit)", "length", 0.0, 0.0, 0.5),
+            P("bouts_arrondis", u"Meuble bas arrondi en bout de linéaire", "choice", "aucun", options=list(CF.BOUTS)),
+            P("angles_arrondis", u"Meubles d'angle à façade cintrée", "bool", 0),
+            P("rayon_meubles", u"Rayon des meubles arrondis", "length", 0.3, 0.1, 0.55),
         ]),
         ("Dimensions", [
             core.avance(P("hauteur_bas", u"Hauteur sous le plan de travail (façades de la bibliothèque : 90 cm fixes)",

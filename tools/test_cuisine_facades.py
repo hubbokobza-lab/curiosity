@@ -71,7 +71,7 @@ for dos, _l in F.DOS:
                     fautes.append((dos, jb, piece))
         if credences or len(plans) != 1:
             fautes.append((dos, jb, "plan"))
-        haut, bas = plans[0]
+        haut, bas, _r = plans[0]
         yb = F.epaisseur_dos(r) + 0.3
         if abs(max(p[1] for p in haut) - yb) > 1e-9 or abs(min(p[1] for p in haut) + 0.62) > 1e-9:
             fautes.append((dos, jb, "profondeur du plan", haut))
@@ -86,6 +86,39 @@ verifie("evier" in types and "frigo" not in types and "lave_vaisselle" not in ty
 mur = F.reglages({"facades": "lisse", "jambage": "fin"}, {"ep": 0.02})
 plans, lots, cred = F.plan_de_travail(C, pts, C.accorder(None, pts, 0.6, 1.0), mur)
 verifie(len(cred) == 1 and len(lots) == 1 and max(p[0] for p in plans[-1][0]) > 2.4, "linéaire contre un mur : retombée au bout, crédence gardée")
+
+# arrondis : meubles de bout et d'angle, contours, crédence
+def sains(lot):
+    return [q for S, Fa, _m, q in lot.morceaux if F.ouvertures(S, Fa) or F.volume(S, Fa) <= 0 or any(len(f) != 4 for f in Fa)]
+
+
+fautes, n = [], 0
+for fa, _l in F.FACADES:
+    for pr in F.COMPATIBLE[fa]:
+        for rm in (0.1, 0.3, 0.55):
+            r = F.reglages({"facades": fa, "prise": pr, "angles_arrondis": 1, "bouts_arrondis": "deux", "rayon_meubles": rm})
+            for nom, lot in [("bout %s %g %s" % (b, l, d), F.module_bout(l, r, b, d)) for b in ("debut", "fin") for l in (0.3, 0.6, 0.9)
+                             for d in ("portes", "casseroliers")] + [("coin", F.coin_bas(r)), ("coin haut", F.coin_haut(r))]:
+                n += len(lot.morceaux)
+                a, b = lot.boite_hors_tout()
+                if sains(lot) or (nom[:4] == "bout" and (a[0] < -0.036 or b[0] > float(nom.split()[2]) + 0.036 or b[1] > 1e-9)):
+                    fautes.append((fa, pr, rm, nom, sains(lot)[:2], a, b))
+verifie(not fautes, "meubles de bout et d'angle arrondis : %d morceaux fermés, en quadrilatères %s" % (n, fautes[:2]))
+c = F.arrondir([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)], {1: 0.3})
+verifie(len(c) == 16 and abs(F._aire(c) - (2.0 - 0.09 * (1 - 3.14159265 / 4))) < 1e-3, "sommet arrondi : arc tangent, bonne aire")
+for bouts in (["debut"], ["fin"], ["debut", "fin"]):
+    for tr in ([(0.0, 0.0), (2.4, 0.0)], [(0.0, 0.0), (2.4, 0.0), (2.4, -2.0)]):
+        lot = F.credence_arrondie(C.bande(tr, 0.0, sum(s[2] for s in C.segments(tr)), 0.02), 0.38, 0.15, bouts)
+        verifie(not sains(lot) and abs(lot.boite_hors_tout()[1][2] - 0.38) < 1e-9, "crédence arrondie %s, %d murs" % (bouts, len(tr) - 1))
+v = {"facades": "lisse", "prise": "gorge", "bouts_arrondis": "fin", "angles_arrondis": 1, "rayon_meubles": 0.3}
+r = F.reglages(v, {"ep": 0.02, "deb": 0.02})
+trace = [(0.0, 0.0), (3.6, 0.0), (3.6, -2.7)]
+disp = C.accorder(None, trace, 0.6, 1.0)
+disp["troncons"][1] = [C.module("bas", 0.6), C.module("bas", 0.6), C.module("bas", 0.45), C.module("fileuse", 0.05)]
+plans, lots, cred = F.plan_de_travail(C, trace, disp, r)
+ronds = F.bouts_arrondis(C, trace, C.placements(trace, disp, 0.6, 1.0)[0], r)
+verifie(sorted(str(x) for x in ronds.values()) == ["('fin', 0.5)", "None"] and len(plans[-1][2]) == 2,
+        "bout arrondi : la fileuse est reprise par le meuble, le plan suit le bout et l'angle (%s)" % plans[-1][2])
 
 r = F.reglages({"facades": "lisse", "prise": "gorge"})
 lot = F.module_bas(0.6, r, "tiroirs")

@@ -66,12 +66,13 @@ for fa, _l in CF.FACADES:
 # une face plane (CreatePlanarBreps rend les deux contours à part), la découpe se vérifie dans Rhino.
 import gdl_cuisine_plan as C
 from gdl_cuisine_dalle import dalle_biaise
-for ilot in (0, 1):
+for ilot, arrondis in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)):
     pts = [(0.0, 0.0), (2.4, 0.0)]
-    r = CF.reglages({"facades": "lisse", "ilot": ilot, "jambage": "deux"}, {"ep": 0.04, "deb": 0.02})
+    r = CF.reglages({"facades": "lisse", "ilot": ilot, "jambage": ("deux", "aucun", "fin")[arrondis],
+                      "rayon_plan": 0.2 if arrondis else 0.0}, {"ep": 0.04, "deb": 0.02})
     disp = C.accorder(None, pts, 0.6, 1.0, "evier" if ilot else None)
-    haut, bas = CF.plan_de_travail(C, pts, disp, r)[0][-1]
-    breps = dalle_biaise(haut, bas, [], 0.9, 0.04)
+    haut, bas, rayons = CF.plan_de_travail(C, pts, disp, r)[0][-1]
+    breps = dalle_biaise(haut, bas, [], 0.9, 0.04, rayons)
     if len(breps) != 1 or not breps[0].IsValid or not breps[0].IsSolid:
         out["fautes"].append("plan à retombées (îlot %d) : %d solide(s) %s" % (ilot, len(breps), [(b.Faces.Count, b.IsValid, b.IsSolid, sum(1 for e in b.Edges if str(e.Valence) == "Naked")) for b in breps]))
     else:
