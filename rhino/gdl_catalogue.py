@@ -218,17 +218,35 @@ def _selection(liste):
     return [e for e in liste if e["selection"] and not e.get("format")]
 
 
+# catégorie dont les rubriques sont aussi des lignes de la liste de gauche, sous elle : « catégorie › rubrique »
+A_SOUS_CATEGORIES = (gdl_luminaires.CATEGORIE,)
+SOUS = u" \u203a "
+
+
+def libelle(ligne):
+    """(texte à écrire, c'est une sous-catégorie) d'une ligne de la liste de gauche."""
+    _c, s, rubrique = ligne.partition(SOUS)
+    return (rubrique.partition(u",")[0], True) if s else (ligne, False)
+
+
 def colonnes(liste):
-    """Liste de gauche : [(titre, [(catégorie, nombre)])], sans catégorie vide ; Tout en premier."""
-    n = {}
+    """Liste de gauche : [(titre, [(catégorie, nombre)])], sans catégorie vide ; Tout en premier. Les luminaires ont leurs
+    types en sous-catégories."""
+    n, sous = {}, {}
     for e in liste:
         n[e["categorie"]] = n.get(e["categorie"], 0) + 1
+        if e["categorie"] in A_SOUS_CATEGORIES:
+            r = sous.setdefault(e["categorie"], [])
+            if not r or r[-1][0] != e["section"]:
+                r.append([e["section"], 0])
+            r[-1][1] += 1
+    lignes = lambda c: [(c, n[c])] + [(c + SOUS + r, k) for r, k in sous.get(c, [])]
     n[SELECTION] = len(_selection(liste))
     out = [(u"", [(TOUT, len(liste))])]
     connues = set()
     for titre, cats in RANGEMENT:
         connues.update(cats)
-        out.append((titre, [(c, n[c]) for c in cats if n.get(c)]))
+        out.append((titre, [l for c in cats if n.get(c) for l in lignes(c)]))
     out.append((u"Archicad", [(c, n[c]) for c in sorted(n) if c not in connues]))
     return [(t, cs) for t, cs in out if cs]
 
@@ -241,7 +259,8 @@ def grille(liste, categorie):
     elif categorie == SELECTION:
         cle, choisies = "categorie", _selection(liste)
     else:
-        cle, choisies = "section", [e for e in liste if e["categorie"] == categorie]
+        c, _s, rubrique = categorie.partition(SOUS)
+        cle, choisies = "section", [e for e in liste if e["categorie"] == c and (not rubrique or e["section"] == rubrique)]
     out = []
     for e in choisies:
         if not out or out[-1][0] != e[cle]:

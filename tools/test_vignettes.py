@@ -150,6 +150,14 @@ def luminaires(cat, liste):
         out.append("rubriques des luminaires : %s" % rub)
     if [e for e in liste if e["categorie"] in cat.MEUBLES and gl.est_luminaire(e["choix"])]:
         out.append("un luminaire est encore rangé avec les meubles")
+    gauche = [c for _t, cs in cat.colonnes(liste) for c, _n in cs]
+    attendu = [gl.CATEGORIE] + [gl.CATEGORIE + cat.SOUS + r for r in list(gl.USAGES) + [cat.ENSEMBLES]]
+    i = gauche.index(gl.CATEGORIE)
+    if gauche[i:i + len(attendu)] != attendu:
+        out.append("types de luminaires à gauche : %s" % gauche[i:i + len(attendu)])
+    for ligne_, k in [x for _t, cs in cat.colonnes(liste) for x in cs if cat.SOUS in x[0]]:
+        if sum(len(es) for _t, es in cat.grille(liste, ligne_)) != k or cat.libelle(ligne_)[0] not in list(gl.USAGES) + [u"Dispositions"]:
+            out.append("sous-catégorie %s : compte ou libellé" % ligne_)
     n = len([e for e in liste if e["selection"] and not e.get("format")])
     if n != len(mp.PIECES) or dict(c for _t, cs in cat.colonnes(liste) for c in cs)[cat.SELECTION] != n:
         out.append("sélection de Boîte à Part : %d pièces comptées, %d au catalogue" % (n, len(mp.PIECES)))
