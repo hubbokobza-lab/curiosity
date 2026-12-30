@@ -395,7 +395,7 @@ def champs():
         P("appui_plat", u"Appui horizontal (le bas ne s'évase pas)", "bool", D["appui_plat"]),
         P("encadrement", u"Encadrement", "choice", D["encadrement"], options=M.ENCADREMENTS),
         P("enc_largeur", u"Largeur de l'encadrement", "length", D["enc_largeur"], 0.02, 0.60),
-        P("enc_saillie", u"Saillie sur le mur", "length", D["enc_saillie"], 0.003, 0.20),
+        P("enc_saillie", u"Débord de l'encadrement sur le mur", "length", D["enc_saillie"], 0.003, 0.20),
         P("bavette", u"Bavette (appui extérieur en tôle)", "bool", D["bavette"]),
         P("debord", u"Débord de la bavette", "length", D["debord"], 0.015, 0.15),
     ]
@@ -496,6 +496,10 @@ def _controle(v):
             if n not in non:
                 vide["points"].append({"champ": n, "nature": "faute", "texte": _phrase(u"%s" % ex)[:-1], "source": u""})
         return dict(vide, etat=H.IMPOSSIBLE, titre=u"Fenêtre impossible", texte=_phrase(u"%s" % ex))
+    if not reg["au_sol"] and not M.a_bavette(reg):
+        dehors = reg["encadrement"] in ("ext", "deux")
+        vide["points"].append({"champ": "encadrement", "nature": "conseil", "source": u"", "texte": u"Pas de bavette sous ce bas : l'encadrement extérieur en tient lieu, avec son débord" if dehors
+                               else u"Pas de bavette sous un bas courbe ou en pointe : un encadrement extérieur peut en tenir lieu, avec son débord"})
     w = r["fenetre"]
     ouvre = [q for q in w["compartiments"] if q["retenu"] != W.FIXE]
     texte = [_phrase(w["solution"])] + [_phrase(t) for t in w["notes"] + r["constats"]]

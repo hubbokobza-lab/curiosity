@@ -324,6 +324,60 @@ def _tout(nom, b, **k):
     return dict(AUTOUR, forme="courbe", contour=C.coder(C.orienter(b)), **dict(CREUX if nom == u"contour à creux" else {}, **k))
 
 
+def _dans_la_tole(r, P):
+    """Profondeur (m) dont les points P du bloc entrent dans la bavette."""
+    pire, T = 0.0, [(C.points(c), h0, h1) for c, h0, h1 in r["bavette"]]
+    B_ = [(min(p[0] for p in Q), max(p[0] for p in Q), min(p[1] for p in Q), max(p[1] for p in Q)) for Q, _a, _b in T]
+    for x, y, z in P:
+        for (Q, h0, h1), b in zip(T, B_):
+            h = z - r["pente"](y)
+            if b[0] < x < b[1] and b[2] < y < b[3] and h0 < h < h1 and C.dedans((x, y), Q):
+                pire = max(pire, min(C.distance((x, y), Q), h - h0, h1 - h))
+    return pire
+
+
+def appuis():
+    """L'encadrement extérieur fait tout le tour d'un bas sans bavette ; avec une bavette, il la touche sans la traverser."""
+    f, vus = [], {True: 0, False: 0}
+    for nom, b in COURBES:
+        for guide, chassis, percement in (("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc 6", "suit", "normal"), ("arc -6", "plane", "axe"), ("arc -6", "suit", "normal")):
+            for v in ({}, {"retourne": True}, {"angle_ext": 15.0}, {"bavette": False}, {"allege_vitree": 0.3}):
+                reg = M.normaliser(dict({"forme": "courbe", "contour": C.coder(C.orienter(b)), "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.35, "retrait": 0.12,
+                                         "encadrement": "ext", "enc_largeur": 0.04, "enc_saillie": 0.03}, **v))
+                nom_ = u"%s %s %s %s %s" % (nom, guide or "droit", chassis, percement, v)
+                try:
+                    r = M.calculer(reg)
+                except W.Refus:
+                    continue
+                L = [p["rives"] for p in r["barres"] if p["role"] == "encadrement"]
+                vus[bool(r["bavette"])] += 1
+                bas = C.boite(M.hors_tout(reg))[1]
+                if not r["bavette"]:
+                    if min(p[2] for R in L for p in R[1]) > bas - reg["enc_largeur"] + 2e-3 and not reg["angle_ext"]:
+                        f.append(u"%s : l'encadrement ne couvre pas le bas" % nom_)
+                    if max(math.sqrt(sum((x - y) ** 2 for x, y in zip(A[0][-1], B_[0][0]))) for A, B_ in zip(L, L[1:] + L[:1])) > 2e-3:
+                        f.append(u"%s : encadrement interrompu" % nom_)
+                    continue
+                P = []
+                for R in L:
+                    n = len(R[0]) - 1
+                    for i in range(n):
+                        if min(q[i + k][2] for q in R for k in (0, 1)) > bas + 0.06:
+                            continue
+                        m = 60 if n == 1 else 4
+                        for k in range(m + 1):
+                            q = [[a + (c - a) * k / m for a, c in zip(e[i], e[i + 1])] for e in R]
+                            for u in (0.0, 0.02, 0.05, 0.1, 0.5):
+                                for w in (0.02, 0.3, 0.6, 0.98):
+                                    P.append([(1 - w) * ((1 - u) * a + u * b_) + w * ((1 - u) * d + u * c) for a, b_, c, d in zip(*q)])
+                e = _dans_la_tole(r, P)
+                if e > 3e-4:
+                    f.append(u"%s : encadrement et bavette se traversent de %.1f mm" % (nom_, 1000 * e))
+    if min(vus.values()) < 50:
+        f.append(u"trop peu de cas avec et sans bavette : %s" % vus)
+    return f
+
+
 def autour():
     """Imposte, allège vitrée, embrasure, encadrement, parois, bois : sur toutes les courbes, sans ouvrir Rhino."""
     import fenetre_baie as B
@@ -460,8 +514,8 @@ def main():
     part = lancer_rhino()                      # tourne pendant le calcul
     p = multiprocessing.Pool(4)
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    A = p.apply_async(autour)
-    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get() + A.get()
+    A, B_ = p.apply_async(autour), p.apply_async(appuis)
+    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get() + A.get() + B_.get()
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])
