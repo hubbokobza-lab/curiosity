@@ -58,6 +58,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Réglage « Sur une courbe, panneaux et lisses » (onglet Tracé) : « Suivent la courbe (cintrés) », par défaut, ou « Facettes droites entre poteaux », le comportement d'avant. En verre, un panneau cintré n'est pas le même produit qu'un panneau plan : il se fabrique sur mesure.
 
 ### Garde-corps, modifié
+- **Changer la hauteur va plus vite, surtout sur une courbe en facettes** : la main courante et les lisses ne sont plus refaites, seulement montées. Une main courante ronde y est faite de vrais cylindres coupés d'onglet : 25 faces au lieu de 900 sur un arc de 4 m. Vérifié par calcul, pas encore mesuré dans Rhino.
 - Un garde-corps déjà posé garde son aspect : il s'ouvre sur « Facettes droites ». Les tracés droits ne changent pas.
 - Pose plus rapide sur une courbe : 0,1 à 0,9 s au lieu de 1 à 11,5 s à la première pose sur 20 m, et deux à dix-neuf fois moins de faces selon le type.
 

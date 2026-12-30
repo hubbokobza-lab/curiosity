@@ -84,9 +84,34 @@ g = S.Shape("csg", M.scale(1, 2, 1), 0, params={"tree": ("add", ("leaf", [t]), (
 assert GF.alleger(g).params["tree"][1][1][0].kind == "tube"
 g = S.Shape("csg", M.rotx(90), 0, params={"tree": ("add", ("leaf", [t]), ("leaf", [t]))})
 assert GF.alleger(g).params["tree"][2][1][0].kind == "cylind"
-# lisse à plusieurs segments : reste un tube, onglets compris
+# lisse à plusieurs segments : sections dans les plans d'onglet, chaque tronçon exactement rond autour de sa ligne décalée
+def coude_exact(chemin, c, r=0.02):
+    sec = GF.coudes(chemin, (c[0], c[1], r))
+    assert sec and len(sec) == len(chemin), (chemin, sec)
+    for i, (p, q) in enumerate(zip(chemin, chemin[1:])):
+        x, y, axe, L = GF._repere_tube(p, q)
+        o = [p[k] + c[0] * x[k] + c[1] * y[k] for k in range(3)]
+        for j in (i, i + 1):
+            C, U, V = sec[j]
+            autre = GF._repere_tube(*chemin[j - 1:j + 1])[2] if 0 < j < len(chemin) - 1 else axe
+            autre = GF._repere_tube(*chemin[j:j + 2])[2] if 0 < j < len(chemin) - 1 and j == i + 1 else autre
+            n = [a + b for a, b in zip(axe, autre)]
+            for a in range(24):
+                s = [C[k] + math.cos(a * math.pi / 12) * U[k] + math.sin(a * math.pi / 12) * V[k] for k in range(3)]
+                w = [s[k] - o[k] for k in range(3)]
+                h = sum(w[k] * axe[k] for k in range(3))
+                assert abs(math.sqrt(sum((w[k] - h * axe[k]) ** 2 for k in range(3))) - r) < 1e-9, (i, j, a)
+                assert abs(sum((s[k] - chemin[j][k]) * n[k] for k in range(3))) < 1e-9, "hors du plan d'onglet"
+coude_exact([(0, 0, 0), (1, 0, 0), (1, 1, 0)], (0.0, -0.02))
+coude_exact([(math.cos(a / 12.0), math.sin(a / 12.0), 0.0) for a in range(26)], (0.01, -0.02))
+coude_exact([(0, 0, 0), (1, 0, 0), (2, 0, 0.5), (3, 0, 0.5)], (0.0, -0.02))            # ressaut dans un plan vertical
+assert GF.coudes([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 0, 0)], (0, 0, 0.02)) is None   # ligne fermée
+assert GF.coudes([(0, 0, 0), (1, 0, 0), (0, 0.1, 0)], (0, 0, 0.02)) is None            # presque un demi-tour
+assert GF.coudes([(0, 0, 0), (1, 0, 0), (1, 0.01, 0), (0, 0.01, 0)], (0, 0, 0.02)) is None     # creux en U plus étroit que le tube
+assert GF.coudes([(0, 0, 0), (1, 0, 0.5), (1, 1, 1.0)], (0, -0.05, 0.02)) is None      # monte et tourne : balayage d'origine
 coude = dict(t.params, path=[(0, 0, 0, 0), (0, 0, 0, 0), (1, 0, 0, 0), (1, 1, 0, 0), (0, 0, 0, 0)])
-assert GF.alleger(S.Shape("tube", M.IDENTITY, 0, params=coude, contours=t.contours)).kind == "tube"
+assert GF.alleger(S.Shape("tube", M.IDENTITY, 0, params=coude, contours=t.contours)).params.get("sections")
+assert not GF.alleger(S.Shape("tube", M.IDENTITY, 0, params=coude, contours=[boule])).params.get("sections")
 b = GF.alleger(S.Shape("revolve", M.translate(0, 0, 1), 0, params={"alpha": 360.0, "start": 0.0}, contours=[boule]))
 assert b.kind == "sphere" and proche(GF.position(b), (0.3, 0.0, 1.0)) and abs(b.params["r"] - 0.01) < 1e-12
 
@@ -129,6 +154,8 @@ def faces(s):
         return 24 + 2 * 22
     if s.kind == "sphere":
         return 24 * 12
+    if s.params.get("sections"):
+        return 24 * (len(s.params["sections"]) - 1) + 2 * 22
     n = [len(c) for c in s.contours]
     if s.kind == "revolve":
         return 24 * sum(n)
@@ -171,6 +198,27 @@ def composants(dossier):
             ", %d mesurées avant : divisées par %d" % (mesure[nom], mesure[nom] // total) if nom in mesure else "", time.time() - t))
         if nom in mesure:
             assert total * 10 <= mesure[nom], (nom, total)
+
+
+    # main courante en facettes sur l'arc de la passe 2 (4 m de corde, 1,20 m de flèche) : la monter ne change que sa cote,
+    # donc une seule pièce sert à toutes les hauteurs
+    ray = (4 + 1.44) / 2.4
+    a0 = math.asin(2 / ray)
+    ligne = lambda z: [(ray * math.sin(a), ray * math.cos(a), z) for a in [a0 * (i / 12.5 - 1) for i in range(26)]]
+    for nom in (L, LP):
+        f = {}
+        for z in (0.0, 1.0, 1.1):
+            f[z] = [x for x in Interpreter(lib).run_part(lib.find(nom), hote=hote.lisse(ligne(z), hote.RAILING_TOPRAIL)).shapes
+                    if len(GF._chemin(x)) > 1]
+        for z in (1.0, 1.1):
+            assert len(f[z]) == len(f[0.0]) == 1
+            for a, b in zip(f[0.0], f[z]):
+                assert a.contours == b.contours and a.matrix == b.matrix == M.IDENTITY and not a.cuts and not b.cuts
+                assert all(proche((p[0], p[1], p[2] + z), q) for p, q in zip(GF._chemin(a), GF._chemin(b))), nom
+        avant = sum(len(x.contours[0]) * 25 for x in f[0.0])
+        print("%-18s sur l'arc, facettes : %d pans -> %d ; %d faces de rendu prévues" % (
+            nom, avant, 25 if GF.alleger(f[0.0][0]).params.get("sections") else 25 * len(GF.alleger(f[0.0][0]).contours[0]),
+            sum(faces(GF.alleger(x)) for x in f[0.0])))
 
 
 HSF = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RACINE, "hsf")

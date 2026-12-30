@@ -11,7 +11,7 @@ Faces : maillages de rendu que Rhino fait lui-même des pièces du bloc (RhinoOb
 Rhino déclare pour chacune ; et, pour comparaison, avec ceux du document.
 Fenêtre : temps pour la construire, premier aperçu compris ; puis pour refaire l'aperçu quand la hauteur passe de 1 à 1,10 m."""
 from __future__ import print_function, division
-import io, os, sys, time, traceback
+import io, math, os, sys, time, traceback
 import scriptcontext as sc
 
 ICI = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -78,6 +78,8 @@ def fidelite(gc):
                      (u"Poteau par révolution 27", hote.poteau(1.0)), ("Pilastre 27", hote.poteau(1.0)),
                      ("Lisse 27", hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)])),
                      (u"Lisse profilée 27", hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)])),
+                     ("Lisse 27", hote.lisse([(2.2667 * math.sin(a / 12.0), 2.2667 * math.cos(a / 12.0), 0.0) for a in range(-12, 13)])),
+                     ("Lisse 27", hote.lisse([(0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (2.0, 1.5, 0.0)])),
                      ("Panneau de garde-corps 27", hote.panneau(1.4, 0.1, 0.9))]:
         ecart = vol = 0.0
         ouvertes = n = refaites = 0
@@ -111,7 +113,9 @@ def main():
     if hasattr(gc, "_convertir"):
         fidelite(gc)
     traces = [("ligne 4 m", rg.LineCurve(P(0, 0), P(4, 0))),
-              ("arc 9,4 m", rg.ArcCurve(rg.Arc(P(-3, 0), P(0, 3), P(3, 0))))]
+              ("arc 9,4 m", rg.ArcCurve(rg.Arc(P(-3, 0), P(0, 3), P(3, 0)))),
+              # cas 169 de la passe 2 : 1,69 et 1,80 s de gel relevés le 29/12/2026 dans Rhino 9.2
+              ("arc de 4 x 1,2 m, facettes", rg.ArcCurve(rg.Arc(P(0, 0), P(2, 1.2), P(4, 0))))]
     for preset in ("Panneaux", "Lisses", "Barreaux", "Fonte"):
         for nom, crv in traces:
             for d in [x for _i in range(4) for x in doc.InstanceDefinitions if x is not None and not x.IsDeleted]:
@@ -120,6 +124,8 @@ def main():
                 gc._FORMES.clear()
             spec = gc.spec(preset)
             v, _o = gc.relire_courbe(doc, crv, core.defaults_of(spec["tabs"], spec["general"]))
+            if "facettes" in nom:
+                v["sur_courbe"] = "facettes"
             t = [time.time()]
             dlg = core.OptionsDialog(spec["dialog_title"], spec["general"], list(spec["tabs"]), v, k, "cm", spec["constrain"],
                                      spec["build"], None, None)

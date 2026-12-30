@@ -47,7 +47,8 @@ CATEGORIE = "Garde-corps"
 # 5 : panneaux, lisses, barreaux et blocs suivent la courbe (gdl_garde_corps_courbe).
 # 6 : ronds en vrais cylindres et sphères, petits ornements simplifiés (garde_corps_pieces), maillage de rendu
 #     propre aux pièces (maillage_leger).
-VERSION = "6"
+# 7 : main courante et lisses rondes sur une ligne brisée : un cylindre par tronçon, coupé d'onglet.
+VERSION = "7"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
@@ -590,19 +591,23 @@ def _build(values, pts, tr):
                 lisse_bloc(source, nom, rg.Point3d(*a), rg.Point3d(*b))
             return
         if pose.gdl(source):
+            # la pièce est faite à la hauteur 0, puis montée : changer la hauteur ne la refait pas
+            monte = rg.Transform.Translation(0, 0, z)
             if tr is not None and values.get("courbe_exacte", 1):   # vraie courbe : la section est balayée dessus
                 droite = hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], kind)
                 try:
-                    d = R.definition(doc, source, lambda nom_: GC.balayer(_run(nom_, droite), tr.courbe, z),
-                                     [nom, "balayée", VERSION, GC.VERSION, kind, round(z, 4), values.get("courbe_exacte") or
+                    d = R.definition(doc, source, lambda nom_: GC.balayer(_run(nom_, droite), tr.courbe, 0.0),
+                                     [nom, "balayée", VERSION, GC.VERSION, kind, values.get("courbe_exacte") or
                                       values.get("courbe")], _maillage_cintre)
                     if d is not None:
-                        out.append(R.reference(d, rg.Transform.Identity, pose.k))
+                        out.append(R.reference(d, monte, pose.k))
                         return
                 except GC.Echec as ex:
                     rates.append("%s" % ex)
-            q = [(p.X, p.Y, p.Z + z) for p in pts]
-            pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
+            if R.nature(source)[1] not in COMPOSANTS:      # autre objet : il ne lit pas la ligne, il reste à son origine
+                monte = rg.Transform.Identity
+            q = [(p.X, p.Y, p.Z) for p in pts]
+            pose.poser(nom, source, monte, hote.lisse(q, kind),
                        (nom, [[round(c, 4) for c in t] for t in q]))
             return
         dz = rg.Vector3d(0, 0, z)
