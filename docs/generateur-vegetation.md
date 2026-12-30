@@ -5,7 +5,7 @@ et touffes, posés sur la géométrie existante, en blocs de maillages légers.
 
 ## État au 30/12/2026 (plugin 0.5.2)
 
-- **Catalogue** : catégorie « Végétation », 21 essences, chacune avec sa vignette, et la disposition « Semis de plantes ». Commande directe `CuriosityVegetation` et bouton de la palette.
+- **Catalogue** : catégorie « Végétation », 21 essences, chacune avec sa vignette, et la disposition « Semis de plantes ». Commande directe `CuriosityVegetation` et bouton de la palette : ils ouvrent le catalogue réduit au végétal, essences et « Semis de plantes » ensemble (voir « Rangement dans la palette »).
 - **Maillages** : les maillages des plantes restent en triangles (feuillage en bouquets), comme le dit le journal de la 0.5.2 ; les quadrilatères concernent les autres outils.
 - **Fenêtre** : essences en images ; pas de schéma coté (une échelle et des choix). L'onglet Modulation est retiré de l'interface : la section « Modulateurs » décrit un code toujours présent mais caché.
 - « Changer de type… » : une plantation se change en une autre essence sur son support.
@@ -337,6 +337,27 @@ courbure 0 à 2, échelle 0,2 à 3.
    dans la fenêtre depuis cette branche).
 6. **Distance minimale par élément** : une seule distance pour tout le mélange, alors qu'un arbre
    et une touffe n'ont pas le même encombrement (`encombrement` est déclaré, pas encore utilisé).
+
+## Rangement dans la palette (30/12)
+
+Retour sur la 0.5.2 : le semis de plantes était au bouton « Dispositions de mobilier », et le bouton Végétation ne
+montrait qu'un arbre. Le catalogue, lui, rangeait déjà bien (catégorie « Végétation » : six familles, puis
+« Dispositions, pour remplir un contour » avec « Semis de plantes »). L'écart venait de la palette seule :
+`gdl_palette` trie par **préfixe du choix** et non par catégorie du catalogue. `EMPRISE:vegetation` a le préfixe des
+dispositions, donc il sortait au bouton Dispositions ; et le bouton Végétation avait un type par défaut
+(`VEGETATION:chene`), donc il le posait sans ouvrir le catalogue.
+
+Corrigé dans `rhino/gdl_palette.py` (fichier commun) : `OUTILS["vegetation"]` n'a plus de type par défaut, `REDUIT`
+lui donne le préfixe `VEGETATION` et le choix `EMPRISE:vegetation`, `ECARTE` retire ce choix du bouton Dispositions.
+`tools/test_palette.py` contrôle que le bouton Végétation montre exactement la catégorie « Végétation » du catalogue,
+que le bouton Dispositions n'en montre rien, et que chaque entrée a sa vignette.
+
+Ce qui ne change pas : l'identifiant d'un semis posé (`CURIOSITY-Emprise`), donc ses options et « Changer de type… ».
+Reste : un semis de plantes sélectionné puis un clic sur le bouton Végétation ouvre le catalogue au lieu de ses
+options (le bouton reconnaît ses objets à leur identifiant, et celui-ci est commun à toutes les dispositions) ;
+`CuriosityModifier`, `Curiosity` et le bouton Dispositions les rouvrent. Alignement, haie et massif ne sont pas des
+entrées du catalogue : c'est ce que fait une essence posée sur une courbe ou dans un contour. Les macros
+« Alignement de tilleuls » et « Pelouse » restent au clic droit.
 
 ## Fichier commun modifié
 

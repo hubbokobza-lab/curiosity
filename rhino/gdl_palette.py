@@ -28,11 +28,16 @@ OUTILS = {
     "cuisine": (u"CUISINE:Complète", (u"CUISINE",)),
     "pieds": (u"PIEDS:fuseau", (u"PIEDS",)),
     "cadres": (u"CADRE:Baguette chêne", (u"CADRE",)),
-    "vegetation": (u"VEGETATION:chene", (u"VEGETATION",)),
+    "vegetation": (None, (u"VEGETATION",)),
     "dispositions": (None, (u"CURIOSITY-Emprise", u"DISPOSITION-")),
     "mobilier": (None, (u"MOBILIER",)),
 }
-REDUIT = {"dispositions": (u"EMPRISE",), "mobilier": (u"MOBILIER", u"MOBILIER2")}   # préfixes montrés
+# Préfixes ou choix entiers montrés. Le végétal va tout entier au bouton Végétation, ses dispositions comprises :
+# on cherche une plante là où sont les plantes, pas avec le mobilier (même règle que gdl_catalogue.DISPOSITIONS).
+VEGETAL = (u"EMPRISE:vegetation",)
+REDUIT = {"dispositions": (u"EMPRISE",), "mobilier": (u"MOBILIER", u"MOBILIER2"),
+          "vegetation": (u"VEGETATION",) + VEGETAL}
+ECARTE = {"dispositions": VEGETAL}      # choix retirés d'un bouton, parce qu'un autre les montre
 ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escalier|tremie"
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
 BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
@@ -113,8 +118,11 @@ def choix_direct(dem, courbe=None, derniers=None, entrees=None):
 
 def reduites(dem, entrees):
     """Entrées du sélecteur à montrer pour cette demande."""
-    p = REDUIT.get(dem.get("outil"))
-    return [e for e in entrees if _u(e["choix"]).partition(u":")[0] in p] if p else entrees
+    p, sans = REDUIT.get(dem.get("outil")), ECARTE.get(dem.get("outil"), ())
+    if not p:
+        return entrees
+    return [e for e in entrees if (_u(e["choix"]).partition(u":")[0] in p or _u(e["choix"]) in p)
+            and _u(e["choix"]) not in sans]
 
 
 def outil_du_choix(choix):

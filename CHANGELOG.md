@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.3 (à venir)
 
 - Fenêtres d'options : plus de barre horizontale inutile sur Mac ; cliquer une lettre du schéma fait défiler la page jusqu'à son champ et colore sa pièce, même si le curseur y était déjà. Vu dans Rhino 9.
+- **Palette : tout le végétal est au bouton Végétation.** Le bouton ouvre le catalogue réduit aux plantes : les 21 essences, de l'arbre à la pelouse, et la disposition « Semis de plantes ». Avant, il posait un chêne (ou la dernière essence choisie) sans montrer les autres, et le semis de plantes était au bouton « Dispositions de mobilier », qui ne montre plus que du mobilier. Un semis déjà posé se modifie et change de type comme avant. Vérifié par script hors de Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 
