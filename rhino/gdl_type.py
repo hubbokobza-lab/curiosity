@@ -46,7 +46,7 @@ def prefixe(choix):
 def _pareil(a, b):
     try:
         return abs(float(a) - float(b)) < 1e-9
-    except (TypeError, ValueError):
+    except Exception:    # Rhino 7 (IronPython) : float([]) lève AttributeError et float(None) SystemError, pas TypeError
         return a == b
 
 
@@ -66,7 +66,7 @@ def _convient(p, v):
     if p.kind in ("length", "real", "int"):
         try:
             return (p.lo is None or float(v) >= p.lo - 1e-9) and (p.hi is None or float(v) <= p.hi + 1e-9)
-        except (TypeError, ValueError):
+        except Exception:
             return False
     return True
 

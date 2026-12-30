@@ -1019,8 +1019,8 @@ def _boutons(P, dos_poses, valeurs, o, sifflet):
                     u, w = r * math.cos(ang), r * math.sin(ang)   # u le long de la courbe, w sur la face
                     V.append((ctr[0] + u * d[0] - w * c["tg"] * cs * m[0], ctr[1] + u * d[1] - w * c["tg"] * cs * m[1],
                               z + w * cs))
-                for a in range(6):
-                    F.append((b, b + 1 + a, b + 1 + (a + 1) % 6))
+                for a in (0, 2, 4):              # trois faces à quatre côtés plutôt que six triangles
+                    F.append((b, b + 1 + a, b + 2 + a, b + 1 + (a + 2) % 6))
 
 
 def _coussins_poses(P, dos_poses, valeurs, v, sifflet, fin):

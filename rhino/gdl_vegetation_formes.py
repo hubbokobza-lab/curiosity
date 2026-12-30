@@ -22,7 +22,7 @@ feuilles, fleurs…). Trois niveaux de détail, avec un plafond de faces tenu (P
 from __future__ import division, print_function, absolute_import
 import math, random
 
-VERSION = "1"
+VERSION = "2"
 HAUT = (0.0, 0.0, 1.0)
 DETAILS = [("silhouette", "Silhouette (plan masse)"), ("intermediaire", "Intermédiaire"),
            ("complet", "Feuillage complet")]
@@ -166,20 +166,19 @@ def _cout_tube(nb_pts, cotes):
     return cotes * (nb_pts - 1)
 
 
+POINTE = 0.04       # largeur gardée au bout d'un brin, d'une palme ou d'un rameau, en part de la largeur voisine
+
+
 def _tube(part, pts, cotes):
-    """Tube à facettes le long de pts = [(position, repère, rayon)] ; bout fermé en pointe."""
+    """Tube à facettes le long de pts = [(position, repère, rayon)] ; bout presque en pointe : autant de faces qu'une vraie
+    pointe, mais à quatre côtés."""
     S, F = part
     n = len(pts)
     prec = None
     for i in range(n):
         p, rep, r = pts[i]
-        if i == n - 1:  # pointe
-            S.append(p)
-            k = len(S) - 1
-            if prec is not None:
-                for j in range(cotes):
-                    F.append((prec + j, prec + (j + 1) % cotes, k))
-            break
+        if i == n - 1 and i:
+            r = POINTE * pts[i - 1][2]
         base = len(S)
         for j in range(cotes):
             a = 2.0 * math.pi * j / cotes
@@ -232,6 +231,41 @@ def _boule(part, c, rx, rz, tours=6, rangs=4, zmin=None):
             F.append((a + j, b + j, b + j2, a + j2))
     for j in range(tours):
         F.append((bas, anneaux[-1] + (j + 1) % tours, anneaux[-1] + j))
+
+
+def _boule_carree(part, c, r, rz, n):
+    """Boule en quadrilatères seulement : un cube découpé n x n par face, gonflé sur la sphère (6 n² faces, sans pôle).
+    n = 1 : le cube est posé sur un coin, pour se lire comme une boule à facettes et non comme une boîte."""
+    S, F = part
+    if n == 1:
+        k = len(S)
+        S.extend([(c[0], c[1], c[2] + rz), (c[0], c[1], c[2] - rz)])
+        for j in range(6):
+            a = math.pi * j / 3
+            S.append((c[0] + 0.943 * r * math.cos(a), c[1] + 0.943 * r * math.sin(a), c[2] + (rz if j % 2 == 0 else -rz) / 3.0))
+        for j in (0, 2, 4):
+            F.append((k, k + 2 + j, k + 3 + j, k + 2 + (j + 2) % 6))
+            F.append((k + 1, k + 3 + j, k + 2 + j, k + 2 + (j + 5) % 6))
+        return
+    vus = {}
+
+    def sommet(q):
+        if q not in vus:
+            x, y, z = [math.tan(0.25 * math.pi * (2.0 * v / n - 1.0)) for v in q]
+            l = r / math.sqrt(x * x + y * y + z * z)
+            vus[q] = len(S)
+            S.append((c[0] + x * l, c[1] + y * l, c[2] + z * l * rz / r))
+        return vus[q]
+    for axe in range(3):
+        for bout in (0, n):
+            for i in range(n):
+                for j in range(n):
+                    f = []
+                    for u, v in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
+                        q = [u, v]
+                        q.insert(axe, bout)
+                        f.append(sommet(tuple(q)))
+                    F.append(tuple(f if (bout == n) == (axe != 1) else f[::-1]))
 
 
 def _enveloppe(part, pts, bandes, secteurs, sol=False):
@@ -539,14 +573,10 @@ def _palme(part, pts, cote, largeur, segs):
     prec = None
     for i, p in enumerate(pts):
         t = i / float(n)
-        w = largeur * 0.5 * math.sin(math.pi * (0.1 + 0.9 * t)) ** 0.6
+        w = largeur * 0.5 * (math.sin(math.pi * (0.1 + 0.9 * t)) ** 0.6 if i < n else POINTE)   # jamais nul : Rhino refuserait la face
         bas = (0.0, 0.0, -0.35 * w)
         k = len(S)
         S.append(p)
-        if i == n:   # le bout est un seul point : des faces à quatre côtés y seraient de surface nulle, refusées par Rhino
-            F.append((prec, prec + 1, k))
-            F.append((prec, k, prec + 2))
-            break
         S.append(_add(_add(p, _mul(cote, w)), bas))
         S.append(_add(_add(p, _mul(cote, -w)), bas))
         if prec is not None:
@@ -697,40 +727,24 @@ def _profil(genre, t, petiole):
 def _ruban(part, pts, cote, largeur, genre, petiole):
     S, F = part
     n = len(pts) - 1
-    prec, prec_pointe = None, False
+    prec = None
     for i, p in enumerate(pts):
-        w = largeur * 0.5 * _profil(genre, i / float(n), petiole)
+        w = largeur * 0.5 * max(POINTE, _profil(genre, i / float(n), petiole))   # le bout garde un rien de largeur : pas de triangle
         k = len(S)
-        if w < 1e-5 and i > 0:
-            S.append(p)
-            if prec is not None and not prec_pointe:
-                F.append((prec, prec + 1, k))
-            prec, prec_pointe = k, True
-            continue
         S.append(_add(p, _mul(cote, -w)))
         S.append(_add(p, _mul(cote, w)))
         if prec is not None:
-            if prec_pointe:
-                F.append((prec, k + 1, k))
-            else:
-                F.append((prec, prec + 1, k + 1, k))
-        prec, prec_pointe = k, False
+            F.append((prec, prec + 1, k + 1, k))
+        prec = k
 
 
 def _fronde(part, pts, dirs, cote, largeur):
-    """Fronde détaillée : nervure et pennes (un triangle de chaque côté par segment)."""
-    S, F = part
+    """Fronde détaillée : un losange par segment, une penne de chaque côté de la nervure."""
     n = len(pts) - 1
     for i in range(n):
         a, b = pts[i], pts[i + 1]
         w = largeur * 0.5 * _profil("frondes", (i + 0.5) / n, 0.0)
-        av = _mul(dirs[i], _long(_sub(b, a)) * 0.45)
-        for s in (1.0, -1.0):
-            k = len(S)
-            S.append(a)
-            S.append(b)
-            S.append(_add(_add(a, _mul(cote, s * w)), av))
-            F.append((k, k + 1, k + 2) if s > 0 else (k + 1, k, k + 2))
+        _losange(part, a, dirs[i], cote, _long(_sub(b, a)), 2 * w)
 
 
 def _epi(part, forme, p, d, cote, l, r, fin):
@@ -741,28 +755,32 @@ def _epi(part, forme, p, d, cote, l, r, fin):
         _losange(part, p, d, _unit(_cross(d, cote), HAUT), l, 2 * r)
     elif forme == "epi":                                       # fuseau à quatre pans
         c2 = _unit(_cross(d, cote), HAUT)
-        m = _add(p, _mul(d, l * 0.4))
-        S.append(p)
-        for v in (cote, c2, _mul(cote, -1.0), _mul(c2, -1.0)):
-            S.append(_add(m, _mul(v, r)))
-        S.append(_add(p, _mul(d, l)))
-        for j in range(4):
-            F.append((k, k + 1 + j, k + 1 + (j + 1) % 4))
-            F.append((k + 5, k + 1 + (j + 1) % 4, k + 1 + j))
+        for t, g in ((0.0, POINTE), (0.4, 1.0), (1.0, POINTE)):
+            for v in (cote, c2, _mul(cote, -1.0), _mul(c2, -1.0)):
+                S.append(_add(_add(p, _mul(d, l * t)), _mul(v, r * g)))
+        for a in (k, k + 4):
+            for j in range(4):
+                j2 = (j + 1) % 4
+                F.append((a + j, a + j2, a + 4 + j2, a + 4 + j))
     elif forme == "boule":
-        _boule(part, _add(p, _mul(d, r)), r, r, 6 if fin else 4, 4 if fin else 2)
+        _boule_carree(part, _add(p, _mul(d, r)), r, r, 2 if fin else 1)
     else:                                                      # fleur à plat, tournée vers le haut
         c2 = _unit(_cross(HAUT, cote), (1.0, 0.0, 0.0))
-        S.append(p)
         nb = 6 if fin else 4
+        if fin:
+            S.append(p)
         for j in range(nb):
             a = 2 * math.pi * j / nb
             S.append(_add(_add(p, _mul(cote, r * math.cos(a))), _add(_mul(c2, r * math.sin(a)), (0, 0, 0.25 * r))))
-        for j in range(nb):
-            F.append((k, k + 1 + j, k + 1 + (j + 1) % nb))
+        if fin:                                                # trois pétales à quatre côtés
+            F.extend((k, k + 1 + j, k + 2 + j, k + 1 + (j + 2) % 6) for j in (0, 2, 4))
+        else:
+            F.append((k, k + 1, k + 2, k + 3))
 
 
 def _cout_epi(forme, fin):
+    """Part du plafond comptée pour un épi. Une boule ou une fleur coûte moins depuis qu'elle est en quadrilatères ; on garde
+    l'ancien compte, qui fixe le nombre de tiges : la plante garde sa densité, et s'allège."""
     if forme == "plumet" or (forme == "epi" and not fin):
         return 2
     if forme == "epi":
@@ -872,7 +890,7 @@ def _massif(m, c, rnd, fin, part, densite):
             a = i * 2.39996 + rnd.random()
             s = math.sqrt(max(0.0, 1.0 - z * z))
             p = (centre[0] + s * math.cos(a) * R, centre[1] + s * math.sin(a) * R, centre[2] + z * rz)
-            _boule(F, p, c["fleur_rayon"], c["fleur_rayon"] * 0.7, 6 if fin else 4, 4 if fin else 2)
+            _boule_carree(F, p, c["fleur_rayon"], c["fleur_rayon"] * 0.7, 2 if fin else 1)
             hauts.append((p[0], p[1], p[2] + c["fleur_rayon"]))
     return hauts
 

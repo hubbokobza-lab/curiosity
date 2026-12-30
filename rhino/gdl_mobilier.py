@@ -32,7 +32,7 @@ from gdl_matieres import BOIS_FONCE, CANNAGE, CUIR, PIED_FONCE, TISSU, CHENE, ha
 
 ID = "MOBILIER"
 PREFIX = ID + ":"
-VERSION = "mob7"
+VERSION = "mob8"
 DETAILS = [("silhouette", "Silhouette"), ("intermediaire", "Intermédiaire"), ("complet", "Complet")]
 
 
