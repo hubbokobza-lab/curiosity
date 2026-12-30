@@ -51,6 +51,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
+- `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé, mise à jour par `CuriosityRegenerer` ou par script. Un générateur s'y branche par `blocs_sources` et `refaire_blocs` (mode d'emploi en tête du module) ; essai : `tools/test_blocs_generateurs.py`.
 - `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
 
 **Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation. `tools/pieces.py` en fait l'inventaire par générateur : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.

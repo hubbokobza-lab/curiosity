@@ -110,6 +110,24 @@ def source(values, role):
     return s if R.nature(s)[0] == "bloc" else (values.get(role) or "")
 
 
+NOM_OBJET, MASCULIN = u"Garde-corps", True      # phrases de gdl_bloc_source
+LIBELLES_ROLES = {"poteau": u"poteaux", "barreau": u"barreaux", "panneau": u"panneaux", "main_courante": u"main courante",
+                  "lisse": u"lisses"}
+
+
+def blocs_sources(values):
+    """{rôle: "bloc:Nom"} des blocs du dessin que le garde-corps emploie vraiment (gdl_bloc_source)."""
+    return dict((r, source(values, r)) for r in ROLES if R.nature(source(values, r))[0] == "bloc"
+                and (r != "lisse" or int(values.get("nb_lisses") or 0) > 0))
+
+
+def refaire_blocs(doc, obj):
+    """Garde-corps refait depuis ses blocs actuels, à sa place, réglages et lien avec sa courbe gardés : tailles recalées,
+    copies cintrées refaites. Rend (identifiant, "") ou (None, raison)."""
+    import gdl_bloc_source
+    return gdl_bloc_source.reposer(doc, obj, spec(), json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+
+
 def retire(values, role):
     return values.get(role + "_src") == SANS
 
@@ -1000,6 +1018,7 @@ def spec(preset=None):
         "id": ID, "name": "Garde-corps" + (" " + preset if preset else ""),
         "dialog_title": "Options du garde-corps", "general": general, "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "blocs_sources": blocs_sources,
         "version": gdl_lib.version_moteur() + "+gc" + VERSION,
         "apres_options": apres_options,
         "modulation": cibles,

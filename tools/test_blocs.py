@@ -52,11 +52,11 @@ class Doc(object):
     def __init__(self, noms):
         self.InstanceDefinitions, self.objets, self.Objects = Defs(Def(i, n) for i, n in enumerate(noms)), [], self
 
-    def Delete(self, o, _silence):
+    def Delete(self, o, _silence, _masques=False):
         self.objets.remove(o)
         o.InstanceDefinition.poses -= 1
 
-    def FindByUserString(self, _cle, _val, _casse):
+    def GetObjectList(self, _reglages):
         return list(self.objets)
 
     def restants(self):
@@ -72,6 +72,7 @@ for i in range(6):
     o = Instance(D[i])
     if i in (2, 3, 5):
         o.Attributes[core.USER_ID] = VITRE
+    o.Attributes[MR.MR_ID] = "mur"
     doc.objets.append(o)
 D[3].poses += 1            # le même composant sert dans un autre mur
 D[5].contenu = True        # ou dans un bloc de l'utilisateur
