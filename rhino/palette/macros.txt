@@ -1,0 +1,16 @@
+# Macros livrées avec Curiosity. Les vôtres vont dans le fichier macros.txt du dossier de données de Curiosity
+# (clic droit sur un bouton, « Fichier de mes macros… ») ; même format, et une macro du même nom remplace celle d'ici.
+# clé du bouton | nom | outil:variante | {"réglage": valeur}      longueurs en mètres ; noms : docs/piloter-curiosity.md
+garde-corps | Garde-corps à barreaux | garde-corps:Barreaux | {}
+mur-rideau | Boiseries | mur-rideau:Boiseries | {}
+escalier | Escalier dans la trémie | escalier:tremie | {}
+moulure | Corniche à doucine | moulure:corniche_doucine | {}
+moulure | Plinthe droite | moulure:plinthe_droite | {}
+cuisine | Cuisine sans meubles hauts | cuisine:Sans hauts | {}
+banquette | Banquette cannelée | banquette:Art déco cannelée | {}
+cadres | Cadre en chêne | cadre:Baguette chêne | {}
+pieds | Pieds de table ronds | pieds:rond | {"pied_hauteur": 0.72}
+dispositions | Tables et chaises | emprise:tables | {}
+dispositions | Salons | emprise:salons | {}
+vegetation | Alignement de tilleuls | vegetation:tilleul_rue | {}
+vegetation | Pelouse | vegetation:pelouse | {}

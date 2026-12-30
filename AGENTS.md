@@ -46,6 +46,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_scene.py` : convertit la scène neutre en géométrie Rhino.
 - `gdl_lib.py`, `gdl_maillage.py`, `gdl_sync.py` : bibliothèque, modèles figés, téléchargement des objets.
 - `gdl_picker.py` et `gdl_catalogue.py` : la fenêtre du sélecteur, et son contenu (catégories, noms, phrases, façon de poser), sans Rhino. **Une entrée = une vignette** dans `rhino/vignettes/`, produite par `tools/rhino_vignettes.py` ; jamais de niveau à un seul enfant ni de variante cachée.
+- `gdl_palette.py`, `palette_macro.py`, `palette/` : la palette (un bouton par outil, clic droit, macros). Le panneau est en C# (`plugin/Palette.cs`) ; boutons, icônes et macros sont des fichiers de `rhino/palette/`, contrôlés par `tools/test_palette.py`. Un bouton dépose une demande que `gdl.py` lit en tête de `main()`. Voir `docs/palette.md`.
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
@@ -100,7 +101,7 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 - `spec(nom)` : la fiche de l'objet. Si elle contient `"creer"`, le sélecteur appelle `spec["creer"](spec)` au lieu de poser en un point ;
 - au besoin `modifier(oid)` pour rouvrir un objet posé, et `DISPOSABLES` pour que ses éléments soient proposés par la disposition dans une emprise (champs décrits dans `docs/disposition-interface.md`).
 
-Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle.
+Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle. Un outil nouveau a aussi son bouton dans la palette : une ligne dans `rhino/palette/boutons.txt`, une icône, une ligne dans `gdl_palette.OUTILS` et une commande dans `plugin/Palette.cs` ; `tools/test_palette.py` dit ce qui manque.
 
 **Rangement.** Une entrée va dans la catégorie de l'objet qu'on cherche, pas dans celle de l'outil qui la fabrique. Une disposition est rangée avec ce qu'elle pose (`gdl_catalogue.DISPOSITIONS`), après les objets seuls, sous le titre « Dispositions, pour remplir un contour » ; jamais dans une catégorie à elle.
 
@@ -136,6 +137,7 @@ python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événem
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
+python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_regles, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
