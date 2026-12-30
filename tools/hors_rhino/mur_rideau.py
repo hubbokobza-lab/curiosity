@@ -95,6 +95,25 @@ def dedans(idef, xf):
     return out
 
 
+def coupes(o):
+    """Coupes d'onglet demandées aux bouts d'un cadre : [point, normale côté gardé], en mètres. Hors de Rhino elles ne sont pas faites
+    (Brep.Trim) : deux cadres de bord se recouvrent aux angles, et un rendu tiré d'ici y montre des taches noires."""
+    if not isinstance(o, B["rdo"].InstanceObject):
+        return []
+    v = json.loads(o.Attributes.GetUserString(curiosity.core.USER_PARAMS) or "{}")
+    r = []
+    for n in ("CWFRAME_BOTTOM_CUTPLANE", "CWFRAME_TOP_CUTPLANE"):
+        c = v.get(n)
+        if not c or abs(c[0]) + abs(c[1]) < 1e-6:          # coupe droite
+            continue
+        p, q = rg.Point3d(0, 0, -c[3] / c[2] * K), rg.Point3d(c[0], c[1], c[2] - c[3] / c[2] * K)
+        p.Transform(o.InstanceXform)
+        q.Transform(o.InstanceXform)
+        d = q - p
+        r.append([[round(p.X / K, 5), round(p.Y / K, 5), round(p.Z / K, 5)], [round(d.X, 5), round(d.Y, 5), round(d.Z, 5)]])
+    return r
+
+
 def releve(ids):
     import gdl_mur_rideau as MR
     out = []
@@ -118,7 +137,7 @@ def releve(ids):
         P = [p for f in fs for p in f]
         if P:
             out.append({"role": a.GetUserString(MR.MR_ROLE) or "", "boite": [min(p[q] for p in P) for q in range(3)] + [max(p[q] for p in P) for q in range(3)],
-                        "faces": fs, "mats": mats, "calque": sc.doc.Layers[a.LayerIndex].FullPath, "calques": sorted(set(calques))})
+                        "faces": fs, "mats": mats, "coupes": coupes(o), "calque": sc.doc.Layers[a.LayerIndex].FullPath, "calques": sorted(set(calques))})
     return out
 
 
@@ -173,6 +192,22 @@ def main():
                 oid = sc.doc.Objects.AddBrep(b)
                 reg = dict((str(k), v) for k, v in c["reglages"].items())
                 outil = str("mur-rideau" + (":" + c["variante"] if c.get("variante") else ""))
+                if "sans" in c:                # mur déjà posé, sans les réglages nommés : une mise à jour ne doit rien y changer
+                    import gdl_mur_rideau as MR
+                    s = MR.orienter(b.Faces[0], None, None)
+                    opt = curiosity.core.defaults_of(*(lambda q: (q["tabs"], q["general"]))(curiosity._spec_mur_rideau("")))
+                    opt.update(reg)
+                    for n in c["sans"]:
+                        opt.pop(n, None)
+                    MR.sources(opt)
+                    _m, _c, ids = MR.construire(sc.doc, s, opt, "%s|0" % oid, None, b.Faces[0], MR.R.loi(MR.lois(opt)))
+                    res[c["nom"]] = {"pieces": releve(ids), "apercu": []}
+                    r, raison = MR.refaire_blocs(sc.doc, sc.doc.Objects.FindId(ids[0]))
+                    ids = [o.Id for o in MR.pieces_du_mur(sc.doc, sc.doc.Objects.FindId(r).Attributes.GetUserString(MR.MR_ID))]
+                    res[c["nom"]]["refait"] = releve(ids)
+                    for i in ids:
+                        sc.doc.Objects.Delete(i, True)
+                    continue
                 if "ranges" in c:              # mur déjà posé : ses réglages rangés, tels quels, puis « mettre à jour depuis les blocs »
                     import gdl_mur_rideau as MR
                     s = MR.orienter(b.Faces[0], reg.get("inverser"), reg.get("permuter"))

@@ -95,7 +95,7 @@ def cas():
     ajoute("moulure", "", A_PLAT)
     ajoute("moulure:element", "", A_PLAT, {"element": BLOC})
     ajoute("banquette", "", A_PLAT, large=0.95)      # large : profondeur de l'objet, d'un côté de la courbe
-    for outil, large in (("mur-rideau:Mur-rideau", 0.2), ("mur-rideau:Boiseries", 0.7)):      # cadre de rive ; caisson
+    for outil, large in (("mur-rideau:Mur-rideau", 0.2), ("mur-rideau:Boiseries", 0.2)):      # cadre de rive
         ajoute(outil, "u le long de la courbe", OUVERTES + FERMEES, surface=1.3, large=large)
         ajoute(outil, "v le long de la courbe", COURTES, surface=1.3, large=large, transposee=True)
     ajoute("escalier:courbe", "", [c for c in OUVERTES if c[0] in ("polyligne en U", "arc de 200°")] + LIBRE, large=0.8, monte=3.0)

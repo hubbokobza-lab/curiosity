@@ -119,8 +119,11 @@ def index_pret():
         f = os.path.join(vdir, "index.json")
         if not os.path.isfile(f):
             return vrai(vdir)
-        with io.open(f, "rb") as g:
-            return json.loads(g.read().decode("utf-8"))["roots"]
+        try:
+            with io.open(f, "rb") as g:
+                return json.loads(g.read().decode("utf-8"))["roots"]
+        except (ValueError, KeyError):         # un autre banc, lancé en même temps, est en train de le réécrire
+            return vrai(vdir)
     gdl_sync.racines = racines
 
 

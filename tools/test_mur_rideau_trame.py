@@ -32,6 +32,15 @@ def calcul():
     a = MT.parts(40, MT.ALEATOIRE, 0.6, 1.4, 1)
     verifie(min(a) >= 0.6 - 1e-6 and max(a) <= 1.4 + 1e-6 and len(set(round(x, 3) for x in a)) > 20, "aléatoire : dans ses bornes, et varié", a)
     verifie(a == MT.parts(40, MT.ALEATOIRE, 0.6, 1.4, 1) and a != MT.parts(40, MT.ALEATOIRE, 0.6, 1.4, 2), "aléatoire : le même tirage redonne la même trame")
+    for L, taille, plancher in ((6.0, 0.8, 0.3), (6.0, 0.8, 0.6), (6.0, 0.4, 0.5), (0.4, 0.3, 0.5)):
+        for ry in (MT.ALEATOIRE, MT.ALTERNE, MT.PROGRESSIF):
+            pos, _m = MT.rythmer(L, taille, 0.0, ry, plancher=plancher, mini=0.2, maxi=1.8, graine=7)
+            l = [L * (b - a) for a, b in zip(pos, pos[1:])]
+            verifie(abs(sum(l) - L) < 1e-9 and (len(l) == 1 or min(l) >= plancher - 1e-6), "%s, %g m par %g : aucune travée sous %g m" % (ry, L, taille, plancher), l)
+    g = [1]
+    for _q in range(5):
+        g.append(MT.autre_tirage(g[-1]))
+    verifie(len(set(tuple(MT.parts(8, MT.ALEATOIRE, graine=x)) for x in g)) == 6, "« Un autre tirage » donne chaque fois une autre trame")
     verifie([round(x, 3) for x in MT.parts(6, MT.PROPORTIONS, proportions="1, 2, 1")] == [0.75, 1.5, 0.75] * 2, "proportions 1, 2, 1")
     g = MT.parts(6, MT.PROGRESSIF, 0.5, 1.5)
     verifie(all(x < y for x, y in zip(g, g[1:])), "progressif : chaque travée plus large que la précédente")
@@ -61,13 +70,22 @@ def cas():
     for n, r in (("u tiers", {"decalage_u": 1 / 3.0}), ("u libre", {"decalage_u": -1.0, "decalage_u_libre": 0.4}), ("script ancien", {"decalage": 2}),
                  ("rythme", {"rythme_u": "proportions", "proportions_u": "1, 2, 1", "rythme_v": "alterne"}),
                  ("aleatoire", {"rythme_u": "aleatoire", "largeurs": "800", "tirage_u": 4}),
+                 ("aleatoire, autres reglages", {"rythme_u": "aleatoire", "largeurs": "800", "tirage_u": 4, "decalage_v": 0.5, "matiere_cadres": "noyer", "profondeur": 0.2,
+                                                 "alternance": "u", "panneau_b_src": "plein", "largeur": 0.08}),
                  ("damier", {"alternance": "damier", "matiere_panneau_b": "vitrage_fume", "largeurs": "1000"}),
-                 ("trois types", {"alternance": "u", "alternance_suite": "A, B, C", "panneau_b_src": "gdl:Panneau Bo\u00eete MR 27", "panneau_c_src": "aucun",
+                 ("trois types", {"alternance": "u", "alternance_suite": "A, B, C", "panneau_b_src": "plein", "panneau_c_src": "aucun",
                                   "largeurs": "1000", "matiere_panneau_b": "chene"}),
+                 ("retrait", {"panneau_src": "plein", "epaisseur_plein": 0.06, "retrait_plein": 0.03}),
                  ("bois", {"matiere_cadres": "chene"}), ("laque libre", {"matiere_cadres": "libre", "couleur_cadres": [60, 90, 120]}),
                  ("sans matiere", dict((m, "") for m in ("matiere_cadres", "matiere_panneau")))):
         L.append({"nom": "plan " + n, "surface": "plan", "reglages": dict(H, **r)})
     L.append({"nom": "boiseries", "surface": "plan", "variante": "Boiseries", "reglages": {}})
+    L.append({"nom": "boiseries a cadres", "surface": "plan", "variante": "Boiseries", "reglages": {"montant_src": "", "traverse_src": "", "hauteurs": "1000"}})
+    neufs = ["joint", "epaisseur_plein", "retrait_plein", "plancher_u", "plancher_v"]
+    for n, r in (("boiseries deja posees", {}), ("boiseries deja posees sans montant", {"montant_src": "aucun"})):
+        L.append({"nom": n, "surface": "plan", "sans": neufs, "reglages": dict(r, preset="Boiseries", panneau_gdl=u"gdl:Panneau Bo\u00eete MR 27", largeurs="600", hauteurs="2500",
+                                                                             largeur=0.05, profondeur=0.03, epaisseur=0.019, mode=2, forme=1)})
+    L.append({"nom": "onde_uv plein", "surface": "onde_uv", "reglages": dict(H, panneau_src="plein")})
     for n, r in (("garde-corps", {}), ("garde-corps sans matiere", {"vitrage": ""})):
         L.append({"nom": n, "outil": "garde-corps:Panneaux", "surface": "droite", "reglages": r})
     return L
@@ -76,12 +94,16 @@ def cas():
 def pose(garder):
     import hors_rhino
     if hors_rhino.manque():
-        print("Pose NON ESSAYÉE : %s" % hors_rhino.manque())
-        return
+        print("Pose NON ESSAYÉE, il manque : %s" % hors_rhino.manque())
+        return False
     import test_courbes_ouvertes as TC
     tmp = garder or tempfile.mkdtemp()
     travail = tempfile.mkdtemp()
     code = TC.copier(travail)
+    import gdl_sync
+    if not gdl_sync.installe():
+        print("Pose NON ESSAYÉE : la bibliothèque de pièces n'est pas sur ce poste (ouvrir Curiosity une fois la télécharge).")
+        return False
     L, n = cas(), 4
     P = []
     for q in range(n):                 # quatre postes, sur des copies locales
@@ -99,6 +121,7 @@ def pose(garder):
         else:
             print(dit[-1500:])
     juger(L, r)
+    return True
 
 
 def juger(L, r):
@@ -148,6 +171,30 @@ def juger(L, r):
         verifie(len(largeurs("plan aleatoire")) > 3, "aléatoire : des largeurs variées", largeurs("plan aleatoire"))
     mats = lambda n, role: set(m[3] for p in r[n]["pieces"] if p["role"].split("|")[0] in role for m in p["mats"])
     cadres = ("montant", "traverse", "bord")
+
+    def plein(nom, nu, epaisseur, pieces=None):
+        """Panneaux pleins d'un mur plan (extérieur : y négatifs) : au nu voulu, de l'épaisseur voulue, dans l'épaisseur des cadres et dans leur trame."""
+        P = pieces or [p for p in r[nom]["pieces"] if p["role"].startswith("panneau")]
+        C = [p["boite"] for p in r[nom]["pieces"] if not p["role"].startswith("panneau")]
+        verifie(P and all(abs(p["boite"][1] + nu) < 2e-4 and abs(p["boite"][4] - p["boite"][1] - epaisseur) < 2e-4 and len(p["faces"]) == 6 for p in P),
+                "%s : panneaux pleins à %g mm devant le plan, épais de %g mm" % (nom, nu * 1000, epaisseur * 1000), P and P[0]["boite"])
+        verifie(all(p["boite"][1] > min(c[1] for c in C) + 0.002 and p["boite"][0] > -0.001 and p["boite"][3] < 6.001 and p["boite"][2] > -0.001 and p["boite"][5] < 3.001
+                    for p in P), "%s : rien ne dépasse des cadres ni du mur" % nom)
+        return P
+    if bon("plan aleatoire") and bon("plan aleatoire, autres reglages"):
+        axes = lambda n: sorted(set(round((p["boite"][0] + p["boite"][3]) / 2, 3) for p in r[n]["pieces"] if p["role"].startswith("montant")))
+        a, b = axes("plan aleatoire"), axes("plan aleatoire, autres reglages")
+        verifie(len(a) > 3 and a == b, "rythme aléatoire : mêmes travées quand on change d'autres réglages", (a, b))
+    if bon("plan retrait"):
+        plein("plan retrait", -0.02, 0.06)
+    if bon("onde_uv plein"):
+        P = [p for p in r["onde_uv plein"]["pieces"] if p["role"].startswith("panneau")]
+        verifie(len(P) == 12 and set(q[3] for p in P for q in p["mats"]) == set([u"Curiosity - Laque claire"]), "surface courbe : panneaux pleins cintrés, en laque", collections.Counter(q[3] for p in P for q in p["mats"]))
+    if bon("plan temoin"):
+        o = [c for p in r["plan temoin"]["pieces"] if p["role"].startswith("bord") for c in p["coupes"]]
+        paires = [1 for a in range(len(o)) for b in range(a) if max(abs(x - y) for x, y in zip(o[a][0], o[b][0])) < 1e-3
+                  and sum(x * y for x, y in zip(o[a][1], o[b][1])) < -0.999]
+        verifie(len(o) == 8 and len(paires) == 4, "angles du mur : les deux cadres sont coupés sur le même onglet", (len(o), len(paires)))
     if bon("plan temoin"):
         verifie(mats("plan temoin", cadres) == set([u"Curiosity - Aluminium anodisé"]), "défaut : profils en aluminium", mats("plan temoin", cadres))
         verifie(mats("plan temoin", ("panneau",)) == set([u"Curiosity - Vitrage clair"]), "défaut : vitrage en verre", mats("plan temoin", ("panneau",)))
@@ -159,6 +206,7 @@ def juger(L, r):
     if bon("plan trois types"):
         verifie(u"Curiosity - Placage de chêne" in mats("plan trois types", ("panneau",)) or u"Curiosity - Chêne" in mats("plan trois types", ("panneau",)), "panneau B plein, en chêne", mats("plan trois types", ("panneau",)))
         i = set(int(p["role"].split("|")[1]) % 3 for p in r["plan trois types"]["pieces"] if p["role"].startswith("panneau"))
+        plein("plan trois types", 0.01, 0.04, [p for p in r["plan trois types"]["pieces"] if p["role"].startswith("panneau") and int(p["role"].split("|")[1]) % 3 == 1])
         verifie(i == set([0, 1]), "panneau C « Aucun » : une travée sur trois est vide", i)
     if bon("plan laque libre"):
         verifie(mats("plan laque libre", cadres) == set([u"Curiosity - Laque 3C5A78"]), "couleur libre", mats("plan laque libre", cadres))
@@ -174,11 +222,24 @@ def juger(L, r):
         verifie(r["garde-corps"]["rouvert"] == "", "garde-corps déjà posé : rouvert, il garde sa teinte")
     if bon("boiseries"):
         verifie(len(mats("boiseries", cadres + ("panneau",))) == 1 and "ch\u00eane" in list(mats("boiseries", cadres))[0].lower(), "boiseries : en chêne", mats("boiseries", cadres + ("panneau",)))
+        P = sorted(plein("boiseries", 0.007, 0.019), key=lambda p: p["boite"][0])
+        jeux = [b["boite"][0] - a["boite"][3] for a, b in zip(P, P[1:])]
+        verifie(len(P) == 10 and max(abs(x - 0.006) for x in jeux) < 1e-4, "boiseries : dix panneaux, joint creux de 6 mm", jeux)
+        verifie(not [p for p in r["boiseries"]["pieces"] if p["role"].startswith(("montant", "traverse"))], "boiseries : pas de cadre entre les panneaux")
+    for n in ("boiseries deja posees", "boiseries deja posees sans montant"):
+        if bon(n):
+            boites = lambda P: sorted((p["role"], tuple(round(x, 4) for x in p["boite"])) for p in P)
+            a, b = boites(r[n]["pieces"]), boites(r[n]["refait"])
+            verifie(len(a) > 10 and a == b, "%s : une mise à jour ne change rien" % n, [q for q in zip(a, b) if q[0] != q[1]][:2])
+            verifie(min(q[1][1] for q in a) < -0.5, "%s : gardent leur vitrine" % n)
+    if bon("boiseries a cadres"):
+        plein("boiseries a cadres", 0.007, 0.019)
 
 
 if __name__ == "__main__":
     calcul()
+    essayee = True
     if "--calcul" not in sys.argv:
-        pose(sys.argv[sys.argv.index("--garde") + 1] if "--garde" in sys.argv else None)
+        essayee = pose(sys.argv[sys.argv.index("--garde") + 1] if "--garde" in sys.argv else None)
     print("Trame du mur-rideau : %d faute(s)" % len(FAUTES))
-    sys.exit(1 if FAUTES else 0)
+    sys.exit(1 if FAUTES else 0 if essayee else 2)          # 2 : la pose n'a pas été essayée

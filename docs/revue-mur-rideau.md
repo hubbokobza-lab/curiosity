@@ -223,3 +223,10 @@ Vérifié hors Rhino (`tools/test_blocs_generateurs.py`), sans géométrie réel
 - L'outil demande une surface ou une face ; une courbe est refusée.
 
 Vérifié hors Rhino par `tools/test_mur_rideau_trame.py` : plan, onde en u, onde en u et v, avec le vrai RhinoCommon, sans booléens, ni maillage des solides, ni fenêtre. Pas vu dans Rhino : le verre au rendu, le fil du bois sur les profils, les pastilles de la fenêtre.
+
+### Panneau plein et boiseries
+
+- **Panneau plein** (`PLEIN`) : la bibliothèque n'en a pas. Curiosity dessine la plaque (`_plaque`), en bloc sur un mur plan, en volume suivi (`mur_rideau_surface.panneau`, décalé par `milieu`) sur une surface courbe. Face au nu du verre moins le retrait, et toujours 3 mm derrière la face des cadres.
+- **« Panneau Boîte MR 27 »** est une vitrine de 60 cm (`panelDepth`). Il servait de panneau aux boiseries depuis leur création ; leur vignette le montre et reste à refaire dans Rhino (`rhino/vignettes/mur_rideau_boiseries.jpg`).
+- **Traits noirs des boiseries** dans les rendus du 30/12 : l'ombre des 3 cm laissés entre deux coffres. Ce n'était pas un joint voulu.
+- **Coins noirs** dans les mêmes rendus : le banc hors Rhino ne fait pas les coupes d'onglet, les deux cadres s'y recouvraient. Les vues prises dans Rhino montrent des angles nets. Le banc relève maintenant les plans de coupe demandés (`coupes`) ; l'essai vérifie que les deux cadres d'un angle ont le même, et les rendus les appliquent.

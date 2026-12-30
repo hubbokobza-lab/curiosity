@@ -57,6 +57,10 @@ MR_ECART = "Curiosity Mur-rideau Écart de planéité (mm)"
 VOLUME = "volume:"                                 # source d'une pièce calculée par mur_rideau_surface
 # composants remplacés, sur une surface à suivre, par un volume de même section : les autres sont déformés
 BALAYES = {"cadre": "Cadre 27", "panneau": "Panneau MR 27"}
+# Panneau plein, dessiné par Curiosity : une plaque au nu du verre. La bibliothèque n'en a pas ; son « Panneau Boîte » est une
+# vitrine saillante de 60 cm, employée à tort pour les boiseries jusqu'à la 0.5.2.
+PLEIN = "plein"
+NU_DU_VERRE = 0.01                                 # m, face extérieure du vitrage devant le plan des panneaux
 TOL_SURFACE = 5e-4                                 # m, écart admis entre un volume balayé et la vraie surface
 FEUILLURE = 0.015                                  # m, prise du panneau dans le cadre
 
@@ -91,6 +95,8 @@ def composants():
 
 
 def _court(n):
+    if _nfc(n) == u"Panneau Boîte MR 27":
+        return "Vitrine saillante (60 cm)"
     return n[:-3] if n.endswith(" 27") else n
 
 
@@ -126,9 +132,9 @@ def _vignette(role):
 
 
 PRESETS = {
-    # Boiseries : même générateur, réglé pour un lambris à cadres et panneaux pleins
+    # Boiseries : même générateur, réglé pour un lambris de panneaux pleins à joint creux, sans montants
     "Boiseries": {"largeurs_m": [0.6], "hauteurs_m": [2.5], "largeur": 0.05, "profondeur": 0.03,
-                  "epaisseur": 0.019, "analyse": 0, "panneau_cherche": "boîte", "matiere": "chene",
+                  "epaisseur_plein": 0.019, "analyse": 0, "panneau": PLEIN, "ossature": R.SANS, "joint": 0.006, "matiere": "chene",
                   "mode": MODE_FACETTE, "forme": FORME_TRIANGLES},
 }
 
@@ -143,7 +149,7 @@ def _composant(noms, cherche):
 SOURCES = ("panneau", "montant", "traverse")
 MATIERES = ("matiere_cadres", "matiere_panneau", "matiere_panneau_b", "matiere_panneau_c")
 TYPES_PANNEAU = ("panneau", "panneau_b", "panneau_c")      # A, B, C de l'alternance (mur_rideau_trame)
-JOINT = 0.01        # m, entre deux panneaux qui se touchent, sans cadre entre eux
+JOINT = 0.01        # m, entre deux panneaux qui se touchent, sans cadre entre eux (réglage « joint » ; ceci pour un mur qui ne l'a pas)
 TOUT_RETIRE = "Tous les éléments du mur-rideau sont retirés : il ne reste rien à poser. En garder au moins un (onglet Éléments)."
 
 
@@ -167,8 +173,12 @@ def _migrer(base, ancien):
         for cle, avant in (("mode", MODE_FACETTE), ("forme", FORME_TRIANGLES), ("trame", TRAME_ARC)):
             if cle not in ancien:
                 base[cle] = avant
+        if "joint" not in ancien:              # posé avant le panneau plein : il garde son joint et ses composants
+            base["joint"] = JOINT
     for role in SOURCES:
         if role + "_src" in ancien or role not in ancien:
+            if ancien and role + "_src" not in ancien:
+                base[role + "_src"] = ""
             continue
         v = ancien.get(role) or ""
         if R.nature(v)[0] == "bloc":
@@ -246,7 +256,7 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     base = PRESETS.get(preset or "", {})
     lst = lambda noms: [(n, _court(n[len(G):] if n.startswith(G) else n)) for n in noms]
     defaut = lambda noms: G + noms[0] if noms else ""
-    panneau0 = G + _composant(comp["Panneau"], base["panneau_cherche"]) if base.get("panneau_cherche") and comp["Panneau"] else defaut(comp["Panneau"])
+    panneau0 = defaut(comp["Panneau"])
     blocs = R._blocs_du_modele(doc) if doc is not None else []
 
     def rythme(s, quoi):
@@ -255,10 +265,12 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
                 P("proportions_" + s, quoi + " : proportions, ex. 1, 2, 1", "string", "1, 2, 1"),
                 P("mini_" + s, quoi + " : la plus petite (% de la moyenne)", "int", 60, 20, 100),
                 P("maxi_" + s, quoi + " : la plus grande (% de la moyenne)", "int", 140, 100, 300),
-                P("tirage_" + s, quoi + " : tirage n°", "int", 1, 0, 99999)]
+                P("plancher_" + s, quoi + " : jamais moins de", "length", 0.3, 0.05, 10.0),
+                P("tirage_" + s, quoi + " : tirage n°", "int", 1, 0, 99999),
+                F.bouton("autre_tirage_" + s, "Garder les bornes, changer l'ordre", "Un autre tirage", lambda v: {"tirage_" + s: MT.autre_tirage(v.get("tirage_" + s))})]
 
     def autre(role, libelle):
-        return P(role + "_src", libelle, "choice", "", options=[("", "Comme le panneau A"), (R.SANS, "Aucun (vide)")] + lst([G + n for n in comp["Panneau"]])
+        return P(role + "_src", libelle, "choice", "", options=[("", "Comme le panneau A"), (PLEIN, "Panneau plein"), (R.SANS, "Aucun (vide)")] + lst([G + n for n in comp["Panneau"]])
                  + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs] + [(R.SELECTION + role, "Bloc du dessin… (à désigner après OK)")])
     trame = [
         P("permuter", "Pose de la trame", "choice", 0, options=[(0, "Debout : montants verticaux"), (1, "Couchée : montants horizontaux")]),
@@ -295,9 +307,10 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     import gdl_ajuste_bloc as AB
 
     def source(role, libelle):
-        opts = [("", "Par défaut"), (R.SANS, "Aucun")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
+        opts = [("", "Vitrage (par défaut)"), (PLEIN, "Panneau plein"), (R.SANS, "Aucun")] if role == "panneau" else [("", "Par défaut"), (R.SANS, "Aucun")]
+        opts += [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
         opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
-        return P(role + "_src", libelle, "choice", "", options=opts)
+        return P(role + "_src", libelle, "choice", base.get("panneau" if role == "panneau" else "ossature", ""), options=opts)
     elements = [
         source("panneau", "Panneau (type A)"),
         source("montant", "Montant"),
@@ -322,7 +335,10 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     finitions = [
         P("largeur", "Largeur vue des cadres", "length", base.get("largeur", 0.06), 0.005, 0.5),
         P("profondeur", "Profondeur des cadres", "length", base.get("profondeur", 0.15), 0.005, 1.0),
-        P("epaisseur", "Épaisseur des panneaux", "length", base.get("epaisseur", 0.028), 0.004, 0.3),
+        P("epaisseur", "Épaisseur du vitrage", "length", base.get("epaisseur", 0.028), 0.004, 0.3),
+        P("epaisseur_plein", "Épaisseur des panneaux pleins", "length", base.get("epaisseur_plein", 0.04), 0.004, 0.3),
+        P("retrait_plein", "Panneaux pleins : retrait derrière le nu du verre", "length", 0.0, 0.0, 0.3),
+        P("joint", "Joint creux entre panneaux sans cadre", "length", base.get("joint", JOINT), 0.0, 0.05),
         P("matiere_cadres", "Montants, traverses et bords", "choice", base.get("matiere", "alu"), options=[c[:2] for c in FI.CADRES]),
         P("couleur_cadres", "Montants, traverses : couleur de la laque", "color", [60, 78, 72]),
     ]
@@ -502,13 +518,14 @@ def _modules(L, tailles, marge):
     return pos, pos[1] - pos[0]
 
 
-def _travees(L, tailles, marge, opt, sens):
+def _travees(L, tailles, marge, opt, sens, k):
     """Divisions d'un côté du mur : la suite de tailles telle quelle, ou un rythme autour de sa moyenne (mur_rideau_trame)."""
     rythme = opt.get("rythme_" + sens) or MT.REGULIER
     if rythme == MT.REGULIER or not tailles:
         return _modules(L, tailles, marge)
+    plancher = float(opt.get("plancher_" + sens) or 0.0) * k
     return MT.rythmer(L, sum(tailles) / len(tailles), marge, rythme, mini=opt.get("mini_" + sens, 60) / 100.0, maxi=opt.get("maxi_" + sens, 140) / 100.0,
-                      graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens))
+                      graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens), plancher=plancher)
 
 
 def _decale(pos, decal, ecart):
@@ -573,8 +590,8 @@ def grille(srf, opt, k=None):
         Lv = Lv or max(_long(srf, 1, du.Min), _long(srf, 1, du.Max))
     marge = max(0.0, (opt.get("marge") or 0.0) * k)
     marge = min(marge, 0.45 * min(Lh, Lv))
-    PU, mu = _travees(Lh, _suite_opt(opt, "largeurs", "trameH", k), marge, opt, "u")
-    PV, mv = _travees(Lv, _suite_opt(opt, "hauteurs", "trameV", k), marge, opt, "v")
+    PU, mu = _travees(Lh, _suite_opt(opt, "largeurs", "trameH", k), marge, opt, "u", k)
+    PV, mv = _travees(Lv, _suite_opt(opt, "hauteurs", "trameV", k), marge, opt, "v", k)
     ecart_u = 2.0 * opt.get("largeur", 0.06) * k / Lh
     ecart_v = 2.0 * opt.get("largeur", 0.06) * k / Lv
     vieux, fu, fv = MT.ancien(opt), MT.fraction(opt, "decalage_u"), MT.fraction(opt, "decalage_v")
@@ -1125,6 +1142,13 @@ def _capot(opt):
     return min(0.05, opt["profondeur"] / 3.0)
 
 
+def _epaisseur_pleine(opt, nu=NU_DU_VERRE):
+    """(derrière, devant) d'un panneau plein, en mètres depuis le plan des panneaux, vers l'extérieur : au nu du verre moins le retrait,
+    et toujours 3 mm au moins derrière la face des cadres, sans quoi les deux faces se confondraient (cadres plats des boiseries)."""
+    devant = min(nu, _capot(opt) - 0.003) - (opt.get("retrait_plein") or 0.0)
+    return devant - (opt.get("epaisseur_plein") or 0.04), devant
+
+
 def _cadre(nom, p0, p1, normale, opt, k, cat, coupe0=None, coupe1=None):
     """coupe0, coupe1 : normale (repère du monde) du plan de coupe passant par p0 ou p1, tournée vers
     le cadre (coupe d'onglet) ; None : coupe droite."""
@@ -1198,6 +1222,9 @@ def _panneau(nom, pts, normale, opt, k, cat, detail=4):
         "iDetlevel3D": detail, "A": _r(A), "B": _r(B), "panelThk": _r(opt["epaisseur"]),
         "AC_FrameAxisCoords": sh(proj), "AC_PanelCoords": pan_s, "AC_clampFreeRegionCoords": sh(libre),
     }
+    if nom == PLEIN:
+        z0, z1 = _epaisseur_pleine(opt)
+        vals = {"A": _r(A), "B": _r(B), "contour": pan_s, "z0": _r(z0), "z1": _r(z1)}
     origine = q0 + X * (ox * k) + Y * (oy * k)
     return (cat, nom, vals, _plane_xf(origine, X, Y))
 
@@ -1251,14 +1278,16 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
         """Ce que devient une pièce sur une surface à suivre : "balaye" (volume léger), "bloc" (posé droit, sur le repère
         de sa maille), "deforme" (autre composant, ou composant qui varie)."""
         nom = surch.get("%s|%d|%d" % (role, i, j), nom) or ""
+        if nom == PLEIN and role == "panneau":
+            return "balaye"
         t, court = R.nature(nom)
         if t == "bloc":
             return "bloc"
         quoi = "panneau" if role == "panneau" else "cadre"
         return "balaye" if _nfc(court or nom) == BALAYES[quoi] and opt.get("loi_role") != role else "deforme"
 
-    def ajoute_volume(nappes, cat, role, i, j, extra=None):
-        out.append((cat, VOLUME + ("panneau" if role == "panneau" else "cadre"), nappes, None, "%s|%d|%d" % (role, i, j),
+    def ajoute_volume(nappes, cat, role, i, j, extra=None, plein=False):
+        out.append((cat, VOLUME + (PLEIN if plein else "panneau" if role == "panneau" else "cadre"), nappes, None, "%s|%d|%d" % (role, i, j),
                     False, extra or {}))
 
     def en_W(x, y):
@@ -1505,9 +1534,11 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
         genre = nature(role, i, j, nom) if role == "panneau" else "bloc"     # porte, fenêtre : toujours planes
         cintre = forme == FORME_CINTRES and not (suivre and genre == "bloc")
         if cintre and not a_plat and genre == "balaye" and n_plein(poly, bord):
-            v = MS.panneau(pn, poly, hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k, opt["epaisseur"] * k, TOL_SURFACE * k)
+            plein = surch.get("%s|%d|%d" % (role, i, j), nom) == PLEIN
+            z0, z1 = _epaisseur_pleine(opt, opt["epaisseur"] / 2.0) if plein else (-opt["epaisseur"] / 2.0, opt["epaisseur"] / 2.0)
+            v = MS.panneau(pn, poly, hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k, (z1 - z0) * k, TOL_SURFACE * k, (z0 + z1) / 2.0 * k)
             if v is not None:
-                ajoute_volume(v, cat, role, i, j)
+                ajoute_volume(v, cat, role, i, j, None, plein)
                 return
             cintre = False                        # maille plus petite que ses cadres
         coupee = triangulable and genre != "bloc" and forme == FORME_TRIANGLES and dev > admis and _convexe(poly)
@@ -1540,7 +1571,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
     def elargie(cell):
         """Maille agrandie du côté où le cadre intérieur est retiré : le panneau va jusqu'au joint, au lieu de s'arrêter à la
         feuillure d'un cadre absent. Au bord du mur, le panneau garde son retrait."""
-        gain = hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k - JOINT / 2.0 * k
+        gain = hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k - (JOINT if opt.get("joint") is None else opt["joint"]) / 2.0 * k
         if gain <= 0:
             return cell
         out_ = [list(p) for p in cell]
@@ -1603,7 +1634,25 @@ def couleur_ecart(r):
 _SPECS = {}
 
 
+def _plaque(v):
+    """Panneau plein : son contour, épaissi (repère du panneau, en mètres)."""
+    pts = [rg.Point3d(x, y, v["z0"]) for x, y in v["contour"]]
+    e = rg.Extrusion.Create(rg.PolylineCurve(pts + pts[:1]), v["z1"] - v["z0"], True)
+    if e is None:
+        return []
+    b = e.GetBoundingBox(True)
+    if b.Min.Z < v["z0"] - 1e-6:                # Rhino extrude vers la normale du contour, qui peut être vers le bas
+        e.Translate(0, 0, v["z0"] - b.Min.Z)
+    b = e.ToBrep()
+    return [(b, FI.PLEIN_GDL, "solid")] if b is not None else []
+
+
+_FICHE_PLEINE = {"id": "MR-plein", "dialog_title": "Panneau plein", "version": "1", "general": [], "tabs": [], "build": _plaque}
+
+
 def _spec(nom):
+    if nom == PLEIN:
+        return _FICHE_PLEINE
     if nom not in _SPECS:
         _SPECS[nom] = gdl_lib.spec_for(nom)
     return _SPECS[nom]
@@ -1823,14 +1872,15 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 compte[cat] = compte.get(cat, 0) + 1
                 attr = rdo.ObjectAttributes()
                 attr.LayerIndex = _calque(doc, cat)
-                attr.ObjectColor = Color.FromArgb(*_teinte(BALAYES[quoi]))
+                teinte = FI.PLEIN_GDL if quoi == PLEIN else tuple(_teinte(BALAYES[quoi]))
+                attr.ObjectColor = Color.FromArgb(*teinte)
                 attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
-                v = _table(opt, role).get(tuple(_teinte(BALAYES[quoi])))
+                v = _table(opt, role).get(teinte)
                 if v is not None:
                     FI.poser(doc, attr, v)
                 attr.WireDensity = -1            # sans quoi Rhino dessine une grille sur les vitrages cintrés
                 maillage_leger(doc, attr)
-                attr.SetUserString("Curiosity Nom", "Panneau cintré" if quoi == "panneau" else "Cadre cintré")
+                attr.SetUserString("Curiosity Nom", {"panneau": "Panneau cintré", PLEIN: "Panneau plein cintré"}.get(quoi, "Cadre cintré"))
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 finir(doc, [b], [attr])
@@ -1878,7 +1928,8 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 idx, _n = core.ensure_definition(doc, _spec_habillee(spec, tab, est_cadre), values)
                 attr = rdo.ObjectAttributes()
                 attr.LayerIndex = lay
-                core._tag(attr, spec, values)
+                if nom != PLEIN:             # pas un objet de la bibliothèque : il ne s'ouvre qu'avec son mur
+                    core._tag(attr, spec, values)
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
@@ -2039,7 +2090,7 @@ def refaire_blocs(doc, obj):
     opt.update(lu)
     _migrer(opt, lu)
     sources(opt)
-    for c in ("constat", "constat_allege", "schema_bloc"):
+    for c in ("constat", "constat_allege", "schema_bloc", "autre_tirage_u", "autre_tirage_v"):
         opt.pop(c, None)
     anciennes = pieces_du_mur(doc, mur_id)
     srf = orienter(face, opt.get("inverser"), opt.get("permuter"))
@@ -2129,7 +2180,7 @@ def _apercu(srf, k, face=None):
             sens[cle] = orienter(face, *cle)
         return sens[cle]
     CLES = ["largeurs", "hauteurs", "trameH", "trameV", "marge", "decalage", "decalageSens", "largeur", "trame", "permuter", "inverser"] + [
-        "decalage_" + n for n in ("u", "v", "u_libre", "v_libre")] + [n + s for n in ("rythme_", "proportions_", "mini_", "maxi_", "tirage_") for s in "uv"]
+        "decalage_" + n for n in ("u", "v", "u_libre", "v_libre")] + [n + s for n in ("rythme_", "proportions_", "mini_", "maxi_", "plancher_", "tirage_") for s in "uv"]
 
     def trame(opt):
         cle = json.dumps(dict((n, opt.get(n)) for n in CLES), sort_keys=True)
@@ -2340,7 +2391,7 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                 continue
             if vals is None:
                 return
-            for c in ("constat", "constat_allege", "schema_bloc"):
+            for c in ("constat", "constat_allege", "schema_bloc", "autre_tirage_u", "autre_tirage_v"):
                 vals.pop(c, None)      # affichage, pas des réglages
             sources(vals)
             if not any(vals.get(r) for r in ROLES + TYPES_PANNEAU[1:]):

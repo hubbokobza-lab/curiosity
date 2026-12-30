@@ -84,7 +84,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 ### Mur-rideau et boiseries
 
 - **On part d'** une surface, plane ou ondulée dans un sens ou dans les deux, ou de la face d'un volume (cliquée, ou prise avant par Ctrl+Maj+clic). Commande directe : `CuriosityMurRideau`.
-- **Il pose** une trame de montants, de traverses, de cadres de bord et de panneaux. Les boiseries sont le même outil, réglé pour un lambris à cadres et panneaux pleins.
+- **Il pose** une trame de montants, de traverses, de cadres de bord et de panneaux. Les boiseries sont le même outil, réglé pour un lambris de panneaux pleins à joint creux.
 - **Trame** : largeurs des travées et hauteurs des rangs, données comme des suites qui se répètent (par exemple 120, 60, 60) ; décalage d'un rang à l'autre (quinconce, un tiers…) ; montants verticaux ou horizontaux ; marge au bord.
 - **Sur une surface courbe** : les cadres suivent la surface ou vont droit d'un nœud à l'autre ; les panneaux sont cintrés, en facettes planes triangulées si besoin, ou en une facette plane par maille. Le pas se règle en longueur réelle le long de la surface.
 - **Écart de planéité** : avec des facettes, la fenêtre donne l'écart maximal et le nombre de panneaux concernés, compare à un écart admis réglable (5 mm par défaut) et peut colorer les panneaux selon leur écart.

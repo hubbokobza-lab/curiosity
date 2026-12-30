@@ -119,13 +119,19 @@ def mur_rideau(spec, apercu):
             rythme = v.get("rythme_" + c) or MT.REGULIER
             s.update([] if rythme == MT.PROPORTIONS else ["proportions_" + c])
             s.update([] if rythme in (MT.ALTERNE, MT.PROGRESSIF, MT.ALEATOIRE) else ["mini_" + c, "maxi_" + c])
-            s.update([] if rythme == MT.ALEATOIRE else ["tirage_" + c])
+            s.update([] if rythme in (MT.ALTERNE, MT.PROGRESSIF, MT.ALEATOIRE) else ["plancher_" + c])
+            s.update([] if rythme == MT.ALEATOIRE else ["tirage_" + c, "autre_tirage_" + c])
         G = trame(v) if trame is not None else None
         for c, seul in (("u", G and G["nj"] < 2), ("v", G and G["ni"] < 2)):      # un seul rang : rien à décaler d'un rang à l'autre
             s.update(["decalage_" + c, "decalage_%s_libre" % c] if seul else [])
             s.update([] if _f(v, "decalage_" + c) == MT.LIBRE else ["decalage_%s_libre" % c])
         s.update([] if G and (G["nj"] < 2 or G["ni"] < 2) else ["aide_decalage"])
         types = MT.types(v)
+        src = [v.get(n) or "" for n in ("panneau_src", "panneau_b_src", "panneau_c_src")]
+        src = set(src[i] or src[0] for i in types)              # B et C vides : comme A
+        s.update([] if "plein" in src else ["epaisseur_plein", "retrait_plein"])
+        s.update(["epaisseur"] if src <= set(["plein", "aucun"]) and not v.get("porte") and not v.get("fenetre") else [])
+        s.update(["joint"] if v.get("montant_src") != "aucun" and v.get("traverse_src") != "aucun" else [])
         s.update([] if v.get("alternance") else ["alternance_suite"])
         s.update(n for i, n in ((1, "panneau_b_src"), (2, "panneau_c_src")) if i not in types)
         s.update(["mode", "forme", "ecart", "analyse", "trame"] if plane else [])
@@ -142,22 +148,23 @@ def mur_rideau(spec, apercu):
                 s.add(r + "_gdl")
         return s
     return {"onglets": onglets(spec, {"Trame": [("", ["permuter", "largeurs", "hauteurs", "marge"]),
-                                                ("Rythme", [n + c for c in "uv" for n in ("rythme_", "proportions_", "mini_", "maxi_", "tirage_")]),
+                                                ("Rythme", [n + c for c in "uv" for n in ("rythme_", "proportions_", "mini_", "maxi_", "plancher_", "tirage_", "autre_tirage_")]),
                                                 ("Décalage", ["decalage_u", "decalage_u_libre", "decalage_v", "decalage_v_libre", "aide_decalage"]),
                                                 ("Alternance des panneaux", ["alternance", "alternance_suite", "panneau_b_src", "panneau_c_src"]),
                                                 ("Surface courbe", ["mode", "forme", "trame"]),
                                                 ("", ["constat", "constat_allege", "inverser"])],
                                       "Finitions": [("Montants, traverses et bords", ["matiere_cadres", "couleur_cadres", "largeur", "profondeur"]),
                                                     ("Vitrages et panneaux", ["matiere_panneau", "couleur_panneau", "matiere_panneau_b", "couleur_panneau_b",
-                                                                              "matiere_panneau_c", "couleur_panneau_c", "epaisseur"])]}),
+                                                                              "matiere_panneau_c", "couleur_panneau_c", "epaisseur", "epaisseur_plein", "retrait_plein", "joint"])]}),
             "images_dans": dict([("matiere_cadres", FI.pastilles(FI.CADRES))] + [("matiere_panneau" + s, FI.pastilles(FI.PANNEAUX)) for s in ("", "_b", "_c")]),
             "courts": dict([("mode", "Cadres"), ("forme", "Panneaux"), ("rythme_u", "Largeurs"), ("rythme_v", "Hauteurs"),
                             ("decalage_u", "Un rang sur deux, en u"), ("decalage_v", "Une travée sur deux, en v"), ("decalage_u_libre", "Fraction de travée"),
                             ("decalage_v_libre", "Fraction de rang"), ("alternance", "Types"), ("matiere_cadres", "Matière"), ("couleur_cadres", "Couleur de la laque"),
                             ("matiere_panneau", "Matière (panneau A)"), ("matiere_panneau_b", "Matière (panneau B)"), ("matiere_panneau_c", "Matière (panneau C)"),
-                            ("couleur_panneau", "Couleur de la laque"), ("couleur_panneau_b", "Couleur de la laque"), ("couleur_panneau_c", "Couleur de la laque"), ("alternance_suite", "Suite (A, B ; A, A, B ; A, B, C)")]
+                            ("couleur_panneau", "Couleur de la laque"), ("couleur_panneau_b", "Couleur de la laque"), ("couleur_panneau_c", "Couleur de la laque"), ("alternance_suite", "Suite (A, B ; A, A, B ; A, B, C)"),
+                            ("epaisseur_plein", "Épaisseur, panneau plein"), ("retrait_plein", "Retrait, panneau plein"), ("joint", "Joint creux")]
                            + [(n + c, l) for c in "uv" for n, l in (("proportions_", "Proportions, ex. 1, 2, 1"), ("mini_", "La plus petite (% de la moyenne)"),
-                                                                    ("maxi_", "La plus grande (% de la moyenne)"), ("tirage_", "Tirage n°"))]),
+                                                                    ("maxi_", "La plus grande (% de la moyenne)"), ("plancher_", "Jamais moins de"), ("tirage_", "Tirage n°"), ("autre_tirage_", ""))]),
             "lettres": {"largeurs": "A", "hauteurs": "B", "marge": "C", "largeur": "D", "profondeur": "E", "epaisseur": "F", "decalage_u": "G", "decalage_v": "H"},
             "schemas": {"Trame": elevation, "Finitions": coupe}, "haut": HAUT, "sans_effet": sans_effet,
             "volume": dict([("largeurs", ("montant",)), ("hauteurs", ("traverse",)), ("bord", ("bord",)), ("marge", ("bord",))]

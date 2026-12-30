@@ -41,6 +41,10 @@ def _tirage(graine, i):
     return (x % 1000003) / 1000003.0
 
 
+def autre_tirage(graine):
+    return int(graine or 0) % 99999 + 1
+
+
 def parts(n, rythme, mini=0.6, maxi=1.4, graine=1, proportions=""):
     """Largeurs relatives de n travées (moyenne 1). mini, maxi : la plus petite et la plus grande, par rapport à la moyenne."""
     mini, maxi = min(mini, maxi), max(mini, maxi)
@@ -65,14 +69,22 @@ def parts(n, rythme, mini=0.6, maxi=1.4, graine=1, proportions=""):
     return [x / m for x in p]
 
 
-def rythmer(L, taille, marge, rythme, **q):
-    """Divisions (fractions de L) d'une longueur L en travées de largeur moyenne « taille ». Rend (positions, travée moyenne)."""
+def rythmer(L, taille, marge, rythme, plancher=0.0, **q):
+    """Divisions (fractions de L) d'une longueur L en travées de largeur moyenne « taille ». Rend (positions, travée moyenne).
+    plancher : aucune travée plus étroite, dans l'unité de L, quitte à en poser moins (sauf « proportions », que l'utilisateur écrit)."""
     a = marge / L if L > 0 else 0.0
     lo, hi = a, max(1.0 - a, a + 1e-9)
     n = max(1, int(round(L * (hi - lo) / taille))) if taille > 0 else 1
     n = min(n, 5000)
+    if plancher > 0 and rythme != PROPORTIONS:
+        n = max(1, min(n, int(L * (hi - lo) / plancher + 1e-9)))
+    p = parts(n, rythme, **q)
+    bas = min(1.0, plancher * n / (L * (hi - lo))) if plancher > 0 and rythme != PROPORTIONS else 0.0
+    if min(p) < bas:                       # contraste réduit autour de la moyenne : l'ordre des travées ne change pas
+        c = (1.0 - bas) / (1.0 - min(p))
+        p = [1.0 + (x - 1.0) * c for x in p]
     pos, s = [lo], 0.0
-    for x in parts(n, rythme, **q):
+    for x in p:
         s += x
         pos.append(lo + (hi - lo) * s / n)
     pos[-1] = hi

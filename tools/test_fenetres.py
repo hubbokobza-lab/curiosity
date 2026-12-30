@@ -614,6 +614,12 @@ for nom, (s, v) in sorted(essais.items()):
                 regler(d, c[1], v0 * 100)
     dans(d, d._ouvrir, 0)
     controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+d = ouvrir(MR.options_spec(CP, apercu_mur, None), {"rythme_u": "aleatoire", "tirage_u": 4})
+dans(d, d.ctrl["autre_tirage_u"].bouton.Click, d.ctrl["autre_tirage_u"].bouton, None)
+controle(d.values["tirage_u"] == 5 and d.ctrl["tirage_u"].Value == 5, "mur-rideau : « Un autre tirage » ne change pas le tirage")
+controle("autre_tirage_u" not in d.sans, "mur-rideau : bouton du tirage caché avec un rythme aléatoire")
+regler(d, "largeur", 7.0)
+controle(d.values["tirage_u"] == 5, "mur-rideau : le tirage change avec un autre réglage")
 controle(n_cotes > 100, "schémas des outils : %d cotes seulement" % n_cotes)
 
 if "--page" in sys.argv:
@@ -638,8 +644,8 @@ if "--page" in sys.argv:
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
     P["mur-rideau"] = [(etat(MR.options_spec(CP, apercu_mur, None), o, v), n) for o, v, n in (
-        (0, {"hauteurs": "100"}, "Trame"), (0, {"hauteurs": "100", "rythme_u": "aleatoire", "alternance": "u", "decalage_u": -1.0}, "Tout déplié"),
-        (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u"}, "Finitions, couleur libre et panneau B"))]
+        (0, {"hauteurs": "100"}, "Trame"), (0, {"hauteurs": "100", "rythme_u": "aleatoire", "alternance": "u", "panneau_b_src": "plein", "decalage_u": -1.0}, "Tout déplié"),
+        (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
