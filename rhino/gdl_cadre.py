@@ -1101,11 +1101,8 @@ def remplacer(doc, obj, values, plan=None):
     attr = obj.Attributes.Duplicate()
     oid = _ajouter(doc, idx, plan, values, obj.Attributes.GetUserString(COURBE), attr)
     doc.Objects.Delete(obj, True)
-    try:
-        if ancien is not None and ancien.Index != idx and not ancien.InUse(0):
-            doc.InstanceDefinitions.Delete(ancien.Index, True, True)
-    except Exception:
-        pass
+    if ancien is not None and ancien.Index != idx:
+        core.effacer_bloc(doc, ancien, ID)
     return oid
 
 

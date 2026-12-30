@@ -200,13 +200,7 @@ def purger(doc):
     for d in list(doc.InstanceDefinitions):
         if d is None or d.IsDeleted or not d.Name.startswith(PREFIXE_DEF):
             continue
-        try:
-            refs = d.GetReferences(1)
-            if refs is None or len(refs) == 0:
-                if doc.InstanceDefinitions.Delete(d.Index, True, True):
-                    n += 1
-        except Exception:
-            pass
+        n += core.effacer_bloc(doc, d)
     return n
 
 
@@ -949,8 +943,8 @@ def modifier(oid, choisir_type=None):
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Objects.Delete(obj, True)
     try:
-        if ancien is not None and ancien.Name != nom and len(ancien.GetReferences(1) or []) == 0:
-            doc.InstanceDefinitions.Delete(ancien.Index, True, True)
+        if ancien is not None and ancien.Name != nom:
+            core.effacer_bloc(doc, ancien, spec_["id"])
         purger(doc)
     except Exception as ex:
         print("Végétation : ménage des anciens blocs impossible (%s)." % ex)

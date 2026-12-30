@@ -8,7 +8,7 @@ et remplacer l'instance en gardant sa position.
 Conventions GDL conservées : noms de paramètres, longueurs en mètres en interne.
 """
 from __future__ import division, print_function, absolute_import
-import os, sys, json, hashlib, math
+import os, sys, re, json, hashlib, math
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -673,6 +673,32 @@ def _def_name(obj_id, values, version=""):
     return "%s_%s" % (obj_id, h)
 
 
+# Noms des blocs fabriqués par Curiosity, quel que soit l'objet : élément de générateur, variante de plante, pied, modèle figé,
+# pièce de cuisine. Les autres portent l'identifiant de leur objet (_def_name, definition_propre).
+_BLOCS_CURIOSITY = re.compile(u"^(Curiosity (élément|végétation|Pied) .*[0-9a-f]{8,}|Curiosity - .+|CUISINE [0-9a-f]{8} .+)$")
+
+
+def bloc_de_curiosity(nom, ident=None):
+    """Vrai si le bloc de ce nom a été fabriqué par Curiosity. ident : identifiant (USER_ID) de l'objet qui le porte."""
+    nom = nom or ""
+    if ident and nom.startswith(ident) and re.match("^(_[0-9a-f]{10}| [0-9a-f]{8})$", nom[len(ident):]):
+        return True
+    return bool(_BLOCS_CURIOSITY.match(nom))
+
+
+def effacer_bloc(doc, idef, ident=None):
+    """Efface une définition de bloc devenue inutile. Seul endroit de Curiosity qui en efface : jamais un bloc dessiné par
+    l'utilisateur, même s'il ne sert plus nulle part, ni un bloc encore posé ou contenu dans un autre. Vrai si effacée."""
+    try:
+        if idef is None or idef.IsDeleted or not bloc_de_curiosity(idef.Name, ident):
+            return False
+        if any(idef.InUse(q) for q in (0, 1, 2)):      # posé, posé dans un autre bloc, contenu dans une définition
+            return False
+        return bool(doc.InstanceDefinitions.Delete(idef.Index, True, True))
+    except Exception:
+        return False
+
+
 def _guide_layer_index(doc):
     idx = doc.Layers.FindByFullPath(GUIDE_LAYER, -1)
     if idx < 0:
@@ -815,16 +841,13 @@ def remplacer_par(oid, spec):
         return None
     idx, _name = ensure_definition(doc, spec, values)
     attr = obj.Attributes.Duplicate()
+    ident = attr.GetUserString(USER_ID)
     attr.DeleteAllUserStrings()
     _tag(attr, spec, values)
     old_def = obj.InstanceDefinition
     new_id = doc.Objects.AddInstanceObject(idx, obj.InstanceXform, attr)
     doc.Objects.Delete(obj, True)
-    try:
-        if old_def is not None and not old_def.InUse(0):
-            doc.InstanceDefinitions.Delete(old_def.Index, True, True)
-    except Exception:
-        pass
+    effacer_bloc(doc, old_def, ident)
     rs.SelectObject(new_id)
     doc.Views.Redraw()
     return new_id
@@ -883,9 +906,9 @@ def edit_object(spec, oid=None, choisir_type=None):
 def remplacer_instance(obj, spec, values, autre_type=False):
     """Reconstruit l'objet posé obj avec ces valeurs, à la même place. Rend le nouvel id (None si inchangé)."""
     doc = sc.doc
-    old_name = obj.InstanceDefinition.Name
+    ancien, ident = obj.InstanceDefinition, obj.Attributes.GetUserString(USER_ID)
     idx, name = ensure_definition(doc, spec, values)
-    if name == old_name:
+    if name == ancien.Name:
         return None
     xf = obj.InstanceXform
     attr = obj.Attributes.Duplicate()
@@ -895,9 +918,5 @@ def remplacer_instance(obj, spec, values, autre_type=False):
     attr.SetUserString("GDL_POIGNEES", None)  # positions périmées : recalculées par gdl_poignees
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Objects.Delete(obj, True)
-    try:
-        if rs.BlockInstanceCount(old_name, 0) == 0:
-            rs.DeleteBlock(old_name)
-    except Exception:
-        pass
+    effacer_bloc(doc, ancien, ident)
     return new_id

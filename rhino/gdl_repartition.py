@@ -62,9 +62,14 @@ ROLE = "Rôle "                      # texte utilisateur : « Rôle poteau » = 
 # ----------------------------------------------------------------------------
 # Sources
 # ----------------------------------------------------------------------------
+SANS = "aucun"      # élément retiré par l'utilisateur (réglages « <rôle>_src » du garde-corps et du mur-rideau)
+
+
 def nature(source):
     """("gdl", nom) | ("bloc", nom) | (None, "")"""
     s = source or ""
+    if s == SANS:
+        return None, ""
     if s[:len(BLOC)].lower() == BLOC:  # « bloc: » ou « BLOC: » (mur-rideau)
         return "bloc", s[len(BLOC):]
     if s.startswith(GDL):
@@ -349,11 +354,7 @@ def remplacer(doc, oid, spec, role, source):
     core._tag(attr, spec, values)
     new_id = doc.Objects.AddInstanceObject(idx, obj.InstanceXform, attr)
     doc.Objects.Delete(obj, True)
-    try:
-        if old is not None and not old.InUse(0):
-            doc.InstanceDefinitions.Delete(old.Index, True, True)
-    except Exception:
-        pass
+    core.effacer_bloc(doc, old, spec["id"])
     return new_id
 
 

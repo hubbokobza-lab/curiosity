@@ -83,26 +83,34 @@ def definition(doc, source, executer=None, cle=None, habiller=None):
 R.definition = definition
 R.reference = lambda d, xf, k: posees.append((d.nom, round(xf.z, 6))) or (d, None, "bloc")
 
-# poteaux et panneaux dépendent de la hauteur : un poteau, un barreau, et un panneau par largeur (deux ici)
-fautes = 0
+
 RAYON = (4 + 1.44) / 2.4                 # arc de la passe 2 : 4 m de corde, 1,20 m de flèche
 A0 = math.asin(2 / RAYON)
 trace = [[RAYON * math.sin(a) + 2, RAYON * math.cos(a) - RAYON + 1.2, 0.0] for a in [A0 * (i / 12.5 - 1) for i in range(26)]]
-for preset, refaites_max in (("Panneaux", 3), ("Lisses", 1), ("Barreaux", 2), ("Fonte", 2)):
-    s = GC.spec(preset)
-    v = dict(core.defaults_of(s["tabs"], s["general"]), courbe=trace, sur_courbe=GC.FACETTES)
-    del faites[:], posees[:]
-    GC.build(dict(v, hauteur=1.0))
-    n = len(faites)
-    avant = [p for p in posees if p[0].startswith("Lisse")]
-    del posees[:]
-    GC.build(dict(v, hauteur=1.1))
-    apres = [p for p in posees if p[0].startswith("Lisse")]
-    neuves = [x for x in faites[n:]]
-    ok = (len(neuves) <= refaites_max and not any(x.startswith("Lisse") for x in neuves)
-          and max(z for _n, z in avant) == 1.0 and max(z for _n, z in apres) == 1.1 and len(avant) == len(apres) == 1 + v["nb_lisses"])
-    fautes += not ok
-    print("%s %-9s facettes : %d pièces distinctes ; hauteur 1,00 -> 1,10 : %d refaite(s) %s ; lisses à %s" % (
-        "ok   " if ok else "RATÉ ", preset, n, len(neuves), sorted(set(x.rsplit(" ", 1)[0] for x in neuves)), [z for _n, z in apres]))
-print("%d faute(s)" % fautes)
-sys.exit(1 if fautes else 0)
+
+
+def essais():
+    # poteaux et panneaux dépendent de la hauteur : un poteau, un barreau, et un panneau par largeur (deux ici)
+    fautes = 0
+    for preset, refaites_max in (("Panneaux", 3), ("Lisses", 1), ("Barreaux", 2), ("Fonte", 2)):
+        s = GC.spec(preset)
+        v = dict(core.defaults_of(s["tabs"], s["general"]), courbe=trace, sur_courbe=GC.FACETTES)
+        del faites[:], posees[:]
+        GC.build(dict(v, hauteur=1.0))
+        n = len(faites)
+        avant = [p for p in posees if p[0].startswith("Lisse")]
+        del posees[:]
+        GC.build(dict(v, hauteur=1.1))
+        apres = [p for p in posees if p[0].startswith("Lisse")]
+        neuves = [x for x in faites[n:]]
+        ok = (len(neuves) <= refaites_max and not any(x.startswith("Lisse") for x in neuves)
+              and max(z for _n, z in avant) == 1.0 and max(z for _n, z in apres) == 1.1 and len(avant) == 1 + v["nb_lisses"] <= len(apres))
+        fautes += not ok
+        print("%s %-9s facettes : %d pièces distinctes ; hauteur 1,00 -> 1,10 : %d refaite(s) %s ; lisses à %s" % (
+            "ok   " if ok else "RATÉ ", preset, n, len(neuves), sorted(set(x.rsplit(" ", 1)[0] for x in neuves)), [z for _n, z in apres]))
+    print("%d faute(s)" % fautes)
+    sys.exit(1 if fautes else 0)
+
+
+if __name__ == "__main__":
+    essais()
