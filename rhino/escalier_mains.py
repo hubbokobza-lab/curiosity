@@ -258,6 +258,8 @@ def trace(v, res, cote):
         for p in mc[c]:
             if not P or ep._dist(P[-1], p) > 1e-4:
                 P.append(p)
+    if len(P) < 2:                       # ce côté n'est qu'un point (le pivot d'un tournant sans volée) : rien à y accrocher
+        return None
     sens = 1 if c == "gauche" else -1
     bout = g + 0.02 if prolonge(v, m) else 0.04                      # 2 cm de plus : un nez en biais mange le bord de la première marche
     u, w = ec._vers(P[0], P[1]), ec._vers(P[-2], P[-1])

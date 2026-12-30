@@ -459,7 +459,7 @@ def _candidats(typ, v, a, b, n):
                 ks = (k1, k2)
             elif typ == DEMI_P:
                 ks = (N // 2, N - 1 - N // 2)
-                g = A / max(ks)
+                g = A / max(ks) if max(ks) else 0.0      # une seule marche : rien à répartir, refusé plus bas
             else:
                 g, ks = 0.0, None
                 for k2 in range(r["vmin"], N - 1 - 2 * r["vmin"]):

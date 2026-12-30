@@ -108,7 +108,7 @@ def controle(v):
         J = [("Hauteur", h, r["hmin"], r["hmax"], 0.10, 0.22, ep._cm(h)),
              ("Giron", g, r["gmin"], r["gmax"] or 0.40, 0.18, 0.40, ep._cm(g))] + J + \
             [("Passage", em.libre(v, res), em.exige(v, res), 2.20, 0.50, 2.20, ep._cm(em.libre(v, res)))]
-    texte = []
+    texte = [res["forme_dessinee"]] if res.get("forme_dessinee") else []
     s = v.get("structure")
     if v.get("retenue") and s and v["retenue"] != s and not res.get("perron"):
         texte.append("%s impossible ici, dessiné : %s." % (ec.NOM[s], ec.NOM[v["retenue"]].lower()))

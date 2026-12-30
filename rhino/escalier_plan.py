@@ -97,6 +97,16 @@ def calcul(v):
         return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m, "perron": True,
                 "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
     nb_bal = max(2, int(v.get("nb_balancees", 3)))
+    remplace = None
+    if forme == QUART_BALANCE and n - 1 < nb_bal:       # plus de marches rayonnantes que de marches : la forme la plus proche
+        if n - 1 >= 2:
+            remplace = ("%d marches rayonnantes impossibles avec %d hauteurs. Dessiné : quart tournant balancé à %d marches rayonnantes."
+                        % (nb_bal, n, n - 1))
+            nb_bal = n - 1
+        else:
+            remplace = ("Quart tournant balancé impossible avec %d hauteurs : il lui faut 2 marches rayonnantes. Dessiné : quart tournant "
+                        "avec palier." % n)
+            forme = QUART
     tournant = forme in (PALIER, QUART, DEMI, QUART_BALANCE)
     # marches avant le palier ou le tournant
     reste = n - 1 - (nb_bal if forme == QUART_BALANCE else 1)
@@ -139,8 +149,11 @@ def calcul(v):
         m = [_miroir(x, W) for x in m]
         arrivee = (_sym(arrivee[1], W), _sym(arrivee[0], W))
 
-    return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
-            "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+    out = {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
+           "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+    if remplace:
+        out["forme_dessinee"] = remplace
+    return out
 
 
 def limite_au_mur(v, W):

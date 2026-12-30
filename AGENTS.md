@@ -185,6 +185,7 @@ python3 -B tools/test_mur_rideau_surface.py      # cadres balayés et panneaux s
 python3 -B tools/test_mur_rideau_pieces.py       # ce que chaque réglage du vrai générateur pose sur une surface ondulée
 python3 -B tools/test_escalier.py                # calcul : règles, trémies au hasard, cages minimales (1 à 2 min ; se lance par morceaux)
 python3 -B tools/test_escalier_regles.py         # un usage choisi donne un escalier conforme ; un écart est signalé, pas empêché (1 min)
+python3 -B tools/test_escalier_courts.py         # escaliers de 1 à 6 hauteurs : rien ne plante, la forme impossible est remplacée et dite (1 min)
 python3 -B tools/test_escalier_schema.py         # schéma de l'onglet « Marches » : contour de l'élévation fermé, sans croisement, sur les nez du moteur (10 s)
 python3 -B tools/test_escalier_mains.py          # mains courantes et garde-corps remesurés par usage : hauteur, prolongements, vides, passage (15 s)
 python3 -B tools/test_escalier_construction.py   # volumes fermés de chaque construction et de chaque forme (13 min, en arrière-plan)

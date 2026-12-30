@@ -316,7 +316,7 @@ def constrain(v, changed=""):
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    plus = ([palier] if palier else []) + _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
+    plus = [t for t in (res.get("forme_dessinee"), palier) if t] + _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)
     if a > 0 and not res.get("perron"):

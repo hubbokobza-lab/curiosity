@@ -155,7 +155,7 @@ CAS = [(f, {}, lab) for f, lab in E.FORMES_TYPES] + [
 T = E.spec_variante(ep.TREMIE)
 for t, lab in [p for p in T["general"] + [q for _n, ps in T["tabs"] for q in ps] if p.name == "type_tremie"][0].options:
     CAS.append((ep.TREMIE, {"_tremie": (4.6, 2.4), "type_tremie": t}, "Trémie, " + lab))
-formes, sautes = set(), []
+formes = set()
 for f, plus, lab in CAS:
     for k, nom in ec.CONSTRUCTIONS:
         v = valeurs(f, dict(plus, structure=k))
@@ -167,19 +167,13 @@ controle(len(formes) == len(CAS), "formes sans aucun escalier possible : %s" % s
 for n in range(2, 31):
     for f, h in ((ep.DROIT, 0.17), (ep.PERRON, 0.15), (ep.QUART, 0.17), (ep.DEMI, 0.17), (ep.PALIER, 0.17)):
         for k in (ec.BETON, ec.MASSIF):
-            try:
-                v = valeurs(f, {"hauteur": round(n * h, 4), "h_marche": h, "structure": k, "nb_hauteurs": n})
-            except IndexError:               # défaut connu, hors du schéma : le contrôle des mains courantes d'un quart tournant de 2 hauteurs
-                sautes.append("%s de %d hauteurs" % (f, n))
-                continue
-            essai("%s de %d hauteurs, %s" % (f, n, k), v)
+            essai("%s de %d hauteurs, %s" % (f, n, k), valeurs(f, {"hauteur": round(n * h, 4), "h_marche": h, "structure": k, "nb_hauteurs": n}))
 # un escalier impossible garde un schéma : celui d'une volée droite
 v = valeurs(ep.COURBE, {"_foulee": [(0.0, 0.0), (0.2, 0.0)]})
 controle(v.get("_bloque"), "ligne de 20 cm : escalier accepté")
 controle(not recoupes(eh.profil(v)["contour"]), "escalier impossible : contour de repli qui se recoupe")
 
-controle(len(sautes) <= 2, "escaliers que le moteur ne sait pas régler : %s" % sautes)
-print("Schéma de l'escalier : %d escaliers, %d faute(s)%s." % (n_cas, len(fautes), ", sautés : %s" % ", ".join(sorted(set(sautes))) if sautes else ""))
+print("Schéma de l'escalier : %d escaliers, %d faute(s)." % (n_cas, len(fautes)))
 for x in fautes[:30]:
     print("  " + x)
 sys.exit(1 if fautes else 0)
