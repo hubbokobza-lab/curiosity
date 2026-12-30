@@ -82,7 +82,7 @@ def main():
                 scenes = []
                 for angle in (0.0, 30.0):
                     nom, d = M.vers_gdl(dict(r, angle=angle))
-                    s = Interpreter(lib).run_part(lib.find(nom), overrides=d)
+                    s = Interpreter(lib).run_part(lib.find(nom), overrides=d, resol=M.facettes(r))
                     if s.report["errors"] or s.report["macros"]:
                         defauts.append("erreurs %s %s" % (s.report["errors"][:1], dict(s.report["macros"])))
                     scenes.append(s)

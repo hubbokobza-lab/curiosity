@@ -8,6 +8,19 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+### Fenêtre dans un mur
+
+- **Anse de panier corrigée, aperçu et objet posé.** L'aperçu coupait les angles et traçait des diagonales. La fenêtre posée
+  était fausse aussi : hauteur des côtés ignorée, vitre arrêtée à mi-hauteur sur un vantail. Les deux suivent maintenant le
+  même arc à trois centres, du plus plat au plein cintre, et l'arc posé est plus lisse. Une fenêtre déjà posée se corrige quand
+  on rouvre ses options et qu'on valide.
+- L'arc ne descend plus sous la flèche que le battant peut suivre (environ 15 cm pour 1,20 m de large et un cadre de 6 cm).
+- Toutes les formes : le réglage « Largeur du cadre » vaut aussi en haut et en bas, et les montants restent à leur place quand
+  on le change. Une fenêtre rectangulaire a donc 6 cm de cadre en haut, au lieu de 7.
+- Vérifié par script sur 91 réglages, sans Rhino ; pas encore vu dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

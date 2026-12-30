@@ -93,7 +93,7 @@ def calcul(reg):
         if lib is None:
             raise IOError("bibliothèque FRA-SUI introuvable")
         nom, params = M.vers_gdl(reg)
-        scene = Interpreter(lib).run_part(lib.find(nom), overrides=params)
+        scene = Interpreter(lib).run_part(lib.find(nom), overrides=params, resol=M.facettes(reg))
         geos, rates = gdl_scene.scene_to_geometry(scene)
         xf = gdl_mur.vers_z_haut()
         if M.miroir(reg):
@@ -118,9 +118,10 @@ _GENRES = {"contour": (70, 70, 70), "vantail": (140, 140, 140), "ouvrant": (60, 
 
 
 def apercu(vals):
-    """Élévation vue de l'intérieur, dans le plan XZ (immédiate : la bibliothèque n'est pas interrogée)."""
-    return [(rg.PolylineCurve([rg.Point3d(x, 0, y) for x, y in pts]), _GENRES[g], "courbe")
-            for pts, g in M.dessin(M.normaliser(vals), vals.get("allege"))]
+    """Élévation vue de l'intérieur, dans le plan XZ (immédiate : la bibliothèque n'est pas interrogée). Un segment par côté :
+    l'aperçu coupe une courbe en seize morceaux égaux, sans s'arrêter aux sommets, et rognait les angles d'une polyligne."""
+    return [(rg.LineCurve(rg.Point3d(a[0], 0, a[1]), rg.Point3d(b[0], 0, b[1])), _GENRES[g], "courbe")
+            for pts, g in M.dessin(M.normaliser(vals), vals.get("allege")) for a, b in zip(pts, pts[1:])]
 
 
 # ----------------------------------------------------------------------------
@@ -256,7 +257,7 @@ def spec(_nom=""):
     lib = bibliotheque()
     meta = gdl_lib.meta_of(lib.find(M.OBJETS["rect"])) if lib is not None else {}
     return {"id": ID, "name": u"Fenêtre", "dialog_title": u"Fenêtre", "general": general, "tabs": tabs,
-            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "version": gdl_lib.version_moteur(),
+            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "version": gdl_lib.version_moteur() + M.VERSION,
             "meta": meta, "creer": lambda _s: commande()}
 
 
