@@ -23,7 +23,7 @@ DEFAUTS = {"forme": "rect", "l": 1.2, "h": 1.25, "petit": 0.8, "vantaux": 1, "ou
 CADRES = [("clair", u"Laqué clair", "LAQUE_CLAIRE"), ("blanc", u"Laqué blanc", "LAQUE_BLANCHE"), ("anthracite", u"Laqué anthracite", "LAQUE_ANTHRACITE"),
           ("noir", u"Acier noir", "ACIER_NOIR"), ("alu", u"Alu anodisé", "ALU"), ("bronze", u"Alu bronze", "ALU_BRONZE"), ("pvc", u"PVC blanc", "PVC_BLANC")]
 VITRAGES = [("clair", u"Clair", "VITRAGE"), ("extra", u"Extra-clair", "VITRAGE_EXTRA"), ("fume", u"Fumé", "VITRAGE_FUME"),
-            ("depoli", u"Dépoli", "VITRAGE_DEPOLI"), ("miroir", u"Miroir", "MIROIR")]
+            ("depoli", u"Dépoli", "VITRAGE_DEPOLI"), ("reflechissant", u"Réfléchissant", "VITRAGE_REFLECHISSANT"), ("miroir", u"Miroir", "MIROIR")]
 APPUIS = [("metal", u"Métal mat", "METAL")] + CADRES
 MATIERES = {"mat_cadre": CADRES, "mat_vitrage": VITRAGES, "mat_appui": APPUIS}
 # Numéros de matériau de l'objet -> réglage. 18 et 24 : ceux de FRA-SUI pour le cadre et le vitrage. L'appui en reçoit un à lui :
