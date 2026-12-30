@@ -148,7 +148,7 @@ class OptionsDialog(ef.Dialog[bool]):
         # le contrôle prend le règlement choisi : construit après les champs
         self.bandeau = None
         if h["controle"]:
-            self.bandeau = gdl_options.Bandeau().configurer(self._regle(h["regle"]), 4 if h["regle"] == "reglement" else 1)
+            self.bandeau = gdl_options.Bandeau().configurer(self._regle(h["regle"]), {"reglement": 4, "usage": 1}.get(h["regle"], 0))
         self.timer = ef.UITimer()
         self.timer.Interval = 0.35
         self.timer.Elapsed += protege(self._refresh, muet=True)
@@ -241,7 +241,7 @@ class OptionsDialog(ef.Dialog[bool]):
             col.AddRow(self.barre)
         self.schema = None
         if h["schemas"]:
-            self.schema = O.Schema().configurer(self._viser)
+            self.schema = O.Schema().configurer(self._viser, h["haut"])
             col.AddRow(self.schema)
         pile = ef.DynamicLayout()
         for i, p in enumerate(pages):
@@ -258,8 +258,8 @@ class OptionsDialog(ef.Dialog[bool]):
         zone.ExpandContentWidth = zone.ExpandContentHeight = True
         zone.Content = pile
         nombre = max([len(p[3]) for p in pages] or [0])
-        tout = self.HAUT_MAXI if h["onglets"] else min(self.HAUT_MAXI, max(self.HAUT, 60 + 30 * nombre))
-        pris = (O.Onglets.HAUT + 8 if self.barre is not None else 0) + (O.Schema.HAUT + 8 if self.schema is not None else 0)
+        tout = self.HAUT_MAXI + (h["haut"] or 150) - 150 if h["onglets"] else min(self.HAUT_MAXI, max(self.HAUT, 60 + 30 * nombre))
+        pris = (O.Onglets.HAUT + 8 if self.barre is not None else 0) + (self.schema.haut + 8 if self.schema is not None else 0)
         self.zone, self.pris, self.tout = zone, pris, tout
         zone.Size = ed.Size(O.LARGEUR, tout - pris)
         col.AddRow(zone)
@@ -290,18 +290,20 @@ class OptionsDialog(ef.Dialog[bool]):
     def _dessiner(self, vals):
         """Onglets, lettres et schéma, d'après les valeurs."""
         h = self.habits
-        for n, l in self.lettres.items():
-            l.montrer(n == self.actif)
         if self.barre is not None:
             fautes = set(n for n, (_l, nature, _r) in self.dits.items() if nature == "faute")
             self.barre.montrer(self.onglet, set(i for i, p in enumerate(self.pages) if fautes.intersection(p[3]) - self.sans))
         if self.schema is not None:
             f = h["schemas"].get(self.pages[self.onglet][0])
-            dessin = f(vals, self.O.LARGEUR, self.O.Schema.HAUT) if f else []
+            dessin = f(vals, self.O.LARGEUR, self.schema.haut) if f else []
+            cotes = set(p[1] for p in dessin if p[0] == "c")
             vu = bool(dessin)
             if vu != self.schema.Visible:
                 self.schema.Visible = vu
-                self.zone.Size = ed.Size(self.O.LARGEUR, self.tout - self.pris + (0 if vu else self.O.Schema.HAUT + 8))
+                self.zone.Size = ed.Size(self.O.LARGEUR, self.tout - self.pris + (0 if vu else self.schema.haut + 8))
+            for n in self.pages[self.onglet][3]:
+                if n in self.lettres:
+                    self.lettres[n].montrer(n == self.actif, n in cotes)
             self.schema.montrer(dessin, self.actif, h["parties"].get(self.actif))
 
     def _habiller(self, vals):
@@ -400,11 +402,16 @@ class OptionsDialog(ef.Dialog[bool]):
                     c.actualiser(vals)
                 except Exception as ex:
                     print("fenêtre : %s" % ex)
+        if not self.habits["apres"]:
+            self._habiller_sans_faute(vals)
+        return vals
+
+    def _habiller_sans_faute(self, vals):
+        """L'habillage ne doit jamais empêcher de régler ni de valider."""
         try:
             self._habiller(vals)
-        except Exception as ex:       # l'habillage ne doit jamais empêcher de régler ni de valider
+        except Exception as ex:
             print("habillage de la fenêtre : %s" % ex)
-        return vals
 
     def _push(self, vals):
         """Reporte dans les champs les valeurs corrigées par le script des valeurs."""
@@ -438,12 +445,15 @@ class OptionsDialog(ef.Dialog[bool]):
     def _refresh(self, sender, e):
         if sender is not None:
             self.timer.Stop()
+        vals = None
         try:
             vals = self._apply_constrain()
             if self.preview_fn is not None:
                 self.view.set_geometry(self.preview_fn(vals))
         except Exception as ex:
             print("aperçu : %s" % ex)
+        if self.habits["apres"] and vals is not None:    # plan et contrôle tirés de ce que l'aperçu vient de poser
+            self._habiller_sans_faute(vals)
         self._ajuster_taille()
 
     def _ajuster_taille(self):

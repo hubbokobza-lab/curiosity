@@ -29,7 +29,11 @@ ETATS = {H.OK: ("ok", VERT, ed.Color.FromArgb(232, 244, 236)), H.FAUTE: ("alerte
 STYLES = {"beton": (ed.Color.FromArgb(208, 206, 201), ENCRE, 1.0), "metal": (ed.Color.FromArgb(150, 156, 164), GRIS, 0.6),
           "verre": (ed.Color.FromArgb(205, 224, 233), GRIS, 0.8), "pierre": (ed.Color.FromArgb(222, 212, 188), ENCRE, 1.0),
           "dessus": (ed.Color.FromArgb(236, 229, 211), ENCRE, 1.0), "brique": (ed.Color.FromArgb(196, 122, 95), ENCRE, 1.0),
-          "bois": (ed.Color.FromArgb(205, 172, 126), ENCRE, 1.0), "sol": (None, ENCRE, 1.6), "fil": (None, ENCRE, 1.0)}
+          "bois": (ed.Color.FromArgb(205, 172, 126), ENCRE, 1.0), "sol": (None, ENCRE, 1.6), "fil": (None, ENCRE, 1.0),
+          "emprise": (ed.Color.FromArgb(255, 255, 255), ENCRE, 1.6), "trou": (ed.Color.FromArgb(228, 226, 222), GRIS, 1.0),
+          "el0": (ed.Color.FromArgb(222, 205, 172), GRIS, 0.8), "el1": (ed.Color.FromArgb(176, 202, 178), GRIS, 0.8),
+          "el2": (ed.Color.FromArgb(214, 178, 158), GRIS, 0.8), "el3": (ed.Color.FromArgb(178, 192, 208), GRIS, 0.8),
+          "el4": (ed.Color.FromArgb(206, 188, 208), GRIS, 0.8)}
 VIF = (ed.Color.FromArgb(150, 190, 236), ACCENT, 1.2)
 LARGEUR, GAUCHE = 470, 340            # colonne des réglages, colonne de l'aperçu
 RAYON = 9
@@ -75,13 +79,6 @@ def lettre(g, x, y, t, vive):
     centrer(g, ed.Fonts.Sans(8, ed.FontStyle.Bold), BLANC, x, y, t)
 
 
-def centre_cote(p):
-    """Centre de la lettre d'une cote ("c", nom, lettre, x1, y1, x2, y2, décalage)."""
-    x1, y1, x2, y2, dec = p[3:]
-    vert = abs(x1 - x2) < 0.5
-    return (x1 + x2) / 2.0 + (dec if vert or abs(y1 - y2) > 0.5 else 0.0), (y1 + y2) / 2.0 + (0.0 if vert else dec)
-
-
 def peindre(g, dessin, actif=None, partie=None):
     """Primitives de gdl_habillage ; les cotes par-dessus. actif : réglage en cours ; partie : à mettre en couleur."""
     for p in dessin:
@@ -102,7 +99,7 @@ def peindre(g, dessin, actif=None, partie=None):
         _tracer(g, plume, [(x1, y1), (x2, y2)])
         for x, y in ((x1, y1), (x2, y2)):
             _tracer(g, plume, [(x - nx, y - ny), (x + nx, y + ny)])
-        cx, cy = centre_cote(p)
+        cx, cy = H.centre_cote(p)
         lettre(g, cx, cy, p[2], vive)
 
 
@@ -224,9 +221,10 @@ class Schema(ef.Drawable):
     """Le schéma de l'onglet ouvert. Un clic sur une lettre mène à son champ."""
     HAUT = 150
 
-    def configurer(self, viser):
+    def configurer(self, viser, haut=None):
+        self.haut = haut or self.HAUT
         self.viser, self.dessin, self.actif, self.partie = viser, [], None, None
-        self.Size = ed.Size(LARGEUR, self.HAUT)
+        self.Size = ed.Size(LARGEUR, self.haut)
         self.Paint += protege(self._paint, muet=True)
         self.MouseDown += protege(self._clic)
         return self
@@ -238,7 +236,7 @@ class Schema(ef.Drawable):
     def _clic(self, sender, e):
         for p in self.dessin:
             if p[0] == "c":
-                x, y = centre_cote(p)
+                x, y = H.centre_cote(p)
                 if math.hypot(e.Location.X - x, e.Location.Y - y) <= RAYON + 3:
                     return self.viser(p[1])
 
@@ -252,18 +250,19 @@ class Schema(ef.Drawable):
 class Lettre(ef.Drawable):
     """Lettre d'un champ, la même que sur le schéma."""
     def configurer(self, t):
-        self.t, self.vive = t, False
+        self.t, self.vive, self.vue = t, False, True
         self.Size = ed.Size(22, 22)
         self.Paint += protege(self._paint, muet=True)
         return self
 
-    def montrer(self, vive):
-        if vive != self.vive:
-            self.vive = vive
+    def montrer(self, vive, vue=True):
+        """vue : la cote est sur le schéma ; sans elle, la lettre ne renvoie à rien."""
+        if (vive, vue) != (self.vive, self.vue):
+            self.vive, self.vue = vive, vue
             self.Invalidate()
 
     def _paint(self, sender, e):
-        if self.t:
+        if self.t and self.vue:
             e.Graphics.AntiAlias = True
             lettre(e.Graphics, 11, 11, self.t, self.vive)
 

@@ -33,6 +33,7 @@ from gdl_core import P
 import gdl_repartition as R
 import gdl_modulation as M
 import gdl_emprise as E
+import gdl_plan
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
@@ -420,13 +421,14 @@ def _xf_colonnes(cx, cy, cz, o):
     return t
 
 
-_dernier = {"n": 0, "t": 0.0, "msg": ""}
+_dernier = {"n": 0, "t": 0.0, "msg": "", "plan": None}   # plan : gdl_plan, pour la fenêtre d'options
 
 
 def build(values):
     t0 = time.time()
     doc = sc.doc
     k = core.unit_factor(doc)
+    _dernier.update({"n": 0, "plan": None})
     try:
         o, ex, ey, n, poly, debout = E.plan_local(values.get("emprise") or [], bool(values.get("retourner", 0)))
     except E.Refus as ex_:
@@ -577,9 +579,12 @@ def build(values):
             tl = elems[ke][1]
             places.append((ke, tl[0], x, y, rot, s))
     if not places:
+        _dernier["plan"] = gdl_plan.plan_emprise(values, poly, [], [])
         _dernier.update({"n": 0, "t": time.time() - t0, "defs": 0,
-                         "msg": "rien ne tient dans l'emprise avec ces passages (marge de %.2f m au bord, écart de "
-                                "%.2f m entre éléments) : réduisez-les, ou agrandissez l'emprise." % (marge, _f(values, "ecart", 0.05))})
+                         "msg": ("rien ne tient dans l'emprise avec ces passages (marge de %.2f m au bord, %s de %.2f m entre éléments) : "
+                                 "réduisez-les, ou agrandissez l'emprise." % (
+                                     (marge, "distance", _f(values, "distance", 0.5)) if mode == "semis" else
+                                     (marge, "écart", _f(values, "ecart", 0.05)))).replace(".", ",", 2)})
         return []
     # surface découpée : rien dans les trous ni à cheval sur leur bord
     trous = []
@@ -604,6 +609,8 @@ def build(values):
             else:
                 gardees.append(pl_)
         places = gardees
+    _dernier["plan"] = gdl_plan.plan_emprise(values, poly, trous, [
+        (ke, w * s, h * s, x, y, rot) for ke, dims, x, y, rot, s in places for w, h in (_empreinte(dims, debout),)])
     out = []
     defs = {}
     ajuster = bool(values.get("ajuster", 0))
@@ -925,7 +932,7 @@ def spec(preset=None):
         "id": ID, "name": FAMILLE, "dialog_title": "Options : disposition dans une emprise",
         "general": [], "tabs": tabs, "constrain": _constrain, "build": build, "creer": creer,
         "roles": tuple("element_" + e for e in ELEMENTS), "version": VERSION,
-        "apres_options": apres_options, "modulation": cibles,
+        "apres_options": apres_options, "modulation": cibles, "habillage": lambda s: gdl_plan.habillage_emprise(_dernier),
         "meta": {"source": "Curiosity : disposition serrée ou en semis dans une emprise", "licence": "CC BY 4.0"},
     }
 

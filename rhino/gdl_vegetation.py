@@ -34,6 +34,7 @@ from System.Drawing import Color
 import gdl_core as core
 from gdl_core import P
 import gdl_modulation as M
+import gdl_plan
 import gdl_vegetation_formes as V
 import gdl_vegetation_pose as S
 
@@ -326,6 +327,46 @@ def apercu(values):
     return _APERCU[cle_cache]
 
 
+_PLAN = {}
+TROP_PLAN = 2500
+
+
+def plan(values):
+    """Plan de la plantation pour la fenêtre d'options : les mêmes places, essences et tailles que planter(), sans faire les
+    plantes. Une touffe est tenue à l'envergure de son essence type, planter() au rayon réel de chaque variante. None au-delà
+    de TROP_PLAN sujets : le semis prendrait plus d'une demi-seconde à chaque réglage."""
+    cle = json.dumps([values.get(n) for n in ("supports", "entraxe", "densite", "distance", "marge", "ferme", "graine", "taille_v",
+                                              "rotation", "hauteur", "espece", "espece_b", "part_b", "espece_c", "part_c")])
+    if cle in _PLAN:
+        return _PLAN[cle]
+    _PLAN.clear()
+    r = None
+    aire = 0.0
+    for s in values.get("supports") or []:
+        q = [(p[0], p[1]) for p in (s.get("bords") or [[]])[0]] if s["type"] == "surface" else (s["pts"] if s.get("ferme") else [])
+        aire += abs(gdl_plan.E.aire([(p[0], p[1]) for p in q])) if len(q) > 2 else 0.0
+    if values.get("supports") and values.get("espece") in V.ESPECES and aire * _f(values, "densite", 1.0) / 100.0 <= TROP_PLAN:
+        melange = _melange_de(values)
+        parts = [p for _c, p in melange]
+        type_ = V.ESPECES[melange[0][0]]["hauteur"]
+        rapport = _f(values, "hauteur", type_) / type_
+        demi = [encombrement(c)[0] / 2.0 * rapport for c, _p in melange]
+        touffe = [V.ESPECES[c]["genre"] == "touffe" for c, _p in melange]
+        rnd = random.Random(int(values.get("graine") or 0) * 131 + 3)
+        tv = max(0.0, min(0.9, _f(values, "taille_v", 0.0) / 100.0))
+        sujets = []
+        for x, y, _z, _u, _v, tp, bord in positions(values, [d if t else 0.0 for d, t in zip(demi, touffe)], parts):
+            i = tp if tp is not None else S.choisir(parts, rnd)      # tirages dans l'ordre de planter()
+            d = demi[i] * (1.0 + tv * (2 * rnd.random() - 1))
+            if values.get("rotation", 1):
+                rnd.random()
+            rnd.random()
+            sujets.append((x, y, min(d, bord) if bord is not None and touffe[i] else d, i))
+        r = gdl_plan.plan_vegetation(values, sujets)
+    _PLAN[cle] = r
+    return r
+
+
 def spec(cle="chene"):
     if cle not in V.ESPECES:
         return None
@@ -335,6 +376,7 @@ def spec(cle="chene"):
         "id": ID, "name": genre, "dialog_title": "Options : végétation (%s)" % genre.lower(),
         "general": [], "tabs": _tabs(cle), "constrain": _contraindre, "build": apercu,
         "creer": creer, "modulation": cibles, "modulation_bornes": bornes, "version": VERSION,
+        "habillage": lambda s: gdl_plan.habillage_vegetation(plan),
         "texte_utilisateur": lambda values: {"Essence": _noms(values)},
         "meta": {"source": "Généré par Curiosity (arbres : méthode de Weber et Penn, 1995)",
                  "licence": "Curiosity"},

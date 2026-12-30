@@ -49,12 +49,12 @@ def vue(cote=340):
 gdl_apercu.creer = vue
 
 
-def ouvrir(s, vals=None, k=100.0, unite="cm", type_=None):
+def ouvrir(s, vals=None, k=100.0, unite="cm", type_=None, apercu=None):
     """Fenêtre d'une fiche, comme gdl_core.ask_options. Les erreurs avalées y sont imprimées : relevées plus bas."""
     vals = dict(core.defaults_of(s["tabs"], s["general"]), **(vals or {}))
     sortie = io.StringIO()
     with contextlib.redirect_stdout(sortie):
-        d = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], vals, k, unite, s["constrain"], lambda v: [], type_, H.pour(s))
+        d = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], vals, k, unite, s["constrain"], apercu or (lambda v: []), type_, H.pour(s))
     d.messages = sortie
     return d
 
@@ -199,6 +199,146 @@ for k, u in ((1.0, "m"), (100.0, "cm"), (1000.0, "mm"), (39.3700787, "in"), (3.2
     for n, x in (("ep_paillasse", 0.183), ("giron", 0.28), ("nez", 0.012), ("h_marche", 2.8 / 17)):
         controle(abs(v[n] - x) <= 6e-4 if u in ("m", "cm", "mm") else abs(v[n] - x) < 1.3e-3, "dessin en %s : %s = %s, lu %s" % (u, n, x, v[n]))
 
+# ---- plans des dispositions : les vraies fonctions de pose, avec des blocs réduits à leur boîte
+import math
+import gdl_plan as GP
+import gdl_disposer as GD
+import gdl_dispositions as GM
+import gdl_vegetation as GV
+
+
+class Pt(object):
+    def __init__(self, x=0.0, y=0.0, z=0.0):
+        self.X, self.Y, self.Z = (x.X, x.Y, x.Z) if isinstance(x, Pt) else (float(x), float(y), float(z))
+
+    def __add__(self, o):
+        return Pt(self.X + o.X, self.Y + o.Y, self.Z + o.Z)
+
+    def __sub__(self, o):
+        return self + o * -1.0
+
+    def __mul__(self, k):
+        return Pt(self.X * k, self.Y * k, self.Z * k)
+
+    def __neg__(self):
+        return self * -1.0
+
+    @property
+    def Length(self):
+        return math.sqrt(self.X ** 2 + self.Y ** 2 + self.Z ** 2)
+
+    def Unitize(self):
+        l = self.Length
+        self.X, self.Y, self.Z = self.X / l, self.Y / l, self.Z / l
+
+
+class Boite(object):
+    IsValid = True
+
+    def __init__(self, a, b, z):
+        self.Diagonal, self.Center, self.Min, self.Max = Pt(a, b, z), Pt(), Pt(), Pt(a, b, z)
+
+
+class Geo(object):
+    Point3d = Vector3d = Pt
+    Pt.Origin, Pt.ZAxis = Pt(), Pt(0, 0, 1)
+
+    def __getattr__(self, n):
+        return getattr(vrai_rg, n)
+
+
+vrai_rg = GM.rg
+GM.rg = Geo()
+GM._Pose.definition = lambda self, src, taille, param: Boite(*(GM._taille_mobilier(GM.R.nature(src)[1], taille) if "gen:" in src else (0.5, 0.5, 0.5)))
+GD._definition = lambda doc, src, dims, var=0: Boite(dims.get("A") or 2.4, dims.get("B") or 1.9, dims.get("ZZYZX") or 0.8)
+for m in (GM, GD):
+    m.R.boite = lambda d, k: d
+    m.R.reference = m.R.pose = lambda *a: None
+    m.R.definition = lambda *a: Boite(0.6, 0.6, 0.8)
+    m.core.xf_mul = lambda *a: None
+
+SALLE = [[0, 0, 0], [9, 0, 0], [9, 4, 0], [6, 4, 0], [6, 7, 0], [0, 7, 0]]
+MUR = [[0, 0, 0], [5, 0, 0], [5, 0, 2.6], [0, 0, 2.6]]
+n_plans, plans = 0, {}
+
+
+def cotes_justes(d, nom, plan, vals):
+    """Chaque cote mesure bien son réglage, et porte la lettre de son champ."""
+    for c, lettre, a, b in plan["cotes"]:
+        l = math.hypot(a[0] - b[0], a[1] - b[1])
+        v = 1.0 if c == "axe" else float(vals[c])
+        controle(d.habits["lettres"].get(c) == lettre, "%s : %s, lettres différentes" % (nom, c))
+        controle(c in ("axe", "entraxe", "largeur_place") or c in GP._LONG or abs(l - v) < 2e-3, "%s : cote %s = %.3f, réglage %.3f" % (nom, c, l, v))
+
+
+for t, _lab in GD.VARIANTES:
+    for contour, trous in ((MUR if t == "cadres" else SALLE, []), (SALLE, [[[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0]]])):
+        s = GD.spec(t)
+        d = ouvrir(s, {"emprise": contour, "trous": trous}, apercu=s["build"])
+        plan = GD._dernier["plan"]
+        if t not in plans:
+            plans[t] = ouvrir(s, {"emprise": contour, "trous": trous}, apercu=s["build"])
+        n_plans += 1
+        nom = "disposition %s" % t
+        controle(plan and plan["elements"], "%s : plan vide (%s)" % (nom, GD._dernier["msg"]))
+        controle(d.schema.Visible and len([x for x in d.schema.dessin if x[0] == "f"]) >= len(plan["elements"]), "%s : schéma absent" % nom)
+        controle(len(plan["elements"]) == GD._dernier["n"], "%s : %d au plan, %d posés" % (nom, len(plan["elements"]), GD._dernier["n"]))
+        controle(set(c[0] for c in plan["cotes"]) >= set(["marge"]), "%s : marge sans cote" % nom)
+        cotes_justes(d, nom, plan, d.values)
+        for c in plan["cotes"]:
+            controle(c[0] not in d.sans, "%s : cote de %s, dont le champ est replié" % (nom, c[0]))
+        avant = [q for q, _i in plan["elements"]]
+        regler(d, "graine", 7)
+        if s["tabs"][0][1] and d.values["mode"] == "semis" and d.values["repartition"] == "aleatoire":
+            controle([q for q, _i in GD._dernier["plan"]["elements"]] != avant, "%s : le plan ne suit pas le tirage" % nom)
+        regler(d, "marge", 4000.0)
+        controle(not GD._dernier["n"] and phrase(d, "marge"), "%s : rien ne tient, et la marge ne le dit pas" % nom)
+        controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+s = GD.spec("tables")
+d = ouvrir(s, {"emprise": SALLE, "trous": []}, apercu=s["build"])
+for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )), ("serre", ("strategie", ))):
+    regler(d, "mode", mode)
+    controle(all(d.rangs[n].Visible for n in noms), "mode %s : réglages repliés" % mode)
+    controle([n for n in ("retrait", "distance", "strategie") if d.rangs[n].Visible] == [noms[0]], "mode %s : réglages d'un autre mode" % mode)
+
+for t in GM.ORDRE:
+    s = GM.spec(t)
+    d = ouvrir(s, apercu=s["build"])
+    plans[t] = d
+    n_plans += 1
+    plan = GM._dernier["plan"]
+    controle(plan and plan["elements"] and d.schema.Visible, "%s : pas de plan" % t)
+    if plan:
+        cotes_justes(d, t, plan, d.values)
+        manque = set(c for c in GP.COTES[t] if float(d.values.get(c) or 0) > 1e-6) - set(c[0] for c in plan["cotes"])
+        controle(not manque, "%s : réglages sans cote : %s" % (t, sorted(manque)))
+    controle("habillage" not in d.messages.getvalue() and "aperçu" not in d.messages.getvalue(), "%s : %s" % (t, d.messages.getvalue()[:300]))
+
+LIGNE = {"type": "ligne", "ferme": False, "pts": [[0, 0, 0], [20, 3, 0], [40, 0, 0]]}
+JARDIN = {"type": "ligne", "ferme": True, "pts": [[0, 0, 0], [40, 0, 0], [40, 25, 0], [12, 30, 0], [0, 20, 0]]}
+import time
+for nom, cle, sup, reg in (("alignement", "chene", LIGNE, {}), ("massif", "bouleau", JARDIN, {"marge": 2.0, "espece_b": "pin_parasol"}),
+                           ("tour du jardin", "chene", JARDIN, {"ferme": "alignement"})):
+    s = GV.spec(cle) or GV.spec("chene")
+    v = dict(reg, supports=[sup])
+    if v.get("espece_b") not in GV.V.ESPECES:
+        v["espece_b"] = [c for c in GV.V.ESPECES if c != s["tabs"][0][1][0].default][0] if "espece_b" in v else ""
+    d = ouvrir(s, v)
+    dans(d, d._ouvrir, 1)
+    n_plans += 1
+    plans[nom] = d
+    plan = GV.plan(d.values)
+    controle(plan and len(plan["elements"]) > 1 and d.schema.Visible, "végétation, %s : pas de plan" % nom)
+    controle(len(plan["elements"]) == len(GV.positions(d.values, [0.0] * 3, [p for _c, p in GV._melange_de(d.values)])), "végétation, %s : nombre de sujets" % nom)
+    cotes_justes(d, nom, plan, d.values)
+    controle(d.rangs["entraxe"].Visible == (nom != "massif") and d.rangs["densite"].Visible == (nom == "massif"), "végétation, %s : réglages montrés" % nom)
+    controle("habillage" not in d.messages.getvalue(), "végétation, %s : %s" % (nom, d.messages.getvalue()[:300]))
+gros = dict(plans["massif"].values, densite=200.0, distance=0.1)
+t0 = time.time()
+GV.plan(gros)
+controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
+controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -220,10 +360,12 @@ if "--page" in sys.argv:
         "autres": [(etat(E["PIEDS:fuseau"]), "Pieds"), (etat(E["MOULURE:corniche_doucine"], type_="Moulure"), "Moulure, objet posé"), (etat(E["VEGETATION:chene"]), "Végétation"),
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
+    P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
+    P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))
-print("Fenêtres : %d ouvertes, %d images cliquées, %d faute(s)." % (n_fen, n_clics, len(fautes)))
+print("Fenêtres : %d ouvertes, %d images cliquées, %d plans, %d faute(s)." % (n_fen, n_clics, n_plans, len(fautes)))
 for f in fautes[:30]:
     print("  " + f)
 sys.exit(1 if fautes else 0)

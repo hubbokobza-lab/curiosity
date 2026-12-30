@@ -147,6 +147,13 @@ _PAR_TITRE = [
     ("pose", "trace"), ("trace", "trace"), ("reglement", "regle"), ("avance", "reglages")]
 
 
+def centre_cote(p):
+    """Centre de la lettre d'une cote ("c", nom, lettre, x1, y1, x2, y2, décalage)."""
+    x1, y1, x2, y2, dec = p[3:]
+    vert = abs(x1 - x2) < 0.5
+    return (x1 + x2) / 2.0 + (dec if vert or abs(y1 - y2) > 0.5 else 0.0), (y1 + y2) / 2.0 + (0.0 if vert else dec)
+
+
 def icone_de(titre):
     t = cat.sans_accents(titre)
     for mot, ic in _PAR_TITRE:
@@ -179,7 +186,7 @@ def images_de_type(spec):
 def pour(spec):
     """Habillage d'une fiche. Ne lève jamais : une fenêtre sans habillage vaut mieux que pas de fenêtre."""
     h = {"onglets": None, "courts": {}, "lettres": {}, "schemas": {}, "parties": {}, "images": None, "images_dans": {},
-         "sans_effet": None, "controle": None, "regle": None, "caches": (), "vides": {}}
+         "sans_effet": None, "controle": None, "regle": None, "caches": (), "vides": {}, "haut": None, "apres": False}
     try:
         f = spec.get("habillage")
         if f is not None:

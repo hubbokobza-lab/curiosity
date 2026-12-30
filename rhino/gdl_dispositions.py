@@ -33,6 +33,7 @@ from gdl_core import P
 import gdl_lib
 import gdl_scene
 import gdl_repartition as R
+import gdl_plan
 import gdl_matieres
 import gdl_mobilier_pieces
 
@@ -332,7 +333,7 @@ class _Pose(object):
         self.loi = R.loi(lois(values))
         self.ajuster = bool(values.get("ajuster", 0))
         self.repete = roles
-        self.out = []
+        self.out, self.plan = [], []     # plan : (rôle, x, y, largeur, profondeur, rotation) de chaque pièce
 
     def source(self, role, i=0, j=0):
         src = self.values.get(role) or ""
@@ -391,9 +392,10 @@ class _Pose(object):
             ajuster = (tl.get("A"), tl.get("B"), tl.get("ZZYZX"))
         base = R.pose(d, self.k, rg.Point3d.Origin, rg.Vector3d(0, -1, 0), ajuster)  # centré, au sol
         bb = R.boite(d, self.k)
-        prof = haut = 0.0
+        larg = prof = haut = 0.0
         if bb.IsValid:
             g = bb.Diagonal
+            larg = (ajuster[0] if ajuster and ajuster[0] else g.X)
             prof = (ajuster[1] if ajuster and ajuster[1] else g.Y)
             haut = (ajuster[2] if ajuster and ajuster[2] else g.Z)
         a = rg.Vector3d(avant.X, avant.Y, 0.0)
@@ -408,6 +410,7 @@ class _Pose(object):
                          rg.Transform.Rotation(ang, rg.Vector3d.ZAxis, rg.Point3d.Origin),
                          R.transformation(vals), base)
         self.out.append(R.reference(d, xf, self.k))
+        self.plan.append((role, q.X, q.Y, larg, prof, math.degrees(ang)))
         return q.Z + haut
 
 
@@ -668,7 +671,11 @@ def _bureaux(pz, v, t):
                                      "nModul": 2, "moduleHeight2": hc / 2}, i=i, j=r, s=s, t=tt)
 
 
+_dernier = {"plan": None}    # ce que build vient de poser, pour le plan de la fenêtre d'options
+
+
 def build(t, values):
+    _dernier["plan"] = None
     doc = sc.doc
     pz = _Pose(doc, values, TYPES[t]["roles"])
     if t == "table_rect":
@@ -683,6 +690,7 @@ def build(t, values):
         _lit(pz, values)
     else:
         _bureaux(pz, values, t)
+    _dernier["plan"] = gdl_plan.plan_mobilier(t, values, pz.plan)
     return pz.out
 
 
@@ -729,6 +737,7 @@ def spec(t):
         "build": lambda values: build(t, values), "creer": creer, "roles": roles,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, roles),
         "texte_utilisateur": lambda values: {"Loi": json.dumps(lois(values))} if lois(values) else {},
+        "habillage": lambda s: gdl_plan.habillage_mobilier(t, s, info["repete"], _dernier),
         "meta": {"source": "Disposition Curiosity, éléments remplaçables"},
     }
 
