@@ -34,7 +34,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp18"
+VERSION = "mobp19"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -57,6 +57,13 @@ def _finesse(reglages):
 # ----------------------------------------------------------------------------
 # Outils
 # ----------------------------------------------------------------------------
+def _au_milieu(p, anneau):
+    """Ce pôle est-il dans le plan de ses quatre points ? (sinon il bombe la face : on le garde)"""
+    a, b, c, d = anneau
+    n = rg.Vector3d.CrossProduct(c - a, d - b)
+    return n.Unitize() and max(abs((q - a) * n) for q in (b, p)) < 1e-5
+
+
 def grille_fermee(anneaux, bas=None, haut=None):
     """Maillage fermé d'une pile d'anneaux de même nombre de points ; bas et haut : points des
     deux pôles. Sans pôles, le dernier anneau se raccorde au premier (corps creux)."""
@@ -71,7 +78,10 @@ def grille_fermee(anneaux, bas=None, haut=None):
         for j in range(n):
             j2 = (j + 1) % n
             m.Faces.AddFace(i * n + j, i * n + j2, i2 * n + j2, i2 * n + j)
-    if bas is not None:
+    if bas is not None and n == 4 and _au_milieu(bas, anneaux[0]) and _au_milieu(haut, anneaux[-1]):
+        m.Faces.AddFace(3, 2, 1, 0)          # quatre coins : une seule face, sans point au milieu
+        m.Faces.AddFace(4 * k - 4, 4 * k - 3, 4 * k - 2, 4 * k - 1)
+    elif bas is not None:
         b, h = m.Vertices.Add(bas), m.Vertices.Add(haut)
         for j in range(n):
             j2 = (j + 1) % n

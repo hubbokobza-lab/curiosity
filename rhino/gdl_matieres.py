@@ -12,6 +12,7 @@ from __future__ import division, print_function, absolute_import
 import io
 import os
 import Rhino.Geometry as rg
+import gdl_quads
 
 CHROME = (196, 200, 204)
 CUIR_NOIR = (34, 34, 36)
@@ -194,9 +195,11 @@ def plaquer(m, sens):
 
 
 def plaquer_tout(morceaux):
-    """[(maillage, rgb, kind)] prêt pour les images : coordonnées posées au besoin, puis mises à l'échelle."""
+    """[(maillage, rgb, kind)] prêt à poser : triangles réunis en quadrilatères, coordonnées d'image posées au besoin, puis
+    mises à l'échelle. Tout le mobilier passe ici."""
     out = []
     for m, rgb, kind in morceaux:
+        gdl_quads.reunir(m)
         image = TEXTURES.get(tuple(int(q) for q in rgb))
         if image is not None:
             _nom, cote, sens = image
