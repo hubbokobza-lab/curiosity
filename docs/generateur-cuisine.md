@@ -70,6 +70,27 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 
 Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_plan`, qui demande le maillage de Rhino, n'a pas encore tourné.
 
+## Hottes : dix formes proposées (0.5.3, pas encore dans l'outil)
+
+`rhino/cuisine_hottes.py` (Python pur) dessine dix hottes, en attente du choix de l'éditeur : **aucune n'est encore proposée par la fenêtre d'options**, la cuisine pose toujours la hotte d'avant.
+
+| Clé | Nom | Où | Cotes de départ |
+|---|---|---|---|
+| `voile` | Voile d'enduit | mur | 130 × 52 cm, jusqu'au plafond |
+| `demi_colonne` | Demi-colonne cannelée | mur | 96 × 50 cm, jusqu'au plafond |
+| `coffre` | Coffre plein, matière des façades | mur | tout le linéaire × 40 cm, jusqu'au plafond |
+| `feuille` | Feuille pliée | mur | 90 × 54 cm, jusqu'au plafond |
+| `tablette` | Tablette aspirante, matière du plan | mur | tout le linéaire × 40 cm, 11 cm d'épaisseur |
+| `coupole` | Coupole | îlot | Ø 96 cm, 41 cm de haut, conduit de 12 cm |
+| `disque` | Galet, sur trois câbles | îlot | Ø 110 cm, 12 cm d'épaisseur |
+| `barre` | Barre | îlot | 200 × 24 cm, 14 cm d'épaisseur |
+| `plafond` | Ciel, caisson au plafond | îlot | 220 × 105 cm, 20 cm d'épaisseur |
+| `plan` | Dans le plan de travail | îlot ou mur | fente de 11 × 45 cm |
+
+- **Distance entre la plaque et la hotte** : 65 cm (`DISTANCE`), à régler. Ce n'est pas une règle : c'est l'usage des notices de fabricants (65 cm au-dessus du gaz, 55 à 70 cm au-dessus de l'induction). La notice de l'appareil choisi fait foi. Le texte de la norme de sécurité des hottes n'a pas été lu.
+- Ce sont des formes, pas des appareils : ni débit, ni moteur, ni évacuation ne sont calculés. Le galet et la barre n'ont pas de conduit, donc air filtré et rendu à la pièce.
+- Planche : `tools/planche_hottes.py` (rendus, Blender) puis `tools/planche_hottes_page.py` (mise en page). Essai : `tools/test_cuisine_hottes.py`.
+
 ## Comment ça marche
 
 1. On trace une polyligne au pied des murs (la pièce est à **droite** du sens de tracé), on la
