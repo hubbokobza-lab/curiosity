@@ -64,7 +64,12 @@ def attendu(r):
 
 
 def main():
-    lib = Library([os.path.join(ROOT, "hsf", d) for d in os.listdir(os.path.join(ROOT, "hsf")) if "FRA-SUI" in d])
+    hsf = os.path.join(ROOT, "hsf")
+    dossiers = [os.path.join(hsf, d) for d in (os.listdir(hsf) if os.path.isdir(hsf) else []) if "FRA-SUI" in d]
+    if not dossiers:
+        print("essai_fenetre : non passé, bibliothèque FRA-SUI introuvable dans hsf/.")
+        return None
+    lib = Library(dossiers)
     total = bons = 0
     for forme, _l in M.FORMES:
         for n in (1, 2, 3):
@@ -82,7 +87,7 @@ def main():
                 scenes = []
                 for angle in (0.0, 30.0):
                     nom, d = M.vers_gdl(dict(r, angle=angle))
-                    s = Interpreter(lib).run_part(lib.find(nom), overrides=d)
+                    s = Interpreter(lib).run_part(lib.find(nom), overrides=d, resol=M.facettes(r))
                     if s.report["errors"] or s.report["macros"]:
                         defauts.append("erreurs %s %s" % (s.report["errors"][:1], dict(s.report["macros"])))
                     scenes.append(s)
@@ -101,8 +106,8 @@ def main():
                 tr = ouvertures(scenes[0], r["mur"], r["retrait"])
                 la = max([max(q[0] for q in c) - min(q[0] for q in c) for c, _a, _b in tr] or [0])
                 ha = max([max(q[1] for q in c) for c, _a, _b in tr] or [0])
-                if not (r["l"] - 1e-3 <= la <= r["l"] + 0.2 and r["h"] - 1e-3 <= ha <= r["h"] + 0.1):
-                    defauts.append("trou %.2f x %.2f" % (la, ha))
+                if not (r["l"] - 1e-3 <= la <= r["l"] + 0.2 and r["h"] - M.CORDE - 1e-4 <= ha <= r["h"] + 0.1):
+                    defauts.append("trou %.4f x %.4f" % (la, ha))
                 bons += not defauts
                 if defauts:
                     print("NON %s %d %s men%d imp%d osc%d %s : %s" % (forme, n, o, men, imp, osc, pente, " ; ".join(defauts)))
@@ -111,4 +116,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if main() else 1)
+    fait = main()
+    sys.exit(2 if fait is None else 0 if fait else 1)      # 2 : rien n'a été vérifié

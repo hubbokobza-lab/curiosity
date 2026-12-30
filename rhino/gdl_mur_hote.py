@@ -25,6 +25,7 @@ import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import gdl_core as core
 import gdl_mur
+import gdl_mur_plan
 
 CLE = "Curiosity Mur"
 MAX_SOMMETS = 400
@@ -162,12 +163,12 @@ def _reboucher(mur, donnees, tol):
 # ----------------------------------------------------------------------------
 # Fenêtre dans un mur
 # ----------------------------------------------------------------------------
-def traversee(brep, xf, k, hauteur, tol):
+def traversee(brep, xf, k, hauteur, tol, x=0.0):
     """Mur traversé par une fenêtre posée avec xf : (distance à la face extérieure, distance à la face
-    intérieure) depuis l'origine du bloc, en mètres ; None si son cadre n'est pas dans la matière."""
-    p = rg.Point3d(0, -0.025 * k, hauteur * k / 2)
+    intérieure) depuis l'origine du bloc, en mètres ; None si son cadre n'est pas dans la matière. x (m) : à côté de l'axe."""
+    p = rg.Point3d(x * k, -0.025 * k, hauteur * k / 2)
     p.Transform(xf)
-    o = rg.Point3d(0, 0, hauteur * k / 2)
+    o = rg.Point3d(x * k, 0, hauteur * k / 2)
     o.Transform(xf)
     n = rg.Vector3d(0, 1, 0)
     n.Transform(xf)
@@ -219,8 +220,9 @@ def mettre_a_jour(doc, outil, dire=None):
     """Remet chaque trou en face de sa fenêtre. outil : module qui connaît les fenêtres,
         fenetres(doc)                       objets blocs posés
         hauteur(obj)                        hauteur de matière à traverser (m)
-        ajuster(doc, obj, epaisseur, retrait) -> objet, reconstruit si le mur n'a plus la même épaisseur
-        volumes(obj, k, pied)               trous dans le repère du bloc (Brep)
+        ajuster(doc, obj, epaisseur, retrait, pied) -> objet, reconstruit si le mur n'a plus la même épaisseur ; pied : celui du mur, sous le bloc (m)
+        demi_largeur(obj)                   de l'axe de la baie à ses tableaux (m)
+        volumes(obj, k, pied, debords)      trous dans le repère du bloc (Brep), allongés dans un mur courbe
     Renvoie {"refaits", "orphelines", "echecs", "retouches"}."""
     dire = dire or (lambda t: None)
     k, tol = core.unit_factor(doc), doc.ModelAbsoluteTolerance
@@ -280,7 +282,8 @@ def mettre_a_jour(doc, outil, dire=None):
         if hote is None:
             bilan["orphelines"].append(f.Id)
             continue
-        f = outil.ajuster(doc, f, r[0] + r[1], r[0])
+        pied = _brep(murs[hote]["origine"]).GetBoundingBox(True).Min.Z
+        f = outil.ajuster(doc, f, r[0] + r[1], r[0], (pied - xf.M23) / k)
         murs[hote]["f"].append(f)
 
     for mid, m in murs.items():
@@ -299,7 +302,10 @@ def mettre_a_jour(doc, outil, dire=None):
         bas = plein.GetBoundingBox(True).Min.Z
         for f in m["f"]:
             xf = f.InstanceXform
-            vols = outil.volumes(f, k, (bas - xf.M23) / k)
+            h, x = outil.hauteur(f), outil.demi_largeur(f)
+            axe = traversee(plein, xf, k, h, tol)
+            bords = [traversee(plein, xf, k, h, tol, s * x) for s in (-1, 1)]
+            vols = outil.volumes(f, k, (bas - xf.M23) / k, gdl_mur_plan.debords(axe, bords) if axe else (0.0, 0.0))
             for v in vols:
                 v.Transform(xf)
                 if v.SolidOrientation == rg.BrepSolidOrientation.Inward:

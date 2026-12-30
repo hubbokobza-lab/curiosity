@@ -216,10 +216,11 @@ def _champs(spec):
 def _choix(p):
     """[(valeur, libellé)] d'un réglage à choix, ou None. « Bloc du dessin… » (à désigner) n'en est pas un."""
     opts = p.options if p.kind == "choice" else getattr(p, "valeurs", None)
-    if p.kind == "widget" and p.name in ("forme", "ouverture") and opts is None:   # fenêtre dans un mur
+    if p.kind == "widget" and p.name in ("forme", "ouverture") and opts is None and not hasattr(p, "choix_script"):   # fenêtre dans un mur
         M = _mod("gdl_menuiserie_plan")
         opts = M.FORMES if p.name == "forme" else [o for n in (1, 2, 3) for o in M.ouvertures("rect", n)]
         opts = [o for i, o in enumerate(opts) if o[0] not in [x[0] for x in opts[:i]]]
+    opts = getattr(p, "choix_script", opts)
     if opts is None:
         return None
     return [(v, l) for v, l in opts if not (u"%s" % v).startswith("selection:")]
@@ -642,6 +643,20 @@ def _mur_et_point(d):
 
 
 def _poser_fenetre(d):
+    """Une courbe fermée posée sur un mur, ou (mur, point) pour une forme prête."""
+    G = _mod("gdl_fenetre_courbe")
+    with d.avec():
+        v = d.reponses.options(d.spec, dict(G.M.DEFAUTS, allege=G.ALLEGE), d.doc)
+        G.ancien.veiller()
+        try:
+            if isinstance(d.brut, (tuple, list)) and len(d.brut) == 2:
+                return G.poser_au_point(d.doc, v, _mur_et_point(d)[3], _point(d.brut[1], d.outil), v.get("allege", G.ALLEGE))
+            return G.poser_sur_courbe(d.doc, d.objet(("courbe",), OUTILS[d.outil]["entree"]), v)
+        except G.Refus as ex:
+            raise Erreur(u"Fenêtre impossible : %s" % ex)
+
+
+def _poser_fenetre_frasui(d):
     ME = _mod("gdl_menuiserie")
     pos = _mur_et_point(d)
     with d.avec():
@@ -740,6 +755,10 @@ def _spec_escalier(v):
 
 
 def _spec_fenetre(v):
+    return _mod("gdl_fenetre_courbe").spec()
+
+
+def _spec_fenetre_frasui(v):
     ME = _mod("gdl_menuiserie")
     if ME.bibliotheque() is None:
         raise Erreur(ME.message_absente())
@@ -770,8 +789,12 @@ OUTILS = {
                                                 u"variante « tremie » : un rectangle",
                      poser=_poser_escalier, spec=_spec_escalier, variantes=lambda: _mod("escalier_plan").FORMES,
                      extras=[DIRECTION]),
-    "fenetre": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
+    "fenetre": dict(module="gdl_fenetre_courbe", entree=u"une courbe fermée posée sur un mur, ou (mur en volume fermé, point sur sa face "
+                                                        u"extérieure) pour une forme prête",
                     poser=_poser_fenetre, spec=_spec_fenetre, variantes=lambda: [("", "")]),
+    # moteur des fenêtres posées avant la 0.5.3 : elles restent lisibles et modifiables
+    "fenetre-frasui": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
+                           poser=_poser_fenetre_frasui, spec=_spec_fenetre_frasui, variantes=lambda: [("", "")]),
     "vegetation": dict(module="gdl_vegetation", entree=u"un point, une courbe, une surface, un volume (avec face=n), ou une liste",
                        poser=_poser_vegetation,
                        extras=[("face", u"nombre", u"Sur un volume ou une polysurface : numéro de la seule face à planter "
@@ -992,7 +1015,9 @@ def _outil_de(obj):
     if ident == "GDL_Fauteuil2":
         return "fauteuil", "", _mod("fauteuil_2").SPEC, vals
     if ident == _mod("gdl_menuiserie").ID:
-        return "fenetre", "", _mod("gdl_menuiserie").spec(), _mod("gdl_menuiserie").reglages_poses(_doc(), obj)
+        return "fenetre-frasui", "", _mod("gdl_menuiserie").spec(), _mod("gdl_menuiserie").reglages_poses(_doc(), obj)
+    if ident == _mod("gdl_fenetre_courbe").ID:
+        return "fenetre", "", _mod("gdl_fenetre_courbe").spec(), _mod("gdl_fenetre_courbe").reglages_poses(_doc(), obj)
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
@@ -1059,6 +1084,15 @@ def modifier(objet, **reglages_):
             CU.changer(pieces[0])
             r = _cuisine_de_id(obj.Attributes.GetUserString(CU.T_CUISINE))
     elif nom == "fenetre":
+        G = _mod("gdl_fenetre_courbe")
+        with rep:
+            try:
+                avant = G.reglages_poses(doc, obj)
+                G.appliquer(doc, oid, avant, rep.options(s, avant, doc), avant["allege"])
+            except G.Refus as ex:
+                raise Erreur(u"Fenêtre impossible : %s" % ex)
+        r = oid
+    elif nom == "fenetre-frasui":
         ME = _mod("gdl_menuiserie")
         rep.autres = [(ME, "demander", lambda v: rep.options(s, v, doc))]
         with rep:

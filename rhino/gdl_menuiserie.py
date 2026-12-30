@@ -20,7 +20,9 @@ import gdl_core as core
 import gdl_garde
 import gdl_fenetre
 import gdl_lib
+import gdl_matieres
 import gdl_mur
+import gdl_mur_plan
 import gdl_mur_hote
 import gdl_scene
 import gdl_sync
@@ -83,6 +85,29 @@ def message_absente():
 # Géométrie
 # ----------------------------------------------------------------------------
 _CALCULS = {}
+CALQUE_VITRAGE = u"Curiosity vitrage"
+
+
+def teintes(reg):
+    """{couleur que gdl_scene donne à une pièce : couleur de la matière choisie}"""
+    t = dict((tuple(gdl_scene.material_rgb(n)), getattr(gdl_matieres, dict((q[0], q[2]) for q in M.MATIERES[c])[reg[c]]))
+             for n, c in M.ROLES.items())
+    t[tuple(gdl_scene.material_rgb(M.MAT_POIGNEE))] = gdl_matieres.METAL
+    return t
+
+
+def habiller(doc, attributs, rgb):
+    """Matériau de rendu de chaque pièce ; le vitrage a son calque, pour le masquer ou le régler d'un coup."""
+    gdl_matieres.habiller(doc, attributs, rgb)
+    if tuple(rgb) in [getattr(gdl_matieres, q[2]) for q in M.VITRAGES]:
+        i = doc.Layers.FindByFullPath(CALQUE_VITRAGE, -1)
+        if i < 0:
+            c = rdo.Layer()
+            c.Name = CALQUE_VITRAGE
+            i = doc.Layers.Add(c)
+        if i >= 0:
+            attributs.LayerIndex = i
+    return attributs
 
 
 def calcul(reg):
@@ -93,14 +118,14 @@ def calcul(reg):
         if lib is None:
             raise IOError("bibliothèque FRA-SUI introuvable")
         nom, params = M.vers_gdl(reg)
-        scene = Interpreter(lib).run_part(lib.find(nom), overrides=params)
+        scene = Interpreter(lib).run_part(lib.find(nom), overrides=params, resol=M.facettes(reg))
         geos, rates = gdl_scene.scene_to_geometry(scene)
         xf = gdl_mur.vers_z_haut()
         if M.miroir(reg):
             xf = rg.Transform.Mirror(rg.Plane.WorldYZ) * xf
+        t = teintes(reg)
+        geos = [(g[0], t.get(tuple(g[1]), g[1])) + tuple(g[2:]) for g in geos if g[0] is not None]
         for g in geos:
-            if g[0] is None:
-                continue
             g[0].Transform(xf)
             if isinstance(g[0], rg.Brep) and g[0].SolidOrientation == rg.BrepSolidOrientation.Inward:
                 g[0].Flip()
@@ -113,14 +138,15 @@ def calcul(reg):
     return _CALCULS[cle]
 
 
-_GENRES = {"contour": (70, 70, 70), "vantail": (140, 140, 140), "ouvrant": (60, 160, 255), "poignee": (60, 160, 255),
+_GENRES = {"contour": (70, 70, 70), "vantail": (140, 140, 140), "ouvrant": (60, 160, 255), "poignee": (60, 160, 255), "paumelle": (60, 160, 255),
            "sol": (200, 120, 60)}
 
 
 def apercu(vals):
-    """Élévation vue de l'intérieur, dans le plan XZ (immédiate : la bibliothèque n'est pas interrogée)."""
-    return [(rg.PolylineCurve([rg.Point3d(x, 0, y) for x, y in pts]), _GENRES[g], "courbe")
-            for pts, g in M.dessin(M.normaliser(vals), vals.get("allege"))]
+    """Élévation vue de l'intérieur, dans le plan XZ (immédiate : la bibliothèque n'est pas interrogée). Un segment par côté :
+    l'aperçu coupe une courbe en seize morceaux égaux, sans s'arrêter aux sommets, et rognait les angles d'une polyligne."""
+    return [(rg.LineCurve(rg.Point3d(a[0], 0, a[1]), rg.Point3d(b[0], 0, b[1])), _GENRES[g], "courbe")
+            for pts, g in M.dessin(M.normaliser(vals), vals.get("allege")) for a, b in zip(pts, pts[1:])]
 
 
 # ----------------------------------------------------------------------------
@@ -181,6 +207,51 @@ class Vignettes(ef.Drawable):
             g.DrawText(police, gdl_fenetre.ACCENT if choisi else gdl_fenetre.TRAIT, x0 + 2, c + 5, lab)
 
 
+class Pastilles(ef.Drawable):
+    """Une matière par pastille, avec son nom ; un clic choisit. Un verre laisse voir un trait derrière lui."""
+    LARGE, HAUT, ECART, NOM, PAR_LIGNE = 100, 34, 8, 20, 4
+
+    def configurer(self, dlg, v, choix=()):
+        self.choix, self.courant, self.signaler = list(choix), v, None
+        lignes = (len(self.choix) + self.PAR_LIGNE - 1) // self.PAR_LIGNE
+        self.Size = ed.Size(self.PAR_LIGNE * (self.LARGE + self.ECART), lignes * (self.HAUT + self.NOM))
+        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
+        self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
+        return self
+
+    def valeur(self):
+        return self.courant
+
+    def definir(self, v):
+        if v != self.courant:
+            self.courant = v
+            self.Invalidate()
+
+    def _clic(self, sender, e):
+        c = int(e.Location.X // (self.LARGE + self.ECART))
+        i = int(e.Location.Y // (self.HAUT + self.NOM)) * self.PAR_LIGNE + c
+        if 0 <= c < self.PAR_LIGNE and 0 <= i < len(self.choix) and self.choix[i][0] != self.courant:
+            self.courant = self.choix[i][0]
+            self.Invalidate()
+            if self.signaler is not None:
+                self.signaler(None, None)
+
+    def _paint(self, sender, e):
+        g = e.Graphics
+        g.AntiAlias = True
+        police = ed.Fonts.Sans(8)
+        for i, (code, lab, nom) in enumerate(self.choix):
+            x, y = i % self.PAR_LIGNE * (self.LARGE + self.ECART), i // self.PAR_LIGNE * (self.HAUT + self.NOM)
+            l, h, choisi = self.LARGE, self.HAUT, code == self.courant
+            rgb = getattr(gdl_matieres, nom)
+            opaque = gdl_matieres.MATERIAUX[rgb][3]
+            if opaque < 1.0:
+                g.DrawLine(ed.Pen(gdl_fenetre.TRAIT, 3.0), x + 4, y + h - 4, x + l - 4, y + 4)
+            g.FillRectangle(ed.Color.FromArgb(rgb[0], rgb[1], rgb[2], 255 if opaque == 1.0 else 150 + int(100 * opaque)), x, y, l, h)
+            g.DrawRectangle(ed.Pen(gdl_fenetre.ACCENT if choisi else ed.Color.FromArgb(205, 205, 205), 2.5 if choisi else 1.0), x + 1, y + 1, l - 2, h - 2)
+            g.DrawText(police, gdl_fenetre.ACCENT if choisi else gdl_fenetre.TRAIT, x + 1, y + h + 2, lab)
+
+
 class Ouverture(ef.DropDown):
     """Sens d'ouverture : la liste dépend de la forme et du nombre de vantaux."""
 
@@ -220,6 +291,12 @@ def _widget(nom, libelle, classe, pleine_ligne=False):
     return p
 
 
+def _matiere(nom, libelle):
+    p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: Pastilles().configurer(dlg, v, M.MATIERES[nom]))
+    p.pleine_ligne = True
+    return p
+
+
 def _champs():
     D, P = M.DEFAUTS, core.P
     general = [_widget("forme", u"Forme", Vignettes, True)]
@@ -242,7 +319,8 @@ def _champs():
         P("appui", u"Appui extérieur", "bool", D["appui"]),
         P("angle", u"Vantaux dessinés ouverts (degrés)", "real", D["angle"], 0.0, 170.0),
     ]
-    return general, [(u"Dimensions et ouverture", champs), (u"Avancé", avance)]
+    matieres = [_matiere("mat_vitrage", u"Vitrage"), _matiere("mat_cadre", u"Cadre (dormant et ouvrants)"), _matiere("mat_appui", u"Appui extérieur")]
+    return general, [(u"Dimensions et ouverture", champs), (u"Matières", matieres), (u"Avancé", avance)]
 
 
 def _contraindre(vals, changed=""):
@@ -256,7 +334,7 @@ def spec(_nom=""):
     lib = bibliotheque()
     meta = gdl_lib.meta_of(lib.find(M.OBJETS["rect"])) if lib is not None else {}
     return {"id": ID, "name": u"Fenêtre", "dialog_title": u"Fenêtre", "general": general, "tabs": tabs,
-            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "version": gdl_lib.version_moteur(),
+            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "habiller": habiller, "version": gdl_lib.version_moteur() + M.VERSION,
             "meta": meta, "creer": lambda _s: commande()}
 
 
@@ -310,9 +388,14 @@ def hauteur(obj):
     return min(r["h"], r["petit"]) if r["forme"] != "rect" else r["h"]
 
 
-def volumes(obj, k, pied):
-    txt = obj.Attributes.GetUserString(TROUS)
-    return gdl_mur.volumes_trous(json.loads(txt) if txt else calcul(reglages(obj))[1], k, pied)
+def volumes(obj, k, pied, debords=(0.0, 0.0)):
+    txt, r = obj.Attributes.GetUserString(TROUS), reglages(obj)
+    trous = json.loads(txt) if txt else calcul(r)[1]
+    return gdl_mur.volumes_trous(gdl_mur_plan.prolonger(trous, r["mur"], r["retrait"], *debords), k, pied)
+
+
+def demi_largeur(obj):
+    return reglages(obj)["l"] / 2
 
 
 def _attributs(attr, s, reg):
@@ -344,7 +427,7 @@ def remplacer(doc, obj, reg):
     return doc.Objects.FindId(oid)
 
 
-def ajuster(doc, obj, epaisseur, retrait):
+def ajuster(doc, obj, epaisseur, retrait, _pied=None):
     """La fenêtre a changé de mur, ou a été enfoncée dans le sien : épaisseur et retrait relus."""
     reg = reglages(obj)
     if abs(reg["mur"] - epaisseur) < 1e-3 and abs(reg["retrait"] - retrait) < 1e-3:
@@ -362,14 +445,20 @@ _DEDANS = [False]
 
 
 def actualiser(doc, titre=u"Trous des fenêtres"):
-    """Remet les trous en face des fenêtres, en un seul pas d'annulation."""
+    """Remet d'accord les courbes, les fenêtres et les trous, en un seul pas d'annulation. Rend le bilan de gdl_mur_hote, plus
+    « courbes » (bilan de gdl_fenetre_courbe.suivre) et « pas » (numéro du pas, 0 si un autre était ouvert)."""
+    import gdl_fenetre_courbe
     if _DEDANS[0]:
         return None
     _DEDANS[0], avant = True, sc.doc
     rec = doc.BeginUndoRecord(titre)
     try:
         sc.doc = doc
-        return gdl_mur_hote.mettre_a_jour(doc, _MOI, Rhino.RhinoApp.WriteLine)
+        courbes = gdl_fenetre_courbe.suivre(doc)
+        bilan = gdl_mur_hote.mettre_a_jour(doc, _MOI, Rhino.RhinoApp.WriteLine)
+        if gdl_fenetre_courbe.a_suivre(doc):         # un mur déplacé a emmené ses fenêtres : leurs courbes aussi
+            gdl_fenetre_courbe.suivre(doc)
+        return dict(bilan, courbes=courbes, pas=rec)
     finally:
         _DEDANS[0] = False
         sc.doc = avant
@@ -378,24 +467,71 @@ def actualiser(doc, titre=u"Trous des fenêtres"):
         doc.Views.Redraw()
 
 
-class _Moi(object):
-    """gdl_mur_hote appelle ces fonctions (IronPython ne garde pas le module sous la main partout)."""
-    fenetres = staticmethod(fenetres)
+def _moteur(obj):
+    """Le module qui sait refaire cette fenêtre : celui-ci (fenêtres d'avant la 0.5.3) ou gdl_fenetre_courbe (d'après une courbe)."""
+    if est_fenetre(obj):
+        return _ICI
+    import gdl_fenetre_courbe
+    return gdl_fenetre_courbe
+
+
+class _Ici(object):
     hauteur = staticmethod(hauteur)
+    demi_largeur = staticmethod(demi_largeur)
     ajuster = staticmethod(ajuster)
     volumes = staticmethod(volumes)
+
+
+_ICI = _Ici()
+
+
+def une_fenetre(obj):
+    """Vrai pour une fenêtre de l'un ou l'autre moteur : un mur peut porter les deux."""
+    if est_fenetre(obj):
+        return True
+    import gdl_fenetre_courbe
+    return gdl_fenetre_courbe.est_fenetre(obj)
+
+
+class _Moi(object):
+    """gdl_mur_hote appelle ces fonctions (IronPython ne garde pas le module sous la main partout)."""
+
+    def fenetres(self, doc):
+        st = rdo.ObjectEnumeratorSettings()
+        st.ObjectTypeFilter = rdo.ObjectType.InstanceReference
+        st.HiddenObjects = st.LockedObjects = True    # masquée ou verrouillée, une fenêtre garde son trou
+        return [o for o in doc.Objects.GetObjectList(st) if une_fenetre(o)]
+
+    def hauteur(self, obj):
+        return _moteur(obj).hauteur(obj)
+
+    def demi_largeur(self, obj):
+        return _moteur(obj).demi_largeur(obj)
+
+    def ajuster(self, doc, obj, epaisseur, retrait, pied=None):
+        return _moteur(obj).ajuster(doc, obj, epaisseur, retrait, pied)
+
+    def volumes(self, obj, k, pied, debords=(0.0, 0.0)):
+        return _moteur(obj).volumes(obj, k, pied, debords)
 
 
 _MOI = _Moi()
 
 
 class Veille(object):
-    """Note les fenêtres et les murs percés qui changent ; le mur est refait à la fin de la commande.
-    Rien n'est fait pendant une annulation : Rhino remet lui-même le mur et la fenêtre."""
+    """Note les fenêtres, les murs percés et les courbes de fenêtre qui changent ; tout est remis d'accord à la fin de la commande.
 
-    def __init__(self):
-        self.a_faire = None
+    Annulation. Ce rattrapage est un second pas, posé sur celui de l'utilisateur (sa cause). Ctrl+Z défait le second : la veille défait
+    aussitôt le premier, et Ctrl+Y les refait de même. L'historique de Rhino reste complet. (Travailler sans enregistrement laisserait deux
+    objets superposés après une annulation : vu le 30/12/2026.) Rhino renumérote un pas annulé ou refait : self.noms garde le premier numéro.
+    Pendant une annulation rien n'est noté : Rhino remet lui-même le mur, la fenêtre et la courbe."""
+    TYPES = (rdo.ObjectType.InstanceReference, rdo.ObjectType.Brep, rdo.ObjectType.Extrusion, rdo.ObjectType.Curve)
+
+    def __init__(self, avant=None):
+        self.a_faire = self.cause = self.debut = self.fini = self.purge = None
         self.annulation = False    # Ctrl+Z ou Ctrl+Y en cours (RhinoDoc.UndoActive reste vrai hors annulation)
+        self.paires = dict(getattr(avant, "paires", {}))     # {(document, notre pas): pas de l'utilisateur}
+        self.noms = dict(getattr(avant, "noms", {}))         # {(document, numéro): premier numéro}
         self.relais = []
         d = Rhino.RhinoDoc
         self._brancher(d, "AddRhinoObject", lambda s, e: self.noter(e.TheObject))
@@ -443,27 +579,89 @@ class Veille(object):
         self.relais = []
 
     def annuler(self, e):
-        if e.IsBeginUndo or e.IsBeginRedo:
+        n = int(e.UndoSerialNumber)
+        if e.IsBeginRecording:
+            self.debut = n
+        elif e.IsPurgeRecord:
+            self.purge = n
+        elif e.IsBeginUndo or e.IsBeginRedo:
             self.annulation = True
         elif e.IsEndUndo or e.IsEndRedo:
             self.annulation = False
+            doc = self._document()
+            if doc is not None:          # le pas n devient le pas self.debut, à refaire ou à annuler de nouveau
+                nom = self.noms.pop((doc, n), n)
+                self.noms[doc, self.debut] = nom
+                self.fini = (bool(e.IsEndUndo), doc, nom)
+
+    def _document(self):
+        """Numéro du document où l'annulation a lieu (l'événement ne le dit pas), parmi ceux où un de nos pas est posé."""
+        for n in set(d for d, _p in self.paires):
+            doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
+            if doc is not None and int(doc.CurrentUndoRecordSerialNumber) == self.debut:
+                return n
+        return None
+
+    def _suite(self):
+        """(annuler ?, document, pas) à enchaîner sur ce que l'utilisateur vient d'annuler ou de refaire, ou None."""
+        annule, doc, nom = self.fini
+        if annule:
+            pas = self.paires.get((doc, nom))
+        else:
+            pas = next((p for (d, p), c in self.paires.items() if d == doc and c == nom), None)
+        return None if pas is None else (annule, doc, pas)
+
+    def _pas(self, doc, annule):
+        ok = doc.Undo() if annule else doc.Redo()
+        n = doc.CurrentUndoRecordSerialNumber        # hors d'une commande, Rhino laisse le pas ouvert
+        if n:
+            doc.EndUndoRecord(n)
+        return ok
+
+    def enchainer(self):
+        suite, self.fini = self._suite(), None
+        doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(suite[1]) if suite else None
+        if doc is None:
+            return
+        if self._pas(doc, suite[0]) and self.fini is not None and self.fini[2] != suite[2]:
+            self._pas(doc, not suite[0])             # un autre pas s'était glissé entre les deux : on le remet
+        self.fini = None
+        doc.Views.Redraw()
 
     def noter(self, obj, doc=None):
-        if _DEDANS[0] or self.annulation or self.a_faire is not None or obj is None:
+        if _DEDANS[0] or self.annulation or obj is None or obj.ObjectType not in self.TYPES:
             return
         doc = doc or obj.Document
         if doc is None or doc.IsOpening:
             return
-        if est_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE):
-            self.a_faire = doc.RuntimeSerialNumber
+        pas = int(doc.CurrentUndoRecordSerialNumber) or None
+        if self.a_faire == doc.RuntimeSerialNumber and pas == self.cause:
+            return
+        if obj.ObjectType == rdo.ObjectType.Curve:
+            suivie = str(obj.Id).lower() in (doc.Strings.GetValue("Curiosity", "courbes_liees") or "").lower()
+        else:
+            suivie = une_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE)
+        if suivie:
+            self.signaler(doc, pas)
+
+    def signaler(self, doc, pas=None):
+        self.a_faire, self.cause = doc.RuntimeSerialNumber, pas
 
     def faire(self):
-        if self.a_faire is None or _DEDANS[0] or Rhino.Commands.Command.InCommand():
+        if _DEDANS[0] or (self.a_faire is None and self.fini is None) or Rhino.Commands.Command.InCommand():
             return
-        n, self.a_faire = self.a_faire, None
+        if self.fini is not None:
+            self.enchainer()
+        if self.a_faire is None:
+            return
+        n, cause = self.a_faire, self.cause
+        self.a_faire = self.cause = None
         doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
-        if doc is not None:
-            actualiser(doc)
+        if doc is None:
+            return
+        pas = (actualiser(doc) or {}).get("pas")
+        if pas and cause and self.purge != pas:      # un pas vide est jeté par Rhino
+            self.paires[n, pas] = self.noms.get((n, cause), cause)
 
 
 def veiller():
@@ -471,7 +669,14 @@ def veiller():
     v = sc.sticky.get(VEILLE)
     if v is not None:
         v.arreter()
-    sc.sticky[VEILLE] = Veille()
+    sc.sticky[VEILLE] = Veille(v)
+
+
+def signaler(doc, pas=None):
+    """Demande une remise d'accord au prochain repos ; lance le suivi s'il ne l'est pas encore."""
+    if not hasattr(sc.sticky.get(VEILLE), "signaler"):
+        veiller()
+    sc.sticky[VEILLE].signaler(doc, pas or sc.sticky[VEILLE].cause)
 
 
 def reprendre(doc):

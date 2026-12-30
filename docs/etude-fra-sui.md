@@ -137,9 +137,8 @@ visible est toujours refait ainsi : mur d'origine moins les trous des fenêtres 
 | mur copié sans ses fenêtres | la copie est pleine (hors ouvertures d'origine) |
 | mur retouché à la main, ou percé par un autre outil | la retouche est gardée ; si les trous ne peuvent plus être rebouchés, le mur est laissé tel quel et un message le dit |
 
-**Limites.** Le mur doit être un volume fermé. Le suivi automatique vaut pour la session : après réouverture d'un
-fichier, il reprend au premier lancement de Curiosity ou de l'outil. Une fenêtre déplacée puis annulée demande sans
-doute deux Ctrl+Z (le trou, puis le déplacement) : pas essayé. Déplacer une fenêtre dans un trou déjà présent dans le
+**Limites.** Le mur doit être un volume fermé. Après réouverture d'un fichier, le suivi reprend au premier mouvement d'une
+fenêtre ou d'un mur percé (plugin 0.5.3). Un seul Ctrl+Z défait le déplacement et le trou : vérifié hors de Rhino, pas au clavier. Déplacer une fenêtre dans un trou déjà présent dans le
 mur d'origine ne la rattache pas au mur.
 
 **Installer la bibliothèque.** Elle n'est ni dans git, ni dans la Release (`tools/release.py` l'exclut). L'outil la

@@ -25,6 +25,7 @@ import scriptcontext as sc
 import rhinoscriptsyntax as rs
 from System.Drawing import Color
 import gdl_core as core
+import gdl_mur_plan
 
 OUVERTURES = "GDL Ouvertures"
 EPAISSEURS = ("wall_thickness", "wall_start_thickness", "wall_end_thickness")
@@ -133,18 +134,28 @@ def volume_ouverture(values, epaisseur, k, pied=None):
     return box.ToBrep()
 
 
+def extruder(cotes, v):
+    """Volume fermé d'un contour plan [courbes bout à bout] poussé de v (perpendiculaire au contour), avec une face par côté. Une
+    polyligne extrudée d'un bloc par Surface.CreateExtrusion donne une seule face pliée, dont Rhino lisse l'ombrage aux angles."""
+    contour = rg.PolyCurve()
+    for c in cotes:
+        contour.Append(c)
+    contour.MakeClosed(1e-6)
+    e = rg.Extrusion.Create(contour, v.Length, True)
+    if e is not None and e.PathTangent * v < 0:      # l'extrusion suit la normale du contour, dont le sens dépend de son tracé
+        e = rg.Extrusion.Create(contour, -v.Length, True)
+    return e.ToBrep(True) if e is not None else None
+
+
 def volumes_trous(trous, k, pied=None):
     """Trous décrits par l'objet (gdl.scene.ouvertures) -> solides dans le repère du bloc.
     pied (m) : hauteur du pied du mur dans ce repère ; un trou qui s'y arrête est prolongé dessous, sinon
     sa base se confond avec la face inférieure du mur et la soustraction rend un mur ouvert."""
     out = []
-    for pts, z0, z1 in trous:
-        bas = min(y for (_x, y) in pts)
-        if pied is not None and abs(bas - pied) < 0.005:
-            pts = [(x, y - 0.02 if y - bas < 1e-6 else y) for (x, y) in pts]
-        base = [rg.Point3d(x * k, -z0 * k, y * k) for (x, y) in pts]
-        srf = rg.Surface.CreateExtrusion(rg.PolylineCurve(base + [base[0]]), rg.Vector3d(0, -(z1 - z0) * k, 0))
-        b = srf.ToBrep().CapPlanarHoles(sc.doc.ModelAbsoluteTolerance) if srf else None
+    for pts, z0, z1 in gdl_mur_plan.regrouper(trous, pied):
+        P = lambda p: rg.Point3d(p[0] * k, -z0 * k, p[1] * k)
+        b = extruder([rg.LineCurve(P(c[0]), P(c[1])) if len(c) == 2 else rg.ArcCurve(rg.Arc(P(c[0]), P(c[1]), P(c[2])))
+                      for c in gdl_mur_plan.cotes(pts)], rg.Vector3d(0, -(z1 - z0) * k, 0))
         if b is None or not b.IsSolid:
             continue
         if b.SolidOrientation == rg.BrepSolidOrientation.Inward:

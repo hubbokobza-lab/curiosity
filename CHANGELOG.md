@@ -97,6 +97,48 @@ Posé et regardé dans Rhino 9 (Mac), en Ombré et en Rendu, par script ; les fe
 - Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
 - Corrigé — **garde-corps en facettes droites : barreaux et panneaux à côté de la main courante.** Sur une courbe, la main courante et les lisses suivaient la courbe alors que le reste allait droit d'un poteau à l'autre (une dizaine de centimètres d'écart sur un arc de 2,2 m de rayon). Tout va maintenant droit d'un poteau à l'autre. Un garde-corps posé avant la 0.5.2 garde son aspect.
 - **Panneaux en verre** : le même verre que le mur-rideau, au choix dans l'onglet Éléments, sur le même calque. Un garde-corps neuf a un verre clair ; un garde-corps déjà posé garde sa teinte. Vu dans Rhino 9 (Mac), pose par script.
+### Fenêtre d'après une courbe (nouvel outil, étape A)
+
+- **N'importe quelle courbe fermée posée sur un mur devient une fenêtre** : rond, goutte, galet, contour à creux. Le mur, droit ou
+  courbe, est percé sur toute son épaisseur ; si la courbe change, la fenêtre est refaite. Sans courbe, sept formes prêtes.
+- **L'outil cherche ce qui peut s'ouvrir** : battant s'il y a un côté droit vertical, soufflet s'il est en bas, sinon pivotant ou basculant, sinon un
+  rectangle ouvrant inscrit avec des fixes autour, sinon fixe. Un ouvrant qui toucherait son dormant en tournant est refusé.
+- Découpage en images : « Fixe » (un seul vitrage) s'obtient d'un clic ; le rectangle ouvrant est tenu par le moins de barres possible.
+- Onglet « Ouvrants » : on clique un compartiment dans l'élévation ; une ouverture impossible est grisée, avec sa raison.
+- **Mur courbe** : châssis plan (ouvrable) ou qui suit le mur (fixe) ; percement parallèle à l'axe ou perpendiculaire au mur.
+- Il ne demande plus la bibliothèque FRA-SUI. Les fenêtres déjà posées gardent leur moteur et restent modifiables.
+- Vérifié dans Rhino 9 (Mac) par script : 20 fenêtres posées, mur droit et mur de 6 m de rayon, murs percés restés des volumes fermés, courbe
+  changée après la pose, verre en mode Rendu. **Pas encore manipulé à la main** : désignation de la courbe, fenêtre d'options ; ni Rhino 7 et 8,
+  ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
+- La face du mur qui porte la courbe est prise pour la façade. **« Retourner »**, dans les options, échange intérieur et extérieur sans déplacer la
+  fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vu dans Rhino 9, sauf le bouton lui-même.
+- **Bavette** sur tout bas horizontal (rectangle, cintre, anse, contour libre à base plate), avec son débord et sa matière. Vu dans Rhino 9.
+- **La courbe suit la fenêtre** : déplacée, elle emmène sa courbe ; copiée, elle reçoit la sienne. **Un seul Ctrl+Z** défait un geste et le trou refait
+  derrière lui, un seul Ctrl+Y les remet ; cela vaut aussi pour les fenêtres déjà posées. Dans un fichier rouvert, le trou suit dès le premier
+  mouvement, sans relancer l'outil. Vérifié hors de Rhino avec sa vraie annulation, **pas au clavier**.
+- **Attention** : ouvert et modifié avec un plugin plus ancien, un fichier qui contient ces fenêtres voit leurs trous rebouchés ; la 0.5.3 les reperce.
+
+### Fenêtre dans un mur (fenêtres déjà posées)
+
+- **Anse de panier corrigée, aperçu et objet posé.** L'aperçu coupait les angles et traçait des diagonales. La fenêtre posée
+  était fausse aussi : hauteur des côtés ignorée, vitre arrêtée à mi-hauteur sur un vantail. Les deux suivent maintenant le
+  même arc à trois centres, du plus plat au plein cintre, et l'arc posé est plus lisse. Une fenêtre déjà posée se corrige quand
+  on rouvre ses options et qu'on valide.
+- L'arc ne descend plus sous la flèche que le battant peut suivre (environ 15 cm pour 1,20 m de large et un cadre de 6 cm).
+- Toutes les formes : le réglage « Largeur du cadre » vaut aussi en haut et en bas, et les montants restent à leur place quand
+  on le change. Une fenêtre rectangulaire a donc 6 cm de cadre en haut, au lieu de 7.
+- **Sens d'ouverture lisible.** L'aperçu dessine les paumelles sur le montant du dormant, à la pointe du triangle, et le triangle
+  de bascule d'un oscillo-battant. Une croisée sans meneau n'y a plus qu'une poignée, comme l'objet posé.
+- Objet posé : l'anse de panier n'avait pas de poignée ; avec une tête en pente à droite et trois vantaux, celui du milieu
+  s'ouvrait à l'envers. Un vantail en anse de panier fait au moins 22 cm de large, sinon il était posé fixe.
+- **Baie nette.** Le trou est coupé par un seul volume sur toute l'épaisseur, plus la place de l'appui, avec une face par côté :
+  tableaux, linteau et appui plans, arcs vrais. Avant, ses côtés formaient une seule face pliée, ombrée en arrondi aux angles.
+- Dans un mur courbe, le trou va jusqu'au bout de l'épaisseur au droit des tableaux.
+- **Matières.** Nouvel onglet : vitrage (clair, extra-clair, fumé, dépoli, réfléchissant, miroir), cadre et appui extérieur (laqués, acier, aluminium
+  anodisé, PVC). Le vitrage est un vrai verre au rendu, transparent, et il est rangé sur le calque « Curiosity vitrage ». Avant, la
+  fenêtre n'avait que des couleurs, et une vitre opaque. Le bois n'y est pas encore. Une fenêtre déjà posée ne change pas tant
+  qu'on ne valide pas ses options.
+- Vérifié par script sur 146 réglages, 72 baies et 12 murs courbes (`tools/test_baie.py`), sans Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 

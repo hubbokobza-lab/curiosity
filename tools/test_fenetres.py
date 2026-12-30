@@ -886,6 +886,39 @@ controle(GR.contraindre(dict(v1)) == v1, "parterre : contraindre n'est pas stabl
 controle(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places"] == str(n0 + int(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places PMR"])), "parterre : places rangées sur l'objet")
 controle(len(GR.build(dict(v0, scene=DROITE, **SALLE_P))) == len(GR._dernier["plan"]["elements"]), "parterre : pose et plan ne comptent pas pareil")
 
+# outil Fenêtre : le bouton « Retourner » du plan, cliqué
+import gdl_fenetre_courbe as FC
+import fenetre_plan as FP
+
+
+class Clic(object):
+    def __init__(self, x, y):
+        self.Location = type("P", (), {"X": x, "Y": y})()
+
+
+def fenetre(vals, retourner=False):
+    d = ouvrir(FC.spec(), dict({"mur": 0.3, "guide": "", "contour": ""}, **vals))
+    c = d.ctrl["retourne"]
+    if retourner:
+        x, y, l, h = c.BOUTON
+        dans(d, c._clic, c, Clic(x + l / 2, y + h / 2))
+        dans(d, d._apply_constrain)
+    return d
+
+
+for guide in ("", "arc 6"):
+    d = fenetre({"forme": "rectangle", "l": 1.8, "decoupage": "grille", "vantaux": 3, "montants_fixes": True, "guide": guide, "choix": {"0.0": FP.OSCILLO_G}})
+    c, avant = d.ctrl["retourne"], dict(d.values)
+    dans(d, c._clic, c, Clic(20, 60))
+    controle(not c.retourne, "Retourner : un clic à côté du bouton agit")
+    d = fenetre(avant, True)
+    c = d.ctrl["retourne"]
+    controle(d.values["retourne"] is True and d.values["choix"] == {"2.0": FP.OSCILLO_D}, "Retourner : %s %s" % (d.values["retourne"], d.values["choix"]))
+    controle(d.ctrl["choix"].choix == d.values["choix"] and [q["retenu"] for q in d.ctrl["choix"].w["compartiments"]][2] == FP.OSCILLO_D, "Retourner : l'élévation n'a pas suivi")
+    controle(d.values["retrait"] == avant["retrait"] and min(q[1] for r, L in c.plan["pieces"] if r == "poignee" for q in L) > -avant["retrait"], "Retourner : poignée ou retrait")
+    d = fenetre(dict(d.values, retourne=True), True)
+    controle(d.values["retourne"] is False and d.values["choix"] == avant["choix"], "Retourner deux fois : %s" % d.values["choix"])
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -926,6 +959,9 @@ if "--page" in sys.argv:
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
     P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 2), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]
+    P["fenetre"] = [(fenetre({"forme": "goutte", "l": 1.0, "h": 1.4}), "Goutte"), (fenetre({"forme": "goutte", "l": 1.0, "h": 1.4}, True), "Goutte retournée"),
+                    (fenetre({"forme": "cintre", "l": 1.6, "h": 1.7, "guide": "arc 6"}, True), "Mur courbe, châssis plan, retournée"),
+                    (fenetre({"forme": "rond", "guide": "arc 4", "chassis": "suit"}), "Mur courbe, châssis cintré")]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))

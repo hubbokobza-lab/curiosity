@@ -12,9 +12,10 @@ automatiquement par le plugin (événement « objet remplacé », voir plugin/Cu
 
 Pour brancher un générateur : une entrée dans GENERATEURS, et dans son module
     (ou regenerer_lien(doc, obj, crv) -> (fait, id ou raison) pour un objet en plusieurs pièces)
-    relire_courbe(doc, crv, values) -> (values, origine)   # origine : Point3d (unités du document)
+    relire_courbe(doc, crv, values) -> (values, origine)   # origine : Point3d (unités du document), ou Transform si l'objet est orienté
 qui recalcule les réglages tirés de la courbe et lève Refus(message) si l'objet est impossible ;
-et spec_lien(values) -> spec. À la pose, appeler lier(doc, attr, curve_id) avant AddInstanceObject.
+Un module qui a prendre_lien(doc, curve_ids) s'occupe lui-même de tous ses objets (la fenêtre : courbe et trou en un seul pas d'annulation).
+et spec_lien(values) -> spec ; au besoin apres_lien(doc), appelé une fois tous les objets refaits. À la pose, appeler lier(doc, attr, curve_id) avant AddInstanceObject.
 
 Python 2.7 (Rhino 7) et 3 (Rhino 8/9).
 """
@@ -36,6 +37,7 @@ GENERATEURS = {
     "GDL_Escalier": "escalier",
     "GARDE-CORPS": "gdl_garde_corps",
     "CUISINE_PIECE": "gdl_cuisine",     # îlot d'après une courbe : seul son plan de travail porte l'empreinte
+    "FENETRE-COURBE": "gdl_fenetre_courbe",
 }
 
 
@@ -159,7 +161,7 @@ def regenerer(doc, obj, crv):
     except Refus as ex:
         return False, str(ex)
     spec = mod.spec_lien(values)
-    xf = rg.Transform.Translation(rg.Vector3d(origine))
+    xf = origine if isinstance(origine, rg.Transform) else rg.Transform.Translation(rg.Vector3d(origine))
     attr = obj.Attributes.Duplicate()
     core._tag(attr, spec, values)
     attr.SetUserString(CLE_EMPREINTE, empreinte(crv))
@@ -176,9 +178,19 @@ def regenerer(doc, obj, crv):
 
 def mettre_a_jour(doc, curve_ids=None, bavard=True):
     """Régénère les objets liés dont la courbe a changé. Renvoie un résumé (dict)."""
-    t0 = time.time()
+    t0, suites = time.time(), set()
     res = {"ok": 0, "regeneres": 0, "refus": [], "orphelins": 0, "inconnus": 0}
+    seuls = set()
     for obj, lien in objets_lies(doc, curve_ids):
+        spec_id = obj.Attributes.GetUserString(core.USER_ID)
+        if spec_id in seuls:
+            continue
+        if hasattr(_module(spec_id), "prendre_lien"):
+            seuls.add(spec_id)
+            r = _module(spec_id).prendre_lien(doc, curve_ids) or {}
+            for c in res:
+                res[c] = res[c] + r.get(c, type(res[c])())
+            continue
         st, crv = etat(doc, obj, lien)
         if st == "ok":
             res["ok"] += 1
@@ -190,10 +202,14 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
             ok, info = regenerer(doc, obj, crv)
             if ok:
                 res["regeneres"] += 1
+                if hasattr(_module(obj.Attributes.GetUserString(core.USER_ID)), "apres_lien"):
+                    suites.add(GENERATEURS[obj.Attributes.GetUserString(core.USER_ID)])
             else:
                 res["refus"].append(info)
                 if bavard:
-                    print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info)
+                    print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info.rstrip("."))
+    for nom in sorted(suites):
+        importlib.import_module(nom).apres_lien(doc)
     res["secondes"] = round(time.time() - t0, 3)
     if bavard and (res["regeneres"] or res["orphelins"]):
         print("Curiosity : %d objet(s) régénéré(s) d'après leur courbe%s (%.2f s)." % (
