@@ -227,9 +227,11 @@ def _au_collet(s, bosses):
     return t
 
 
-def balancer(C, X, f, N, niveau0=1):
+def balancer(C, X, f, N, niveau0=1, mur=None):
     """Marches balancées entre le jour C et le mur X : girons égaux sur la foulée (à f du jour), collets qui rétrécissent
     d'un seul mouvement vers l'axe du tournant (balancement continu) et dont la somme retombe sur la longueur du jour.
+    mur : (distance au jour, giron à ne pas atteindre contre le mur) ; le balancement s'étale alors sur plus de marches, puis les
+    nez se règlent sur le mur au lieu du jour, s'il le faut.
     Rend (marches, collet le plus étroit)."""
     cn, cf, xo = _Chemin(C), _Chemin(_arrondi(C, f)), _Chemin(X)
     S, k = cf.S[-1], len(C) - 2
@@ -246,15 +248,48 @@ def balancer(C, X, f, N, niveau0=1):
     mieux = max(bons, key=lambda e: (e[1], e[2])) if bons else max(essais, key=lambda e: e[0])
     if mieux[0] < 0.01:
         raise Impossible("les marches se resserrent trop côté jour (collet de %s)" % ep._cm(max(0.0, mieux[0])))
-    t = mieux[3]
-    nx = [0.0] + [xo.coupe(cn.en(t[i]), cf.en(i * g)) for i in range(1, N)] + [xo.S[-1]]
-    if any(y - x < 0.02 for x, y in zip(nx, nx[1:])):
-        raise Impossible("des nez de marche se croisent côté mur")
-    m = []
-    for i in range(N):
-        ga, dr = cn.entre(t[i], t[i + 1]), xo.entre(nx[i], nx[i + 1])
-        m.append(ep._marche(niveau0 + i, "balancee", ga[0], dr[0], ga[-1], dr[-1], ga, dr))
+
+    def tracer(t, nx=None):
+        nx = nx or [0.0] + [xo.coupe(cn.en(t[i]), cf.en(i * g)) for i in range(1, N)] + [xo.S[-1]]
+        if any(y - x < 0.02 for x, y in zip(nx, nx[1:])):
+            raise Impossible("des nez de marche se croisent côté mur")
+        m = []
+        for i in range(N):
+            ga, dr = cn.entre(t[i], t[i + 1]), xo.entre(nx[i], nx[i + 1])
+            m.append(ep._marche(niveau0 + i, "balancee", ga[0], dr[0], ga[-1], dr[-1], ga, dr))
+        return m
+
+    m = tracer(mieux[3])
+    if mur and _au_mur(m, mur[0]) >= mur[1]:
+        for e in sorted(bons, key=lambda e: (e[1], e[2]), reverse=True):
+            try:
+                autre = tracer(e[3])
+            except Impossible:
+                continue
+            if _au_mur(autre, mur[0]) < mur[1]:
+                return autre, e[0]
+        # les places s'élargissent d'un seul mouvement contre le mur, et c'est le jour qui suit
+        cm = _Chemin(_arrondi(C, mur[0]))
+        gain = cm.S[-1] - S
+        for p in (1, 2, 3, 4, 6, 9, 14, 25):
+            B = [(c, min(c, S - c), -gain / k, p) for c in axes]
+            try:
+                P = [(cm.en(_au_collet(i * g, B)), cf.en(i * g)) for i in range(1, N)]
+                t = [0.0] + [cn.coupe(a, b) for a, b in P] + [cn.S[-1]]
+                serre = min(y - x for x, y in zip(t, t[1:]))
+                if serre < ep.COLLET_BON - EPS:
+                    continue
+                autre = tracer(t, [0.0] + [xo.coupe(b, a) for a, b in P] + [xo.S[-1]])
+            except Impossible:
+                continue
+            if _au_mur(autre, mur[0]) < mur[1]:
+                return autre, serre
     return m, mieux[0]
+
+
+def _au_mur(marches, W):
+    """Le plus grand giron contre le mur, à la distance W du jour."""
+    return max(ep.giron_a(marches, k, W) for k in range(len(marches)))
 
 
 def _morceau(C, X, f, s0, g, N):
@@ -278,7 +313,7 @@ def _morceau(C, X, f, s0, g, N):
     return out, S, cn.S[-1], xo.S[-1]
 
 
-def sur_ligne(P, W, fg, N):
+def sur_ligne(P, W, fg, N, mur=None):
     """Marches balancées le long d'une ligne de foulée brisée P (la foulée à fg du bord gauche), girons égaux sur la foulée, qui
     s'arrondit aux angles. Rend (marches, foulée arrondie), ou None si un sommet n'est pas un angle franc."""
     T = []
@@ -292,7 +327,7 @@ def sur_ligne(P, W, fg, N):
     if max(T) - min(T) < 1e-3:                          # angles égaux, du même côté : un seul jour
         droite = T[0] < 0
         C, X, f = (mir(D), mir(G), W - fg) if droite else (G, D, fg)
-        E = {"marches": balancer(C, X, f, N)[0]}
+        E = {"marches": balancer(C, X, f, N, mur=mur)[0]}
         ligne = _arrondi(C, f)
         if droite:
             _bouger(E, lambda p: (p[0], -p[1]), True)
@@ -363,7 +398,7 @@ def _tr_balance(typ, v, r, a, b, n, W, c, gvise):
         ra = min(trop / 2, max(0.0, La - 0.10))
         C = [(ra, W), (a - W, W), (a - W, b - W), (ra, b - W)]
         X = [(ra, c), (a - c, c), (a - c, b - c), (ra, b - c)]
-    m, collet = balancer(C, X, f, N)
+    m, collet = balancer(C, X, f, N, mur=ep.limite_au_mur(v, W - c))
     g = (_Chemin(_arrondi(C, f)).S[-1]) / N
     return dict(marches=m, giron=g, collet=collet, noyau=None if typ == QUART_B else C)
 

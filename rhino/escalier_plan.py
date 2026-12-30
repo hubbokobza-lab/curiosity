@@ -121,7 +121,7 @@ def calcul(v):
                          [(x1, 0.0)], [(x1, -W), (x1 + W, -W), (x1 + W, 0.0)]))
         m += volee((x1, 0.0), (0.0, 1.0), apres, i + 1, W, g)
     elif forme == QUART_BALANCE:
-        m = (_quart_balance(avant, n - 1, W, g) if v.get("trace_quart") == BALANCE else None) or \
+        m = (_quart_balance(avant, n - 1, W, g, limite_au_mur(v, W)) if v.get("trace_quart") == BALANCE else None) or \
             m + balancees((x1, 0.0), W, nb_bal, i) + volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
     elif forme == DEMI:
         P = max(v.get("long_palier", W), 0.1)
@@ -143,7 +143,14 @@ def calcul(v):
             "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
 
 
-def _quart_balance(avant, N, W, g):
+def limite_au_mur(v, W):
+    """(distance au jour, giron à ne pas dépasser contre le mur) pour l'usage choisi, ou None."""
+    import escalier_construction as ec
+    r = regle(v.get("reglement", "libre"))
+    return (W - ec.emprise(v), r["gext"] - 1e-3) if r and r["gext"] else None
+
+
+def _quart_balance(avant, N, W, g, mur=None):
     """Quart tournant balancé : girons égaux sur la foulée, au milieu ou à 50 cm du jour au-delà de 1 m de large, collets
     qui se resserrent peu à peu vers l'angle (Compagnons du Devoir, t. 8, p. 253-260). None si la place manque."""
     import escalier_tremie as et
@@ -153,7 +160,7 @@ def _quart_balance(avant, N, W, g):
     if x < 0.30 or y < 0.30:
         return None
     try:
-        return et.balancer([(0.0, 0.0), (x, 0.0), (x, y)], [(0.0, -W), (x + W, -W), (x + W, y)], f, N)[0]
+        return et.balancer([(0.0, 0.0), (x, 0.0), (x, y)], [(0.0, -W), (x + W, -W), (x + W, y)], f, N, mur=mur)[0]
     except et.Impossible:
         return None
 
@@ -241,52 +248,73 @@ FIB = "règle de l'art, plaquette FIB"
 ART = "règle de l'art"
 LOGEMENT = "arrêté du 24/12/2015, art. 12"
 COMMUNES = "arrêté du 24/12/2015, art. 6.1"
-EXISTANT = "arrêté du 26/02/2007, art. 4, à confirmer"
+EXISTANT = "arrêté du 26/02/2007, art. 4, qui renvoie à l'arrêté du 24/12/2015, art. 6.1"
 ERP_ACCES = "arrêté du 20/04/2017, art. 7-1"
+ERP_EXISTANT = "arrêté du 08/12/2014, art. 7, 7.1"
+GARDE_CORPS = "NF P01-012 de novembre 2024, 5.2"
 CIRCULAIRE = "circulaire du 30/11/2007, annexe 8"
-TRAVAIL = "code du travail, R. 4216-12"
-TRAVAIL_LARGEUR = "code du travail, R. 4216-5"
+# Le chapitre R. 4216 est abrogé le 01/01/2027 : il reste applicable aux projets dont l'autorisation est demandée avant. Ensuite,
+# code de la construction, R. 144-1 et suivants, et un arrêté auquel il renvoie pour les chiffres : pas encore lu.
+AVANT_2027 = " (projets déposés avant 2027)"
+TRAVAIL = "code du travail, R. 4216-12" + AVANT_2027
+TRAVAIL_LARGEUR = "code du travail, R. 4216-5" + AVANT_2027
 
 # hmin/hmax : hauteur de marche ; gmin/gmax : giron ; lmin : passage entre murs, ou du mur au noyau ; l_texte : minimum du texte, sous lmin ;
 # nez : débord maximal du nez ; vmin/vmax : marches par volée (le palier et le plancher d'arrivée ne comptent pas) ;
 # foulee : où se mesure le giron d'un tournant ("mur" : logement, distance au mur selon la largeur ; nombre : distance au
 # noyau ou au jour) ; gext : giron au mur, strictement inférieur ; blondel : nature de l'écart sur 2h + g ;
 # vmin vaut 3 partout : exigé par un texte en ERP et au travail, règle de l'agence ailleurs, paliers compris ;
-# palier : nature de l'écart sur les paliers ; src : (nature, source) de chaque valeur.
+# palier : nature de l'écart sur les paliers ; src : (nature, source) de chaque valeur ;
+# l_norme : (passage normal, condition pour descendre jusqu'à lmin) ; bouts : hauteur minimale de la première et de la dernière
+# contremarche, qui sont obligatoires ; recouvre : recouvrement des marches quand il n'y a pas de contremarche ;
+# continu : un escalier tournant est balancé en continu, sans palier intermédiaire.
 REGLES = [
     ("individuel", "Habitation individuelle",
      dict(hmin=0.0, hmax=0.18, gmin=0.24, gmax=None, lmin=0.80, nez=0.01, vmin=3, vmax=None, foulee="mur", gext=None,
           blondel=CONSEIL, palier=CONSEIL, src=dict(
-              hmax=(TEXTE, LOGEMENT), gmin=(TEXTE, LOGEMENT), lmin=(TEXTE, LOGEMENT), nez=(METIER, FIB), palier=ART))),
+              hmax=(TEXTE, LOGEMENT), gmin=(TEXTE, LOGEMENT), lmin=(TEXTE, LOGEMENT), 
+              nez=(METIER, "« débord excessif » interdit sans chiffre par l'art. 12 ; 1 cm : plaquette FIB"), palier=ART))),
     # 1,00 m entre mains courantes (art. 6.1) + 2 mains courantes de 10 cm = 1,20 m entre murs. Autour d'un fût rond de 40 cm au
     # plus, une seule main courante est exigée (art. 6.1, 3°) : 1,10 m.
     ("collectif", "Habitation collective (parties communes)",
      dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.20, l_fut=1.10, fut_max=0.40, nez=0.01, vmin=3, vmax=None,
-          foulee=0.60, gext=None, blondel=CONSEIL, palier=CONSEIL, src=dict(
-              hmax=(TEXTE, COMMUNES), gmin=(TEXTE, COMMUNES), lmin=(TEXTE, COMMUNES),
+          foulee=0.60, gext=None, blondel=CONSEIL, palier=CONSEIL, bouts=0.10, src=dict(
+              hmax=(TEXTE, COMMUNES), gmin=(TEXTE, COMMUNES), lmin=(TEXTE, COMMUNES), bouts=(TEXTE, COMMUNES),
               nez=(METIER, "« débord excessif » interdit sans chiffre par l'art. 6.1 ; 1 cm : plaquette FIB"), palier=ART))),
-    # À confirmer par l'éditeur : 0,80 m entre mains courantes, soit 1,00 m entre murs. Arrêté non relu.
-    ("collectif_existant", "Parties communes existantes (à confirmer)",
-     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, nez=None, vmin=3, vmax=None, foulee=0.60, gext=None,
-          blondel=CONSEIL, palier=CONSEIL, src=dict(
-              hmax=(TEXTE, EXISTANT), gmin=(TEXTE, EXISTANT), lmin=(TEXTE, EXISTANT), palier=ART))),
+    # Mêmes chiffres que le neuf pour ce qu'on modifie ; l'art. 4 admet 0,80 m entre mains courantes, soit 1,00 m entre murs, quand un
+    # élément porteur l'impose.
+    ("collectif_existant", "Parties communes existantes (travaux)",
+     dict(hmin=0.0, hmax=0.17, gmin=0.28, gmax=None, lmin=1.00, l_norme=(1.20, "admis seulement si un mur, un poteau ou une poutre porteuse l'impose"),
+          nez=0.01, vmin=3, vmax=None, foulee=0.60, gext=None, blondel=CONSEIL, palier=CONSEIL, bouts=0.10, src=dict(
+              hmax=(TEXTE, EXISTANT), gmin=(TEXTE, EXISTANT), lmin=(TEXTE, EXISTANT), bouts=(TEXTE, EXISTANT),
+              nez=(METIER, "« débord excessif » interdit sans chiffre par l'art. 6.1 ; 1 cm : plaquette FIB"), palier=ART))),
     # R. 4216-12, 4° et 8° : marches « conformes aux règles de l'art », sans chiffre ; les chiffres sont ceux de la plaquette FIB.
     # R. 4216-5 : une unité de passage = 0,90 m, deux = 1,40 m. La plaquette demande deux unités : 1,40 m ; sous 0,90 m, c'est le
-    # texte qui n'est plus respecté. Sans contremarche, les marches se recouvrent de 5 cm (plaquette).
+    # texte qui n'est plus respecté. Sans contremarche, les marches se recouvrent de 5 cm (R. 4216-12, 2°).
     ("travail", "Lieux de travail (code du travail)",
      dict(hmin=0.13, hmax=0.17, hbon=0.16, gmin=0.28, gmax=0.36, lmin=1.40, l_texte=0.90, nez=None, recouvre=0.05, vmin=3, vmax=25, foulee=0.60, gext=0.42,
-          blondel=METIER, palier=TEXTE, src=dict(
+          continu=1, blondel=METIER, palier=TEXTE, src=dict(recouvre=(TEXTE, TRAVAIL), continu=(TEXTE, TRAVAIL),
               hmin=(METIER, FIB), hmax=(METIER, FIB), gmin=(METIER, FIB), gmax=(METIER, FIB), lmin=(METIER, FIB),
               vmin=(TEXTE, TRAVAIL), vmax=(TEXTE, TRAVAIL), gext=(TEXTE, TRAVAIL), palier=TRAVAIL))),
     # 1,20 m entre mains courantes (art. 7-1) + 2 x 10 cm = 1,40 m entre murs. 13 cm au moins n'est pas dans l'arrêté.
-    # 3 marches au moins : CO 35 ; 25 au plus : CO 55 ; tournants : CO 56.
+    # 3 marches au moins : CO 35 ; 25 au plus : CO 55 ; tournants : CO 56 ; recouvrement sans contremarche : CO 51.
     ("erp", "ERP, IOP",
-     dict(hmin=0.13, hmax=0.16, gmin=0.28, gmax=None, lmin=1.40, nez=0.01, vmin=3, vmax=25, foulee=0.60, gext=0.42,
-          blondel=CONSEIL, palier=TEXTE, src=dict(
+     dict(hmin=0.13, hmax=0.16, gmin=0.28, gmax=None, lmin=1.40, nez=0.01, recouvre=0.05, vmin=3, vmax=25, foulee=0.60, gext=0.42,
+          continu=1, blondel=CONSEIL, palier=TEXTE, bouts=0.10, src=dict(
+              bouts=(TEXTE, ERP_ACCES), recouvre=(TEXTE, "règlement ERP, CO 51"), continu=(TEXTE, "règlement ERP, CO 56"),
               hmin=(METIER, FIB), hmax=(TEXTE, ERP_ACCES), gmin=(TEXTE, ERP_ACCES), lmin=(TEXTE, ERP_ACCES), nez=(TEXTE, ERP_ACCES),
               vmin=(TEXTE, "règlement ERP, CO 35"), vmax=(TEXTE, "règlement ERP, CO 55"), gext=(TEXTE, "règlement ERP, CO 56"),
               palier="règlement ERP, CO 55"))),
-    ("libre", "Aucun contrôle", None),
+    # 1,00 m entre mains courantes, soit 1,20 m entre murs ; une seule main courante si la seconde fait passer sous 1,00 m : 1,10 m.
+    # L'arrêté de 2014 ne limite pas le débord du nez.
+    ("erp_existant", "ERP existant (travaux)",
+     dict(hmin=0.13, hmax=0.17, gmin=0.28, gmax=None, lmin=1.10, l_norme=(1.20, "une seule main courante, sur le mur extérieur"),
+          nez=None, recouvre=0.05, vmin=3, vmax=25, foulee=0.60, gext=0.42, continu=1, blondel=CONSEIL, palier=TEXTE, bouts=0.10, src=dict(
+              hmin=(METIER, FIB), hmax=(TEXTE, ERP_EXISTANT), gmin=(TEXTE, ERP_EXISTANT), lmin=(TEXTE, ERP_EXISTANT),
+              bouts=(TEXTE, ERP_EXISTANT), recouvre=(TEXTE, "règlement ERP, CO 51"), continu=(TEXTE, "règlement ERP, CO 56"),
+              vmin=(TEXTE, "règlement ERP, CO 35"), vmax=(TEXTE, "règlement ERP, CO 55"), gext=(TEXTE, "règlement ERP, CO 56"),
+              palier="règlement ERP, CO 55"))),
+    ("libre", "Aucun contrôle (escalier ancien, relevé)", None),
 ]
 
 # Où se mesure le giron d'un tournant dans les parties communes : l'arrêté ne le dit pas. La circulaire de 2007 et la plaquette
@@ -303,6 +331,8 @@ BLONDEL = (0.60, 0.64)
 ECHAPPEE, ECHAPPEE_BONNE = 2.00, 2.20       # plaquette FIB ; aucun texte trouvé qui la fixe pour un escalier
 COLLET_MIN, COLLET_BON = 0.06, 0.10         # largeur côté jour d'une marche balancée
 VOLEE_MINI = 3                              # jamais moins de 3 marches de suite
+H_GARDE_CORPS = 0.90                        # garde-corps du rampant, à l'aplomb des nez de marche ; 1,00 m sur palier
+VOLEE_BOIS = 25                             # NF DTU 36.3 P3 : conseil quand l'usage ne limite pas la volée
 PALIER_MEME_SENS = 1.00                     # CO 55, R. 4216-12 : longueur supérieure à 1 m
 
 
@@ -438,13 +468,18 @@ def adapter(v, courbe=False):
     r = regle(v.get("reglement", "libre"))
     if not r:
         return v
-    v["largeur"] = max(float(v["largeur"]), r["lmin"])
+    import escalier_construction as ec
+    v["largeur"] = max(float(v["largeur"]), r["lmin"] + ec.emprise(v))
     if v.get("forme") in (PALIER, DEMI) and v.get("long_palier", v["largeur"]) < v["largeur"]:
         v["long_palier"] = v["largeur"]
     if r["nez"] is not None and "nez" in v:
         v["nez"] = min(v["nez"], r["nez"])
-    if r.get("recouvre") and "nez" in v and not v.get("contremarches", 1):
+    if r.get("bouts") and not v.get("contremarches", 1):       # l'outil ne sait pas dessiner la première et la dernière seules
+        v["contremarches"] = 1
+    if r.get("recouvre") and "nez" in v and ec.sans_contremarche(v, v.get("structure")):
         v["nez"] = max(v["nez"], r["recouvre"])
+    if v.get("rampe", ec.AUCUN) != ec.AUCUN:
+        v["h_rampe"] = max(v.get("h_rampe", H_GARDE_CORPS), H_GARDE_CORPS)
     if courbe:
         return v
     H = float(v["hauteur"])
@@ -490,6 +525,9 @@ def alertes(v, res=None):
         marches = marches[:-1]                           # le palier est l'arrivée, il ne commence pas une volée
     if s in (ec.BETON, ec.CREMAILLERE) and v.get("ep_paillasse", 0.18) < 0.10 - TOL:
         dire("paillasse", CONSEIL, ec.LIVRE + ", p. 262", v["ep_paillasse"], 0.10, "paillasse de %s : 10 cm au moins, 12 usuels" % _cm(v["ep_paillasse"]))
+    if ec.a_rampe(v, s) and v.get("h_rampe", H_GARDE_CORPS) < H_GARDE_CORPS - TOL:
+        dire("garde-corps", METIER if r else CONSEIL, GARDE_CORPS, v["h_rampe"], H_GARDE_CORPS,
+             "rampe trop basse : %s au-dessus des nez de marche, 90 cm au moins" % _cm(v["h_rampe"]))
     if not r:
         k = min(volees_de(marches))
         if k < VOLEE_MINI:
@@ -547,22 +585,39 @@ def alertes(v, res=None):
         if c < COLLET_BON - TOL:
             dire("collet", CONSEIL, ART, c, COLLET_BON, "collet (largeur de marche côté jour) de %s, %s"
                  % (_cm(c), "6 cm au moins" if c < COLLET_MIN - TOL else "viser 10 cm"))
+        pivot = [k for k in bal if min(_longueur(marches[k]["gauche"]), _longueur(marches[k]["droite"])) < 1e-3]
+        if r.get("continu") and (len(pivot) > 1 or any(m["type"] == "palier" for m in marches)):
+            dire("balancement", src["continu"][0], src["continu"][1], len(pivot), 0,
+                 "un escalier tournant se balance en continu, sans marches rayonnantes ni palier intermédiaire")
     pm = passage_mini(r, res)
     if W < pm - TOL:
         n_, s_ = src["lmin"]
         if W < r.get("l_texte", 0) - TOL:      # sous le minimum du texte lui-même
             n_, s_ = TEXTE, "%s : %s au moins ; %s : %s" % (TRAVAIL_LARGEUR, _cm(r["l_texte"]), _cm(pm), s_)
         dire("passage", n_, s_, W, pm, "passage trop étroit : %s entre murs, %s au moins" % (_cm(W), _cm(pm)))
-    if r.get("recouvre") and s in ec.RAPPORTEES and not v.get("contremarches", 1) and v.get("nez", 0) < r["recouvre"] - TOL:
-        dire("recouvrement", METIER, FIB, v.get("nez", 0), r["recouvre"],
+    elif r.get("l_norme") and W < r["l_norme"][0] - TOL:
+        dire("passage réduit", CONSEIL, src["lmin"][1], W, r["l_norme"][0],
+             "passage de %s au lieu de %s : %s" % (_cm(W), _cm(r["l_norme"][0]), r["l_norme"][1]))
+    ouvert = ec.sans_contremarche(v, s) and not res.get("perron")
+    if ouvert and r.get("bouts"):
+        dire("contremarches", src["bouts"][0], src["bouts"][1], 0.0, r["bouts"],
+             "la première et la dernière marche doivent avoir une contremarche de 10 cm au moins")
+    elif r.get("bouts") and h < r["bouts"] - TOL:
+        dire("contremarches", src["bouts"][0], src["bouts"][1], h, r["bouts"], "contremarche de %s : 10 cm au moins en bas et en haut" % _cm(h))
+    if ouvert and r.get("recouvre") and v.get("nez", 0) < r["recouvre"] - TOL:
+        dire("recouvrement", src["recouvre"][0], src["recouvre"][1], v.get("nez", 0), r["recouvre"],
              "sans contremarche, les marches doivent se recouvrir de %s : débord de %s" % (_cm(r["recouvre"]), _cm(v.get("nez", 0))))
-    if r["nez"] is not None and s in ec.AVEC_NEZ and not res.get("perron") and v.get("nez", 0) > r["nez"] + TOL:
+    # le débord se mesure par rapport à la contremarche : sans elle, c'est le recouvrement qui compte
+    if r["nez"] is not None and s in ec.AVEC_NEZ and not ouvert and not res.get("perron") and v.get("nez", 0) > r["nez"] + TOL:
         dire("nez", src["nez"][0], src["nez"][1], v["nez"], r["nez"],
              "nez de marche trop débordant : %s, %s au plus" % (_cm(v["nez"]), _cm(r["nez"])))
     vol = volees_de(marches)
     if r["vmax"] and max(vol) > r["vmax"]:
         dire("volée", src["vmax"][0], src["vmax"][1], max(vol), r["vmax"],
              "volée trop longue : %d marches, %d au plus avant un palier" % (max(vol), r["vmax"]))
+    elif not r["vmax"] and max(vol) > VOLEE_BOIS:
+        dire("volée longue", CONSEIL, "NF DTU 36.3 P3, escaliers en bois", max(vol), VOLEE_BOIS,
+             "volée de %d marches : un palier toutes les %d au plus est d'usage" % (max(vol), VOLEE_BOIS))
     if min(vol) < r["vmin"]:
         n_, s_ = src.get("vmin", (METIER, ART))
         dire("volée courte", n_, s_, min(vol), r["vmin"], _courte(min(vol), r["vmin"]))
@@ -830,7 +885,7 @@ def _ligne_brisee(v, N):
         return None
     import escalier_tremie as et
     try:
-        return et.sur_ligne(_nettoie(v["_foulee"]), float(v["largeur"]), _bord_foulee(v), N)
+        return et.sur_ligne(_nettoie(v["_foulee"]), float(v["largeur"]), _bord_foulee(v), N, limite_au_mur(v, float(v["largeur"])))
     except et.Impossible:
         return None
 
