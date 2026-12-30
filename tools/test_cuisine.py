@@ -383,6 +383,14 @@ verifie("frigo" in [m["type"] for m in v9["modules"]["troncons"][0]], "retour co
 verifie([m["type"] for m in K.constrain(dict(v_code, ilot=1))["modules"]["troncons"][0]]
         == [m["type"] for m in v_code["modules"]["troncons"][0]], "tracé en L : pas d'îlot, la cuisine reste contre ses murs")
 
+hot = lambda v_: [g for g in K.build(K.constrain(v_)) if g[2] == "hotte"]
+bib = lambda v_: [g for g in K.build(K.constrain(v_)) if g[2] == "bloc" and g[0][1].startswith("Hotte")]
+for cle_h in ("voile", "coffre", "tablette", "plan"):
+    vh = dict(v_code, hotte_mur=cle_h, plafond=2.6)
+    verifie(hot(vh) and not bib(vh), "hotte « %s » dessinée, celle de la bibliothèque retirée" % cle_h)
+verifie(hot(dict(v8, hotte_ilot="coupole", plafond=2.6)) and not hot(dict(v8, hotte_mur="voile")), "îlot : coupole posée, voile d'enduit ignoré")
+verifie(not hot(dict(vieux, hotte_mur="voile")) and len(bib(vieux)) == 1, "cuisine posée avant la 0.5.3 : sa hotte reste")
+
 v10 = dict(v_code, bouts_arrondis="fin", angles_arrondis=1, rayon_credence=0.1, rayon_plan=0.1)
 v10 = K.constrain(v10)
 geo10 = K.build(v10)

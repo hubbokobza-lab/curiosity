@@ -6,7 +6,7 @@ les meubles par cuisine_facades, l'image par Blender en arrière-plan.
     python3 -B tools/rendu_cuisine.py noyer planche      celles-là
     … --sortie DOSSIER   ailleurs ;  … --apercu   petit et rapide
 
-Ce que l'image ne montre pas comme Rhino : l'évier, les plaques et la hotte sont ici des volumes simples (dans Rhino,
+Ce que l'image ne montre pas comme Rhino : l'évier et la hotte encastrée sont ici des volumes simples (dans Rhino,
 ce sont les objets de la bibliothèque), et rien ne dit que la fenêtre d'options marche. Les murs et le sol sont là
 pour l'échelle. Blender est cherché dans /Applications ou par la variable BLENDER."""
 import json
@@ -85,6 +85,17 @@ CUISINES = {
              "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
     "ilot_double": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "dos": "meubles", "sur_ilot": "evier", "assises": 0.0, "facades": "montants",
                     "prise": "levre", "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02},
+    # les cinq hottes dessinées, plafond à 2,60 m
+    "hotte_voile": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair", "teinte_plan": "marbre",
+                    "epaisseur": 0.02, "hotte_mur": "voile", "plafond": 2.6},
+    "hotte_coffre": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "noyer", "teinte_plan": "quartz",
+                     "epaisseur": 0.02, "hotte_mur": "coffre", "plafond": 2.6},
+    "hotte_tablette": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "sauge", "teinte_plan": "travertin",
+                       "epaisseur": 0.03, "hauts": 0, "hotte_mur": "tablette"},
+    "hotte_coupole": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_plan": "travertin",
+                      "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers", "hotte_ilot": "coupole", "plafond": 2.6},
+    "hotte_plan": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "noyer", "teinte_plan": "quartz",
+                   "epaisseur": 0.02, "assises": 0.35, "decoupe": "casseroliers", "hotte_ilot": "plan"},
 }
 
 
@@ -106,6 +117,7 @@ def composer(v):
     """Réglages -> [{"v": sommets, "f": faces, "rgb": couleur, "fil": axe du fil du bois}] et l'emprise."""
     sys.path.insert(0, os.path.join(ICI, "..", "rhino"))
     import cuisine_facades as CF
+    import cuisine_hottes as CH
     import gdl_cuisine_plan as C
     v = dict({"joues": "deux"}, **v)           # comme une cuisine neuve
     f = lambda k, d: float(v.get(k) if v.get(k) is not None else d)
@@ -153,6 +165,7 @@ def composer(v):
     haut_plan = H + ep
     hauts = bool(v.get("hauts", 1)) and not r["ilot"]
     ronds = CF.bouts_arrondis(C, pts, mods, r)
+    hottes, sans_haut = CH.implanter(r, mods, hauts, C.GRAND)
     for p in mods:
         m, o, d, l, t = p["m"], p["o"], p["d"], float(p["m"]["l"]), p["m"]["type"]
         rond = ronds.get((p["i"], p["k"]), False)
@@ -179,8 +192,13 @@ def composer(v):
             S, F = CF.tour([(0.012, haut_plan), (0.012, haut_plan + 0.28)], 2, 8, 0.0, (l / 2.0, -0.07))
             out.append({"v": [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z) for x, y, z in S], "f": [list(q) for q in F], "rgb": coul["inox"]})
             boite(o, d, l / 2.0 - 0.009, l / 2.0 + 0.009, -0.24, -0.07, haut_plan + 0.26, haut_plan + 0.278, coul["inox"])
-        if hauts and t not in C.GRAND:
+        if (p["i"], p["k"]) in hottes:
+            lot, dx = hottes[(p["i"], p["k"])]
+            pose(lot, (o[0] + d[0] * dx, o[1] + d[1] * dx), d, 0.0)
+        if hauts and t not in C.GRAND and (p["i"], p["k"]) not in sans_haut:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
+            if h == "hotte" and r["hotte"] == "plan":
+                h = "haut"
             if h == "haut":
                 pose(CF.teinter(CF.module_haut(l, CF.pour(r, "hauts")), "hauts"), o, d, r["zmid"])
             elif h == "etagere":
@@ -207,7 +225,7 @@ def composer(v):
             haut = bas = percer(haut, t, H, haut_plan, None)
         dalle(haut, H, haut_plan, coul["plan"], bas, branche)
     if v.get("credence", 1):
-        hc = f("hauteur_credence", 0.0) or r["ecart"]
+        hc = f("hauteur_credence", 0.0) or CF.sous_les_hauts(r, len(pts) - 1)
         for contour, arrondis in credences:
             if arrondis:
                 pose(CF.credence_arrondie(contour, hc, r["arr_cred"], arrondis), (0.0, 0.0), (1.0, 0.0), haut_plan)

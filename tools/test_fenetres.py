@@ -637,6 +637,10 @@ if "--page" in sys.argv:
         "autres": [(etat(E["PIEDS:fuseau"]), "Pieds"), (etat(E["MOULURE:corniche_doucine"], type_="Moulure"), "Moulure, objet posé"), (etat(E["VEGETATION:chene"]), "Végétation"),
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
+    HO = dict(facades="lisse", hauts=0, plafond=2.6)
+    rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
+    P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]
+    P["hottes"].append((etat(E["CUISINE:Complète"], rang, dict(HO, ilot=1, hotte_ilot="coupole")), "coupole"))
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]

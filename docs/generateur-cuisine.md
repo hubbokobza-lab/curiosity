@@ -17,7 +17,7 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 
 Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; **pas encore vu dans Rhino**.
 
-**Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier posé, hotte, réfrigérateur posé.
+**Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier posé, hotte encastrée, réfrigérateur posé.
 
 - **Calcul** : `rhino/cuisine_facades.py`, sans Rhino. Un meuble est un `Lot` de morceaux fermés en quadrilatères `(sommets, faces, matière, pièce)`, dans le repère des meubles de la bibliothèque (origine au pied du mur à gauche, X le long du mur, la pièce vers -Y). `module_bas`, `module_haut`, `module_colonne`, `fileuse`, `coin_bas`, `coin_haut`, `etagere`, `joue`.
 - **Pose** : `gdl_cuisine._Pose.lot` en fait des maillages (`_maillage`, arêtes vives), `_definition_piece` leur donne le matériau de rendu et l'image du bois (`gdl_matieres`). Un élément est dessiné en code quand la cuisine a un modèle de façade et que sa source est un meuble de la bibliothèque ; un bloc du dessin ou un appareil choisi est posé comme avant.
@@ -42,7 +42,7 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py
 
 Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 3 mm, gorge de 30 mm, jour de 20 mm au-dessus d'un chant profilé, poignée incrustée ronde de 48 mm ou oblongue de 102 × 30 mm, creuse de 12 mm, montant de 25 mm, lèvre de 24 mm.
 
-**Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier posé et la hotte y sont des volumes simples.
+**Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier posé et la hotte encastrée y sont des volumes simples ; les cinq hottes dessinées ont chacune leur rendu (`hotte_voile`…).
 
 **Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble.
 
@@ -70,9 +70,16 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 
 Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_plan`, qui demande le maillage de Rhino, n'a pas encore tourné.
 
-## Hottes : dix formes proposées (0.5.3, pas encore dans l'outil)
+## Hottes dessinées (0.5.3)
 
-`rhino/cuisine_hottes.py` (Python pur) dessine dix hottes, en attente du choix de l'éditeur : **aucune n'est encore proposée par la fenêtre d'options**, la cuisine pose toujours la hotte d'avant.
+`rhino/cuisine_hottes.py` (Python pur) dessine les hottes. **Cinq sont dans l'outil**, choisies par l'éditeur le 30/12/2026, dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein, tablette aspirante ou aspiration dans le plan (réglage `hotte_mur`) ; en îlot, coupole ou aspiration dans le plan (`hotte_ilot`). La fenêtre ne montre que celles qui conviennent. Par défaut, rien ne change : hotte encastrée de la bibliothèque contre un mur, aucune en îlot. Une cuisine aux façades de la bibliothèque garde toujours la sienne.
+
+- **Pose** (`implanter`) : dans l'axe de la plaque, sans sortir du linéaire ni entrer dans une colonne. Les meubles hauts qu'elle recouvre sont retirés ; le coffre et la tablette remplacent tous ceux du mur, d'une colonne ou d'un angle à l'autre. Un autre élément choisi au-dessus de la plaque (« Au-dessus : … ») l'emporte sur la hotte, sauf dans le plan.
+- **Réglages** : `matiere_hotte` (celle du modèle : enduit, façades, plan de travail ou laiton), `hauteur_hotte`, `largeur_hotte` (0 : celle du modèle ; voile et coupole), `plafond` (0 : inconnu, la hotte s'arrête au niveau des meubles hauts ; sinon elle ou son conduit y monte). À côté de meubles hauts, le coffre s'aligne sur leur dessous.
+- **Crédence** : à hauteur automatique, elle monte jusqu'à la tablette quand la cuisine tient sur un seul mur.
+- **Dans le plan** : fente au milieu de la table de cuisson, foyers écartés ; un meuble haut prend la place de la hotte.
+
+Les cinq autres (`demi_colonne`, `feuille`, `disque`, `barre`, `plafond`) sont dans le module et la planche, mais pas proposées.
 
 | Clé | Nom | Où | Cotes de départ |
 |---|---|---|---|

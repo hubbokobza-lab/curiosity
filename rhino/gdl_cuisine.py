@@ -32,6 +32,7 @@ import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
 import cuisine_facades as CF
+import cuisine_hottes as CH
 from gdl_cuisine_dalle import dalle_biaise as _dalle_biaise
 import gdl_matieres
 import gdl_modulation as M
@@ -477,6 +478,7 @@ def _construire(values):
     n_haut = [0]
     trous = []
     ronds = CF.bouts_arrondis(C, pts, mods, r)
+    hottes, sans_haut = CH.implanter(r, mods, hauts, C.GRAND)
     for p in mods:
         m, o, d = p["m"], p["o"], p["d"]
         t, l = m["type"], float(m["l"])
@@ -532,9 +534,15 @@ def _construire(values):
                     c = (o[0] + d[0] * l / 2.0 + n[0] * r["prof"] / 2.0, o[1] + d[1] * l / 2.0 + n[1] * r["prof"] / 2.0)
                     if w > 0.05 and pp > 0.05:
                         trous.append(_rect(c, d, n, w, pp))
+        k_ici = (p["i"], p["k"])
+        if k_ici in hottes and (r["hotte"] != "plan" or pose.source(role_plan, m.get("src_plan")) == DEFAUT[role_plan]):
+            lot, dx = hottes[k_ici]
+            pose.lot(lot, (o[0] + d[0] * dx, o[1] + d[1] * dx), d, z)
         # élément haut
-        if hauts and t not in C.GRAND:
+        if hauts and t not in C.GRAND and k_ici not in sans_haut:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
+            if h == "hotte" and r["hotte"] == "plan" and not m.get("src_haut"):
+                h = "haut"                 # l'aspiration est dans le plan : un meuble haut comme les autres
             if h in ("haut", "hotte", "etagere"):
                 zh = z_haut(n_haut[0], 0.5 * (p["s0"] + p["s1"]))
                 n_haut[0] += 1
@@ -590,7 +598,7 @@ def _construire(values):
                 g.SetUserString(T_BRANCHE, str(branche))
             out.append((g, coul_plan, "plan"))
     if values.get("credence", 1):
-        hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
+        hc = float(values.get("hauteur_credence") or 0.0) or CF.sous_les_hauts(r, len(pts) - 1)
         for contour, arrondis in credences:
             if arrondis:
                 pose.lot(CF.credence_arrondie(contour, hc, r["arr_cred"], arrondis), (0.0, 0.0), (1.0, 0.0), haut_plan)
@@ -1038,7 +1046,14 @@ def _tabs():
         ]),
         ("Meubles", [cb("bas"), cb("haut"), cb("colonne"), cb("angle_bas"), cb("angle_haut"),
                      P("ajuster", u"Ajuster les blocs à la largeur de leur case", "bool", 0)]),
-        (u"Électroménager", [cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
+        (u"Électroménager", [
+            P("hotte_mur", u"Hotte", "choice", "origine", options=list(CF.HOTTES_MUR)),
+            P("hotte_ilot", u"Hotte", "choice", "aucune", options=list(CF.HOTTES_ILOT)),
+            P("matiere_hotte", u"Matière de la hotte", "choice", CF.COMME, options=comme(u"Celle du modèle") + choix(CF.MATIERES_HOTTE)),
+            P("hauteur_hotte", u"Hauteur au-dessus du plan (65 cm : usage des notices ; suivre celle de l'appareil)", "length", 0.65, 0.45, 1.2),
+            P("largeur_hotte", u"Largeur de la hotte (0 : celle du modèle)", "length", 0.0, 0.0, 2.5),
+            P("plafond", u"Hauteur sous plafond (0 : inconnue, la hotte s'arrête au niveau des meubles hauts)", "length", 0.0, 0.0, 6.0),
+            cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
         ("Plan de travail", [
             P("teinte_plan", u"Matière du plan de travail", "choice", "quartz", options=choix(CF.PLANS)),
             P("epaisseur", u"Épaisseur du plan de travail", "length", 0.04, 0.01, 0.2),

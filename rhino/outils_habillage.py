@@ -461,8 +461,62 @@ def prise_dessin(prise):
     return out
 
 
+def _hotte_silhouette(modele, L, z0, zp, a, b):
+    """Contour d'une hotte vue de face, x depuis l'axe de la plaque (mêmes unités que L)."""
+    if modele in ("coffre", "tablette"):
+        return rect(a, z0, b, zp if modele == "coffre" else z0 + 0.11 * (zp - z0) / 0.65)
+    if modele == "coupole":
+        h, r = min(0.43 * L, 0.7 * (zp - z0)), 0.0625 * L
+        arc = [(L / 2.0 * math.cos(math.pi * i / 24.0), z0 + h * math.sin(math.pi * i / 24.0)) for i in range(25)]
+        return [p for p in arc if p[0] > r] + [(r, z0 + h), (r, zp), (-r, zp), (-r, z0 + h)] + [p for p in arc if p[0] < -r]
+    e = 0.1 * (zp - z0)
+    cote = [(L * (0.26 + 0.24 * (1.0 - i / 10.0) ** 2.6), z0 + e + (zp - z0 - e) * i / 10.0) for i in range(11)]
+    return [(-L / 2.0, z0), (L / 2.0, z0)] + cote + [(-x, z) for x, z in reversed(cote)]
+
+
+def hotte_dessin(modele):
+    """Un linéaire vu de face, sa plaque et sa hotte, 66 x 48."""
+    out = [("f", rect(4.0, 2.0, 62.0, 13.0), "trou", None), ("f", rect(4.0, 13.0, 62.0, 15.0), "pierre", None), ("f", rect(24.0, 15.0, 42.0, 16.0), "metal", None)]
+    if modele == "origine":
+        out += [("f", rect(4.0, 28.0, 23.0, 45.0), "trou", None), ("f", rect(43.0, 28.0, 62.0, 45.0), "trou", None),
+                ("f", rect(24.0, 28.0, 42.0, 31.0), "metal", None), ("f", rect(29.0, 31.0, 37.0, 45.0), "metal", None)]
+    elif modele == "plan":
+        out += [("f", rect(31.0, 15.0, 35.0, 17.5), "el0", None)] + [("l", [(33.0 + s * x, 25.0), (33.0 + s * 1.5, 19.0)], "metal", None) for x in (4.0, 10.0) for s in (-1, 1)]
+    elif modele != "aucune":
+        L = {"voile": 30.0, "coupole": 22.0}.get(modele, 18.0)
+        out.append(("f", [(33.0 + x, z) for x, z in _hotte_silhouette(modele, L, 28.0, 46.0, -29.0, 29.0)], "bois", None))
+    return [(g, [(x, 48.0 - y) for x, y in q], style, None) for g, q, style, _p in out]     # l'image compte vers le bas
+
+
 def cuisine(spec):
     import cuisine_facades as CF
+
+    def hotte(v, W, Ht):
+        """La plaque et sa hotte, de face."""
+        h, ep = _f(v, "hauteur_bas", 0.9), _f(v, "epaisseur", 0.04)
+        top, modele = h + ep, CF.hotte_choisie(v)
+        hauts = v.get("hauts", 1) and not v.get("ilot")
+        ec, hh = _f(v, "ecart_hauts", 0.6), _f(v, "hauteur_hauts", 0.7)
+        z0 = top + (ec if modele == "origine" or modele == "coffre" and hauts else _f(v, "hauteur_hotte", 0.65))
+        zp = max(_f(v, "plafond") or top + ec + hh, z0 + 0.4)
+        L = _f(v, "largeur_hotte") or {"voile": 1.3, "coupole": 0.96}.get(modele, 0.6)
+        formes = [("l", [(-1.3, 0.0), (1.3, 0.0)], "sol", None), ("f", rect(-1.2, 0.1, 1.2, h), "trou", None), ("f", rect(-1.2, h, 1.2, top), "pierre", None),
+                  ("f", rect(-0.39, top, 0.39, top + 0.02), "metal", None)]
+        cotes = []
+        if _f(v, "plafond") > 0:
+            formes.append(("l", [(-1.3, _f(v, "plafond")), (1.3, _f(v, "plafond"))], "sol", None))
+            cotes.append(("plafond", "Q", (1.2, 0.0), (1.2, _f(v, "plafond")), 16, 0))
+        if modele == "plan":
+            formes.append(("f", rect(-0.055, top + 0.02, 0.055, top + 0.05), "el0", "hotte_mur"))
+        elif modele == "origine":
+            formes.append(("f", rect(-L / 2.0, z0, L / 2.0, z0 + 0.12), "metal", "hotte_mur"))
+        elif modele != "aucune":
+            formes.append(("f", _hotte_silhouette(modele, L, z0, zp, -1.2, 1.2), "bois", "hotte_mur"))
+            if not (modele == "coffre" and hauts):
+                cotes.append(("hauteur_hotte", "O", (-1.0, top), (-1.0, z0), -1, 0))
+            if modele in ("voile", "coupole"):
+                cotes.append(("largeur_hotte", "P", (-L / 2.0, z0), (L / 2.0, z0), 0, 12))
+        return cadrer(formes, cotes, W, Ht)
 
     def coupe(v, W, Ht):
         h, ep, deb, pr = _f(v, "hauteur_bas", 0.9), _f(v, "epaisseur", 0.04), _f(v, "debord", 0.02), _f(v, "profondeur", 0.6)
@@ -570,6 +624,20 @@ def cuisine(spec):
                 s.add("profondeur_dos")
         else:
             s.update(["sur_ilot", "dos", "assises", "profondeur_dos"])
+        modele = CF.hotte_choisie(v)
+        s.add("hotte_mur" if v.get("ilot") else "hotte_ilot")
+        if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:
+            s.update(["hotte_mur", "hotte_ilot"])
+        if modele in ("origine", "aucune", "plan"):
+            s.update(["matiere_hotte", "hauteur_hotte", "plafond"])
+        if modele not in ("voile", "coupole"):
+            s.add("largeur_hotte")
+        if modele == "tablette":
+            s.add("plafond")
+        if modele == "coffre" and v.get("hauts", 1):        # aligné sur les meubles hauts
+            s.add("hauteur_hotte")
+        if modele != "origine":
+            s.add("hotte")
         s.update([] if v.get("hauts", 1) else ["facades_hauts", "teinte_hauts", "ecart_hauts", "haut", "angle_haut", "hotte"])
         return s
     o = onglets(dict(spec, general=[]))
@@ -577,11 +645,16 @@ def cuisine(spec):
     return {"onglets": o, "dessus": ("modules",), "hauteur": 450,
             "courts": {"cote": "Côté de la pièce", "hauteur_bas": "Hauteur sous le plan de travail", "profondeur": "Profondeur des meubles bas",
                        "epaisseur": "Épaisseur", "debord": "Débord avant", "ecart_hauts": "Écart sous les meubles hauts", "hauteur_plinthe": "Hauteur de la plinthe",
-                       "hauteur_hauts": "Hauteur des meubles hauts", "profondeur_hauts": "Profondeur des meubles hauts"},
+                       "hauteur_hauts": "Hauteur des meubles hauts", "profondeur_hauts": "Profondeur des meubles hauts",
+                       "hauteur_hotte": "Hauteur au-dessus du plan (usage : 65 cm)", "largeur_hotte": "Largeur (0 : celle du modèle)", "plafond": "Hauteur sous plafond (0 : inconnue)"},
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
-                            "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
+                            "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES],
+                            "hotte_mur": [(k, lab, None, hotte_dessin(k)) for k, lab in CF.HOTTES_MUR],
+                            "hotte_ilot": [(k, lab, None, hotte_dessin(k)) for k, lab in CF.HOTTES_ILOT]},
             "volume": {"facades": ("facade", "montant"), "fil_facades": ("facade",), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
+                       "hotte_mur": ("hotte",), "hotte_ilot": ("hotte",), "matiere_hotte": ("hotte",), "hauteur_hotte": ("hotte",), "largeur_hotte": ("hotte",), "plafond": ("hotte",),
                        "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "evier_pose": ("evier",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
-                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M", "angle_fileur": "N"},
-            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, u"Angles et bouts": arrondis}, "haut": HAUT, "sans_effet": sans_effet}
+                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M", "angle_fileur": "N",
+                        "hauteur_hotte": "O", "largeur_hotte": "P", "plafond": "Q"},
+            "schemas": {u"Électroménager": hotte, "Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, u"Angles et bouts": arrondis}, "haut": HAUT, "sans_effet": sans_effet}

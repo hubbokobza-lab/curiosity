@@ -92,6 +92,9 @@ METAUX = [
     ("noir", u"Acier laqué noir", (30, 30, 31)),
 ]
 CAISSON = (226, 223, 215)
+ENDUIT = (226, 217, 201)           # hotte maçonnée
+FILTRE = (44, 45, 47)              # dessous d'une hotte
+LUMIERE = (255, 232, 196)          # bande éclairée d'une hotte
 VERRE_NOIR = (21, 22, 24)
 SERIGRAPHIE = (104, 106, 109)      # foyers dessinés sur le verre
 # Matériaux de rendu propres à la cuisine : (nom, métal, rugosité, opacité, lumière). Les marbres et les
@@ -114,6 +117,9 @@ MATERIAUX = {
     (121, 121, 118): (u"Pierre grise", 0.0, 0.4, 1.0, 0.0),
     (169, 167, 160): (u"Béton ciré", 0.0, 0.6, 1.0, 0.0),
     (33, 33, 35): (u"Stratifié noir", 0.0, 0.5, 1.0, 0.0),
+    ENDUIT: (u"Enduit à la chaux", 0.0, 0.95, 1.0, 0.0),
+    FILTRE: (u"Filtre de hotte", 0.0, 0.5, 1.0, 0.0),
+    LUMIERE: (u"Éclairage de hotte", 0.0, 1.0, 1.0, 1.0),
     CAISSON: (u"Caisson de cuisine", 0.0, 0.7, 1.0, 0.0),
     VERRE_NOIR: (u"Verre noir", 0.0, 0.08, 1.0, 0.0),
     SERIGRAPHIE: (u"Sérigraphie", 0.0, 0.4, 1.0, 0.0),
@@ -126,6 +132,11 @@ TEXTURES = {
     (170, 132, 91): ("placage_chene.jpg", 2.0, "long"),
     (112, 78, 56): ("placage_noyer.jpg", 2.0, "long"),
 }
+# Hottes (formes : cuisine_hottes.py). Deux listes, pour ne proposer que ce qui convient à la place de la plaque.
+HOTTES_MUR = [("origine", u"Encastrée"), ("voile", u"Voile d'enduit"), ("coffre", u"Coffre plein"), ("tablette", u"Tablette aspirante"),
+              ("plan", u"Dans le plan")]
+HOTTES_ILOT = [("aucune", u"Sans hotte"), ("coupole", u"Coupole"), ("plan", u"Dans le plan")]
+MATIERES_HOTTE = [("enduit", u"Enduit à la chaux", ENDUIT)] + METAUX + [t for t in TEINTES if t[0] != "inox" and t[2] not in TEXTURES]
 FILS = [("vertical", u"Vertical"), ("horizontal", u"Horizontal")]
 
 
@@ -157,6 +168,20 @@ def _modele(facade, prise):
             "mont": MONTANT if facade == "montants" else 0.0}
 
 
+def hotte_choisie(v):
+    """Modèle de hotte de cette cuisine ; « origine » : l'appareil encastré, comme avant ce réglage."""
+    if (v.get("facades") or ORIGINE) == ORIGINE:
+        return "origine"
+    if v.get("ilot") and (not v.get("courbe") or est_ilot(v, [q[:2] for q in v["courbe"]])):
+        return v.get("hotte_ilot") or "aucune"
+    return v.get("hotte_mur") or "origine"
+
+
+def sous_les_hauts(r, murs):
+    """Hauteur d'une crédence qui monte jusqu'à ce qui la couvre : les meubles hauts, ou la tablette aspirante d'un seul mur."""
+    return r["hotte_z"] if r.get("hotte") == "tablette" and murs == 1 else r["ecart"]
+
+
 def couleurs(v):
     """Couleur de chaque matière d'une cuisine, d'après ses réglages."""
     facade = couleur(TEINTES, v.get("teinte_facades"))
@@ -170,6 +195,10 @@ def couleurs(v):
         out["facade_" + g] = facade if t == COMME else couleur(TEINTES, t, facade)
         out["prise_" + g] = out["facade_" + g] if (v.get("teinte_prises") or COMME) == COMME else prise
         out["gorge_" + g] = out["prise_" + g]
+    hotte = {"voile": ENDUIT, "coffre": out["facade_hauts"], "tablette": plan}.get(hotte_choisie(v), couleur(METAUX, "laiton"))
+    if (v.get("matiere_hotte") or COMME) != COMME:
+        hotte = couleur(MATIERES_HOTTE, v.get("matiere_hotte"), hotte)
+    out.update({"hotte": hotte, "filtre": FILTRE, "grille": VERRE_NOIR, "lumiere": LUMIERE, "bague": FILTRE})
     return dict(out, **{"facade": facade, "plan": plan, "prise": prise, "gorge": prise, "plinthe": plinthe, "credence": credence,
             "caisson": CAISSON, "verre": VERRE_NOIR, "foyer": SERIGRAPHIE, "inox": couleur(METAUX, "inox")})
 
@@ -204,6 +233,8 @@ def reglages(v, r=None):
     r["sortant"] = v.get("angle_sortant") or "vif"
     if v.get("angles") == "transition":
         r["angle"] = gdl_cuisine_plan.Transition(r["angle"], max(0.02, f("angle_fileur", 0.05)), saillie(r))
+    r.update({"hotte": hotte_choisie(v), "hotte_l": f("largeur_hotte", 0.0), "hotte_z": f("hauteur_hotte", 0.65), "plafond": f("plafond", 0.0),
+              "hotte_teinte": (v.get("matiere_hotte") or COMME) != COMME})
     r["zmid"] = r["H"] + r["ep"] + r["ecart"]          # dessous des meubles hauts
     r["Hc"] = r["zmid"] + r["hh"]                      # dessus des colonnes, aligné sur les hauts
     return r
@@ -520,12 +551,12 @@ class Lot(object):
 def sens_du_fil(r, matiere, piece):
     """(sens du fil, largeur du cadre) d'un morceau. Seules les façades se règlent ; tout le reste suit son plus grand
     côté. Colonnes, cannelures et tasseaux : toujours debout."""
-    if not matiere.startswith("facade") or piece not in ("facade", "dos"):
+    if not matiere.startswith("facade") or piece not in ("facade", "dos", "hotte"):
         return None, 0.0
     groupe = matiere[7:]
     modele = pour(r, groupe).get("facade") if groupe else r.get("facade")
     debout = groupe == "colonnes" or modele in ("cannelee", "tasseaux") or r.get("fil") != "horizontal"
-    return gdl_fil.DEBOUT if debout else gdl_fil.COUCHE, {"cadre": 0.018, "cadre_large": 0.06}.get(modele, 0.0)
+    return gdl_fil.DEBOUT if debout else gdl_fil.COUCHE, {"cadre": 0.018, "cadre_large": 0.06}.get(modele, 0.0) if piece != "hotte" else 0.0
 
 
 # ----------------------------------------------------------------------------
@@ -704,6 +735,9 @@ def decoupe_plaque(l, r):
     return x0 + 0.015, x1 - 0.015, y0 + 0.015, y1 - 0.015
 
 
+FENTE = 0.11                      # largeur de l'aspiration dans le plan, au milieu de la table de cuisson
+
+
 def _anneau(cx, cy, r0, r1, z0, z1, n=32):
     S, F = [], []
     for i in range(n):
@@ -726,6 +760,12 @@ def table_cuisson(l, r):
     lot.boite(a + 0.003, b - 0.003, c + 0.003, f - 0.003, r["H"] + 0.001, zp - 0.001, "verre", "plaques")
     lot.boite(x0, x1, y0, y1, zp, zv, "verre", "plaques")
     w, p = x1 - x0, y1 - y0
+    if r.get("hotte") == "plan":           # une fente d'aspiration au milieu : les foyers s'écartent
+        libre = w / 2.0 - FENTE / 2.0
+        for u, v, R in ((-1, 0.30, 0.105), (-1, 0.76, 0.085), (1, 0.30, 0.085), (1, 0.76, 0.105)):
+            R = min(R * min(1.0, p / 0.51), libre / 2.0 - 0.010)
+            lot.ajoute(_anneau((x0 + x1) / 2.0 + u * (FENTE + libre) / 2.0, y0 + v * p, R - 0.0025, R, zv, zv + 0.0004), "foyer", "plaques")
+        return lot
     for u, v, R in ((0.27, 0.34, 0.105), (0.27, 0.77, 0.080), (0.73, 0.34, 0.080), (0.73, 0.77, 0.105)):
         R *= min(1.0, w / 0.58, p / 0.51)
         lot.ajoute(_anneau(x0 + u * w, y0 + v * p, R - 0.0025, R, zv, zv + 0.0004), "foyer", "plaques")

@@ -5,6 +5,7 @@ Repère : x le long du meuble, 0 dans l'axe de la table de cuisson ; y = 0 au mu
 les y négatifs ; z = 0 au sol. Mètres. Chaque modèle est une fonction f(q) -> Lot ; q porte
     L     largeur                     z0   dessous de la hotte
     zp    dessous du plafond          y    axe de la table de cuisson (y négatif), pour une hotte suspendue
+    lg    longueur de la fente d'aspiration dans le plan
     a, b  bouts du linéaire (x), pour les modèles qui filent d'un bout à l'autre
     plan  dessus du plan de travail
 Matières : « hotte » (celle qu'on règle), « filtre » (dessous sombre), « lumiere » (bande éclairée), « cable ».
@@ -12,7 +13,7 @@ Matières : « hotte » (celle qu'on règle), « filtre » (dessous sombre), « 
 Rien ici ne calcule un débit : la forme, ses cotes, et où elle se pose."""
 from __future__ import division, print_function, absolute_import, unicode_literals
 import math
-from cuisine_facades import Lot, tour
+from cuisine_facades import Lot, tour, plaque, FENTE, VERRE_POSE
 
 # Distance entre la table de cuisson et le dessous de la hotte. Ce n'est pas une règle : c'est la valeur la plus courante
 # des notices de fabricants (65 cm au-dessus du gaz, 55 à 70 cm au-dessus de l'induction). La notice de l'appareil fait foi.
@@ -277,11 +278,12 @@ def plafond(q):
 def dans_le_plan(q):
     """Aspiration dans le plan : une fente au milieu de la table de cuisson, rien au-dessus."""
     lot = Lot()
-    y, z = q["y"], q["plan"] + 0.0045
-    lot.boite(-0.055, 0.055, y - 0.225, y + 0.225, z, z + 0.0015, "bague", "hotte")
+    y, z, m = q["y"], q["plan"] + VERRE_POSE, q.get("lg", 0.45) / 2.0
+    lot.boite(-FENTE / 2.0, FENTE / 2.0, y - m, y + m, z, z + 0.0015, "bague", "hotte")
+    pas = (2.0 * m - 0.024 + 0.0075) / 9.0
     for i in range(9):
-        y0 = y - 0.213 + 0.0475 * i
-        lot.boite(-0.045, 0.045, y0, y0 + 0.040, z + 0.0015, z + 0.003, "filtre", "hotte")
+        y0 = y - m + 0.012 + pas * i
+        lot.boite(-FENTE / 2.0 + 0.01, FENTE / 2.0 - 0.01, y0, y0 + pas - 0.0075, z + 0.0015, z + 0.003, "filtre", "hotte")
     return lot
 
 
@@ -302,3 +304,64 @@ MODELES = [
 
 def hotte(cle, q):
     return dict((m[0], m[3]) for m in MODELES)[cle](q)
+
+
+# ----------------------------------------------------------------------------
+# Dans une cuisine
+# ----------------------------------------------------------------------------
+HAUT_MINI = 0.40        # hauteur d'une hotte au-dessus de son dessous, quand le plafond est trop bas ou inconnu
+
+
+def implanter(r, mods, hauts, grands):
+    """Les hottes dessinées d'une cuisine : ({(tronçon, rang): (lot, retrait le long du mur)}, meubles hauts qu'elles remplacent).
+    r : réglages (cuisine_facades.reglages) ; mods : modules placés ; hauts : la cuisine a des meubles hauts ; grands : types
+    des colonnes. Une hotte prend la place des meubles hauts qu'elle recouvre ; elle ne sort pas du linéaire entre deux
+    colonnes ou deux angles. Le coffre et la tablette, d'un bout à l'autre, ne sont posés qu'une fois par linéaire."""
+    cle, lots, sans = r["hotte"], {}, set()
+    if cle in ("origine", "aucune"):
+        return lots, sans
+    plan = r["H"] + r["ep"]
+    fait = set()
+    for n, p in enumerate(mods):
+        m, l = p["m"], float(p["m"]["l"])
+        if m["type"] != "plaques":
+            continue
+        k = (p["i"], p["k"])
+        if cle == "plan":
+            if not m.get("src_plan"):
+                x0, x1, y0, y1 = plaque(l, r)
+                lots[k] = (dans_le_plan({"y": (y0 + y1) / 2.0, "plan": plan, "lg": min(0.45, y1 - y0 - 0.06)}), l / 2.0)
+            continue
+        if (m.get("haut") or "hotte") != "hotte" or m.get("src_haut"):
+            continue                       # un autre élément est choisi au-dessus de cette plaque
+        g = d = n                          # le linéaire, d'une colonne ou d'un angle à l'autre
+        while g > 0 and mods[g - 1]["i"] == p["i"] and mods[g - 1]["m"]["type"] not in grands:
+            g -= 1
+        while d + 1 < len(mods) and mods[d + 1]["i"] == p["i"] and mods[d + 1]["m"]["type"] not in grands:
+            d += 1
+        x = (p["s0"] + p["s1"]) / 2.0
+        a, b = mods[g]["s0"] - x, mods[d]["s1"] - x
+        z0 = plan + (r["ecart"] if cle == "coffre" and hauts else r["hotte_z"])      # à côté de meubles hauts, le coffre s'aligne
+        zp = max(r["plafond"] or r["Hc"], z0 + HAUT_MINI)
+        L = r["hotte_l"] or dict((q[0], q[4]) for q in MODELES)[cle]
+        file_ = cle in ("coffre", "tablette")
+        if file_ and (p["i"], g) in fait:
+            continue
+        fait.add((p["i"], g))
+        if cle == "voile":
+            L = min(L, 2.0 * min(-a, b))
+        if file_:
+            L = min(max(l - 0.04, 0.5), 2.0 * min(-a, b) - 0.08)
+        x0, x1, y0, y1 = plaque(l, r)
+        lot = hotte(cle, {"L": L, "z0": z0, "zp": zp, "a": a, "b": b, "y": (y0 + y1) / 2.0, "plan": plan})
+        propre = {"coffre": "facade", "tablette": "plan"}.get(cle)
+        if propre:
+            mat = "hotte" if r["hotte_teinte"] else ("facade_hauts" if propre == "facade" else propre)
+            lot.morceaux = [(S, F, mat if q == propre else q, piece) for S, F, q, piece in lot.morceaux]
+        lots[k] = (lot, l / 2.0)
+        if cle != "coupole":
+            u, v = (a, b) if file_ else (-L / 2.0, L / 2.0)
+            for q in mods[g:d + 1]:
+                if q["s1"] - x > u + 0.001 and q["s0"] - x < v - 0.001:
+                    sans.add((q["i"], q["k"]))
+    return lots, sans
