@@ -248,10 +248,11 @@ def faire(choix, vue, mode, chemin):
                 a_plat(o, rg.Transform.Identity, sd.Color.FromArgb(205, 200, 190), geos)
         if not geos:
             raise ValueError("aucune géométrie")
-        for i in vivants() - avant:
+        tel_quel = outil.startswith("mur-rideau:")   # ses matières sont dans l'objet ; mis à plat, le bois perdrait le sens de son fil
+        for i in [] if tel_quel else vivants() - avant:
             doc.Objects.Hide(i, True)
         cache = {}
-        for g, c, i in geos:
+        for g, c, i in [] if tel_quel else geos:
             a = rdo.ObjectAttributes()
             a.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
             a.MaterialIndex = i if i >= 0 else matiere(c, cache)

@@ -128,7 +128,7 @@ le comportement d'avant.
 
 | Rôle | Avant, et « Facettes droites » | « Suivre la courbe » |
 |---|---|---|
-| Main courante, lisses (composant) | Balayées sur la polyligne : facettes | Section du composant balayée sur la courbe, onglets aux angles vifs |
+| Main courante, lisses (composant) | Droites d'un poteau à l'autre depuis la 0.5.3 ; avant, balayées sur le découpage fin de la courbe | Section du composant balayée sur la courbe, onglets aux angles vifs |
 | Main courante, lisse en bloc | Un bloc écrasé par segment du découpage | Un bloc par portion entre deux angles vifs, étiré puis déformé |
 | Panneau (composant ou bloc) | Plan, sur la corde entre deux poteaux | Large comme la portion de courbe est longue, déformé sur elle |
 | Barreaux | Alignés sur la corde, hors de l'aplomb de la main courante | Sur la courbe, tournés selon la tangente ; droits et verticaux |

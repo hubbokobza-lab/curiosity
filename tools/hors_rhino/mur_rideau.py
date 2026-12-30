@@ -167,6 +167,36 @@ def schema(f, v):
     return {"dessin": h["schemas"]["Trame"](v, 470, 170), "masques": sorted(h["sans_effet"](v))}
 
 
+def aplomb(oid):
+    """Garde-corps à barreaux en facettes : plus grand écart en plan, en mètres, entre l'axe d'un barreau et la main courante ;
+    tel qu'il est posé, puis avec les réglages d'un garde-corps d'avant la 0.5.2 (sans la courbe exacte)."""
+    import gdl_garde_corps as G
+    v = json.loads(sc.doc.Objects.FindId(oid).Attributes.GetUserString(curiosity.core.USER_PARAMS))
+    out, metres = [], rg.Transform.Scale(rg.Point3d.Origin, K)        # build rend des mètres, faces() attend l'unité du document
+    for sans in ((), ("courbe_exacte",)):
+        role = {}
+        for x in G.build(dict((n, q) for n, q in v.items() if n not in sans)):
+            g, r = x[0], x[2]
+            if isinstance(g, rg.InstanceReferenceGeometry):
+                fs = [f for q, _a, xf in dedans(sc.doc.InstanceDefinitions.FindId(g.ParentIdefId), rg.Transform.Multiply(metres, g.Xform)) for f in faces(q, xf)]
+            else:
+                fs = faces(g.Duplicate(), metres)
+            role.setdefault(r, []).append(fs)
+        bords = [(a, b) for fs in role["main_courante"] for f in fs for a, b in zip(f, f[1:] + f[:1])]
+        pire = 0.0
+        for fs in role["barreau"]:
+            P = [p for f in fs for p in f]
+            x, y = [(min(p[i] for p in P) + max(p[i] for p in P)) / 2 for i in (0, 1)]
+            d = []
+            for a, b in bords:
+                ux, uy = b[0] - a[0], b[1] - a[1]
+                t = max(0.0, min(1.0, ((x - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy or 1.0)))
+                d.append(math.hypot(a[0] + t * ux - x, a[1] + t * uy - y))
+            pire = max(pire, min(d))
+        out.append([len(role["barreau"]), pire])
+    return out
+
+
 def main():
     with io.open(CAS, encoding="utf-8") as f:
         cas = json.load(f)
@@ -174,7 +204,11 @@ def main():
     res = {}
     for c in cas:
         try:
-            if "outil" in c:                   # garde-corps, sur une droite de 6 m
+            if c.get("surface") == "arc":      # garde-corps à barreaux sur un arc ouvert de 2,2 m de rayon
+                q = [rg.Point3d(2.2 * K * math.cos(a), 2.2 * K * math.sin(a), 0) for a in (0.0, 2.3, 4.6)]
+                oid = sc.doc.Objects.AddCurve(rg.ArcCurve(rg.Arc(q[0], q[1], q[2])))
+                res[c["nom"]] = {"pieces": [], "apercu": [], "aplomb": aplomb(curiosity.poser(c["outil"], oid, **dict((str(k), v) for k, v in c["reglages"].items()))[0])}
+            elif "outil" in c:                 # garde-corps, sur une droite de 6 m
                 oid = sc.doc.Objects.AddCurve(rg.LineCurve(rg.Point3d.Origin, rg.Point3d(6 * K, 0, 0)))
                 ids = curiosity.poser(c["outil"], oid, **dict((str(k), v) for k, v in c["reglages"].items()))
                 import gdl_garde_corps as G
