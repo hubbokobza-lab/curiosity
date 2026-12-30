@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets ; le reste de Curiosity, non (LICENCE.md).
 """Modèle d'objet posé en un point : un banc à lattes. À copier et à adapter, voir docs/creer-un-objet.md
 
 Le moteur (gdl_core) fait la fenêtre d'options, la pose, l'enregistrement des réglages et la réouverture. Ce module ne donne

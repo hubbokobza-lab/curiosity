@@ -4,9 +4,9 @@
 
 Le code source, la conception et la mise en forme de Curiosity (interpréteur `gdl/`, couche Rhino `rhino/`, lanceur `plugin/`, outils `tools/`) sont publiés ici pour être lus et vérifiés. Ils ne sont pas placés sous licence libre : toute réutilisation, copie ou adaptation demande l'accord écrit de Bouchaud Architectes (h.bokobza@bouchaudarchitectes.com). L'installation et l'usage du plugin dans Rhino, y compris pour des projets commerciaux, sont libres.
 
-## Modèle d'objet (`modeles/`)
+## Modèles d'objet (`modeles/`)
 
-Par exception, le contenu du dossier `modeles/` peut être copié et adapté sans demander d'accord, pour fabriquer ses propres objets Curiosity, et les objets ainsi obtenus peuvent être utilisés et diffusés, y compris dans des projets commerciaux. Cette autorisation ne s'étend pas au reste du dépôt : le moteur (`rhino/`, `gdl/`, `plugin/`, `tools/`) se lance avec ces objets mais ne se copie pas avec eux.
+Par exception, les fichiers du dossier `modeles/` peuvent être copiés et adaptés par chacun, sans accord écrit, pour fabriquer ses propres objets. Cette exception ne porte que sur ce dossier. Tout le reste de Curiosity garde les conditions ci-dessus, y compris le moteur (`rhino/`, `gdl/`) : les objets l'utilisent, mais il n'est permis ni de le copier ni de le redistribuer. Elle ne donne aucun droit sur les noms et les marques.
 
 ## Objets Archicad (GRAPHISOFT)
 

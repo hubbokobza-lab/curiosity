@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets ; le reste de Curiosity, non (LICENCE.md).
 """Claire-voie : le calcul, sans Rhino. Longueurs en mètres.
 
 Le tracé est la courbe dessinée, ramenée à une suite de points [x, y] comptés depuis son premier point. La claire-voie est

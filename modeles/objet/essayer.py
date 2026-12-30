@@ -1,5 +1,6 @@
 #! python 3
 # -*- coding: utf-8 -*-
+# © 2026 Bouchaud Architectes. Ce fichier peut être copié et adapté pour fabriquer ses propres objets ; le reste de Curiosity, non (LICENCE.md).
 """Essaie dans Rhino les objets de ce dossier, sans toucher au plugin ni au dépôt :
 
     _-RunPythonScript "<ce dossier>/essayer.py"
