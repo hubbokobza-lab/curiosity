@@ -31,6 +31,7 @@ import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
 import gdl_modulation as M
+import outils_habillage
 
 ID = "CUISINE"
 PREFIX = ID + ":"
@@ -933,7 +934,7 @@ def spec(preset=None):
         "dialog_title": u"Options de la cuisine", "general": general, "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "apres_options": apres_options,
-        "modulation": cibles,
+        "modulation": cibles, "habillage": lambda s: outils_habillage.cuisine(s),
         "meta": {"source": u"Éléments de cuisine et équipement ménager d'Archicad 27, assemblés par Curiosity",
                  "licence": u"CC BY 4.0, (c) GRAPHISOFT, interprété et modifié"},
     }

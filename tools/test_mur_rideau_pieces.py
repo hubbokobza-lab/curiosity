@@ -263,6 +263,19 @@ annonce = max(s for _q, _d, _r, s in poser("selle", mode=MR.MODE_FACETTE, forme=
 t = MR._apercu(SURF["selle"], 100.0).constat(sel)
 controle("jusqu'à %.0f mm" % (annonce * 10) in t, "la fenêtre annonce le même chiffre : %s" % t)
 
+# le schéma de la fenêtre d'options est tiré de cette même trame
+hab = MR.outils_habillage.mur_rideau(sp, MR._apercu(SURF["selle"], 100.0))
+G = MR._apercu(SURF["selle"], 100.0).trame(sel)
+dessin = hab["schemas"]["Trame"](sel, 470, 170)
+controle(len([p for p in dessin if p[2] == "fil"]) == len(G["montants"]) + len(G["traverses"]) and [p[1] for p in dessin if p[0] == "c"] == ["largeurs", "hauteurs"],
+         "schéma de la trame : autant de traits que la trame, travée et rang cotés")
+MR.rg.Line.ToNurbsCurve, MR.rg.PolylineCurve = lambda c: c, getattr(MR.rg, "PolylineCurve", None) or list
+noms = [x[2] for x in MR._apercu(SURF["selle"], 100.0)(sel)]
+controle(set(noms) == set(p for ps in hab["volume"].values() for p in ps) and noms.count("montant") == len(G["montants"]),
+         "aperçu : montants, traverses et bords nommés, pour les montrer en bleu")
+serre = dict(sel, largeurs="2")
+controle(len(hab["schemas"]["Trame"](serre, 470, 170)) < 10, "schéma d'une trame très serrée : le contour et les cotes seulement")
+
 out, an = poser("onde UV", forme=MR.FORME_TRIANGLES)
 controle(compte(out)["panneau", "bloc"] == len(devs) + gauches, "onde UV, triangulées si besoin : %d mailles gauches sur %d coupées en deux" % (gauches, len(devs)))
 

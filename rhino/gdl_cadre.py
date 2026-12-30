@@ -20,7 +20,7 @@ Interface pour les dispositions (docs/generateur-cadres.md, § Disposition) :
     poser(doc, plan, largeur, hauteur, reglages=None, rang=0, courbe=None) -> identifiant de l'objet
 """
 from __future__ import division, print_function, absolute_import
-import os, json, math
+import os, sys, json, math
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -29,6 +29,7 @@ import rhinoscriptsyntax as rs
 from System.Drawing import Color
 import gdl_core as core
 import gdl_cadre_images as IMG
+import outils_habillage
 import gdl_quads
 
 ID = "CADRE"
@@ -961,6 +962,7 @@ def spec(preset=None):
     return {"id": ID, "name": "Cadre" + (" : " + preset if preset else ""),
             "dialog_title": "Options du cadre", "general": general, "tabs": tabs,
             "constrain": contraindre, "build": build, "creer": creer, "version": "cadre" + VERSION,
+            "habillage": lambda s: outils_habillage.cadre(s, sys.modules[__name__]),
             "meta": {"source": "Générateur de cadre de Curiosity"}}
 
 

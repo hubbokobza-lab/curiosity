@@ -16,8 +16,8 @@ import scriptcontext as sc
 import rhinoscriptsyntax as rs
 import gdl_garde
 from gdl_garde import protege
-import gdl_catalogue
 IRONPYTHON = sys.platform == "cli"  # Rhino 7 : json et accents, voir gdl/library.py
+import System
 import Eto.Forms as ef
 import Eto.Drawing as ed
 from System.Drawing import Color
@@ -85,19 +85,35 @@ def unit_label(doc):
 SWAP = "__changer_de_type__"  # renvoyé par ask_options quand on demande un autre type d'objet
 
 
+def decimales(k):
+    """Décimales d'un champ de longueur dans une unité (k par mètre) : au moins le millimètre. Eto arrondit la valeur à ce qu'il
+    affiche ; avec une décimale partout, une marche de 0,165 m devenait 0,2 m dans un dessin en mètres."""
+    return max(0, 3 - int(math.floor(math.log10(k) + 1e-9)))
+
+
 class OptionsDialog(ef.Dialog[bool]):
-    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None, vignette=None):
+    """Aperçu et contrôle à gauche, réglages à droite, un onglet à la fois. Ce qu'on montre et comment vient de gdl_habillage ;
+    les réglages (ctrl, _collect, _push) n'en dépendent pas : un champ jamais montré garde et rend sa valeur."""
+    HAUT, HAUT_MAXI = 330, 560          # colonne de droite
+
+    def __init__(self, title, general, tabs, values, k, ulabel, constrain, preview=None, type_label=None, habillage=None, blocs=None):
         ef.Dialog[bool].__init__(self)
+        import gdl_apercu, gdl_habillage, gdl_options
+        self.O = gdl_options
         self.swap = False
         self.preview_fn = preview
+        self.blocs, self.ligne_blocs = blocs, None      # gdl_blocs_fenetre : objet posé, fait de blocs du dessin
         self.Title = title
         self.Padding = ed.Padding(12)
         self.Resizable = False
         self.k, self.ulabel, self.constrain = k, ulabel, constrain
         self.values = dict(values)
-        self.ctrl = {}
         self.changed, self._quiet = "", False
         self.general, self.tabs = general, tabs
+        self.habits = h = habillage or gdl_habillage.pour({"general": general, "tabs": tabs})
+        self.ctrl, self.rangs, self.lettres, self.dits, self.titres = {}, {}, {}, {}, []
+        self.repetes, self.actif, self.onglet, self.sans = [], None, 0, frozenset()
+        self.depart = None      # champ qui a le curseur à l'ouverture : pas encore un choix, rien en bleu dans l'aperçu
         # onglet Variation : tant que « ce qui varie » est sur « Aucune variation », les autres
         # champs de l'onglet sont grisés (ils seraient sans effet)
         self.interrupteurs = []
@@ -107,7 +123,7 @@ class OptionsDialog(ef.Dialog[bool]):
                 self.interrupteurs.append((ps[0].name, [q.name for q in ps[1:]]))
 
         layout = ef.DynamicLayout()
-        layout.Spacing = ed.Size(6, 6)
+        layout.Spacing = ed.Size(6, 8)
 
         # objet déjà posé : on peut changer de type sans le supprimer
         if type_label:
@@ -119,48 +135,43 @@ class OptionsDialog(ef.Dialog[bool]):
             btn.Text = "Changer de type…"
             btn.Click += protege(self._on_swap)
             layout.AddSeparateRow(lab, None, btn)
+        if h["images"]:
+            layout.AddSeparateRow(self._images(h["images"]), None)
 
-        # bloc dimensions, toujours visible (comme le panneau général d'Archicad)
-        # aperçu en volume ; filaire si ce Rhino n'a pas le contrôle de vue, avec alors la vignette en tête
-        import gdl_apercu
-        self.view = gdl_apercu.creer(340) if preview is not None else None
-        tete, image = self._section(general), None
-        if self.view is None:
-            image = _vue_vignette(vignette)
-        if image is not None:
-            t = ef.TableLayout()
-            t.Spacing = ed.Size(12, 8)
-            t.Rows.Add(ef.TableRow(ef.TableCell(image, False), ef.TableCell(tete, True)))
-            fin = ef.TableRow()
-            fin.ScaleHeight = True      # la place en trop va dessous, pas autour de la vignette
-            t.Rows.Add(fin)
-            tete = t
+        # aperçu en volume ; filaire si ce Rhino n'a pas le contrôle de vue
+        self.view = None
+        if preview is not None:
+            self.view = gdl_apercu.creer(gdl_options.GAUCHE)
+            if self.view is None:
+                self.view = PreviewView()
+                self.view.Size = ed.Size(gdl_options.GAUCHE, gdl_options.GAUCHE)
 
-        if tabs:
-            layout.AddRow(tete)
-            tc = ef.TabControl()
-            for ttl, params in tabs:
-                page = ef.TabPage()
-                page.Text = ttl
-                page.Content = self._section(params)
-                tc.Pages.Add(page)
-        else:      # pas d'onglet : les dimensions prennent la place, à gauche de l'aperçu
-            tc = tete
+        droite = self._colonne(layout)
+        # le contrôle prend le règlement choisi : construit après les champs
+        self.bandeau = None
+        if h["controle"]:
+            self.bandeau = gdl_options.Bandeau().configurer(self._regle(h["regle"]), {"reglement": 4, "usage": 1}.get(h["regle"], 0))
         self.timer = ef.UITimer()
         self.timer.Interval = 0.35
         self.timer.Elapsed += protege(self._refresh, muet=True)
-        if preview is not None:
-            if self.view is None:
-                self.view = PreviewView()
-                self.view.Size = ed.Size(340, 340)
-            # l'aperçu garde sa largeur : c'est l'onglet qui prend la place, et la fenêtre
-            # s'agrandit quand un onglet s'élargit (voir _ajuster_taille)
-            row = ef.TableLayout()
-            row.Spacing = ed.Size(8, 8)
-            row.Rows.Add(ef.TableRow(ef.TableCell(tc, True), ef.TableCell(self.view, False)))
-            layout.AddRow(row)
+        gauche = ef.TableLayout()
+        gauche.Spacing = ed.Size(0, 8)
+        if self.view is not None:
+            if self.bandeau is not None:
+                self.view.Size = ed.Size(gdl_options.GAUCHE, 300)
+            gauche.Rows.Add(ef.TableRow(ef.TableCell(self.view, True)))
+        if self.bandeau is not None:
+            gauche.Rows.Add(ef.TableRow(ef.TableCell(self.bandeau, True)))
+        fin = ef.TableRow()
+        fin.ScaleHeight = True          # la place en trop va dessous
+        gauche.Rows.Add(fin)
+        if self.view is not None or self.bandeau is not None:
+            duo = ef.TableLayout()
+            duo.Spacing = ed.Size(12, 0)
+            duo.Rows.Add(ef.TableRow(ef.TableCell(gauche, False), ef.TableCell(droite, True)))
+            layout.AddRow(duo)
         else:
-            layout.AddRow(tc)
+            layout.AddRow(droite)
         self._hook()
         self._refresh(None, None)
 
@@ -175,10 +186,269 @@ class OptionsDialog(ef.Dialog[bool]):
         layout.AddSeparateRow(None, cancel, ok)
         self.Content = layout
 
+    # -- mise en page
+    def _images(self, im):
+        nom, valeurs = im["nom"], im.get("valeurs")
+        nombre = len(im["choix"])
+        c = self.O.ChoixImages().configurer(
+            im["choix"], im["courant"],
+            (lambda v: self._appliquer({nom: v}, nom)) if nom else (lambda v: self._appliquer(valeurs(v, self._collect()), "")),
+            self.O.GAUCHE + 12 + self.O.LARGEUR, 84 if nombre <= 8 else 74)
+        self.repetes.append(c)
+        return c
+
+    def _colonne(self, layout):
+        """Réglages généraux, onglets, schéma et champs. Ce qui est plus large que la colonne va au-dessus, dans layout."""
+        h, O = self.habits, self.O
+        image = h["images"]["nom"] if h["images"] else None
+        caches = [p for p in self._params() if p.name == image or p.name in h["caches"]]
+        col = ef.DynamicLayout()
+        col.Spacing = ed.Size(0, 8)
+        pages = []                       # [(titre, icône, contrôle, noms, hauteur estimée)]
+        if h["onglets"]:
+            par_nom = dict((p.name, p) for p in self._params())
+            if h["dessus"]:
+                layout.AddRow(self._section([par_nom[n] for n in h["dessus"]]))
+            rang = self._rang_blocs([[n for _g, ns in o[2] for n in ns] for o in h["onglets"]])
+            for i, (titre, ic, groupes_) in enumerate(h["onglets"]):
+                t = self._pile()
+                noms = [n for _g, ns in groupes_ for n in ns]
+                if i == rang:
+                    self._blocs(t)
+                for g, ns in groupes_:
+                    if g:
+                        self.titres.append((self._titre(t, g), ns))
+                    self._champs(t, [par_nom[n] for n in ns], titre in h["schemas"])
+                vide = ef.Label()
+                vide.Text = h["vides"].get(titre, "Rien à régler ici avec les choix faits.")
+                vide.Visible = False
+                t.AddRow(vide)
+                t.Add(None)
+                pages.append((titre, ic, t, noms, vide))
+        else:
+            larges = [p for p in self.general if p.pleine_ligne]
+            if larges:
+                layout.AddRow(self._section(larges))
+            reste = [p for p in self.general if not p.pleine_ligne and p.name != image]
+            onglets = [(t, [p for p in ps if p.name != image]) for t, ps in self.tabs]
+            if len(reste) > 3 and onglets:      # trop pour rester au-dessus des onglets
+                onglets.insert(0, ("Général", reste))
+                reste = []
+            if reste and onglets:
+                col.AddRow(self._section(reste))
+            elif reste:
+                onglets = [("", reste)]
+            import gdl_habillage
+            rang = self._rang_blocs([[p.name for p in ps] for _t, ps in onglets])
+            for i, (t, ps) in enumerate(onglets):
+                pages.append((t, gdl_habillage.icone_de(t), self._section(ps, i == rang), [p.name for p in ps], None))
+        self.pages = pages
+        self.barre = None
+        if len(pages) > 1:
+            self.barre = O.Onglets().configurer([(p[0], p[1]) for p in pages], self._ouvrir)
+            col.AddRow(self.barre)
+        self.schema = None
+        if h["schemas"]:
+            self.schema = O.Schema().configurer(self._viser, h["haut"])
+            col.AddRow(self.schema)
+        pile = ef.DynamicLayout()
+        for i, p in enumerate(pages):
+            p[2].Visible = i == 0
+            pile.AddRow(p[2])
+        if caches:                       # montrés autrement (images, contrôle) : le champ existe, sa ligne est repliée
+            t = self._pile()
+            self._champs(t, caches, False)
+            t.Visible = False
+            pile.AddRow(t)
+        pile.Add(None)                   # pousse tout en haut : sur Mac, un contenu plus court que la vue se range en bas
+        zone = ef.Scrollable()
+        zone.Border = System.Enum.Parse(ef.BorderType, "None")
+        zone.ExpandContentWidth = zone.ExpandContentHeight = True
+        zone.Content = pile
+        nombre = max([len(p[3]) for p in pages] or [0])
+        tout = self.HAUT_MAXI + (h["haut"] or 150) - 150 if h["onglets"] else min(self.HAUT_MAXI, max(self.HAUT, 60 + 30 * nombre))
+        pris = (O.Onglets.HAUT + 8 if self.barre is not None else 0) + (self.schema.haut + 8 if self.schema is not None else 0)
+        tout = h["hauteur"] or tout
+        self.zone, self.pris, self.tout = zone, pris, tout
+        zone.Size = ed.Size(O.LARGEUR, tout - pris)
+        col.AddRow(zone)
+        return col
+
+    # -- blocs du dessin
+    def _rang_blocs(self, pages):
+        if self.blocs is None:
+            return -1
+        import gdl_blocs_fenetre
+        return gdl_blocs_fenetre.onglet(pages, self.blocs.roles)
+
+    def _blocs(self, t):
+        """En tête d'un onglet : « Mettre à jour depuis le bloc » et, dessous, ce qui a changé ou ce qui vient d'être fait."""
+        import gdl_blocs_fenetre
+        b = self.bouton_blocs = ef.Button()
+        b.Text = gdl_blocs_fenetre.TITRE
+        b.Click += protege(self._on_blocs)
+        d = self.dit_blocs = ef.Label()
+        d.Font = ed.Fonts.Sans(9)
+        d.Wrap = ef.WrapMode.Word
+        d.Width = self.O.LARGEUR - 40
+        r = self.ligne_blocs = ef.TableLayout()
+        r.Padding = ed.Padding(0, 6, 0, 8)
+        r.Spacing = ed.Size(0, 5)
+        cote = ef.TableLayout()          # le bouton garde sa largeur
+        cote.Rows.Add(ef.TableRow(ef.TableCell(b, False), ef.TableCell(ef.Panel(), True)))
+        r.Rows.Add(ef.TableRow(ef.TableCell(cote, True)))
+        r.Rows.Add(ef.TableRow(ef.TableCell(d, True)))
+        t.AddRow(r)
+        self._etat_blocs()
+
+    def _etat_blocs(self, fait=None):
+        """fait : phrase de la mise à jour qui vient d'avoir lieu, à la place de l'état."""
+        self.blocs_servent, utile, phrase = self.blocs.etat()
+        self.bouton_blocs.Enabled = utile
+        self.dit_blocs.Text = fait or phrase
+        self._montrer_blocs()
+
+    def _montrer_blocs(self):
+        """Visible si l'objet posé emploie un bloc, et si la fenêtre n'y a pas renoncé depuis."""
+        if self.ligne_blocs is None:
+            return
+        champs = [n for n in self.blocs.roles if n in self.rangs]
+        vu = self.blocs_servent and not (champs and all(n in self.sans for n in champs))
+        if self.ligne_blocs.Visible != vu:
+            self.ligne_blocs.Visible = vu
+
+    def _on_blocs(self, sender, e):
+        """Refait l'objet posé avec ses réglages enregistrés ; ceux de la fenêtre, pas encore validés, ne bougent pas."""
+        self.bouton_blocs.Enabled = False
+        try:
+            fait = self.blocs.refaire()
+        except Exception as ex:
+            print("mise à jour depuis le bloc : %s" % ex)
+            fait = "Mise à jour impossible : %s" % ex
+        _LIGNES_BLOC.clear()             # arêtes des blocs gardées en mémoire : celles d'avant
+        self._etat_blocs(fait)
+        self._refresh(None, None)
+
+    def _params(self):
+        return list(self.general) + [q for _t, ps in self.tabs for q in ps]
+
+    def _ouvrir(self, rang):
+        """Montre un onglet. Les autres restent dans la fenêtre, repliés : ils gardent leurs valeurs."""
+        self.onglet = rang
+        for i, p in enumerate(self.pages):
+            p[2].Visible = i == rang
+        self._dessiner(self.values)
+
+    def _viser(self, nom):
+        """Réglage en cours : sa lettre et sa partie du schéma s'allument, son champ prend le curseur."""
+        self.depart = ""
+        self._suivre(nom)
+        c = self.ctrl.get(nom)
+        if c is not None:
+            c.Focus()
+
+    def _suivi(self, nom):
+        return bool(self.habits["volume"]) or nom in self.lettres or nom in self.habits["parties"]
+
+    def _curseur(self, nom):
+        if self.depart is None:
+            self.depart = nom
+        elif nom != self.depart:
+            self.depart = ""
+        self._suivre(nom)
+
+    def _suivre(self, nom):
+        if nom != self.actif:
+            self.actif = nom
+            self._dessiner(self.values)
+
+    def _dessiner(self, vals):
+        """Onglets, lettres et schéma, d'après les valeurs."""
+        h = self.habits
+        if self.barre is not None:
+            fautes = set(n for n, (_l, nature, _r) in self.dits.items() if nature == "faute")
+            self.barre.montrer(self.onglet, set(i for i, p in enumerate(self.pages) if fautes.intersection(p[3]) - self.sans))
+        if self.schema is not None:
+            f = h["schemas"].get(self.pages[self.onglet][0])
+            try:
+                dessin = f(vals, self.O.LARGEUR, self.schema.haut) if f else []
+            except Exception as ex:      # un schéma manqué ne doit pas empêcher de changer d'onglet
+                print("habillage, schéma : %s" % ex)
+                dessin = []
+            # une cote dont le champ est dans un autre onglet, ou replié, ne mènerait nulle part
+            loin = set(n for i, p in enumerate(self.pages) if i != self.onglet for n in p[3]) | self.sans
+            dessin = [p for p in dessin if p[0] != "c" or p[1] not in loin]
+            cotes = set(p[1] for p in dessin if p[0] == "c")
+            vu = bool(dessin)
+            if vu != self.schema.Visible:
+                self.schema.Visible = vu
+                self.zone.Size = ed.Size(self.O.LARGEUR, self.tout - self.pris + (0 if vu else self.schema.haut + 8))
+            for n in self.pages[self.onglet][3]:
+                if n in self.lettres:
+                    self.lettres[n].montrer(n == self.actif, n in cotes)
+            self.schema.montrer(dessin, self.actif, h["parties"].get(self.actif))
+        if h["volume"] and self.view is not None:      # la pièce réglée, en bleu dans l'aperçu ; plus rien dans un autre onglet
+            ici = self.actif in self.pages[self.onglet][3] if self.pages else False
+            self.view.souligner(h["volume"].get(self.actif, ()) if ici and self.actif != self.depart else ())
+
+    def _habiller(self, vals):
+        """Après un recalcul : réglages sans effet repliés, contrôle, phrases sous les champs, images, schéma."""
+        h = self.habits
+        if h["sans_effet"]:
+            sans = frozenset(h["sans_effet"](vals))
+            for n, r in self.rangs.items():
+                if r.Visible != (n not in sans):
+                    r.Visible = n not in sans
+            for titre, ns in self.titres:
+                titre.Visible = bool([n for n in ns if n not in sans])
+            for p in self.pages:
+                if p[4] is not None:
+                    p[4].Visible = not [n for n in p[3] if n not in sans]
+            self.sans = sans
+            self._montrer_blocs()
+        if h["controle"]:
+            c = h["controle"](vals)
+            self.bandeau.montrer(c)
+            dits = {}
+            for x in c["points"]:        # une phrase par champ : la première faute, sinon le premier conseil
+                if x["champ"] in self.rangs and (x["champ"] not in dits or (x["nature"] == "faute" and dits[x["champ"]]["nature"] != "faute")):
+                    dits[x["champ"]] = x
+            self._dire(dits)
+        for c in self.repetes:
+            c.actualiser(vals)
+        self._dessiner(vals)
+
+    def _dire(self, dits):
+        for n, (lab, nature, ligne) in list(self.dits.items()):
+            x = dits.get(n)
+            t = "" if x is None else x["texte"] + (" (%s)." % x["source"] if x["source"] else ".")
+            if lab.Text != t:
+                lab.Text = t
+                lab.TextColor = self.O.AMBRE if x is not None and x["nature"] != "faute" else self.O.ROUGE
+            if ligne.Visible != (x is not None):
+                ligne.Visible = x is not None
+            self.dits[n] = (lab, None if x is None else x["nature"], ligne)
+
+    def _appliquer(self, nouvelles, nom):
+        """Valeurs imposées par un clic sur une image."""
+        vals = dict(self._collect(), **nouvelles)
+        self.values = vals
+        self._push(vals)
+        self._changed(nom)
+
+    def _regle(self, nom):
+        p = dict((q.name, q) for q in self._params()).get(nom)
+        if p is None:
+            return None
+        c = self.ctrl[nom] = self._make(p)
+        return c
+
     # -- aperçu
     def _hook(self):
         for name, c in self.ctrl.items():
             h = (lambda n: (lambda s, e: self._changed(n)))(name)
+            if self._suivi(name):
+                c.GotFocus += protege((lambda n: (lambda s, e: self._curseur(n)))(name), muet=True)
             if isinstance(c, ef.DropDown):
                 c.SelectedIndexChanged += protege(h)
             elif isinstance(c, ef.CheckBox):
@@ -194,6 +464,9 @@ class OptionsDialog(ef.Dialog[bool]):
         if self._quiet:
             return
         self.changed = name
+        if self._suivi(name):      # une liste ou un choix de bloc ne dit pas toujours qu'il prend le curseur
+            self.depart, self.actif = "", name
+            self._dessiner(self.values)
         if getattr(self, "timer", None) is not None:
             self.timer.Stop()
             self.timer.Start()
@@ -218,7 +491,16 @@ class OptionsDialog(ef.Dialog[bool]):
                     c.actualiser(vals)
                 except Exception as ex:
                     print("fenêtre : %s" % ex)
+        if not self.habits["apres"]:
+            self._habiller_sans_faute(vals)
         return vals
+
+    def _habiller_sans_faute(self, vals):
+        """L'habillage ne doit jamais empêcher de régler ni de valider."""
+        try:
+            self._habiller(vals)
+        except Exception as ex:
+            print("habillage de la fenêtre : %s" % ex)
 
     def _push(self, vals):
         """Reporte dans les champs les valeurs corrigées par le script des valeurs."""
@@ -252,12 +534,15 @@ class OptionsDialog(ef.Dialog[bool]):
     def _refresh(self, sender, e):
         if sender is not None:
             self.timer.Stop()
+        vals = None
         try:
             vals = self._apply_constrain()
             if self.preview_fn is not None:
                 self.view.set_geometry(self.preview_fn(vals))
         except Exception as ex:
             print("aperçu : %s" % ex)
+        if self.habits["apres"] and vals is not None:    # plan et contrôle tirés de ce que l'aperçu vient de poser
+            self._habiller_sans_faute(vals)
         self._ajuster_taille()
 
     def _ajuster_taille(self):
@@ -277,9 +562,10 @@ class OptionsDialog(ef.Dialog[bool]):
             print("taille de la fenêtre : %s" % ex)
 
     # -- construction des champs
-    def _section(self, params):
+    def _section(self, params, blocs=False):
+        """Onglet d'un outil sans habillage : ses réglages de base, puis les avancés, dépliés et repliables."""
         base, plus = groupes(params)
-        t = self._rangs(base)
+        t = self._rangs(base, True) if blocs else self._rangs(base)
         if plus:
             ex = ef.Expander()
             entete = ef.Label()  # Header est un Control, pas un texte
@@ -291,39 +577,112 @@ class OptionsDialog(ef.Dialog[bool]):
         t.Add(None)
         return t
 
-    def _rangs(self, params):
+    def _rangs(self, params, blocs=False):
+        t = self._pile()
+        if blocs:
+            self._blocs(t)
+        self._champs(t, params, False)
+        return t
+
+    def _pile(self):
+        """Lignes l'une sous l'autre, sans espace entre elles : une ligne repliée ne laisse pas de trou."""
         t = ef.DynamicLayout()
-        t.Padding = ed.Padding(8)
-        t.Spacing = ed.Size(6, 4)
+        t.Padding = ed.Padding(4, 0, 4, 4)
+        t.Spacing = ed.Size(0, 0)
+        return t
+
+    def _titre(self, t, texte):
+        lbl = ef.Label()
+        lbl.Text = texte
+        lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
+        p = ef.Panel()
+        p.Padding = ed.Padding(0, 8, 0, 3)
+        p.Content = lbl
+        t.AddRow(p)
+        return p
+
+    def _champs(self, t, params, lettres):
+        """Une ligne par réglage : lettre, libellé, champ, unité ; dessous, la phrase du contrôle quand il y en a une."""
+        h, O = self.habits, self.O
+        marge = 28 if lettres else 0
         for p in params:
             if p.kind == "title":
-                lbl = ef.Label()
-                lbl.Text = p.label
-                if len(p.label) > 60:      # une phrase, pas un titre : sur plusieurs lignes, sinon elle élargit la fenêtre
-                    lbl.Font = ed.Fonts.Sans(10)
+                if len(p.label) <= 60:
+                    r = self._titre(t, p.label)
+                else:                      # une phrase, pas un titre : sur plusieurs lignes, sinon elle élargit la fenêtre
+                    r = ef.Panel()
+                    r.Padding = ed.Padding(marge, 3)
+                    lbl = ef.Label()
+                    lbl.Text = p.label
+                    lbl.Font = ed.Fonts.Sans(9)
                     lbl.Wrap = ef.WrapMode.Word
-                    lbl.Width = 300
-                else:
-                    lbl.Font = ed.Fonts.Sans(10, ed.FontStyle.Bold)
-                t.AddRow(lbl)
+                    lbl.Width = O.LARGEUR - 40 - marge
+                    r.Content = lbl
+                    t.AddRow(r)
+                self.rangs[p.name] = r
                 continue
-            lab = ef.Label()
-            lab.Text = p.label + (" (%s)" % self.ulabel if p.kind == "length" else "")
             c = self._make(p)
             self.ctrl[p.name] = c
-            if getattr(p, "pleine_ligne", False):
-                t.AddRow(lab)
-                t.AddRow(c)
+            lab = ef.Label()
+            lab.Text = h["courts"].get(p.name, p.label)
+            lab.Wrap = ef.WrapMode.Word
+            lab.VerticalAlignment = ef.VerticalAlignment.Center
+            r = ef.TableLayout()
+            r.Padding = ed.Padding(0, 2)
+            r.Spacing = ed.Size(6, 3)
+            images = h["images_dans"].get(p.name)
+            if images:                     # la liste reste le vrai réglage ; on clique les images à sa place
+                c.Visible = False
+                im = O.ChoixImages().configurer(images, (lambda n: lambda v: v.get(n))(p.name),
+                                                (lambda n: lambda v: self._appliquer({n: v}, n))(p.name),
+                                                O.LARGEUR - 24 - (marge + 200 if len(images) < 3 else 0), 80, 58)
+                self.repetes.append(im)
+            if p.pleine_ligne or (images and len(images) > 2):
+                r.Rows.Add(ef.TableRow(ef.TableCell(lab, True)))
+                if images:
+                    r.Rows.Add(ef.TableRow(ef.TableCell(im, True)))
+                r.Rows.Add(ef.TableRow(ef.TableCell(c, True)))
             else:
-                t.AddRow(lab, c)
-        return t
+                lab.Width = 150 if p.kind == "widget" else 200      # un bloc et son bouton prennent plus de place qu'un nombre
+                cases = []
+                if lettres:
+                    l = O.Lettre().configurer(h["lettres"].get(p.name, ""))
+                    if p.name in h["lettres"]:
+                        self.lettres[p.name] = l
+                    cases.append(ef.TableCell(l, False))
+                cases.append(ef.TableCell(lab, False))
+                if images:
+                    cases.append(ef.TableCell(im, False))
+                if p.kind == "choice":
+                    c.Width = O.LARGEUR - 24 - 200 - marge - 12
+                cases.append(ef.TableCell(c, False))
+                if p.kind == "length":
+                    u = ef.Label()
+                    u.Text = self.ulabel
+                    u.VerticalAlignment = ef.VerticalAlignment.Center
+                    cases.append(ef.TableCell(u, False))
+                cases.append(ef.TableCell(ef.Panel(), True))
+                r.Rows.Add(ef.TableRow(*cases))
+            self.rangs[p.name] = r
+            t.AddRow(r)
+            if h["controle"]:
+                dit = ef.Label()
+                dit.Font = ed.Fonts.Sans(9)
+                dit.Wrap = ef.WrapMode.Word
+                dit.Width = O.LARGEUR - 40 - marge
+                ligne = ef.Panel()
+                ligne.Padding = ed.Padding(marge, 0, 0, 5)
+                ligne.Content = dit
+                ligne.Visible = False
+                self.dits[p.name] = (dit, None, ligne)
+                t.AddRow(ligne)
 
     def _make(self, p):
         v = self.values.get(p.name, p.default)
         if p.kind in ("length", "int", "real"):
             c = ef.NumericStepper()
             if p.kind == "length":
-                c.DecimalPlaces = 1
+                c.DecimalPlaces = decimales(self.k)
                 c.Increment = 10.0 * self.k / 1000.0 if self.k < 10 else 1.0
                 c.Value = float(v) * self.k
                 if p.lo is not None: c.MinValue = float(p.lo) * self.k
@@ -460,20 +819,6 @@ def _lignes_bloc(def_id, xf, col):
     return out
 
 
-def _vue_vignette(chemin, cote=120):
-    """Vignette du sélecteur, ou None si l'objet n'en a pas."""
-    if not chemin or not os.path.exists(chemin):
-        return None
-    try:
-        v = ef.ImageView()
-        v.Image = ed.Bitmap(chemin)
-        v.Size = ed.Size(cote, cote)
-        return v
-    except Exception as ex:
-        print("vignette : %s" % ex)
-        return None
-
-
 def _aretes_maillage(m):
     """[(ligne, vive)] : les arêtes d'un maillage lisse sont tracées en clair, sinon l'aperçu n'est qu'un nuage de triangles."""
     import gdl_apercu
@@ -545,6 +890,9 @@ class PreviewView(ef.Drawable):
         self.yaw = self.pitch = 0.0
         self.Invalidate()
 
+    def souligner(self, noms):      # filaire : pas de pièce en couleur
+        pass
+
     def fermer(self):
         pass
 
@@ -562,8 +910,9 @@ class PreviewView(ef.Drawable):
         self.drag = None
 
 
-def ask_options(spec, values, doc, type_label=None):
-    """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type."""
+def ask_options(spec, values, doc, type_label=None, blocs=None):
+    """Valeurs choisies, None si annulé, ou SWAP si l'utilisateur veut changer de type. blocs (gdl_blocs_fenetre) : l'objet posé,
+    pour « Mettre à jour depuis le bloc » ; relire ensuite l'objet par blocs.oid."""
     tabs = list(spec["tabs"])
     try:  # onglet Modulation, dans toutes les fenêtres (voir docs/modulation.md)
         import gdl_modulation_fenetre
@@ -572,10 +921,11 @@ def ask_options(spec, values, doc, type_label=None):
             tabs.append(t)
     except Exception as ex:
         print("modulation : onglet indisponible (%s)" % ex)
+    import gdl_habillage
     repere = gdl_garde.marque()
     dlg = OptionsDialog(spec["dialog_title"], spec["general"], tabs, values,
                         unit_factor(doc), unit_label(doc), spec["constrain"], spec.get("apercu") or spec.get("build"),
-                        type_label, gdl_catalogue.image(spec["id"]))
+                        type_label, gdl_habillage.pour(spec), blocs)
     if spec.get("regard") and dlg.preview_fn is not None:
         dlg.view.regard = spec["regard"]
     try:
@@ -861,12 +1211,14 @@ def remplacer_par(oid, spec):
     return new_id
 
 
-def options_ou_type(spec, base, doc, choisir_type=None):
+def options_ou_type(spec, base, doc, choisir_type=None, blocs=None):
     """Fenêtre d'options d'un objet posé, avec « Changer de type… » si choisir_type est donné (gdl_type.Changeur).
     -> (fiche, réglages, None) à refaire à la même place ; (fiche, None, identifiant) si l'objet a déjà été remplacé
     par un autre outil ; (fiche, None, None) si l'utilisateur annule."""
     while True:
-        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None)
+        values = ask_options(spec, base, doc, spec.get("name", spec["dialog_title"]) if choisir_type else None, blocs)
+        if blocs is not None and blocs.refait and choisir_type:
+            choisir_type.suivre(blocs.oid)
         if values != SWAP:
             return spec, values, None
         r = choisir_type(spec, base)
@@ -875,6 +1227,7 @@ def options_ou_type(spec, base, doc, choisir_type=None):
         if "fait" in r:
             return spec, None, r["fait"]
         spec, base = r["spec"], r["valeurs"]
+        blocs = None      # autre type : plus les blocs de l'objet posé
 
 
 def edit_object(spec, oid=None, choisir_type=None):
@@ -893,9 +1246,13 @@ def edit_object(spec, oid=None, choisir_type=None):
     cur = json.loads(obj.Attributes.GetUserString(USER_PARAMS))
     base = defaults_of(spec["tabs"], spec["general"])
     base.update(spec["reprise"](cur) if spec.get("reprise") else cur)   # reprise : réglages d'un objet posé par une version antérieure
-    spec, values, remplace = options_ou_type(spec, base, doc, choisir_type)
+    import gdl_blocs_fenetre
+    blocs = gdl_blocs_fenetre.pour(doc, oid)
+    spec, values, remplace = options_ou_type(spec, base, doc, choisir_type, blocs)
     if values is None:
         return remplace
+    if blocs is not None and blocs.refait:
+        obj = doc.Objects.FindId(blocs.oid)
     if spec.get("apres_options"):  # ex. répartition : « Géométrie sélectionnée… » -> bloc
         values = spec["apres_options"](values, doc)
         if values is None:

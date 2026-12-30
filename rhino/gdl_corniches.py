@@ -17,10 +17,11 @@ Profils tirés de références réelles (CATALOGUE[cle]["reference"]). Chaque r�
 un maximum et un pas (REGLAGES), pour les modulateurs.
 """
 from __future__ import division, print_function, absolute_import
-import math
+import sys, math
 import System
 import Rhino
 import Rhino.Geometry as rg
+import outils_habillage
 
 ID = "CORNICHE"
 PREFIX = ID + ":"
@@ -768,7 +769,7 @@ def spec(cle=None):
         "id": ID, "name": "Corniche", "dialog_title": "Options de la corniche", "general": [], "tabs": tabs,
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+corniche" + VERSION,
-        "modulation": cibles,
+        "modulation": cibles, "habillage": lambda s: outils_habillage.corniche(s, sys.modules[__name__]),
         "meta": {"source": "Générateur de corniches de Curiosity",
                  "comment": "Profil d'après : " + CATALOGUE[cle]["reference"]},
     }

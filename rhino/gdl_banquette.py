@@ -30,6 +30,7 @@ import gdl_quads
 import gdl_repartition as R
 import gdl_bloc_source as BS
 import banquette_plan as B
+import outils_habillage
 
 ID = "BANQUETTE"
 PREFIX = ID + ":"
@@ -640,7 +641,7 @@ def spec(preset=None):
     return {
         "id": ID, "name": "Banquette" + (" " + preset if preset else ""),
         "dialog_title": "Options de la banquette", "general": [], "tabs": tabs,
-        "constrain": constrain, "build": build, "creer": creer,
+        "constrain": constrain, "build": build, "creer": creer, "habillage": lambda s: outils_habillage.banquette(s, B),
         "version": "bq" + VERSION, "valeurs_initiales": initiales, "roles": ROLES_BLOCS,
         "texte_utilisateur": lambda values: {LIEN: values.get("courbe_id") or "",
                                              "Banquette": values.get("verif") or "",
@@ -868,9 +869,13 @@ def modifier(oid, choisir_type=None):
         print("Banquette : sa courbe n'existe plus ; elle garde le tracé relevé à la pose.")
     elif refus:
         print("Banquette : courbe actuelle inutilisable (" + refus + ") ; elle garde le tracé précédent.")
-    sp, v, remplacee = core.options_ou_type(sp, constrain(v), doc, choisir_type)
+    import gdl_blocs_fenetre
+    blocs = gdl_blocs_fenetre.pour(doc, oid)
+    sp, v, remplacee = core.options_ou_type(sp, constrain(v), doc, choisir_type, blocs)
     if v is None:
         return remplacee
+    if blocs is not None and blocs.refait:
+        obj = doc.Objects.FindId(blocs.oid)
     v = R.resoudre_selections(doc, v, ROLES_BLOCS)
     if v is None:
         return None

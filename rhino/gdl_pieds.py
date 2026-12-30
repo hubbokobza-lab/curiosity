@@ -13,7 +13,7 @@ Modèles tirés de références réelles (CATALOGUE[cle]["reference"]). Chaque r
 un maximum et un pas (REGLAGES), pour les modulateurs.
 """
 from __future__ import division, print_function, absolute_import
-import math, json, hashlib
+import sys, math, json, hashlib
 import Rhino
 import Rhino.Geometry as rg
 
@@ -26,6 +26,7 @@ TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
 import pieds_plan as PL
+import outils_habillage
 try:
     from importlib import reload as _recharger
 except ImportError:
@@ -787,6 +788,7 @@ def spec(modele=None):
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
         "modulation": cibles, "changer_type": changer_type,
+        "habillage": lambda s: outils_habillage.pieds(s, sys.modules[__name__]),
         "meta": {"source": "Générateur de pieds de Curiosity",
                  "comment": "Modèle d'après : " + CATALOGUE[modele]["reference"]},
     }

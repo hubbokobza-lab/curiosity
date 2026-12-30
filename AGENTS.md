@@ -52,6 +52,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_quads.py` : `reunir(m)`, à appeler à la fin de tout maillage écrit par le code : les triangles voisins deviennent des quadrilatères, sans déplacer un sommet ni franchir une arête vive. Le mobilier y passe par `plaquer_tout`. Le maillage de rendu d'un solide, lui, est fait par Rhino.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
+- `gdl_habillage.py` (ce que la fenêtre d'options montre, sans Rhino) et `gdl_options.py` (ses contrôles dessinés) : onglets à icônes, types en images, schéma coté, contrôle sous l'aperçu. `gdl_plan.py` (plan coté des dispositions et de la végétation) et `outils_habillage.py` (coupes et élévations des autres outils) font les dessins, sans Rhino. `gdl_blocs_fenetre.py` met « Mettre à jour depuis le bloc » dans la fenêtre de tout générateur inscrit dans `gdl_bloc_source.GENERATEURS`. Voir `docs/fenetre-options.md`.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé, mise à jour par `CuriosityRegenerer` ou par script. Un générateur s'y branche par `blocs_sources` et `refaire_blocs` (mode d'emploi en tête du module) ; essai : `tools/test_blocs_generateurs.py`.
@@ -88,7 +89,7 @@ Convention de découpage : le **calcul** est dans un module en Python pur (`*_pl
 ## 4. Les principes de conception
 
 1. **La géométrie du dessin est le point d'entrée.** L'utilisateur trace une courbe ou une surface, la sélectionne, puis génère l'objet. On ne dessine pas dans la commande.
-2. **Peu de réglages visibles.** Deux ou trois par outil en tête, le reste dans un groupe « Réglages avancés », déplié par défaut (décision du 29/12/2026) et repliable. Pas de liste de composants façon BIM.
+2. **Peu de réglages visibles.** Deux ou trois par outil en tête, le reste dans un groupe « Réglages avancés », déplié par défaut (décision du 29/12/2026) et repliable. Pas de liste de composants façon BIM. Dans une fenêtre habillée (garde-corps, escalier), pas de repli : des groupes titrés, et les réglages sans effet disparaissent.
 3. **Un résultat immédiat.** L'outil pose sa meilleure proposition avec des réglages par défaut ; on ajuste ensuite.
 4. **Rien n'est figé.** Resélectionner un objet rouvre ses réglages.
 5. **Un outil par besoin, un moteur commun.** Corniche, plinthe et cimaise sont le même pinceau (`gdl_moulure`) ; mur-rideau et boiseries le même générateur.
@@ -102,6 +103,7 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 - `PREFIX` : le préfixe de ses choix dans le sélecteur ;
 - `familles()` : ses entrées de sélecteur, `{catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}` ;
 - `spec(nom)` : la fiche de l'objet. Si elle contient `"creer"`, le sélecteur appelle `spec["creer"](spec)` au lieu de poser en un point ;
+- au besoin, dans la fiche, `"habillage"` : onglets, images, schéma coté et contrôle de sa fenêtre (`docs/fenetre-options.md`) ;
 - au besoin `modifier(oid)` pour rouvrir un objet posé, et `DISPOSABLES` pour que ses éléments soient proposés par la disposition dans une emprise (champs décrits dans `docs/disposition-interface.md`).
 
 Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle. Un outil nouveau a aussi son bouton dans la palette : une ligne dans `rhino/palette/boutons.txt`, une icône, une ligne dans `gdl_palette.OUTILS` et une commande dans `plugin/Palette.cs` ; `tools/test_palette.py` dit ce qui manque.
@@ -137,6 +139,7 @@ python3 -B tools/diag.py                         # régénère diag.html (--cach
 python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
+python3 -B tools/test_fenetres.py                # toutes les fenêtres d'options, ouvertes et manipulées sans Rhino (--page dossier : à regarder)
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
 python3 -B tools/test_mobilier.py                # chaque pièce relevée sur plan coté : emprise, hauteur, maillages fermés, 8 000 faces au plus ; puis, avec le vrai RhinoCommon, maillages acceptés par Rhino et 8 % de triangles au plus à tous les réglages (45 s)

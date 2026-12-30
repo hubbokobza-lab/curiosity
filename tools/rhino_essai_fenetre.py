@@ -192,9 +192,7 @@ def main():
         form.Content = contenu
         form.Show()
         if os.path.isfile(os.path.join(SORTIE, "avance.txt")):   # montre le second onglet
-            for c in contenu.Children:
-                if isinstance(c, ef.TabControl):
-                    c.SelectedIndex = 1
+            dlg._ouvrir(1)
         S["form"], S["dlg"] = form, dlg
         dire("reglages montres en %.1f s" % (time.time() - t))
     elif PASSAGE == "9":

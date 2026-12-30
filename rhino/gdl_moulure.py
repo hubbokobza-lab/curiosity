@@ -19,9 +19,11 @@ moulure, z vers le haut, origine = point de base du bloc, posé sur la courbe.
 """
 from __future__ import division, print_function, absolute_import
 import math
+import sys
 import Rhino
 import Rhino.Geometry as rg
 import gdl_corniches as CO
+import outils_habillage
 
 ID = "MOULURE"
 PREFIX = ID + ":"
@@ -477,6 +479,7 @@ def spec(forme=None):
         "id": ID, "name": "Moulure", "dialog_title": "Options de la moulure", "general": [], "tabs": _tabs(forme),
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
         "blocs_sources": blocs_sources,
+        "habillage": lambda s: outils_habillage.moulure(s, sys.modules[__name__]),
         "version": gdl_lib.version_moteur() + "+moulure" + VERSION + "+" + CO.VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ("motif_angle", "motif_bout")),
         "modulation": CO.cibles,

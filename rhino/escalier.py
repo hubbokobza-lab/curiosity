@@ -19,6 +19,7 @@ import escalier_plan as ep
 import escalier_construction as ec
 import escalier_tremie as et
 import escalier_fiche as fiche
+import escalier_habillage as habits
 for _m in (ep, ec, et, fiche):
     (getattr(importlib, "reload", None) or reload)(_m)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
@@ -30,9 +31,8 @@ LIMITES = ("Non traités : palier au milieu d'une ligne de foulée (les tournant
            "d'arrivée, calcul de structure")
 
 
-def _texte(nom, libelle, lignes, suite=None):
-    """Texte calculé, sur toute la largeur de la fenêtre et sur plusieurs lignes ; ne se saisit pas.
-    suite(champs de la fenêtre, valeurs) : appelé après chaque recalcul."""
+def _texte(nom, libelle, lignes):
+    """Texte calculé, sur toute la largeur et sur plusieurs lignes ; ne se saisit pas."""
     def fabrique(dlg, _p, v):
         import Eto.Forms as ef
         import Eto.Drawing as ed
@@ -46,14 +46,13 @@ def _texte(nom, libelle, lignes, suite=None):
                 return None        # affichage seul
 
             def actualiser(self, vals):
-                if suite is not None:
-                    suite(dlg.ctrl, vals)
+                pass
 
         c = Texte()
         c.zone = ef.TextArea()
         c.zone.ReadOnly = True
         c.zone.Wrap = True
-        c.zone.Size = ed.Size(460, 17 * lignes + 8)
+        c.zone.Size = ed.Size(424, 17 * lignes + 8)
         c.Content = c.zone
         c.definir(v)
         return c
@@ -68,7 +67,7 @@ DALLE = P("dalle", "Épaisseur du plancher d'arrivée", "length", 0.20, 0.0, 1.0
 FICHE = _texte("fiche", "Règlement choisi, point par point (calculé)", 22)
 MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.MESURE_DEFAUT, options=ep.MESURES))
 
-# Réglages qui n'ont d'effet que pour certaines constructions : grisés pour les autres.
+# Réglages qui n'ont d'effet que pour certaines constructions : repliés pour les autres.
 _BRUT = (ec.BETON, ec.CREMAILLERE)
 _PIERRE = (ec.PIERRE, ec.MASSIF)
 SERT_A = {
@@ -90,7 +89,8 @@ DECRIT = {
 }
 
 
-def _griser(champs, v):
+def sans_effet(v):
+    """Réglages sans effet pour la forme et la construction choisies : la fenêtre replie leurs lignes."""
     s, perron, sans = v.get("retenue") or v.get("structure"), v.get("forme") == ep.PERRON, []
     for nom, pour in SERT_A.items():
         if s not in pour or (perron and nom != "recouvrement"):
@@ -130,14 +130,7 @@ def _griser(champs, v):
         sans.append("ep_mur_jour")
     if v.get("forme") == ep.TREMIE and "sens" in sans:
         sans.remove("sens")
-    for nom in set(list(SERT_A) + ["limon", "rampe", "l_limon", "retombee", "d_limon", "ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre", "montees", "structure",
-                                    "nb_avant", "jour", "cote_jour", "sens", "long_palier", "trace_quart", "nb_balancees", "giron_min", "nb_balancement", "ep_mur_jour"]):
-        c = champs.get(nom)
-        if c is not None:
-            try:
-                c.Enabled = nom not in sans
-            except Exception:
-                pass
+    return set(sans)
 
 
 def _noter_construction(v, res):
@@ -159,7 +152,7 @@ def _noter_construction(v, res):
     return out
 
 
-NOTE = _texte("note_construction", "La construction choisie", 5, _griser)
+NOTE = _texte("note_construction", "La construction choisie", 5)
 D = ec.DEFAUTS
 
 GENERAL = [
@@ -488,7 +481,7 @@ def _solides(volumes, teintes, apercu=False):
     out = []
     for x in volumes:
         g = _prisme(x["prisme"], x["z0"], x["z1"]) if "prisme" in x else (_facettes if apercu else _corps)(x["faces"])
-        out.append((g, teintes[x["role"]], "solid"))
+        out.append((g, teintes[x["role"]], x["role"]))
     return out
 
 
@@ -535,11 +528,11 @@ def _beton(r, v, col):
                 clean.append(p)
         if abs(clean[0][0] - clean[-1][0]) < 1e-9 and abs(clean[0][1] - clean[-1][1]) < 1e-9:
             clean.pop()
-        out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "solid"))
+        out.append((_profil(vol[0]["av_g"], d, w, clean, W), col, "structure"))
     for mc in M:
         if mc["type"] == "palier":
             z = mc["niveau"] * h
-            out.append((_prisme(ep.contour(mc), max(0.0, z - e), z), col, "solid"))
+            out.append((_prisme(ep.contour(mc), max(0.0, z - e), z), col, "structure"))
     return out
 
 
@@ -617,7 +610,7 @@ def _limon(pts, cote, v, col):
         if len(prof) < 3:
             continue
         w = (d[1], -d[0]) if cote == "gauche" else (-d[1], d[0])
-        out.append((_profil(a, d, w, prof, el), col, "solid"))
+        out.append((_profil(a, d, w, prof, el), col, "limon"))
     return out
 
 
@@ -639,7 +632,7 @@ def _limons(r, v, cm, cs):
                 s = v["ep_limon"] * 2
                 sq = [(k[0] - s / 2, k[1] - s / 2), (k[0] + s / 2, k[1] - s / 2),
                       (k[0] + s / 2, k[1] + s / 2), (k[0] - s / 2, k[1] + s / 2)]
-                out.append((_prisme(sq, 0.0, max(zs) + v["d_limon"]), cs, "solid"))
+                out.append((_prisme(sq, 0.0, max(zs) + v["d_limon"]), cs, "limon"))
     return out
 
 
@@ -715,10 +708,10 @@ def _build_tremie(v, apercu=False):
         out = _pieces(v, r, apercu)
         if r.get("noyau") and (v.get("mur_jour") or r["type_tremie"] == et.DEMI_FUT):   # sinon le jour est vide
             teinte = _teintes(v, ec.retenue(v, r))["appui"]
-            out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "solid") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
+            out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "echiffre") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
         if r.get("fut"):
             x, y, rayon = r["fut"]
-            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "solid"))
+            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "structure"))
         if apercu:
             out.append(_cadre_tremie(v))
     t = rg.Transform.Rotation(v.get("_angle", 0.0), rg.Vector3d.ZAxis, rg.Point3d.Origin)
@@ -768,6 +761,7 @@ SPEC = {
     "constrain": constrain,
     "build": build,
     "apercu": apercu,
+    "habillage": lambda spec: habits.habillage(spec, sans_effet),
     "invite_point": "Départ de l'escalier (coin gauche de la première marche)",
     "invite_direction": "Direction de la montée (Entrée = vers x)",
     # sélecteur : catégorie, famille et variantes (valeur du paramètre « forme »)

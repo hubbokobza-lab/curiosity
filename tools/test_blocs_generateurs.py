@@ -237,6 +237,33 @@ verifie(len(r["refaits"]) == 1 and u"Mur-rideau : refait depuis le bloc « Porte
 verifie(len(doc.objets) == 8 and [p.Id for p in doc.objets[:4]] == B, "mur-rideau : l'autre mur intact, ancien retiré, masqués compris")
 verifie(recu[-1]["largeurs"] == "123" and recu[-1]["surcharges"] == opt["surcharges"], "mur-rideau : réglages gardés")
 verifie(doc.noms() == ["Cassette", "Porte d'Hubert"], "mur-rideau : blocs de l'utilisateur gardés")
+# le bouton de la fenêtre d'options (gdl_blocs_fenetre), par la vraie commande : une pièce sélectionnée, le mur entier refait
+import gdl_blocs_fenetre as BF
+b = BF.pour(doc, doc.objets[-1].Id)
+verifie(set(MR.SOURCES) <= set(b.roles) and "panneau_src" in b.roles and b.etat()[:2] == (True, False), "bouton, mur à jour : %s" % (b.etat(),))
+seul.contenu = "c"
+verifie(b.etat()[1] and u"« Porte d'Hubert » (pièces remplacées) a changé" in b.etat()[2], "bouton, bloc retouché : %s" % b.etat()[2])
+piece, suivis, dits = doc.objets[-3].Id, [], []
+
+
+class Choisir(object):
+    suivre = staticmethod(suivis.append)
+
+
+def demander(spec, base, doc_, type_label=None, blocs=None):
+    dits.append(blocs.refaire())
+    return None      # puis « Annuler »
+
+
+gardes = MR._apercu, core.ask_options, MR.rs.SelectedObjects, MR.rs.GetUserText, MR.rs.ListBox
+MR._apercu, core.ask_options, MR.rs.SelectedObjects = lambda *_a: None, demander, lambda *_a: [piece]
+MR.rs.GetUserText = lambda i, cle: doc.FindId(i).Attributes.get(cle)
+MR.rs.ListBox = lambda *_a: "Modifier"
+MR.commande(choisir_type=Choisir())
+MR._apercu, core.ask_options, MR.rs.SelectedObjects, MR.rs.GetUserText, MR.rs.ListBox = gardes
+verifie(dits == [u"Mur-rideau : refait depuis le bloc « Porte d'Hubert » (pièces remplacées)."], "bouton du mur-rideau : %s" % dits)
+verifie(len(doc.objets) == 8 and len(suivis) == 1 and doc.FindId(piece) is None and doc.FindId(suivis[0]) is not None,
+        "mur refait : « Changer de type… » suit une pièce du nouveau mur, %s" % suivis)
 source.contenu, arret[0], avant = "b", True, list(doc.objets)
 r = BS.mettre_a_jour(doc, bavard=False)
 verifie(r["refus"] == 2 and doc.objets == avant, "mur-rideau : arrêt par Échap, rien perdu")

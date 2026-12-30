@@ -235,6 +235,12 @@ for preset in ("Panneaux", "Lisses"):
     a, b = releve(regle(preset, D)), releve(regle(preset, D, poteau_src=S))
     verifie(a[0] == b[0] and len(b[1]) < len(a[1]), "%s, sans poteaux : le reste ne bouge pas" % preset)
     verifie("À corriger" not in GC.constat(regle(preset, D, poteau_src=S)), "%s, sans poteaux : constat" % preset)
+# nom de chaque pièce, pour la montrer en bleu dans l'aperçu pendant qu'on la règle : autant d'éléments, dans l'ordre de la pose
+for preset in ("Barreaux", "Lisses", "Panneaux"):
+    del places[:], TH.posees[:]
+    noms = [x[2] for x in GC.build(regle(preset, D))]
+    verifie(len(noms) > 2 and set(noms) <= set(GC.ROLES) and "main_courante" in noms and {"Barreaux": "barreau", "Lisses": "lisse", "Panneaux": "panneau"}[preset] in noms,
+            "%s : noms des pièces, %s" % (preset, sorted(set(noms))))
 # hauteurs demandées aux pièces quand la main courante est retirée
 import gdl.hote as H
 poteau_, panneau_, demandes = H.poteau, H.panneau, []

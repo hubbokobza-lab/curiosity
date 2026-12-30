@@ -37,6 +37,7 @@ import gdl_repartition as R
 import gdl_type
 import mur_rideau_surface as MS
 import garde_corps_normes as GN
+import outils_habillage
 from gdl_maillage_leger import maillage_leger
 
 IRONPYTHON = sys.platform == "cli"
@@ -296,7 +297,8 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
             "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
                                     ("Finitions", finitions)],
-            "constrain": lambda v, c="": v, "build": apercu}
+            "constrain": lambda v, c="": v, "build": apercu,
+            "habillage": lambda s: outils_habillage.mur_rideau(s, apercu)}
 
 
 def lois(vals):
@@ -2016,15 +2018,15 @@ def _apercu(srf, k):
         except Exception:
             return []
         c = G["cadre"]
-        lignes = [(e[0], e[1]) for e in G["montants"] + G["traverses"]]
-        bords = [(c[q], c[(q + 1) % 4]) for q in range(4)]
+        lignes = [(e[0], e[1], q) for q in ("montant", "traverse") for e in G[q + "s"]]
+        bords = [(c[q], c[(q + 1) % 4], "bord") for q in range(4)]
         droit = plane or opt.get("mode") == MODE_FACETTE
         n = 1 if droit else 12 if len(lignes) < 300 else 4      # une grande trame a des mailles courtes : moins de points
         out = []
-        for (a, b), m in [(x, 1 if plane else 48) for x in bords] + [(x, n) for x in lignes]:
+        for (a, b, quoi), m in [(x, 1 if plane else 48) for x in bords] + [(x, n) for x in lignes]:
             pts = [p3(G, (a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m)) / k for q in range(m + 1)]
             crv = rg.Line(pts[0], pts[1]).ToNurbsCurve() if m == 1 else rg.PolylineCurve(pts)
-            out.append((crv, (60, 60, 60), "apercu"))
+            out.append((crv, (60, 60, 60), quoi))
         return out
 
     def constat(opt):
@@ -2056,7 +2058,7 @@ def _apercu(srf, k):
             return "Fenêtres : ce rang n'existe pas dans la trame."
         bas = min(srf.PointAt(u, v).Z for u in (du.Min, du.Max) for v in (dv.Min, dv.Max))     # marge comprise
         return GN.allege((min(z) - bas) / k)
-    build.constat, build.allege = constat, allege
+    build.constat, build.allege, build.trame, build.plane = constat, allege, trame, plane
     return build
 
 
@@ -2127,13 +2129,13 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
         rs.MessageBox("Composants de mur-rideau introuvables dans la bibliothèque.")
         return
     k = core.unit_factor(doc)
-    mur_id, opt, obj, face, roles = None, None, None, None, []
+    mur_id, opt, obj, face, roles, piece = None, None, None, None, [], None
     for oid in rs.SelectedObjects() or []:
         mid = rs.GetUserText(oid, MR_ID)
         if not mid or (mur_id and mid != mur_id):
             continue
         if mur_id is None:
-            mur_id = mid
+            mur_id, piece = mid, oid
             opt = json.loads(rs.GetUserText(oid, MR_PARAMS) or "{}")
             obj, face = face_source(doc, rs.GetUserText(oid, MR_SOURCE) or "")
         r = rs.GetUserText(oid, MR_ROLE)
@@ -2177,8 +2179,12 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
     else:
         srf0 = orienter(face, base.get("inverser"), base.get("permuter"))
         spec = options_spec(comp, _apercu(srf0, k), doc, preset)
+        import gdl_blocs_fenetre
+        blocs = gdl_blocs_fenetre.pour(doc, piece)
         while True:
-            vals = core.ask_options(spec, base, doc, preset or "Mur-rideau" if choisir_type and mur_id else None)
+            vals = core.ask_options(spec, base, doc, preset or "Mur-rideau" if choisir_type and mur_id else None, blocs)
+            if blocs is not None and blocs.refait and choisir_type:
+                choisir_type.suivre(blocs.oid)      # la pièce sélectionnée a été remplacée ; le mur garde son identifiant
             if vals == core.SWAP:
                 r = choisir_type(spec, base)
                 if r and "fait" in r:
@@ -2188,6 +2194,7 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                     nouveau = options_spec(comp, _apercu(srf0, k), doc, preset)
                     base = dict(gdl_type.reprendre(sp0, base, nouveau, True), preset=preset)
                     sp0 = spec = nouveau
+                    blocs = None      # autre type : plus les blocs du mur posé
                 continue
             if vals is None:
                 return
