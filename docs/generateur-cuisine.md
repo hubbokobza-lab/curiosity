@@ -15,7 +15,7 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 
 ## Façades dessinées par Curiosity (0.5.3, à venir)
 
-Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; **pas encore vu dans Rhino**.
+Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; vu dans Rhino 9 sur Mac le 30/12/2026, posé par script (la fenêtre d'options n'y a pas été ouverte).
 
 **Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier posé, hotte encastrée, réfrigérateur posé.
 
@@ -59,7 +59,7 @@ Réglage `angles` : `transition` (cuisines nouvelles) ou `meuble` (meuble d'angl
 - Joints et gorges des tiroirs ne traversent l'angle que si les deux meubles voisins ont la même découpe ; sinon la pièce a une façade d'un seul tenant. En haut, la pièce n'est posée qu'entre deux meubles hauts.
 - Une courbe lisse est toujours refusée par l'outil : rien de changé.
 
-Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150°, L, U, Z ; ni jour, ni chevauchement, ni choc à l'ouverture. **Pas encore vu dans Rhino.**
+Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150°, L, U, Z ; ni jour, ni chevauchement, ni choc à l'ouverture. Angles à 90° rentrants et sortants, 135° et U : vu dans Rhino 9 sur Mac le 30/12/2026, posé par script (la fenêtre d'options n'y a pas été ouverte).
 
 ## Table de cuisson, joues, image du plan (0.5.3, à venir)
 
@@ -68,7 +68,7 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 - `cuisine_facades.fil_du_plan` donne la place d'un point du plan sur son image : le fil suit le plus long mur, se plie sur les chants et descend dans la retombée. Posé sur les solides par `gdl_matieres.coordonner_plan`, sur la retombée par `plaquer_plan`. 
 - `cuisine_facades.branches_plan` coupe un plan en bois d'onglet à chaque angle de plus de 5°, sur la bissectrice, pan coupé et arrondi partagés en leur milieu ; chaque morceau suit le fil de son mur. Une coupe qui traverserait une découpe n'est pas faite. Un plan de pierre reste d'un seul morceau.
 
-Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_plan`, qui demande le maillage de Rhino, n'a pas encore tourné.
+Calcul vérifié hors de Rhino, puis dans Rhino 9 sur Mac le 30/12/2026 : sur les faces planes, l'image est à l'échelle vraie. Seule exception, le petit coin du chant où le plan tourne dans la retombée : l'image y est déformée sur l'épaisseur du plan.
 
 ## Hottes dessinées (0.5.3)
 
@@ -78,6 +78,8 @@ Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_pl
 - **Réglages** : `matiere_hotte` (celle du modèle : enduit, façades, plan de travail ou laiton), `hauteur_hotte`, `largeur_hotte` (0 : celle du modèle ; voile et coupole), `plafond` (0 : inconnu, la hotte s'arrête au niveau des meubles hauts ; sinon elle ou son conduit y monte). À côté de meubles hauts, le coffre s'aligne sur leur dessous.
 - **Crédence** : à hauteur automatique, elle monte jusqu'à la tablette quand la cuisine tient sur un seul mur.
 - **Dans le plan** : fente au milieu de la table de cuisson, foyers écartés ; un meuble haut prend la place de la hotte.
+
+Les cinq hottes : vues dans Rhino 9 sur Mac le 30/12/2026, posées par script (la fenêtre d'options n'y a pas été ouverte).
 
 Les cinq autres (`demi_colonne`, `feuille`, `disque`, `barre`, `plafond`) sont dans le module et la planche, mais pas proposées.
 

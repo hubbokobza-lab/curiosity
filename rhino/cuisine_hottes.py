@@ -43,7 +43,7 @@ def contour(x0, x1, y0, y1, rayons, n=8):
     """Rectangle à coins arrondis, à partir du coin (x0, y1) : rayons (mur gauche, pièce gauche, pièce droite, mur droit)."""
     out = []
     for (x, y, sx, sy, a), R in zip(((x0, y1, 1, -1, 90), (x0, y0, 1, 1, 180), (x1, y0, -1, 1, 270), (x1, y1, -1, -1, 0)), rayons):
-        for i in range(n + 1):
+        for i in range(n + 1 if R > 0 else 1):      # coin vif : un seul sommet, sinon Rhino refuse le maillage
             t = math.radians(a + 90.0 * i / n)
             out.append((x + sx * R + R * math.cos(t), y + sy * R + R * math.sin(t)))
     return out
@@ -134,7 +134,8 @@ def coffre(q):
     P, J, E = 0.40, 0.003, 0.019
     n = max(1, int(round((b - a) / 0.9)))
     l = (b - a) / n
-    lot.boite(a + E, b - E, -P + E + 0.002, 0.0, z0 + 0.03, zp, "filtre", "hotte")
+    lot.boite(a + E, b - E, -P + E + 0.002, 0.0, z0 + 0.03, zp - 0.018, "filtre", "hotte")
+    lot.boite(a + E, b - E, -P + E + 0.002, 0.0, zp - 0.018, zp, "caisson", "hotte")      # dessus clair, comme les autres meubles
     for i in range(n):
         lot.boite(a + l * i + J / 2, a + l * (i + 1) - J / 2, -P, -P + E, z0, zp, "facade", "hotte")
     for x in (a, b - E):

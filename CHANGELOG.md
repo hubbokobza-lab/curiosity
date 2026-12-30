@@ -10,7 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois et évier sous plan ont été vus dans Rhino 9 sur Mac (30/12/2026) ; l'angle de transition, la table de cuisson, les joues par défaut et la nouvelle image du plan **pas encore**. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan et hottes ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
 
 ### Cuisine
 
@@ -35,7 +35,7 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
 - **Joues** : une cuisine nouvelle a une joue jusqu'au sol à chaque bout, dans la façade des meubles ; « Sans joue, contre un mur » les retire. Elles s'ajoutent à la longueur du tracé (2 cm par bout). Les côtés des colonnes et des meubles hauts prennent aussi la teinte des façades.
 - **Image du plan de travail** à l'échelle vraie sur toutes les faces, continue sur les chants et dans la retombée, pour les pierres comme pour le bois : elle était étirée sur chaque face.
 - **Plan de travail en bois à angles** : une pièce par mur, coupée d'onglet à l'angle, le fil dans la longueur de chaque mur. Les plans de pierre restent d'un seul morceau.
-- **Cinq hottes au choix**, en images dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein dans la matière des façades, tablette aspirante dans celle du plan, ou aspiration dans le plan de travail ; en îlot, coupole ou aspiration dans le plan. Matière, largeur et hauteur au-dessus du plan réglables ; avec la hauteur sous plafond, la hotte ou son conduit y monte. Les 65 cm proposés sont l'usage des notices : suivre celle de l'appareil. **Pas encore vu dans Rhino.** La hotte encastrée reste le choix de départ.
+- **Cinq hottes au choix**, en images dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein dans la matière des façades, tablette aspirante dans celle du plan, ou aspiration dans le plan de travail ; en îlot, coupole ou aspiration dans le plan. Matière, largeur et hauteur au-dessus du plan réglables ; avec la hauteur sous plafond, la hotte ou son conduit y monte. Les 65 cm proposés sont l'usage des notices : suivre celle de l'appareil. La hotte encastrée reste le choix de départ.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte encastrée et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.

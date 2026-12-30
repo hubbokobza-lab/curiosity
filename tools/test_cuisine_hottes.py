@@ -26,6 +26,8 @@ for cle, nom, lieu, forme, largeur in CH.MODELES:
                         fautes.append(ou + "morceau %d (%s) ouvert" % (i, mat))
                     if CF.volume(S, F) <= 0:
                         fautes.append(ou + "morceau %d (%s) retourné" % (i, mat))
+                    if len(set(tuple(round(c, 5) for c in p) for p in S)) != len(S):
+                        fautes.append(ou + "morceau %d (%s) : sommets confondus" % (i, mat))
                     if any(len(set(f)) != 4 for f in F):
                         fautes.append(ou + "morceau %d (%s) : une face n'a pas quatre sommets" % (i, mat))
                 a, b = lot.boite_hors_tout()
