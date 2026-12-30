@@ -3,6 +3,8 @@
 
     reunir(m)              réunit deux à deux les triangles voisins d'un maillage Rhino ; rend m
     reunir_faces(S, F)     la même chose sur des listes (sommets, faces), sans Rhino ; rend la nouvelle liste de faces
+    coins(point, F)        les 3 ou 4 coins d'une face plane découpée en morceaux, ou None
+    reunir(m, plan=True)   pour le maillage d'une face plane de solide : ses 3 ou 4 coins seulement, sinon comme reunir(m)
 
 Deux triangles sont réunis quand ils forment un quadrilatère convexe et presque plan : au plus ANGLE entre leurs normales, et
 aucun coin à plus de COIN. Aucun sommet n'est déplacé, ajouté ni retiré : silhouette, normales et images restent telles quelles.
@@ -15,8 +17,10 @@ vide ainsi sans reste, là où ConvertTrianglesToQuads de Rhino en laisse un tie
 from __future__ import division, print_function, absolute_import
 import math
 
+VERSION = "q1"    # à changer quand le maillage des solides change : entre dans le nom des blocs (gdl_core, gdl_repartition, gdl_pieds)
 ANGLE = 8.0       # degrés entre les deux normales : pôles des volumes bombés compris
 COIN = 179.0      # degrés : au-delà, le quadrilatère serait un triangle avec un point au milieu d'un côté
+DROIT = 1e-3      # sinus de l'angle au-dessous duquel un sommet du bord est sur un côté droit, pas à un coin
 _COS, _SIN = math.cos(math.radians(ANGLE)), math.sin(math.radians(COIN))
 
 
@@ -87,21 +91,90 @@ def reunir_faces(S, F):
     return [f for i, f in enumerate(F) if i not in morts] if morts else F
 
 
-def reunir(m):
-    """Maillage Rhino, sur place. Les normales des sommets et les images ne sont pas touchées."""
-    import System
-    if m.Faces.TriangleCount < 2:
-        return m
-    plat = list(m.Faces.ToIntArray(False))
-    tri = [i // 4 for i in range(0, len(plat), 4) if plat[i + 2] == plat[i + 3]]
-    V, vus = m.Vertices, {}
+def coins(point, F):
+    """Une face plane à 3 ou 4 côtés droits, que Rhino a découpée parce que ses voisines ont des sommets sur ses côtés : ses
+    coins, dans le sens des faces. None si elle a un trou, un côté courbe, plus de 4 côtés ou un coin rentrant."""
+    demi = set()
+    for f in F:
+        for k in range(len(f)):
+            demi.add((f[k - 1], f[k]))
+    suite = {}
+    for a, b in demi:
+        if (b, a) not in demi:
+            if a in suite:
+                return None
+            suite[a] = b
+    if len(suite) < 3:
+        return None
+    tour, a = [], next(iter(suite))
+    while a in suite:
+        tour.append(a)
+        a = suite.pop(a)
+    if suite or a != tour[0]:
+        return None
+    P, garde = [point(a) for a in tour], []
+    for i in range(len(P)):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % len(P)]
+        ux, uy, uz, vx, vy, vz = b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - b[0], c[1] - b[1], c[2] - b[2]
+        w = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+        l = math.sqrt((ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz))
+        if ux * vx + uy * vy + uz * vz < 0 or math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) > DROIT * l:
+            garde.append(i)
+            if len(garde) > 4:
+                return None
+    if len(garde) == 4:
+        n = _normale(*[P[i] for i in garde[:3]])
+        if n is None or not _convexe([P[i] for i in garde], n):
+            return None
+    if len(garde) < 3:
+        return None
+    for j, i in enumerate(garde):      # un arc coupé très fin passe le test de l'angle : ses points s'écartent de la corde
+        a, k = P[garde[j - 1]], garde[j - 1]
+        x, y, z = P[i][0] - a[0], P[i][1] - a[1], P[i][2] - a[2]
+        l2 = x * x + y * y + z * z
+        while (k + 1) % len(P) != i:
+            k = (k + 1) % len(P)
+            u, v, w = P[k][0] - a[0], P[k][1] - a[1], P[k][2] - a[2]
+            c, d, e = y * w - z * v, z * u - x * w, x * v - y * u
+            if c * c + d * d + e * e > (DROIT * l2) ** 2:
+                return None
+    return tuple(tour[i] for i in garde)
 
-    def point(k):
+
+def _lecteur(m):
+    """k -> (x, y, z) du sommet k. Lus d'un bloc, en simple précision, quand elle suffit : dix fois plus rapide qu'un par un."""
+    V = m.Vertices
+    c = list(V.ToFloatArray())
+    x, y, z = c[0::3], c[1::3], c[2::3]
+    if max(max(abs(min(t)), abs(max(t))) for t in (x, y, z)) < 1e3 * max(max(t) - min(t) for t in (x, y, z)):
+        return list(zip(x, y, z)).__getitem__
+    vus = {}
+
+    def point(k):          # petite face loin de l'origine
         p = vus.get(k)
         if p is None:
             q = V.Point3dAt(k)
             p = vus[k] = (q.X, q.Y, q.Z)
         return p
+    return point
+
+
+def reunir(m, plan=False):
+    """Maillage Rhino, sur place. Les normales des sommets et les images ne sont pas touchées."""
+    import System
+    if m.Faces.TriangleCount < (1 if plan and m.Faces.Count > 1 else 2):
+        return m
+    plat = list(m.Faces.ToIntArray(False))
+    tri = [i // 4 for i in range(0, len(plat), 4) if plat[i + 2] == plat[i + 3]]
+    point = _lecteur(m)
+    if plan and m.Faces.Count > 1:
+        q = coins(point, [plat[i:i + (3 if plat[i + 2] == plat[i + 3] else 4)] for i in range(0, len(plat), 4)])
+        if q is not None:
+            m.Faces.Clear()
+            m.Faces.AddFace(*q)
+            m.Compact()
+            m.FaceNormals.ComputeFaceNormals()
+            return m
     morts = []
     for i, j, (a, b, c, d) in paires(point, [plat[4 * i:4 * i + 3] for i in tri]):
         m.Faces.SetFace(tri[i], a, b, c, d)

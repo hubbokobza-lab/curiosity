@@ -38,7 +38,7 @@ import gdl_type
 import mur_rideau_surface as MS
 import garde_corps_normes as GN
 import outils_habillage
-from gdl_maillage_leger import maillage_leger
+from gdl_maillage_leger import finir, maillage_leger
 
 IRONPYTHON = sys.platform == "cli"
 MR_ID = "Curiosity Mur-rideau"           # identifiant du mur (commun à toutes ses pièces)
@@ -1726,6 +1726,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.SetUserString("Curiosity Nom", "Panneau cintré" if quoi == "panneau" else "Cadre cintré")
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
+                finir(doc, [b], [attr])
                 ids.append(doc.Objects.AddBrep(b, attr))
                 continue
             if nom.lower().startswith("gdl:"):   # préfixes de rhino/gdl_repartition.py
@@ -1753,7 +1754,9 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                     g = _morphable(o.Geometry)
                     g.Transform(xg)
                     if morph.Morph(g):
-                        ids.append(doc.Objects.Add(g, attr))
+                        attr_ = attr.Duplicate()
+                        finir(doc, [g], [attr_])
+                        ids.append(doc.Objects.Add(g, attr_))
                 continue
             spec = _spec(nom)
             if spec is None:
@@ -1802,6 +1805,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
+                finir(doc, [g], [attr])
                 ids.append(doc.Objects.Add(g, attr))
     finally:
         prog.fin()

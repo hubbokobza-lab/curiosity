@@ -52,6 +52,8 @@ import Rhino.DocObjects as rdo
 import rhinoscriptsyntax as rs
 from System.Drawing import Color
 import gdl_core as core
+import gdl_maillage_leger
+import gdl_quads
 
 GDL, BLOC = "gdl:", "bloc:"
 SELECTION = "selection:"            # valeur d'option : « Géométrie sélectionnée… »
@@ -168,7 +170,7 @@ def definition(doc, source, executer=None, cle=None, habiller=None):
         return doc.InstanceDefinitions.Find(nom)
     if t != "gdl" or executer is None:
         return None
-    name = "%s%s %s" % (PREFIXE_DEF, nom, _hash([nom, cle]))
+    name = "%s%s %s" % (PREFIXE_DEF, nom, _hash([nom, cle, gdl_quads.VERSION]))
     d = doc.InstanceDefinitions.Find(name)
     if d is not None:
         return d
@@ -189,6 +191,7 @@ def definition(doc, source, executer=None, cle=None, habiller=None):
         attrs.append(a)
     if not geoms:
         return None
+    gdl_maillage_leger.finir(doc, geoms, attrs)
     idx = doc.InstanceDefinitions.Add(name, "Composant %s" % nom, rg.Point3d.Origin, geoms, attrs)
     return doc.InstanceDefinitions[idx] if idx >= 0 else None
 

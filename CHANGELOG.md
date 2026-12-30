@@ -58,6 +58,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Mur-rideau et boiseries : l'aperçu du panneau par défaut s'affiche dans les options (message « vignette : 'list' value cannot be converted… »). Pas encore vérifié dans Rhino.
 
 ### Modifié
+- **Des quadrilatères plutôt que des triangles, aussi pour les volumes** : garde-corps, escalier, cuisine, moulure, pieds, mur-rideau et cadres. Le garde-corps en fonte ornée passe de 257 000 triangles à 3 400 et s'affiche cinq fois plus vite ; le poser prend environ un dixième de seconde de plus. L'aspect ne change pas. Un objet déjà posé garde son maillage tant qu'on ne rouvre pas ses réglages. Vu dans Rhino 9 sur Mac.
 - Cuisine : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus. Pas encore mesuré dans Rhino.
 - `CuriosityDev` : le code lu sur un serveur est copié sur le poste, et les pièces d'Archicad installées sur le poste sont préférées à celles du serveur. La cuisine y gelait 15 à 20 s.
 - Fenêtres d'options : les « Réglages avancés » sont dépliés par défaut, pour tous les outils.
