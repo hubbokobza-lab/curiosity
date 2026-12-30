@@ -2,11 +2,14 @@
 
 Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a deux étages : **rangée** pour tous, **habillée** pour tous les générateurs qui ont plus de quelques réglages.
 
+État au 30/12/2026 (plugin 0.5.2) : ouverte et manipulée hors Rhino, avec des contrôles factices (voir « Vérifier ») ; **pas encore vue dans Rhino**.
+
 ## Ce qu'elle montre
 
 - À gauche, l'aperçu en volume, toujours visible. Dessous, le **contrôle** (norme, règlement) quand l'outil en a un, avec le choix du règlement et ses jauges.
 - À droite, une barre d'onglets à icônes, puis les champs de l'onglet ouvert. L'unité est à côté du champ.
-- En haut, le type en **images** quand il se change sans refaire l'objet.
+- En haut, le type en **images** (les vignettes du sélecteur) quand il se change sans refaire l'objet.
+- Les « Réglages avancés » sont dépliés à l'ouverture. Un onglet qui n'a que des réglages avancés les montre directement, sans titre ni flèche.
 - Dans une fenêtre habillée : un **schéma coté** par onglet, avec la même lettre sur la cote et sur le champ ; les réglages sans effet sont repliés ; la faute s'écrit sous le champ qui la cause, et un point rouge signale son onglet.
 
 ## Qui fait quoi
@@ -71,6 +74,8 @@ Le bouton est dans l'onglet des réglages qui désignent un bloc (ses rôles, ou
 
 | Outil | Schéma | Pourquoi |
 |---|---|---|
+| Garde-corps | élévation cotée ; constat de norme sous l'aperçu | hauteur, vides et appuis se jugent ensemble |
+| Escalier | schémas des marches, du tournant et de la construction ; règlement sous l'aperçu, onglet « Règlement » | les cotes dépendent de l'usage choisi |
 | Mur-rideau, boiseries | trame dépliée ; coupe d'un montant | la suite de largeurs se lit mal en chiffres |
 | Banquette | coupe | sept cotes qui dépendent les unes des autres |
 | Pieds | un pied de face ; plan | hauteur, sections, ceinture ; retrait depuis le bord |
@@ -96,4 +101,4 @@ Moulure, pieds et végétation ont leurs images sans rien écrire : `gdl_habilla
 
 `python3 -B tools/test_fenetres.py` ouvre et manipule toutes les fenêtres sans Rhino (contrôles factices de `tools/faux_eto.py`) ; `--page dossier` les écrit en pages HTML à regarder. La mise en page est alors celle du navigateur. Dans Rhino : `tools/rhino_revue_reglages.py`, et `tools/rhino_revue_plans.py` (document neuf et vide) pour les plans, leur vitesse et la pièce en bleu.
 
-Pas encore fait : images des préréglages de banquette et de cadre.
+Pas encore fait : images des préréglages de banquette et de cadre. Les habillages du garde-corps et de l'escalier sont décrits dans [normes-garde-corps.md](normes-garde-corps.md) et [generateur-escalier.md](generateur-escalier.md).

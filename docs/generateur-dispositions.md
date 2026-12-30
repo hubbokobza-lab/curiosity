@@ -1,6 +1,17 @@
-# Générateur : disposition dans une emprise (06/12)
+# Générateur : disposition dans une emprise
 
-Demande d'Hubert : ne plus placer les objets un par un (cadres au mur, vitrines, luminaires, végétation), avec **un seul outil commun**.
+Rapport du 06/12/2026, complété les 08 et 29/12, mis à jour le 30/12/2026 (plugin 0.5.2).
+
+Demande de départ : ne plus placer les objets un par un (cadres au mur, vitrines, luminaires, végétation), avec **un seul outil commun**.
+
+## État au 30/12/2026 (plugin 0.5.2)
+
+- **Face d'un volume** : l'emprise peut être la face cliquée d'un volume (un mur, une dalle), en plus d'une courbe fermée ou d'une surface plane. Sur la face d'un mur, les éléments regardent vers l'extérieur du volume. La ligne « Polysurface ou volume » du tableau des refus ne vaut plus que pour un volume sélectionné en entier.
+- **Schéma coté** dans la fenêtre : un plan (la marge au bord, le passage entre deux éléments), comme pour les autres outils ([fenetre-options.md](fenetre-options.md)).
+- **Commande directe** `CuriosityDispositions` et bouton de la palette.
+- L'onglet Modulation est retiré de l'interface : les sections « Modulation » décrivent un code toujours présent mais caché.
+- Régénération quand la courbe change : toujours pas automatique ; rouvrir les options ou `curiosity.modifier(objet)` relit l'emprise.
+- Les nouveautés de la 0.5.2 sont vérifiées hors Rhino. Les passages dans Rhino consignés ici sont ceux des 06 et 08/12, par script.
 
 On trace une courbe fermée, ou on prend une surface plane : c'est l'**emprise**. On lance Curiosity ; chaque disposition est rangée avec ce qu'elle pose (cadres, tables, canapés, rangements, luminaires, végétation), en bas de la catégorie. On choisit, puis on désigne l'emprise. Curiosity la remplit.
 
@@ -33,7 +44,7 @@ Les courbes lisses sont découpées en segments (5 mm, 5°). **Chaque refus est 
 | Courbe qui se recoupe | position du croisement |
 | Emprise minuscule | taille de l'emprise |
 | Points alignés | « n'entoure aucune surface » |
-| Polysurface ou volume | à refaire avec une surface d'une seule face |
+| Polysurface ouverte, ou volume sélectionné en entier | à refaire avec une surface d'une seule face, ou en cliquant la face du volume |
 
 ### Mode serré (« nesting »)
 
@@ -100,7 +111,7 @@ En rouvrant ses options (objet sélectionné, commande Curiosity), on relit la c
 
 > **Depuis la 0.5**, les groupes et les préréglages placent le mobilier de Curiosity (`gdl_mobilier`, `gdl_mobilier_pieces`), mis à la taille de la place. Ce qui suit sur les objets d'Archicad ne vaut plus que sur un poste qui a la bibliothèque complète, avec `CURIOSITY_ARCHICAD=1`.
 
-Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier ? ». Commit `f12047b`.
+Demande de l'éditeur : « est-ce que tu peux avancer sur la disposition de mobilier ? ». Commit `f12047b`.
 
 - **Tout objet de la bibliothèque est disposable.** Dans « Choisir un bloc… », on prend n'importe lequel des objets gardés au tri et on laisse « Tailles » vide : l'objet est exécuté à ses réglages par défaut et sa boîte donne son encombrement. Il est posé à sa taille (une seule définition, mise à l'échelle si la taille est modulée). Avec des tailles saisies, il est mis à la taille de sa place, comme avant.
 - **Cinq éléments, de A à E** (B à E en réglages avancés). Chacun a sa part dans le mélange ; une part nulle n'est jamais tirée au hasard, mais elle peut être choisie par la modulation.
@@ -145,13 +156,13 @@ Demande d'Hubert : « est-ce que tu peux avancer sur la disposition de mobilier 
 
 ### Vu dans Rhino 9 (08/12, 13 h 24)
 
-Verrou pris de 13 h 24 à 13 h 26 ; pilotage par Almond, sans fenêtre (réglages passés par script). Le document ouvert était vide et sans nom (0 objet).
+pilotage par script, sans fenêtre (réglages passés par script). Le document ouvert était vide et sans nom (0 objet).
 
 Conditions :
 
 - courbes dans le calque `dispositions-mobilier`, à x < −50 m ;
 - tout a été retiré ensuite : calque, 18 objets, 21 définitions ;
-- script : `/private/tmp/claude-502/s/439842449840/scratchpad/essai_mobilier.py` ;
+- script d'essai jetable, non gardé dans le dépôt ;
 - captures : `travail/revue/dispositions/emprise_mobilier_contour.png`, `emprise_mobilier_groupes.png`, `emprise_mobilier_choix.png`.
 
 | Essai | Éléments | Blocs | Temps | Chevauchements / débords |
@@ -180,7 +191,7 @@ Le temps de pose d'un groupe va de 0,3 à 0,5 s pour six groupes. Les objets de 
 
 ## Cases à cocher, variantes, rayon par élément (08/12 au soir)
 
-Demande d'Hubert : « pour les dispositions, j'aimerais pouvoir choisir plusieurs types de végétation en les cochant dans une même emprise » ; « on se perd, il y a bcp bcp d'éléments ». Commits : `8949957` et le suivant (correctif des cochés de la variante Végétation).
+Demande de l'éditeur : « pour les dispositions, j'aimerais pouvoir choisir plusieurs types de végétation en les cochant dans une même emprise » ; « on se perd, il y a bcp bcp d'éléments ». Commits : `8949957` et le suivant (correctif des cochés de la variante Végétation).
 
 **Le geste par défaut est « je coche ».** L'onglet Éléments commence par une liste à cocher (`rhino/gdl_coches.py`) :
 
@@ -209,7 +220,7 @@ Défauts relevés par la végétation :
 
 ### Vu dans Rhino 9 (08/12, 18 h 55 – 18 h 58)
 
-Verrou pris. Le document contenait la planche de végétation d'Hubert (3 061 objets) : je n'y ai pas touché. Essais à x < −200 m dans le calque `dispositions-coches`, tout retiré ensuite (calque, 8 objets, 59 définitions créées par l'essai).
+Le document contenait une planche de végétation (3 061 objets), laissée intacte. Essais à x < −200 m dans le calque `dispositions-coches`, tout retiré ensuite (calque, 8 objets, 59 définitions créées par l'essai).
 
 | Essai | Éléments | Blocs | Temps | Dépassement de la boîte |
 |---|---|---|---|---|
@@ -232,7 +243,7 @@ Défauts :
 
 ### Vu dans Rhino 9
 
-Le 06/12 à 21h09, piloté par Almond, sans fenêtre (réglages passés par script). Les courbes étaient dans le calque `dispositions-emprise`, loin du modèle (x ≥ 300 m) ; tout a été retiré ensuite (calque, 20 objets, 23 définitions). Captures : `travail/revue/dispositions/emprise_*.png`.
+Le 06/12 à 21h09, piloté par script, sans fenêtre (réglages passés par script). Les courbes étaient dans le calque `dispositions-emprise`, loin du modèle (x ≥ 300 m) ; tout a été retiré ensuite (calque, 20 objets, 23 définitions). Captures : `travail/revue/dispositions/emprise_*.png`.
 
 | Essai | Éléments | Blocs | Temps | Contrôle en plan |
 |---|---|---|---|---|
@@ -276,22 +287,22 @@ Remplissage du mur 4 × 2,5 m :
 | **Accrochage salon sur une seule rangée** le plus souvent : la colonne de deux n'apparaît que pour deux petits cadres. Un vrai mur de galerie demanderait des grappes sur 2 ou 3 rangs autour de l'axe. | moyenne |
 | **Grille peu remplie** avec des tailles très différentes : les cellules sont à la taille du plus grand élément (25 %). C'est le comportement attendu d'une grille ; la stratégie Rangées ou Tassé remplit mieux. | faible |
 | **Un débord sur le cercle** en semis : le contrôle porte sur la boîte de l'élément tourné, plus grande que l'élément ; probablement pas un vrai débord. | faible |
-| **Régénération automatique** quand on modifie la courbe : non. Il faut rouvrir les options. Le mécanisme commun (Historique de Rhino ou lien tenu par Curiosity) est à l'étude dans la branche escaliers ; l'objet garde déjà l'id de sa courbe. | à brancher |
+| **Régénération automatique** quand on modifie la courbe : non. Il faut rouvrir les options. Le lien tenu par Curiosity (`rhino/gdl_lien.py`) ne sert pour l'instant qu'à l'escalier et au garde-corps ; l'objet garde déjà l'id de sa courbe. | à brancher |
 | **Bornes et pas déclarés par le générateur** : fait le 06/12 au soir avec `M.cible`. Au passage, une densité modulée au-dessus de la valeur réglée était plafonnée à celle-ci : corrigé (le semis vise la densité moyenne et éclaircit selon d / maximum). Vérifié hors Rhino (`tools/test_emprise.py`), pas dans Rhino. | fait |
 | **Encombrement réel** d'un élément de générateur (`encombrement`) : déclaré dans l'interface, mais pas encore utilisé (la boîte est mesurée sur la géométrie). | faible |
 
 ## (c) Non vérifié
 
-- **La fenêtre d'options n'a pas été vue** : Almond ne l'affiche pas. Les onglets Emprise / Serré / Semis / Éléments, l'aperçu et les vignettes « Choisir un bloc… » restent à voir (essais 1 et 2 ci-dessous).
+- **La fenêtre d'options n'a pas été vue** : l'essai par script ne l'affiche pas. Les onglets Emprise / Serré / Semis / Éléments, l'aperçu et les vignettes « Choisir un bloc… » restent à voir (essais 1 et 2 ci-dessous).
 - **L'option « Éléments sans contact »**, ajoutée après l'essai (les gabarits de végétation tournés se touchaient avec une distance de 0,6 m pour 0,5 m de côté) : testée hors Rhino seulement, Rhino étant repris par la session végétation.
 - **La pose par la commande Curiosity**, c'est-à-dire la sélection de la courbe et la boîte de refus : seule la fonction a été appelée par script.
 - **Rhino 7 (IronPython)** : non essayé. Le code évite f-strings, annotations et `csv`, et passe `verif_py27`.
 - **Une surface plane comme emprise** : non essayée (seulement des courbes).
 - **Un élément de générateur branché** (`gen:`) : aucune branche n'en fournit encore. Le chemin est écrit, mais pas exercé.
 
-- **Mobilier (08/12)** : vu dans Rhino 9 par script seulement. Restent à voir : la fenêtre (onglet Contour, choix « Groupe : … » dans « Choisir un bloc… », vignettes des groupes, qui sont vides), Rhino 7, et un document d'Hubert chargé (objets du tri à leur taille, autres que Canapé 27, Fauteuil 1 27 et Vitrine 27).
+- **Mobilier (08/12)** : vu dans Rhino 9 par script seulement. Restent à voir : la fenêtre (onglet Contour, choix « Groupe : … » dans « Choisir un bloc… », vignettes des groupes, qui sont vides), Rhino 7, et un document de l'éditeur chargé (objets du tri à leur taille, autres que Canapé 27, Fauteuil 1 27 et Vitrine 27).
 
-## (d) Tests pour Hubert
+## (d) Essais à la main (écrits les 06 et 08/12 : l'onglet Modulation n'est plus dans la fenêtre)
 
 1. **Cadres au mur.**
    - Gestes : dans une vue de face, tracer un rectangle de 4 × 2,5 m sur un mur. Lancer Curiosity → Cadres et tableaux → « Accrochage de cadres ». Cliquer le rectangle.

@@ -1,11 +1,17 @@
 # Générateur de cuisine : une courbe, la meilleure cuisine, des modules remplaçables — 06/12/2026
 
-Demande d'Hubert (relayée par le coordinateur le 06/12 à 20 h 45) : « tracer une courbe, le générateur
-fabrique la meilleure cuisine dont il est capable, et l'utilisateur peut sélectionner chaque module
-et les remplacer un par un ». Branche `cuisine`, partie de `recette`, rien dans `main`.
+Demande de départ : tracer une courbe, le générateur fabrique la meilleure cuisine dont il est
+capable, et l'utilisateur peut sélectionner chaque module et les remplacer un par un.
 
-Commits : `3079ecc` (pose en pièces, remplacement, composition), `515a514` (essai dans Rhino),
-`cab505b` (meuble bas entre la colonne et l'évier), et le commit de ce rapport (essai Ctrl+Z).
+## État au 30/12/2026 (plugin 0.5.2)
+
+- L'outil est dans le plugin depuis la 0.4 : catégorie « Cuisines », deux entrées (cuisine complète, cuisine sans meubles hauts) ; commande directe `CuriosityCuisine` et bouton de la palette.
+- Les meubles sont des pièces d'Archicad, téléchargées à la première utilisation avec celles du garde-corps et du mur-rideau (2,5 Mo), puis lues par l'interpréteur.
+- **0.5.2** : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus (pas encore mesuré dans Rhino). La fenêtre de toute la cuisine a un schéma coté en coupe, en plus du plan du linéaire. Le maillage de rendu est en quadrilatères.
+- « Changer de type… » : une cuisine se change en tout outil qui accepte la même ligne (`rhino/gdl_type.py`).
+- L'onglet Modulation est retiré de l'interface : l'« Ajout du 06/12 » décrit, pour les modulateurs, un code toujours présent mais caché.
+- La courbe modifiée n'est toujours pas suivie d'elle-même.
+- Le rapport qui suit est celui du 06/12/2026.
 
 ## Comment ça marche
 
@@ -20,7 +26,7 @@ Commits : `3079ecc` (pose en pièces, remplacement, composition), `515a514` (ess
 
 ## (a) Ce qui marche
 
-Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai_generateur_cuisine.py`,
+Vu dans Rhino 9, par script, sur des calques d'essai vidés ensuite (`tools/essai_generateur_cuisine.py`,
 `tools/essai_cuisine_annuler.py`) :
 
 - **Refus expliqués.**
@@ -91,8 +97,7 @@ Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai
 - **Plinthe.** Elle n'est pas recalculée à part : chaque meuble Archicad porte la sienne.
 - **Un remplacement qui change la largeur** (un meuble de 90 à la place de 60) n'est pas proposé.
   Seuls la même largeur, ou deux meubles qui la remplissent, le sont.
-- **Commande dédiée.** Tout passe par la commande Curiosity : le greffon n'a pas été recompilé
-  pendant que Rhino tournait.
+- **Commande dédiée.** Faite depuis : `CuriosityCuisine` (0.5.2).
 
 ## (c) Non vérifié
 
@@ -106,7 +111,7 @@ Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai
   angles qui ne sont pas droits.
 - **Le rendu en Rendu ou en Arctique.** Les captures sont en Ombré.
 
-## (d) Tests pour Hubert
+## (d) Essais à la main
 
 1. **Créer une cuisine.**
    - Tracez une polyligne en L au sol, dans le sens où la pièce est à droite : `Polyligne`, 0,0 →
@@ -147,11 +152,10 @@ Vu dans Rhino 9 par Almond, sur des calques d'essai vidés ensuite (`tools/essai
     hotte, lave-vaisselle, réfrigérateur.
   - Ils sont interprétés et assemblés par Curiosity.
 - **Règles de composition.**
-  - Le triangle de travail des études de Cornell et de Lillian Gilbreth.
-  - Les recommandations de la NKBA (National Kitchen & Bath Association) : la somme des trois côtés
-    va de 4 à 7,9 m, et les trois cuisines d'essai sont dans cette plage.
-  - La cuisine de Francfort de Margarete Schütte-Lihotzky (1926), pour l'enchaînement
-    évier – plan – cuisson le long d'un mur.
+  - Le triangle de travail (évier, plaques, réfrigérateur) des études d'ergonomie de la cuisine.
+  - Les recommandations professionnelles courantes : la somme des trois côtés va de 4 à 7,9 m, et
+    les trois cuisines d'essai sont dans cette plage.
+  - L'enchaînement évier – plan – cuisson le long d'un mur des cuisines rationnelles des années 20.
 
 ## Ajout du 06/12, 21 h 30 — modulateurs et remplacement qui change la largeur
 

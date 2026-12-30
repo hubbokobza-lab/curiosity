@@ -1,14 +1,20 @@
-# Banquette : pinceau de motif le long d'une courbe — branche `banquette`, 28/12/2026
+# Banquette : pinceau de motif le long d'une courbe
 
-Demande d'Hubert (28/12) : « avoir l'équivalent du pinceau dynamique dans Illustrator […] qu'on
-puisse utiliser n'importe quel bloc dessiné au préalable dedans », puis : « il faut donner
-l'autorisation de ne rien entrer et il faut avoir quelques options utilisables par défaut : angle
-arrondi, angle biseauté ; bout net, révolution quart de tour ».
+Note du 28/12/2026, complétée le 30/12/2026 (plugin 0.5.2). Demande de départ : l'équivalent du pinceau de motif d'un logiciel de dessin vectoriel, où n'importe quel bloc dessiné au préalable peut servir ; rien n'est obligatoire, et quelques options sont utilisables par défaut : angle arrondi, angle biseauté ; bout net, quart de tour.
+
+## État au 30/12/2026 (plugin 0.5.2)
+
+- **Coussins réguliers** par défaut pour une banquette neuve ; une banquette déjà posée garde son garnissage continu (section « Coussins réguliers »).
+- **La banquette suit ses blocs** : bouton « Mettre à jour depuis le bloc » dans ses options, commande `CuriosityRegenerer`, `curiosity.mettre_a_jour()` (section « Blocs sources »).
+- **Fenêtre** : schéma coté (une coupe, sept cotes) et pièce réglée en bleu dans l'aperçu (dossier, socle…) ; « Forme » et « Garnissage » montrent leurs réglages sans groupe repliable (`docs/fenetre-options.md`).
+- **Commande directe** `CuriosityBanquette` et bouton de la palette ; « Changer de type… » dans les options.
+- **Maillages en quadrilatères** (`gdl_quads.reunir`).
+- Vu dans Rhino : la revue par script du 28/12 ci-dessous. Les nouveautés du 30/12 ne sont vérifiées que hors Rhino.
 
 ## Ce que fait l'outil
 
 On sélectionne une courbe déjà tracée (le **fond de la banquette, côté mur**), on lance Curiosity,
-on choisit « Banquettes > Banquette sur une courbe » et un modèle. Valider sans rien désigner donne
+on choisit un modèle dans la catégorie « Banquettes » (ou `CuriosityBanquette`). Valider sans rien désigner donne
 une banquette complète.
 
 La banquette est un pinceau à quatre motifs. Chacun est **prédéfini** ou un **bloc du dessin** ;
@@ -75,7 +81,7 @@ aucun bloc n'est obligatoire.
 - `gdl_ajuste_bloc.py` (mur-rideau, b7acd04) n'est pas repris : il ajuste un bloc à une case ou à
   une barre, pas le long d'une courbe ; l'ajustement utilisé est celui de la moulure.
 - Modulateurs : rien de nouveau. Le modèle « Vague » garde ses deux modulateurs (moteur toujours
-  présent, onglet retiré).
+  présent, onglet retiré de l'interface).
 
 ## (a) Vérifié
 
@@ -105,7 +111,7 @@ IronPython 2.7, **58 poses dans chaque moteur, aucun défaut, aucun maillage ouv
 
 Total des 58 poses : 9,3 s en Python 3, 5,3 s en IronPython ; la plus longue 0,97 s.
 
-Captures dans `travail/revue/banquette/` (dossier commun, hors dépôt), à regarder d'abord :
+Captures dans `travail/revue/banquette/` (hors dépôt) :
 - `pinceau_bloc_angle_bouts_L.png` : banquette faite d'un bloc quelconque, avec angle et bouts ;
 - `quatre_cas.png` et `quatre_cas_dessus.png` : angle arrondi, angle biseauté, bout net, quart de tour ;
 - `pinceau_bloc_arrondi_L.png`, `pinceau_bloc_libre_deforme.png`, `pinceau_bloc_cercle.png` ;
@@ -125,7 +131,8 @@ ces deux dernières en filaire avant correction du script).
   pinceau commun.
 - Arrondi, pan coupé, quart de tour à remonter dans le pinceau commun (voir plus haut).
 - Pieds de la branche `pieds-corniches` : toujours le fuseau provisoire (`gdl_banquette._pieds`).
-- Lien « l'objet suit sa courbe » : pas de mise à jour automatique, comme la moulure.
+- Lien « l'objet suit sa courbe » : pas de mise à jour automatique, comme la moulure ; rouvrir la
+  banquette relit sa courbe.
 - Images de références par style : pas regardées pour caler les modèles.
 
 ## (c) Non vérifié
@@ -139,7 +146,7 @@ ces deux dernières en filaire avant correction du script).
 - La régénération d'une banquette posée avant le 28/12 : essayée seulement par les réglages par
   défaut (clés absentes), pas sur un vrai objet ancien.
 
-## (d) À essayer par Hubert
+## (d) À essayer à la main
 
 1. Tracer une polyligne en L (4 m puis 3 m), la sélectionner, lancer `Curiosity`, « Banquettes >
    Banquette sur une courbe > Art déco cannelée », valider sans rien toucher : banquette à angle
@@ -172,8 +179,8 @@ Fichiers communs : aucun modifié le 28/12 (`rhino/gdl.py` porte l'entrée « Ba
 
 ## Coussins réguliers (30/12/2026)
 
-Retour d'Hubert : « tu as tendance à dessiner des coussins d'assise uniques, avec cette forme
-balancée comme un escalier, il vaut mieux privilégier les coussins réguliers rectangulaires ».
+Retour de l'éditeur : plutôt que des coussins d'assise uniques, à la forme balancée comme un
+escalier, privilégier des coussins réguliers rectangulaires.
 
 Réglage « Coussins d'assise et de dossier » (onglet Garnissage, avancé) : **Coussins rectangulaires
 réguliers, séparés par un joint** (défaut de tous les modèles) ou **Garnissage continu le long de la
@@ -207,8 +214,8 @@ ni la pose, ni la fenêtre, ni la régénération d'une ancienne banquette. Les 
 
 ## Blocs sources : empreinte et mise à jour (30/12/2026)
 
-Question d'Hubert : « si je dessine une banquette à partir d'un bloc, si je modifie le bloc, est-ce
-que la banquette se met à jour ? ». Jusqu'ici (d'après le code, pas essayé dans Rhino) :
+Question de départ : si on dessine une banquette à partir d'un bloc et qu'on modifie le bloc, la
+banquette se met-elle à jour ? Avant le 30/12 (d'après le code, pas essayé dans Rhino) :
 
 | Après un BlockEdit du bloc source | Bloc posé tel quel (droite, « seulement orienté », angle, bouts) | Bloc déformé le long d'une courbe |
 |---|---|---|

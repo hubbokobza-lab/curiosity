@@ -8,33 +8,39 @@ Trois façons de poser, une seule fenêtre de résultat :
 
 Sur une courbe ou dans un rectangle, l'escalier suit : modifier la courbe le régénère.
 
-Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier_fiche.py` (le règlement point par point), `rhino/escalier.py` (pose, géométrie). Tout sauf le dernier se teste sans Rhino : `python3 -B tools/test_escalier.py`, `tools/test_escalier_construction.py` et `tools/test_escalier_regles.py` (la vraie fenêtre, avec des doublures de Rhino).
+Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier_mains.py` (mains courantes et garde-corps), `rhino/escalier_fiche.py` (le règlement point par point), `rhino/escalier_habillage.py` (onglets, schémas cotés, contrôle), `rhino/escalier.py` (pose, géométrie). Tout sauf le dernier se teste sans Rhino : `python3 -B tools/test_escalier.py`, `tools/test_escalier_construction.py`, `tools/test_escalier_mains.py` et `tools/test_escalier_regles.py` (la vraie fenêtre, avec des doublures de Rhino).
+
+Commandes : `Curiosity` (catégorie « Escaliers », sept entrées), `CuriosityEscalier` (ligne de foulée) et `CuriosityPoserEscalier` (bouton de la palette : la sélection décide entre trémie, ligne de foulée et point).
+
+## La fenêtre (0.5.2)
+
+Huit onglets : Marches, Trémie, Tournant, Construction, Rampe, Mains courantes, Règlement, Aspect. L'aperçu en volume reste à gauche, avec le règlement choisi et le contrôle dessous. Chaque onglet de cotes a son schéma, où la cote porte la lettre de son champ ; une faute s'écrit sous le champ qui la cause, avec sa source. Les réglages sans effet sur la forme ou la construction choisie ne sont pas montrés. La pièce qu'on règle (marches, limons, main courante…) passe en bleu dans l'aperçu, sauf quand tout l'objet est concerné. Détail : [fenetre-options.md](fenetre-options.md). Pas encore vue dans Rhino.
 
 ## Construction
 
-Réglage « Construction », en tête de la fenêtre, pour toutes les formes. Source de méthode : Compagnons du Devoir, *La maçonnerie et la taille de pierre*, tome 8, chapitre « Les escaliers », p. 237 et suivantes ; principes et proportions seulement, dits ici avec nos mots.
+Réglage « Construction », dans l'onglet du même nom, pour toutes les formes. Source de méthode : Compagnons du Devoir, *La maçonnerie et la taille de pierre*, tome 8 ; principes et proportions seulement, dits ici avec nos mots.
 
-| Construction | Ce qui est dessiné | Réglages propres | Pages |
-|---|---|---|---|
-| Paillasse béton | dalle pliée, sous-face lissée sous les marches tournantes ; la sous-face d'une volée file jusqu'à celle du palier | épaisseur, d'équerre à la pente (10 cm au moins) | 262-263, 290-297 |
-| Béton sur crémaillères | une ou deux nervures découpées au profil des marches | nombre, largeur | 241, 339 |
-| Limons droits | deux limons minces, marches et contremarches | hauteur, épaisseur | |
-| Marches massives en pierre | un bloc par marche, qui recouvre le précédent ; dessous délardé, à ressauts, ou dalles en porte-à-faux | recouvrement, épaisseur, prise dans le mur | 265, 344-353, 360 |
-| Massif | marches en pierre sur une maçonnerie pleine jusqu'au sol | recouvrement | 264, 343, 358 |
-| Voûte sarrasine | voûte mince continue qui tourne avec l'escalier, droite en travers | épaisseur, débord côté jour | 272-273 |
-| Voûte algérienne | la même, haute côté jour, retombant vers le mur et plus encore dans les angles | retombées | 271-272 |
-| Voûte catalane | un demi-berceau par volée, le palier pris dans la voûte | épaisseur | 269-271 |
-| Vis sur voûte rampante | berceau rampant entre le noyau et le mur | cintre | 274-276, 346-347 |
+| Construction | Ce qui est dessiné | Réglages propres |
+|---|---|---|
+| Paillasse béton | dalle pliée, sous-face lissée sous les marches tournantes ; la sous-face d'une volée file jusqu'à celle du palier | épaisseur, d'équerre à la pente (10 cm au moins) |
+| Béton sur crémaillères | une ou deux nervures découpées au profil des marches | nombre, largeur |
+| Limons droits | deux limons minces, marches et contremarches | hauteur, épaisseur |
+| Marches massives en pierre | un bloc par marche, qui recouvre le précédent ; dessous délardé, à ressauts, ou dalles en porte-à-faux | recouvrement, épaisseur, prise dans le mur |
+| Massif | marches en pierre sur une maçonnerie pleine jusqu'au sol | recouvrement |
+| Voûte sarrasine | voûte mince continue qui tourne avec l'escalier, droite en travers | épaisseur, débord côté jour |
+| Voûte algérienne | la même, haute côté jour, retombant vers le mur et plus encore dans les angles | retombées |
+| Voûte catalane | un demi-berceau par volée, le palier pris dans la voûte | épaisseur |
+| Vis sur voûte rampante | berceau rampant entre le noyau et le mur | cintre |
 
 Les marches des voûtes et des crémaillères sont rapportées (marche, contremarche, nez) ; le vide entre elles et la voûte est rempli marche par marche. En bas, un socle plein descend au sol jusqu'à la naissance de la voûte.
 
-**Voûtes en brique : sous-face enduite au plâtre** (sarrasine, algérienne, catalane, vis sur voûte rampante). Réglage « Sous-face des voûtes en brique », en tête de la fenêtre : « Enduite au plâtre » par défaut, ou « Brique apparente ». L'enduit (1,5 cm, réglable) est une seule couche lisse du départ à l'arrivée, paliers et ressauts entre volées compris ; il couvre aussi le bout du socle, celui de l'arrivée, les deux rives sous les marches (on ne sait pas s'il y a un mur : contre un mur, il ne se voit pas) et, sans contremarches, la face des marches. L'essai `couvertes()` vérifie qu'on ne voit la brique de nulle part. L'aperçu de la fenêtre montre alors l'escalier en facettes, sans calculer la brique cachée ; la pose la calcule. L'épaisseur de la voûte est celle de la brique seule ; l'enduit s'ajoute dessous et compte dans l'échappée. Le débord des marches côté jour se mesure à la face finie. Le massif est en moellons, sans sous-face : il n'est pas concerné.
+**Voûtes en brique : sous-face enduite au plâtre** (sarrasine, algérienne, catalane, vis sur voûte rampante). Réglage « Sous-face des voûtes en brique », onglet « Construction » : « Enduite au plâtre » par défaut, ou « Brique apparente ». L'enduit (1,5 cm, réglable) est une seule couche lisse du départ à l'arrivée, paliers et ressauts entre volées compris ; il couvre aussi le bout du socle, celui de l'arrivée, les deux rives sous les marches (on ne sait pas s'il y a un mur : contre un mur, il ne se voit pas) et, sans contremarches, la face des marches. L'essai `couvertes()` vérifie qu'on ne voit la brique de nulle part. L'aperçu de la fenêtre montre alors l'escalier en facettes, sans calculer la brique cachée ; la pose la calcule. L'épaisseur de la voûte est celle de la brique seule ; l'enduit s'ajoute dessous et compte dans l'échappée. Le débord des marches côté jour se mesure à la face finie. Le massif est en moellons, sans sous-face : il n'est pas concerné.
 
-**Limon et rampe** (p. 241, 266-269, 314). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
+**Limon et rampe** (onglet « Rampe »). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
 
-**Perron** (forme ; p. 244-245, 353-354) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
+**Perron** (une forme) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
 
-**Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet sont grisés.
+**Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet ne sont pas montrés.
 
 **Tracé.** Le quart tournant balancé posé en un point est maintenant balancé (collets d'au moins 10 cm si la place le permet, girons égaux sur la foulée) au lieu de faire rayonner trois marches d'un même angle ; « Rayonnant » redonne l'ancien tracé. Les objets déjà posés ne changent pas.
 
@@ -52,7 +58,7 @@ Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barr
 
 ## Dans une trémie
 
-Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Types possibles » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
+Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Trémie » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
 
 Dix types : droit ; quart tournant, demi-tour, deux quarts tournants avec paliers ; paliers d'angle autour d'un jour ; quart tournant et demi-tour balancés (autour d'un jour, ou d'un mur d'échiffre) ; hélicoïdal à noyau ou à jour.
 
@@ -128,7 +134,7 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
 - Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.
-- Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'ouvrage la place à 50 cm du jour ; la distance se règle.
+- Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'usage la place à 50 cm du jour ; la distance se règle.
 - Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
 - Les marches s'arrêtent au nu du mur, sauf réglage « prise dans le mur » ; le mur lui-même n'est pas entaillé.
 - Dans l'angle de la cage, la règle des 42 cm est vérifiée sur l'arc ; la longueur de la marche contre le mur est signalée en conseil quand elle dépasse.
@@ -140,3 +146,5 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
 Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).
+
+Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

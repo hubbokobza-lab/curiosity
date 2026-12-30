@@ -1,3 +1,5 @@
+Note historique du 28/12/2026.
+
 # Modulation : interface des générateurs
 
 Pour les branches qui ajoutent un générateur (banquette, cadres, pieds-corniches, végétation…).

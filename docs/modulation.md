@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Modulation — conception (à valider)
 
 Branche `modulation`, 05/12/2026. Demande d'Hubert : « une extension activable à toutes les

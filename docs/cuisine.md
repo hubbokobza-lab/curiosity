@@ -1,14 +1,14 @@
 # Générateur de cuisine : étude et proposition
 
-Branche `cuisine`, 04/12/2026. La proposition a été acceptée par Hubert le 04/12/2026. Le générateur est développé : voir « 4. État » en fin de document.
+Étude du 04/12/2026, proposition acceptée par l'éditeur le même jour. Le générateur est développé et a changé depuis : **l'outil tel qu'il est en 0.5.2 est décrit dans [generateur-cuisine.md](generateur-cuisine.md)**. Ce qui a changé par rapport à cette étude : la cuisine se pose sans fenêtre dès qu'une ligne ou une polyligne est sélectionnée (un arc ou une courbe libre est refusé, avec l'explication) ; elle est faite de pièces séparées (un objet par module, par coin, et un pour le plan de travail et la crédence), qu'on sélectionne et remplace une à une dans la vue ; le catalogue a une catégorie « Cuisines » à deux entrées.
 
 ## 1. Ce que font les planificateurs de cuisine
 
-Sources consultées : le planificateur IKEA et son guide, la « Disposition cuisine » et les meubles d'Archicad 27 (scripts lus dans `hsf/`, forum Graphisoft), les extensions SketchUp (Cab Maker, SketchCuisine, Kitchen Cabinet Studio, ML Kitchens) et les logiciels de cuisinistes (Winner, 2020, KD Max). On reprend leur logique d'usage, pas leur code.
+Sources consultées : les planificateurs de cuisine en ligne des enseignes d'ameublement et leurs guides, la « Disposition cuisine » et les meubles d'Archicad 27 (scripts lus dans `hsf/`, forum de son éditeur), des extensions de cuisine pour logiciels de modélisation et des logiciels de cuisinistes. On reprend leur logique d'usage, pas leur code.
 
 Ils fonctionnent tous de la même façon :
 
-1. **La pièce ou le linéaire d'abord.** On donne la forme (I, L, U, îlot) et les longueurs de murs. Archicad appelle cela une ligne de référence et IKEA un mur. Tout le reste se cale sur ce tracé.
+1. **La pièce ou le linéaire d'abord.** On donne la forme (I, L, U, îlot) et les longueurs de murs. Archicad appelle cela une ligne de référence, les planificateurs en ligne un mur. Tout le reste se cale sur ce tracé.
 2. **Des modules de largeur standard** (30, 40, 45, 60, 80, 90, 120 cm), posés côte à côte le long du tracé. La profondeur et la hauteur sont fixées par famille :
 
    | Famille | Profondeur | Hauteur |
@@ -124,7 +124,7 @@ Les objets à vérifier ont une boîte gonflée par une seule pièce (hublot, gr
 
 ### Fenêtres
 
-Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. Celles d'Archicad sont un peu brouillonnes. Les planificateurs de cuisinistes servent de référence d'ergonomie :
+l'éditeur demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. Celles d'Archicad sont un peu brouillonnes. Les planificateurs de cuisinistes servent de référence d'ergonomie :
 - **regroupement par intention** : on lit la fenêtre de haut en bas ;
 - **aperçu** du module en cours ;
 - **noms français** lisibles, jamais un nom de paramètre GDL ;
@@ -188,7 +188,7 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
 - les fileuses sur mesure au millimètre : on arrondit à 5 cm et on met une fileuse ;
 - le métré et la liste de commande.
 
-## 4. État (branche `cuisine`)
+## 4. État au 04/12/2026 (première version, remplacée depuis : voir generateur-cuisine.md)
 
 ### Utilisation
 
@@ -266,11 +266,4 @@ Hubert demande que les fenêtres soient vraiment claires et qu'on s'y retrouve. 
 
 ## Sources
 
-- [How do the IKEA kitchen planners work?](https://www.ikea.com/ch/en/customer-service/knowledge/articles/f9212eab-5e1c-493a-aa38-a84dc0362c8a.html)
-- [IKEA kitchen planner quick guide](https://www.ikea.com/be/en/planners/ikea-kitchen-planner-quick-guide-pub515d8bc0)
-- [Graphisoft : sélectionner une partie de la Kitchen Layout](https://community.graphisoft.com/t5/Design-forum/How-to-select-a-part-of-the-Kitchen-Layout-21-once-placed-on-a/td-p/295009)
-- [Graphisoft : AC25 Cabinet Objects](https://community.graphisoft.com/t5/Design-forum/AC25-Cabinet-Objects/m-p/283137)
-- [Archicad 26 : Kitchen Cabinets Fine-tuning](https://help.graphisoft.com/AC/26/INT/_AC26_Help/005_NewFeatures/005_NewFeatures-16.htm)
-- [SketchUp : Kitchen Cabinet Extensions](https://forums.sketchup.com/t/kitchen-cabinet-extensions/133090)
-- [SketchCuisine](https://sketchucation.com/plugin/2514-sketchcuisine)
-- [GKWare Cab Maker](https://sketchucation.com/plugin/1613-gkware_cabmaker)
+Guides publics de planificateurs de cuisine en ligne, aide et forum de l'éditeur d'Archicad (« Disposition cuisine », meubles de cuisine des versions 25 à 27), forums d'extensions de cuisine pour logiciels de modélisation. Aucun code n'en est repris.

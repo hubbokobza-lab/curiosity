@@ -1,3 +1,5 @@
+Note historique du 28/12/2026.
+
 # Menuiseries FRA-SUI 27 : étude et premier résultat (28/12/2026)
 
 Bibliothèque lue dans `hsf/Bibliothèque FRA-SUI 27/` (hors git, à ne pas commiter). Bibliothèques de

@@ -1,3 +1,5 @@
+Note historique du 30/12/2026.
+
 # Revue de la branche garde-corps (5 décembre 2026, soir)
 
 La branche intègre `main` (commit de fusion `d3bc413`, conflits résolus dans `gdl/library.py` et

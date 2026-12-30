@@ -1,3 +1,5 @@
+Note historique du 06/12/2026.
+
 # Revue du catalogue principal (mobilier, sanitaire, équipement, éclairage) — branche `catalogue`
 
 Revue du 05/12. Elle porte sur les 309 objets « Essentiel » du catalogue (gdl_lib.catalogue() × gdl.niveau).

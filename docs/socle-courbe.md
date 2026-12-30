@@ -1,3 +1,5 @@
+Note historique du 07/12/2026.
+
 # Socle courbe : l'objet suit sa courbe (07/12/2026)
 
 Demande d'Hubert : « modifier à postériori ces courbes et que l'objet se mette à jour », pour tous les

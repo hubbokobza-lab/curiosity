@@ -1,7 +1,16 @@
-# Générateur de végétation — branche `vegetation`
+# Générateur de végétation
 
-Rapport du 06/12/2026. Arbres, arbustes et touffes, posés sur la géométrie existante, en blocs
-de maillages légers.
+Rapport du 06/12/2026, complété les 08 et 29/12, mis à jour le 30/12/2026 (plugin 0.5.2). Arbres, arbustes
+et touffes, posés sur la géométrie existante, en blocs de maillages légers.
+
+## État au 30/12/2026 (plugin 0.5.2)
+
+- **Catalogue** : catégorie « Végétation », 21 essences, chacune avec sa vignette, et la disposition « Semis de plantes ». Commande directe `CuriosityVegetation` et bouton de la palette.
+- **Maillages** : les maillages des plantes restent en triangles (feuillage en bouquets), comme le dit le journal de la 0.5.2 ; les quadrilatères concernent les autres outils.
+- **Fenêtre** : essences en images ; pas de schéma coté (une échelle et des choix). L'onglet Modulation est retiré de l'interface : la section « Modulateurs » décrit un code toujours présent mais caché.
+- « Changer de type… » : une plantation se change en une autre essence sur son support.
+- Lien automatique quand la courbe change : toujours absent ; `gdl_lien.py` ne sert qu'à l'escalier et au garde-corps. Vignettes du sélecteur : faites.
+- Dernier passage dans Rhino consigné ici : 29/12/2026 (Rhino 9.2, Mac, par script). Rhino 7 et 8, Windows : pas essayés.
 
 ## Ce que c'est
 
@@ -20,8 +29,8 @@ variante par essence.
 ### Arbres et arbustes : Weber et Penn
 
 Implémentation écrite d'après l'article « Creation and Rendering of Realistic Trees » (Jason Weber
-et Joseph Penn, SIGGRAPH 1995), la méthode que reprend Sapling Tree Gen de Blender. Aucune ligne du
-module de Blender n'a été reprise.
+et Joseph Penn, SIGGRAPH 1995), une méthode reprise par plusieurs logiciels libres de modélisation. Aucune ligne de
+leur code n'a été reprise.
 
 Par essence : forme de la couronne (les huit formes de l'article : conique, sphérique,
 hémisphérique, cylindrique, cylindrique effilée, flamme, conique inversée, flamme douce), part de
@@ -227,7 +236,7 @@ Le « retrait depuis le bord » des réglages avancés s'applique aussi aux surf
 tous les objets Curiosity) et les identifiants de ses objets d'origine (`Curiosity Support`). Quand
 on la sélectionne et qu'on relance Curiosity, elle relit ces objets s'ils existent encore : une
 courbe modifiée est suivie. Sinon elle garde son tracé. Le lien automatique (Historique) attend le
-mécanisme commun de la branche `escaliers`.
+mécanisme commun (`rhino/gdl_lien.py`), auquel la végétation n'est pas branchée.
 
 ## Réglages
 
@@ -239,7 +248,7 @@ mécanisme commun de la branche `escaliers`.
   courbe fermée en massif ou en alignement, rotation au hasard. Avancé : retrait depuis le bord.
 - **Mélange** : deuxième et troisième essences avec leur part (tous genres confondus : on peut
   mêler un arbre, un arbuste et une graminée).
-- **Modulation** (onglet commun) : voir ci-dessous.
+- **Modulation** : onglet retiré de l'interface, voir ci-dessous.
 
 Changer d'essence remet sa hauteur et sa disposition types.
 
@@ -443,7 +452,7 @@ d'options (à la main), Rhino 7 et 8, Windows.
 - Un arbuste bas (laurier-tin) est traité comme un arbre : son pied seul est tenu dans l'emprise.
 - Mur végétal : une face verticale est refusée, la plantation se fait vue de dessus.
 - Pots, jarres, jardinières (profil de révolution réutilisable) et plantes d'intérieur : **pas commencé**.
-- Lien avec l'Historique de Rhino, vignettes dans le sélecteur, matériaux de rendu.
+- Lien avec l'Historique de Rhino, matériaux de rendu.
 
 ### (c) Non vérifié
 
@@ -453,7 +462,7 @@ d'options (à la main), Rhino 7 et 8, Windows.
 - La fenêtre de `gdl_disposer` avec les essences dans sa liste d'éléments (seul le calcul est passé).
 - Unités autres que le centimètre ; un document déjà chargé.
 
-### (d) Essais pour Hubert
+### (d) Essais à la main
 
 1. Dessiner une courbe fermée, la sélectionner, lancer Curiosity, choisir une vivace (Végétation > Vivaces) : le massif
    doit se semer dans le contour. Changer la densité, valider.

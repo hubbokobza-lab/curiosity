@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Revue qualité : escaliers (05/12/2026)
 
 Branche `escaliers`. Générateur maison (`rhino/escalier.py`, `rhino/escalier_plan.py`) et commande

@@ -1,3 +1,5 @@
+Note historique du 05/12/2026.
+
 # Revue de la branche modulation (05/12/2026, soir)
 
 Consigne : `CONSIGNE-REVUE.md`. Nouveautés en pause (vue patch), on fiabilise.
