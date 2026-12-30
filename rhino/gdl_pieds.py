@@ -32,7 +32,7 @@ import outils_habillage
 try:
     from importlib import reload as _recharger
 except ImportError:
-    _recharger = reload   # IronPython 2.7
+    _recharger = reload  # noqa: F821 (Rhino 7 : IronPython 2.7)
 _recharger(PL)            # le sélecteur ne recharge que ce module-ci
 from pieds_plan import (CHENE, NOYER, MACASSAR, ORME, LAQUE, ACIER, CHROME, LAITON, BLANC, OCRE, STYLES, REGLAGES,
                         ORDRE_REGLAGES, GEOMETRIQUES, MODELES, CATALOGUE, CADRES, CHOIX, ORDRE_CHOIX, ORDRE_CADRE, SEUIL_ANGLE,
