@@ -23,10 +23,13 @@ OBJETS = {"rect": u"Fenêtre personnalisable 27", "anse": u"Fenêtre anse de pan
           "trapeze": u"Fenêtre trapézoïdale 27"}
 # l'anse a par défaut un cadre en applique, plus grand que la baie : on lui donne celui des deux autres formes
 CADRE_ANSE = {"typFrame0": "C", "typFrame2": "C", "typFrame20": "C", "typJamb": "0", "larg_cochonet": 0.06,
-              "lm": 0.005, "lt": 0.005, "gs_sash_width": 0.07}
+              "lm": 0.005, "lt": 0.005, "gs_sash_width": 0.07,
+              "ispoig": 1, "poigtypin": "Rd01"}      # et pas de poignée
 MENEAU = 0.07       # largeur des montants intermédiaires
-VERSION = "2"         # entre dans le nom des blocs : la changer quand vers_gdl() change, sinon un objet rouvert garde l'ancien
-CORDE = 0.003         # écart admis entre les arcs et les facettes de l'objet posé
+VERSION = "3"         # entre dans le nom des blocs : la changer quand vers_gdl() change, sinon un objet rouvert garde l'ancien
+CORDE = 0.001         # écart admis entre les arcs et les facettes de l'objet posé
+# en anse, l'objet FRA-SUI pose fixe et sans poignée un vantail trop petit : largeur minimale, puis largeur + hauteur du côté
+CLAIR_ANSE, SOMME_ANSE = 0.22, 0.64
 CLAIR = 0.15        # largeur et hauteur de clair minimales d'un vantail
 # réglages qui changent la géométrie du bloc (l'allège, elle, est la hauteur de pose)
 CLES = tuple(sorted(DEFAUTS))
@@ -83,15 +86,17 @@ def normaliser(reg):
         r["ouverture"] = codes[0]
     r["cadre"] = _borne(float(r["cadre"]), 0.03, 0.15)
     n, e = r["vantaux"], r["cadre"]
-    r["l"] = _borne(float(r["l"]), 2 * e + n * CLAIR + (n - 1) * MENEAU, 8.0)
-    r["h"] = _borne(float(r["h"]), 2 * e + 2 * CLAIR, 5.0)
+    clair = CLAIR_ANSE if r["forme"] == "anse" else CLAIR
+    r["l"] = _borne(float(r["l"]), 2 * e + n * clair + (n - 1) * MENEAU, 8.0)
+    r["h"] = _borne(float(r["h"]), 2 * e + 2 * clair, 5.0)
     if r["forme"] != "rect":
         r["imposte"] = 0
         mini, bas = 0.05, 0.0
         if r["forme"] == "anse":      # ni plus haute qu'un demi-cercle, ni trop plate pour que le battant suive
             mini, bas = fleche_mini(r["l"] / 2, e), r["h"] - r["l"] / 2
-            r["h"] = max(r["h"], e + CLAIR + mini)
-        r["petit"] = _borne(float(r["petit"]), max(e + CLAIR, bas), r["h"] - mini)
+            clair = max(CLAIR, SOMME_ANSE - (r["l"] - 2 * e - (n - 1) * MENEAU) / n)
+            r["h"] = max(r["h"], e + clair + mini)
+        r["petit"] = _borne(float(r["petit"]), max(e + clair, bas), r["h"] - mini)
     r["h_imposte"] = _borne(float(r["h_imposte"]), CLAIR, max(CLAIR, r["h"] - 3 * e - CLAIR))
     if r["h"] < 3 * e + 2 * CLAIR:
         r["imposte"] = 0
@@ -128,7 +133,8 @@ def vers_gdl(reg):
     elif n == 2:
         cases = [droite if o in ("francaise", "droite") else fixe, gauche if o in ("francaise", "gauche") else fixe]
     else:
-        cases = [gauche if o == "milieu" else fixe, gauche if o == "cotes" else fixe, droite if o == "cotes" else fixe]
+        central = droite if miroir(r) else gauche      # la symétrie retourne aussi ses paumelles
+        cases = [central if o == "milieu" else fixe, gauche if o == "cotes" else fixe, droite if o == "cotes" else fixe]
     haut = bool(r["imposte"])
     ang = 0.0 if "angle" in sans_objet(r) else r["angle"]
     d = {"a": r["l"], "b": r["h"], "gs_frame_width": e, "s": e, "h": e, "e": e, "m": MENEAU,   # s, h : cadre en bas et en haut ; e : place les montants
@@ -232,7 +238,7 @@ def ouvrants(reg):
 
 def dessin(reg, allege=None):
     """Élévation simplifiée vue de l'intérieur : [(points, genre)], genre dans "contour", "vantail",
-    "ouvrant" (la pointe du triangle est du côté des charnières), "poignee", "sol"."""
+    "ouvrant" (la pointe du triangle est du côté des charnières), "paumelle", "poignee", "sol"."""
     r, out = reg, []
     c = contour(r)
     out.append((c + [c[0]], "contour"))
@@ -257,8 +263,14 @@ def dessin(reg, allege=None):
             hd, hg = min(haut, haut_a(r, d, e)), min(haut, haut_a(r, g, e))
             out.append(([(d, e), (g, (e + hg) / 2), (d, hd)], "ouvrant"))
             s = 0.03 if d > g else -0.03
-            y = (e + hd) / 2
-            out.append(([(d - s, y - 0.06), (d - s, y + 0.06)], "poignee"))
+            for f in (0.15, 0.85):                         # paumelles, à cheval sur le montant du dormant
+                y = e + f * (hg - e)
+                out.append(([(g, y - 0.05), (g - s, y - 0.05), (g - s, y + 0.05), (g, y + 0.05), (g, y - 0.05)], "paumelle"))
+            if r["oscillo"] and "oscillo" not in sans_objet(r):      # à bascule : pointe en bas, côté des paumelles basses
+                out.append(([(x0, min(haut, haut_a(r, x0, e))), ((x0 + x1) / 2, e), (x1, min(haut, haut_a(r, x1, e)))], "ouvrant"))
+            if not (sans_meneau and i):                    # la croisée n'a qu'une poignée, sur le battant de gauche
+                y = (e + hd) / 2
+                out.append(([(d - s, y - 0.06), (d - s, y + 0.06)], "poignee"))
         elif o == "glisse":
             y, s = (e + haut) / 2, (1 if i == 0 else -1) * lg * 0.25
             x = (x0 + x1) / 2

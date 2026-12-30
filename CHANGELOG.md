@@ -19,7 +19,14 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - L'arc ne descend plus sous la flèche que le battant peut suivre (environ 15 cm pour 1,20 m de large et un cadre de 6 cm).
 - Toutes les formes : le réglage « Largeur du cadre » vaut aussi en haut et en bas, et les montants restent à leur place quand
   on le change. Une fenêtre rectangulaire a donc 6 cm de cadre en haut, au lieu de 7.
-- Vérifié par script sur 91 réglages, sans Rhino ; pas encore vu dans Rhino.
+- **Sens d'ouverture lisible.** L'aperçu dessine les paumelles sur le montant du dormant, à la pointe du triangle, et le triangle
+  de bascule d'un oscillo-battant. Une croisée sans meneau n'y a plus qu'une poignée, comme l'objet posé.
+- Objet posé : l'anse de panier n'avait pas de poignée ; avec une tête en pente à droite et trois vantaux, celui du milieu
+  s'ouvrait à l'envers. Un vantail en anse de panier fait au moins 22 cm de large, sinon il était posé fixe.
+- **Baie nette.** Le trou est coupé par un seul volume sur toute l'épaisseur, plus la place de l'appui, avec une face par côté :
+  tableaux, linteau et appui plans, arcs vrais. Avant, ses côtés formaient une seule face pliée, ombrée en arrondi aux angles.
+- Dans un mur courbe, le trou va jusqu'au bout de l'épaisseur au droit des tableaux.
+- Vérifié par script sur 146 réglages, 72 baies et 12 murs courbes (`tools/test_baie.py`), sans Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 

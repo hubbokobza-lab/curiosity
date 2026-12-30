@@ -21,6 +21,7 @@ import gdl_garde
 import gdl_fenetre
 import gdl_lib
 import gdl_mur
+import gdl_mur_plan
 import gdl_mur_hote
 import gdl_scene
 import gdl_sync
@@ -113,7 +114,7 @@ def calcul(reg):
     return _CALCULS[cle]
 
 
-_GENRES = {"contour": (70, 70, 70), "vantail": (140, 140, 140), "ouvrant": (60, 160, 255), "poignee": (60, 160, 255),
+_GENRES = {"contour": (70, 70, 70), "vantail": (140, 140, 140), "ouvrant": (60, 160, 255), "poignee": (60, 160, 255), "paumelle": (60, 160, 255),
            "sol": (200, 120, 60)}
 
 
@@ -311,9 +312,14 @@ def hauteur(obj):
     return min(r["h"], r["petit"]) if r["forme"] != "rect" else r["h"]
 
 
-def volumes(obj, k, pied):
-    txt = obj.Attributes.GetUserString(TROUS)
-    return gdl_mur.volumes_trous(json.loads(txt) if txt else calcul(reglages(obj))[1], k, pied)
+def volumes(obj, k, pied, debords=(0.0, 0.0)):
+    txt, r = obj.Attributes.GetUserString(TROUS), reglages(obj)
+    trous = json.loads(txt) if txt else calcul(r)[1]
+    return gdl_mur.volumes_trous(gdl_mur_plan.prolonger(trous, r["mur"], r["retrait"], *debords), k, pied)
+
+
+def demi_largeur(obj):
+    return reglages(obj)["l"] / 2
 
 
 def _attributs(attr, s, reg):

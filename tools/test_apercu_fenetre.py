@@ -4,7 +4,8 @@
     python3 -B tools/test_apercu_fenetre.py [--page image.svg]      (bibliothèque FRA-SUI dans hsf/)
 
 1. Dessin contre objet : le contour de l'aperçu est le trou et le bord du cadre de l'objet posé ; chaque vantail dessiné entoure
-   une vitre et une seule, à distance constante.
+   une vitre et une seule, à distance constante. Vantaux ouverts, l'objet pivote du côté où l'aperçu met la pointe du triangle,
+   et ses poignées sont là où elles sont dessinées.
 2. Dessin contre écran : les traits que l'aperçu en volume trace (gdl_apercu, vrai RhinoCommon) sont ceux du dessin, angles
    compris. Sauté, et dit, sans Rhino 9 sur le poste."""
 from __future__ import division, print_function
@@ -23,10 +24,11 @@ import gdl_menuiserie_plan as M
 import essai_fenetre
 import hors_rhino
 from gdl import Interpreter, Library, matrix
-from gdl.scene import ouvertures
+from gdl.scene import local_points, ouvertures
 
 BORD = 0.006        # écart admis sur le contour (corde des arcs, arrondis)
 VITRE = 0.06        # retrait de la vitre dans le vantail
+POIGNEE = 11.0      # matière des poignées dans l'objet posé
 JEU = 0.022         # écart admis sur ce retrait (l'objet FRA-SUI ne centre pas exactement ses montants)
 
 
@@ -40,9 +42,69 @@ def cas():
                 out.append(("anse", l, h, h - f * l, n, {"cadre": cadre}))
             for p in ("gauche", "droite"):
                 out.append(("trapeze", l, h, 0.75 * h, n, {"cadre": cadre, "pente": p}))
-    out += [("anse", 0.3, 0.4, 0.2, 1, {}), ("anse", 0.5, 0.8, 0.6, 1, {}), ("anse", 6.0, 3.0, 2.4, 3, {}), ("anse", 8.0, 0.6, 0.5, 2, {"cadre": 0.15}),
+    out += [("anse", 0.3, 0.4, 0.2, 1, {}), ("anse", 0.5, 0.8, 0.6, 1, {}), ("anse", 0.3, 0.4, 0.2, 2, {"cadre": 0.15}), ("anse", 0.4, 0.5, 0.3, 3, {}), ("anse", 6.0, 3.0, 2.4, 3, {}), ("anse", 8.0, 0.6, 0.5, 2, {"cadre": 0.15}),
             ("rect", 0.3, 0.4, 0, 1, {}), ("trapeze", 0.5, 0.8, 0.3, 1, {}), ("rect", 1.6, 1.4, 0, 2, {"meneau": 1})]
+    for forme in ("rect", "anse", "trapeze"):          # chaque sens d'ouverture
+        for n, l in ((1, 0.9), (2, 1.6), (3, 2.4)):
+            for o, _lib in M.ouvertures(forme, n):
+                for extra in ({}, {"oscillo": 1}, {"meneau": 1}, {"pente": "droite"}):
+                    if not extra or (forme == "rect" and "oscillo" in extra) or (forme == "trapeze" and "pente" in extra) \
+                            or (forme == "rect" and o == "francaise" and "meneau" in extra):
+                        out.append((forme, l, 1.6, 1.25, n, dict(extra, ouverture=o)))
     return [M.normaliser(dict(r, forme=f, l=l, h=h, petit=p, vantaux=n, mur=0.3)) for f, l, h, p, n, r in out]
+
+
+def feuilles(lib, r, angle):
+    """(matière, points vus de l'intérieur (x, hauteur, profondeur)) de chaque pièce posée, vantaux ouverts de angle."""
+    nom, d = M.vers_gdl(dict(r, angle=angle))
+    s = Interpreter(lib).run_part(lib.find(nom), overrides=d)
+    k = -1 if M.miroir(r) else 1
+    out = []
+    for f, mats in essai_fenetre.feuilles_monde(s.shapes):
+        if f.kind in ("line", "plane"):
+            continue
+        P = []
+        for q in local_points(f):
+            q = matrix.apply(f.matrix, q)
+            for m in reversed(mats):
+                q = matrix.apply(m, q)
+            P.append((k * q[0], q[1], q[2]))
+        out.append((f.material, P))
+    return out
+
+
+def axe(A, B):
+    """x de l'axe vertical autour duquel A est devenu B."""
+    i = max(range(len(A)), key=lambda j: math.hypot(A[j][0] - A[0][0], A[j][2] - A[0][2]))
+    t = math.atan2(B[i][2] - B[0][2], B[i][0] - B[0][0]) - math.atan2(A[i][2] - A[0][2], A[i][0] - A[0][0])
+    c, s = math.cos(t), math.sin(t)
+    dx, dz = B[0][0] - (c * A[0][0] - s * A[0][2]), B[0][2] - (s * A[0][0] + c * A[0][2])
+    return ((1 - c) * dx - s * dz) / ((1 - c) ** 2 + s * s)
+
+
+def fautes_sens(lib, r):
+    """Paumelles et poignées dessinées là où l'objet pivote et là où il a ses poignées."""
+    out = []
+    dessin = M.dessin(r)
+    pointes = sorted(p[1][0] for p, g in dessin if g == "ouvrant" and len(p) == 3 and p[0][0] == p[2][0]
+                     and r["ouverture"] != "coulissant")
+    if "angle" not in M.sans_objet(r):
+        ferme, ouvert = feuilles(lib, r, 0.0), feuilles(lib, r, 30.0)
+        axes = sorted(axe(a, b) for (m, a), (_m, b) in zip(ferme, ouvert)
+                      if m == essai_fenetre.VITRE and max(math.hypot(p[0] - q[0], p[2] - q[2]) for p, q in zip(a, b)) > 0.01)
+        if len(axes) != len(pointes) or any(abs(a - p) > 0.04 for a, p in zip(axes, pointes)):
+            out.append("pivot de l'objet en x = %s, pointes dessinées en x = %s" % ([round(a, 2) for a in axes], [round(p, 2) for p in pointes]))
+    posees = []
+    for m, P in feuilles(lib, r, 0.0):
+        if m == POIGNEE and max(q[1] for q in P) > 0:
+            x = (min(q[0] for q in P) + max(q[0] for q in P)) / 2
+            if not any(abs(x - y) < 0.02 for y in posees):
+                posees.append(x)
+    dessinees = sorted(p[0][0] for p, g in dessin if g == "poignee")
+    if r["ouverture"] not in ("fixe", "coulissant") and \
+            (len(posees) != len(dessinees) or any(abs(a - b) > 0.035 for a, b in zip(sorted(posees), dessinees))):
+        out.append("poignées posées en x = %s, dessinées en x = %s" % ([round(a, 2) for a in sorted(posees)], [round(p, 2) for p in dessinees]))
+    return out
 
 
 def distance(q, P):
@@ -183,7 +245,7 @@ def main():
     mauvais, objets = 0, []
     for i, r in enumerate(liste):
         objets.append(pose(lib, r))
-        f = fautes(r, *objets[-1]) + (fautes_ecran(r, ecrans[i]) if ecrans else [])
+        f = fautes(r, *objets[-1]) + fautes_sens(lib, r) + (fautes_ecran(r, ecrans[i]) if ecrans else [])
         mauvais += bool(f)
         if f:
             print("NON %s l %s h %s côtés %s, %d vantail(aux), cadre %s : %s" % (r["forme"], r["l"], r["h"], r["petit"], r["vantaux"], r["cadre"], " ; ".join(f)))

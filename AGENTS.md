@@ -71,7 +71,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Mur-rideau, boiseries (suit une surface courbe : cadres balayés, panneaux cintrés) | `gdl_mur_rideau.py`, `mur_rideau_surface.py` (calcul), `mur_rideau.py` (commande) | surface ou face d'un volume | `docs/revue-mur-rideau.md` |
 | Escalier (construction : béton, pierre, voûtes, perron) | `escalier.py`, `escalier_plan.py` (formes, `REGLES` et leurs sources), `escalier_tremie.py`, `escalier_construction.py`, `escalier_mains.py` (mains courantes, garde-corps, passage entre elles ; Python pur), `escalier_fiche.py` (onglet « Règlement » : le règlement choisi, point par point ; Python pur), `escalier_habillage.py`, `escalier_cmd.py` (commande) | point, ligne de foulée ou rectangle (trémie) | `docs/generateur-escalier.md`, `docs/revue-escaliers.md` |
 | Fenêtres, portes de la bibliothèque | `gdl_mur.py` | mur, puis un point | `docs/revue-fenetres-portes.md` |
-| Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py` | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
+| Fenêtre dans un mur (le trou suit l'objet) | `fenetre.py`, `gdl_menuiserie.py`, `gdl_menuiserie_plan.py`, `gdl_menuiserie_lib.py`, `gdl_mur_hote.py`, `gdl_mur_plan.py` (volumes du trou ; Python pur) | mur en volume fermé, puis un point par fenêtre | `docs/etude-fra-sui.md` |
 | Moulure (corniche, plinthe, cimaise) | `gdl_moulure.py`, `gdl_corniches.py` | courbe | `docs/moulure.md` |
 | Pieds de meuble | `gdl_pieds.py`, `pieds_plan.py` (calcul) | contour | `docs/pieds-corniches-interface.md`, `docs/generateur-pieds-corniches.md` |
 | Banquette (pinceau de motif : courant, angle, début, fin ; coussins réguliers pour une banquette neuve, `coussins_decoupe` ; une banquette déjà posée garde son garnissage continu) | `gdl_banquette.py`, `banquette_plan.py` | courbe | `docs/generateur-banquette.md` |
@@ -178,6 +178,7 @@ python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur 
 python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino, et solides passés par gdl_maillage_leger.finir (45 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 -B tools/test_apercu_fenetre.py          # outil Fenêtre : l'aperçu de chaque forme de baie est l'objet posé (bibliothèque FRA-SUI ; Rhino 9 pour les traits)
+python3 -B tools/test_baie.py                    # outil Fenêtre : volumes du trou nets (plans, arcs vrais, toute l'épaisseur), mur droit et courbe
 python3 -B tools/test_emprise.py                 # disposition dans une emprise : ni chevauchement ni débord, refus expliqués (30 s)
 python3 -B tools/test_garde_corps.py             # répartition le long d'une courbe, pièces allégées (vrais composants si la bibliothèque est là)
 python3 -B tools/test_garde_corps_hauteur.py     # ce qui est refait quand la hauteur change
