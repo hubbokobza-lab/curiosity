@@ -7,7 +7,7 @@ L'objet se fait en deux temps, à ne pas confondre :
 - **Chez soi** (étapes 1 à 6) : l'objet vit dans un dossier à part, on l'essaie dans Rhino avec un script. Rien du dépôt ni du plugin n'est modifié. **C'est ce qu'il faut faire par défaut.**
 - **Dans le dépôt** (étape 7) : l'objet entre dans le catalogue de Curiosity. Seulement si la personne le demande.
 
-**Droits.** Le code est public mais pas libre : [LICENCE.md](../LICENCE.md) demande l'accord écrit de Bouchaud Architectes pour toute copie ou adaptation, et le modèle n'en est pas excepté à ce jour. Le dire à la personne avant de commencer (à la fin si elle n'est pas joignable), et avant toute diffusion de son objet.
+**Droits.** Le dossier `modeles/` peut être copié et adapté librement, et l'objet obtenu utilisé et diffusé. Le reste du dépôt n'est pas libre : ne pas joindre à l'objet de fichiers de `rhino/`, `gdl/`, `plugin/` ou `tools/` ([LICENCE.md](../LICENCE.md)).
 
 ## 1. Demander avant de coder
 
@@ -275,4 +275,4 @@ Pour essayer le résultat dans Rhino sans reconstruire le paquet : commande `Cur
 - [ ] Plus rien ne reste du modèle (un mot employé à bon droit peut rester) : `grep -rniE "banc|claire|latte|lame|modèle" travail/etagere --include="*.py" --exclude=essayer.py`
 - [ ] Aucune marque, aucun nom de client, aucun chemin de serveur, aucune adresse personnelle.
 - [ ] `git status` ne montre rien que je n'aie voulu (chemin « chez soi » : rien du tout).
-- [ ] Je donne la commande de l'étape 6 avec le chemin complet, je rappelle les droits, et je dis que l'aspect n'a pas été vu dans Rhino.
+- [ ] Je donne la commande de l'étape 6 avec le chemin complet, et je dis que l'aspect n'a pas été vu dans Rhino.
