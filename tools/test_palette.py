@@ -65,6 +65,19 @@ def boutons_et_commandes():
     return bs
 
 
+def demarrage():
+    """Le plugin est chargé avec Rhino : rien de lent ne doit s'y glisser."""
+    c, p = lire("plugin", "Curiosity.cs"), lire("plugin", "Palette.cs")
+    charge = c[c.index("LoadReturnCode OnLoad"):c.index("return LoadReturnCode.Success")]
+    charge += p[p.index("public static void Brancher"):p.index("static System.Drawing.Icon Icone")]
+    panneau = p[p.index("static string Fichier("):p.index("public static string MesMacros")] + p[p.index("class PalettePanneau"):p.index("protected override void OnPaint(PaintEventArgs e)\n        {\n            try\n            {\n                if (_icone")]
+    for nom, code in (("chargement", charge), ("panneau", panneau)):
+        code = re.sub(r"//.*", "", code)
+        for mot in ("RunPython", "RunScript", "ScriptPath", "DossierDev", "Miroir", "Http", "WebClient", "WebRequest"):
+            verifier(mot not in code, "démarrage de Rhino : %s dans le %s" % (mot, nom))
+    verifier("Lire(b.Cle)" not in panneau, "icônes lues à la fabrication du panneau")
+
+
 def icones(bs):
     d = os.path.join(P.DOSSIER, "icones")
     for b in bs:
@@ -163,6 +176,7 @@ def macros(bs):
 
 if __name__ == "__main__":
     bs = boutons_et_commandes()
+    demarrage()
     icones(bs)
     G = commande()
     outils(G)

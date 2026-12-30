@@ -8,6 +8,7 @@ Un panneau ancrable, un bouton par outil. Il s'installe et se désinstalle avec 
 
 - **Premier lancement** : la palette s'ouvre seule une fois après l'installation. Ensuite, elle reste comme on l'a laissée.
 - **Montrer ou cacher** : commande `CuriosityPalette`. Le panneau s'appelle « Curiosity » dans la liste des panneaux de Rhino.
+- **Ne pas l'ouvrir au démarrage** : clic droit sur un bouton, décocher « Ouvrir la palette avec Rhino » ; ou `_-CuriosityPalette _AuDemarrage=_Non _Enter`. Le plugin demande alors à Rhino de ne plus le charger au démarrage, seulement à sa première commande. `CuriosityPalette` ouvre toujours la palette à la demande.
 - **Clic** : lance l'outil directement, sur la sélection s'il y en a une. Sans sélection, l'outil demande ce qu'il lui faut.
 - **Clic sur un bouton quand un objet du même outil est sélectionné** : rouvre ses options.
 - **Clic droit** (Ctrl+clic sur Mac) : le catalogue ouvert sur la catégorie de l'outil, ses macros, et « Enregistrer l'objet sélectionné comme macro… ».
@@ -68,7 +69,7 @@ Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic 
 
 Le Gestionnaire de paquets retire le dossier du paquet : le plugin, donc le panneau et ses commandes, les icônes, les macros livrées et le témoin de premier lancement (`palette-ouverte.txt`). La palette n'ajoute rien aux barres d'outils ni à l'espace de travail de Rhino.
 
-Reste, comme avant la palette, le dossier de données de Curiosity : pièces téléchargées, et désormais `macros.txt` (les macros de l'utilisateur) et `palette.json` (dernier type choisi par outil). Il est gardé exprès, pour retrouver ses macros en réinstallant. Pour tout effacer, supprimer ce dossier :
+Reste, comme avant la palette, le dossier de données de Curiosity : pièces téléchargées, et désormais `macros.txt` (les macros de l'utilisateur) `palette.json` (dernier type choisi par outil) et, si on a refusé l'ouverture au démarrage, `palette-pas-au-demarrage.txt`. Il est gardé exprès, pour retrouver ses macros en réinstallant. Pour tout effacer, supprimer ce dossier :
 
 - Mac : `~/Library/Application Support/Curiosity`
 - Windows : `%APPDATA%\Curiosity`
@@ -99,7 +100,25 @@ Sources McNeel :
 - **Rhino 8 et 9, Mac** : `OpenPanelAsSibling` y vaut `OpenPanel` ; l'emplacement du premier affichage est choisi par Rhino. Un développeur a signalé un panneau resté vide à la réouverture dans Rhino 8 (McNeel ne l'a pas reproduit) : à regarder pendant la revue.
 - **Windows, 7 à 9** : s'ouvre en onglet à côté des calques. Aucun essai sous Windows.
 - **Rhino 7, toutes plateformes** : le bouton « Importer un fichier IFC » est là, la commande répond qu'il faut Rhino 8 ou 9.
-- **Partout** : le plugin est maintenant chargé au démarrage de Rhino, sans quoi la palette ne pourrait pas revenir d'une séance à l'autre. Aucun code Python n'est lancé à ce moment. L'effet sur la durée du démarrage n'est pas mesuré.
+- **Partout** : le plugin est maintenant chargé au démarrage de Rhino, sans quoi la palette ne pourrait pas revenir d'une séance à l'autre. Voir « Coût au démarrage ».
+
+## Coût au démarrage
+
+Au chargement avec Rhino, le plugin s'abonne à des événements de Rhino, enregistre le panneau avec son icône d'onglet, et regarde si deux petits fichiers du poste existent. Ni Python, ni catalogue, ni réseau, ni recherche de mise à jour. Le panneau ne se construit que si Rhino l'affiche ; ses icônes sont lues au premier dessin.
+
+Le panneau lit toujours ses fichiers à côté du `.rhp`, même quand `CuriosityDev` désigne un autre dossier : passer par le dossier de développement comparerait tout le code avec le serveur pendant le démarrage. Conséquence : boutons, icônes et macros livrées du menu sont ceux du paquet installé, pas ceux de la branche choisie.
+
+| Étape | Mesuré hors Rhino (Mac, à froid, 3 passages) | À ne pas dépasser dans Rhino |
+|---|---|---|
+| Chargement : enregistrement du panneau seul | 0,8 ms | 50 ms, `OnLoad` entier |
+| Fabrication du panneau, s'il est affiché | 15 à 17 ms | 100 ms |
+| Lecture des 17 icônes, au premier dessin | 9 ms | 50 ms |
+
+La première colonne est prise avec des doublures de Rhino : elle ne compte pas ce que Rhino fait lui-même pour charger un `.rhp` et ancrer un panneau. Seule la revue le dira. Les plafonds sont des objectifs, pas des mesures.
+
+Un effet du chargement au démarrage : un objet lié à une courbe suit sa courbe dès l'ouverture du fichier, sans attendre une première commande Curiosity.
+
+`tools/test_palette.py` refuse tout appel à Python, au dossier de développement ou au réseau dans le chargement et dans la fabrication du panneau.
 
 ## Pour modifier la palette
 
@@ -134,6 +153,8 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 9. **Macros.** Poser les 13 macros livrées. Enregistrer un garde-corps modifié, le poser par le clic droit, puis par `_CuriosityMacro`. Ouvrir le fichier des macros.
 10. **Deux documents ouverts (Mac).** L'outil pose dans le document au premier plan.
 11. **Mise à jour.** Installer par-dessus un paquet de version supérieure : la palette ne se rouvre pas d'elle-même si elle était fermée, les macros de l'utilisateur sont gardées.
-12. **Désinstallation.** Désinstaller, relancer : plus de panneau « Curiosity », plus de commandes, plus de dossier du paquet ; le dossier de données est toujours là.
+12. **Temps de démarrage.** Palette laissée ouverte, relancer Rhino, attendre l'affichage de la palette, puis `_-CuriosityPalette _Mesures _Enter` : la ligne de commande donne le chargement du plugin (`OnLoad`), la fabrication du panneau et la lecture des icônes. Noter trois lancements et comparer aux plafonds de « Coût au démarrage ». Pour ce que Rhino y ajoute, chronométrer du clic sur l'icône de Rhino à la fenêtre prête, cinq fois par cas, le premier lancement écarté : palette ouverte ; palette fermée mais réglage à Oui ; réglage à Non. Comparer les médianes. Recommencer un lancement avec `CuriosityDev` sur le serveur, serveur débranché : aucune attente.
+13. **Réglage « au démarrage ».** Décocher « Ouvrir la palette avec Rhino », palette ouverte, relancer deux fois : la palette ne revient pas ; au second lancement, le Gestionnaire de plug-ins montre Curiosity non chargé. `CuriosityPalette` l'ouvre et elle reste ouverte. Recocher, relancer : noter s'il faut un ou deux lancements pour qu'elle revienne.
+14. **Désinstallation.** Désinstaller, relancer : plus de panneau « Curiosity », plus de commandes, plus de dossier du paquet ; le dossier de données est toujours là.
 
 À faire dans Rhino 9 Mac d'abord, puis Rhino 7 et 8 Mac, puis sous Windows.

@@ -47,6 +47,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_lib.py`, `gdl_maillage.py`, `gdl_sync.py` : bibliothèque, modèles figés, téléchargement des objets.
 - `gdl_picker.py` et `gdl_catalogue.py` : la fenêtre du sélecteur, et son contenu (catégories, noms, phrases, façon de poser), sans Rhino. **Une entrée = une vignette** dans `rhino/vignettes/`, produite par `tools/rhino_vignettes.py` ; jamais de niveau à un seul enfant ni de variante cachée.
 - `gdl_palette.py`, `palette_macro.py`, `palette/` : la palette (un bouton par outil, clic droit, macros). Le panneau est en C# (`plugin/Palette.cs`) ; boutons, icônes et macros sont des fichiers de `rhino/palette/`, contrôlés par `tools/test_palette.py`. Un bouton dépose une demande que `gdl.py` lit en tête de `main()`. Voir `docs/palette.md`.
+- Le plugin est chargé avec Rhino : dans `OnLoad` et à la fabrication du panneau, ni Python, ni réseau, ni `ScriptPath` (il lit le serveur avec `CuriosityDev`). `_-CuriosityPalette _Mesures` donne les durées.
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.

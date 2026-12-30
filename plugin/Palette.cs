@@ -23,8 +23,9 @@ namespace Curiosity
     public partial class CuriosityPlugIn
     {
         /// Chargé avec Rhino : sans cela la palette ne peut ni s'ouvrir après l'installation, ni revenir d'une séance à
-        /// l'autre. Aucun code Python n'est lancé à ce moment.
-        public override PlugInLoadTime LoadTime => PlugInLoadTime.AtStartup;
+        /// l'autre. Aucun code Python n'est lancé à ce moment. Palette refusée au démarrage : plus de raison de charger
+        /// le plugin avant sa première commande.
+        public override PlugInLoadTime LoadTime => Palette.AuDemarrage ? PlugInLoadTime.AtStartup : PlugInLoadTime.WhenNeededIgnoreDockingBars;
     }
 
     static class Palette
@@ -38,7 +39,7 @@ namespace Curiosity
             try
             {
                 Panels.RegisterPanel(plugin, typeof(PalettePanneau), "Curiosity", Icone(), PanelType.PerDoc);
-                if (!RhinoApp.IsRunningHeadless && !File.Exists(CheminTemoin)) RhinoApp.Idle += PremiereFois;
+                if (!RhinoApp.IsRunningHeadless && (!AuDemarrage || !File.Exists(CheminTemoin))) RhinoApp.Idle += PremiereFois;
             }
             catch (Exception ex) { Dire(ex); }          // une palette absente ne doit pas empêcher les commandes
         }
@@ -77,15 +78,50 @@ namespace Curiosity
             RhinoApp.Idle -= PremiereFois;
             try
             {
+                if (!AuDemarrage)                       // Rhino l'a peut-être rouverte comme à la séance d'avant
+                {
+                    if (!_demandee && Panels.IsPanelVisible(Id)) Panels.ClosePanel(Id);
+                    return;
+                }
                 File.WriteAllText(CheminTemoin, "La palette de Curiosity s'est ouverte une fois. Effacer ce fichier la rouvre au prochain lancement.");
                 Ouvrir();
             }
             catch (Exception ex) { Dire(ex); }
         }
 
+        static bool _demandee;      // ouverte par l'utilisateur pendant cette séance
+
         public static void Ouvrir()
         {
+            _demandee = true;
             if (!Panels.OpenPanelAsSibling(Id, PanelIds.Layers)) Panels.OpenPanel(Id);   // Windows : à côté des calques
+        }
+
+        /// Réglage « Ouvrir la palette avec Rhino » : un fichier présent dans le dossier de données = non.
+        static string Refus => Path.Combine(Path.GetDirectoryName(MesMacros), "palette-pas-au-demarrage.txt");
+
+        public static bool AuDemarrage
+        {
+            get
+            {
+                try { return !File.Exists(Refus); }
+                catch (Exception) { return true; }
+            }
+            set
+            {
+                if (value) { File.Delete(Refus); return; }
+                Directory.CreateDirectory(Path.GetDirectoryName(Refus));
+                File.WriteAllText(Refus, "La palette de Curiosity ne s'ouvre pas avec Rhino. Effacer ce fichier la rouvre.");
+            }
+        }
+
+        // -- durées, en millisecondes : _-CuriosityPalette _Mesures ---------------------------------------------------
+        public static double Chargement, Fabrication, Icones;
+
+        public static void Mesures()
+        {
+            RhinoApp.WriteLine("Curiosity : chargement du plugin {0:0.0} ms ; panneau {1:0.0} ms ; lecture des icônes {2:0.0} ms (0 : pas encore affiché).",
+                Chargement, Fabrication, Icones);
         }
 
         // -- lancer un outil ----------------------------------------------------------------------------------------
@@ -118,7 +154,16 @@ namespace Curiosity
         }
 
         // -- fichiers -----------------------------------------------------------------------------------------------
-        public static string Fichier(string nom) => CuriosityPlugIn.ScriptPath(Path.Combine("palette", nom));
+        /// Toujours un fichier du poste, à côté du .rhp (ou dans le dépôt pour un plugin construit sur place). Pas ScriptPath :
+        /// avec CuriosityDev, il compare tout le code avec le serveur, et le panneau peut s'afficher au démarrage de Rhino.
+        public static string Fichier(string nom)
+        {
+            var paquet = Path.Combine(CuriosityPlugIn.PythonDir, "rhino", "palette", nom);
+            if (File.Exists(paquet)) return paquet;
+            var ici = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "";
+            var depot = Path.GetFullPath(Path.Combine(ici, "..", "..", "rhino", "palette", nom));
+            return File.Exists(depot) ? depot : paquet;
+        }
 
         /// macros.txt de l'utilisateur, dans le dossier de données de Curiosity (même règle que gdl_sync.dossier).
         public static string MesMacros
@@ -166,6 +211,7 @@ namespace Curiosity
         /// Rhino fabrique le panneau : constructeur public sans argument.
         public PalettePanneau()
         {
+            var montre = System.Diagnostics.Stopwatch.StartNew();
             _vue = new Scrollable { Border = BorderType.None, ExpandContentWidth = false, ExpandContentHeight = false, Content = _plan };
             Content = _vue;
             MinimumSize = new Size(Case + 2 * Marge, Case + 2 * Marge);
@@ -186,6 +232,7 @@ namespace Curiosity
             }
             _vue.SizeChanged += (s, e) => Placer();
             Placer();
+            Palette.Fabrication = montre.Elapsed.TotalMilliseconds;
         }
 
         /// Range les boutons en lignes selon la largeur du panneau : une colonne ancrée sur un bord, une bande en haut.
@@ -262,7 +309,7 @@ namespace Curiosity
     {
         const float Dessin = 24f, Grille = 20f;
         readonly BoutonPalette _b;
-        readonly List<TracePalette> _icone;
+        List<TracePalette> _icone;          // lue au premier dessin : un panneau caché ne lit aucune icône
         bool _survol, _appui;
         ContextMenu _menu;          // gardé : un menu sans référence peut disparaître avant le clic
 
@@ -270,14 +317,25 @@ namespace Curiosity
         {
             _b = b;
             ToolTip = b.Nom + (b.Pose.Length > 0 ? " (" + b.Pose + ")" : "") + (b.Categorie.Length > 0 ? "\nClic droit : catalogue et macros" : "");
-            var f = Palette.Fichier(Path.Combine("icones", b.Cle + ".svg"));
-            _icone = File.Exists(f) ? DonneesPalette.Icone(File.ReadAllText(f)) : new List<TracePalette>();
+        }
+
+        static List<TracePalette> Lire(string cle)
+        {
+            var montre = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var f = Palette.Fichier(Path.Combine("icones", cle + ".svg"));
+                return File.Exists(f) ? DonneesPalette.Icone(File.ReadAllText(f)) : new List<TracePalette>();
+            }
+            catch (Exception) { return new List<TracePalette>(); }      // le bouton montre alors le début de son nom
+            finally { Palette.Icones += montre.Elapsed.TotalMilliseconds; }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             try
             {
+                if (_icone == null) _icone = Lire(_b.Cle);
                 var g = e.Graphics;
                 g.AntiAlias = true;
                 if (_survol || _appui)
@@ -354,6 +412,9 @@ namespace Curiosity
             }
             Ligne("Enregistrer l'objet sélectionné comme macro…", () => Palette.Commande("CuriosityMacroEnregistrer"));
             Ligne("Fichier de mes macros…", Palette.OuvrirMesMacros);
+            var demarrage = new CheckMenuItem { Text = "Ouvrir la palette avec Rhino", Checked = Palette.AuDemarrage };
+            demarrage.Click += (s, e) => { try { Palette.AuDemarrage = !Palette.AuDemarrage; } catch (Exception ex) { Palette.Dire(ex); } };
+            _menu.Items.Add(demarrage);
             Ligne("Masquer la palette", () => Palette.Commande("CuriosityPalette"));
             _menu.Show(this);
         }
@@ -370,11 +431,25 @@ namespace Curiosity
     // Commandes. CuriosityMurRideau, CuriosityFenetre, CuriosityIFC… sont dans Curiosity.cs.
     // ----------------------------------------------------------------------------------------------------------------
     /// CuriosityPalette : montre la palette, ou la cache si elle est au premier plan.
+    /// _-CuriosityPalette : réglage AuDemarrage=Oui/Non, et Mesures (durées de chargement et d'affichage).
     public class PaletteCommand : Command
     {
         public override string EnglishName => "CuriosityPalette";
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
+            if (mode == RunMode.Scripted)
+            {
+                var go = new GetOption();
+                go.SetCommandPrompt("Palette de Curiosity");
+                go.AcceptNothing(true);
+                var ouvrir = new OptionToggle(Palette.AuDemarrage, "Non", "Oui");
+                go.AddOptionToggle("AuDemarrage", ref ouvrir);
+                var mesures = go.AddOption("Mesures");
+                while (go.Get() == GetResult.Option)
+                    if (go.OptionIndex() == mesures) Palette.Mesures();
+                    else Palette.AuDemarrage = ouvrir.CurrentValue;
+                return Result.Success;
+            }
             if (Panels.IsPanelVisible(Palette.Id, true)) Panels.ClosePanel(Palette.Id);
             else Palette.Ouvrir();
             return Result.Success;
