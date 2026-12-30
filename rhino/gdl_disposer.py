@@ -249,7 +249,7 @@ PRESETS = {
                "tailles_c": "0.5x0.6 0.7x0.5", "epaisseur_c": 0.04},
     "vitrines": {"mode": "serre", "strategie": "tasse", "ecart": 0.9, "marge": 0.6, "element_a": GEN + "Bibliothèque à montants",
                  "tailles_a": "1.5x0.37 0.9x0.37", "epaisseur_a": 1.89},
-    "luminaires": {"mode": "semis", "repartition": "trame", "densite": 0.25, "distance": 1.5, "marge": 0.6,
+    "luminaires": {"mode": "semis", "repartition": "trame", "pas_u": 2.0, "pas_v": 2.0, "orientation": "verticale", "densite": 0.25, "distance": 1.5, "marge": 0.6,
                    "suspendre": 1, "element_a": GEN + "Suspension en feutre plissé",
                    "tailles_a": "0.5x0.5", "epaisseur_a": 1.25},
     "luminaires_ligne": {"mode": "ligne", "pas": 1.2, "marge": 0.3, "suspendre": 1, "element_a": GEN + "Suspension dôme"},
@@ -340,6 +340,9 @@ def _tabs():
             P("graine", "Tirage n° (changer pour une autre variante)", "int", 1, 0, 99999),
             P("maximum", "Nombre maximal d'éléments (0 : sans limite)", "int", 0, 0, 20000),
             P("suspendre", "Plafond : suspendre les éléments sous le plan", "bool", 0),
+            P("longueur", "Suspensions : hauteur totale, câble compris (0 : celle de la pièce)", "length", 0.0, 0.0, 4.0),
+            P("orientation", "Sous un plafond en pente", "choice", "normale",
+              options=[("normale", "Perpendiculaire au plan"), ("verticale", "Vertical")]),
             P("var_hauteur", "Suspensions : câbles de longueurs variées (±)", "length", 0.0, 0.0, 2.0),
             core.avance(P("retourner", "Poser de l'autre côté du plan (mur)", "bool", 0)),
         ]),
@@ -353,6 +356,9 @@ def _tabs():
             P("pas", "Pas d'un élément au suivant (0 : largeur + écart)", "length", 0.0, 0.0, 50.0),
             P("hauteur", "Rangée : hauteur du centre, depuis le bas du mur", "length", 1.7, 0.0, 20.0),
             P("cote", "Le long d'une courbe : place des éléments", "choice", "axe", options=list(E.COTES)),
+            P("rangs", "Le long d'une courbe : nombre de files parallèles", "int", 1, 1, 50),
+            P("entraxe", "Entraxe des files", "length", 1.0, 0.05, 50.0),
+            P("quinconce", "Une file sur deux décalée d'un demi-pas", "bool", 0),
             P("retrait", "Retrait du mur au dos des éléments", "length", 0.0, 0.0, 5.0),
             P("passage", "Passage libre devant chaque élément", "length", 0.9, 0.0, 5.0),
         ]),
@@ -360,6 +366,10 @@ def _tabs():
             P("repartition", "Répartition", "choice", "aleatoire", options=list(E.REPARTITIONS)),
             P("densite", "Densité (éléments par m²)", "real", 1.0, 0.0, 50.0),
             P("distance", "Distance minimale entre deux éléments", "length", 0.5, 0.02, 20.0),
+            P("nb_u", "Trame, sens U : nombre de rangs (0 : d'après le pas)", "int", 0, 0, 500),
+            P("pas_u", "Trame, sens U : pas (0 : réparti, ou d'après la densité)", "length", 0.0, 0.0, 50.0),
+            P("nb_v", "Trame, sens V : nombre de rangs (0 : d'après le pas)", "int", 0, 0, 500),
+            P("pas_v", "Trame, sens V : pas (0 : réparti, ou d'après la densité)", "length", 0.0, 0.0, 50.0),
             P("sans_contact", "Éléments sans contact (chacun tenu à son propre encombrement)", "bool", 1),
             P("recouvrement", "Sans contact : recouvrement admis (0,3 : les houppiers se chevauchent de 30 %)",
               "real", 0.0, 0.0, 0.9),
@@ -605,7 +615,8 @@ def build(values):
         if mode == "ligne":
             try:
                 poses = E.ligne(pts_, tirer_l, pas, ecart, marge, values.get("cote") or "axe", _f(values, "retrait", 0.0),
-                                not ouverte, graine, maxi)
+                                not ouverte, graine, maxi, int(values.get("rangs") or 1), _f(values, "entraxe", 1.0),
+                                bool(values.get("quinconce", 0)))
             except E.Refus as ex_:
                 _dernier["msg"] = str(ex_)
                 return []
@@ -631,7 +642,9 @@ def build(values):
                                                        int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
                                                        _f(values, "var_taille", 0.0), _f(values, "rotation", 0.0),
                                                        _f(values, "var_rotation", 0.0), reglage, rayons,
-                                                       _f(values, "recouvrement", 0.0) if sans_contact else 1.0)):
+                                                       _f(values, "recouvrement", 0.0) if sans_contact else 1.0,
+                                                       (_f(values, "pas_u", 0.0), _f(values, "pas_v", 0.0)),
+                                                       (int(values.get("nb_u") or 0), int(values.get("nb_v") or 0)))):
             c = choix(x, y, i)
             if c is not None:
                 ke = c
@@ -668,13 +681,16 @@ def build(values):
     suspendre = bool(values.get("suspendre", 0)) and not debout
     nvar = max(1, int(values.get("variantes") or 1))
     vh, varies = _f(values, "var_hauteur", 0.0) if suspendre else 0.0, 0
+    haut = _f(values, "longueur", 0.0) if suspendre else 0.0
     for i, (ke, dims, x, y, rot, s) in enumerate(places):
         src = elems[ke][0]
         nat = _nature(src)[0]
-        lim = gdl_luminaires.hauteurs(_gen(src)) if vh > 1e-6 and nat == "gen" else None
+        lim = gdl_luminaires.hauteurs(_gen(src)) if (vh > 1e-6 or haut > 1e-6) and nat == "gen" else None
         if lim:                     # le câble seul change ; au pas de 5 cm, pour que des suspensions se partagent un bloc
-            z = dims[2] + random.Random(graine * 7919 + i).uniform(-vh, vh)
-            dims = (dims[0], dims[1], min(lim[1], max(lim[0], round(z / 0.05) * 0.05)))
+            z = haut or dims[2]
+            if vh > 1e-6:
+                z = round((z + random.Random(graine * 7919 + i).uniform(-vh, vh)) / 0.05) * 0.05
+            dims = (dims[0], dims[1], min(lim[1], max(lim[0], z)))
             varies += 1
         naturel = elems[ke][4]
         # variante tirée par place (reproductible : graine et numéro), éléments de générateur seulement
@@ -713,6 +729,10 @@ def build(values):
         p = (x, y, niveaux[i]) if niveaux else E.vers_3d(o, ex, ey, x, y)
         mn = (-n[0], -n[1], -n[2])
         axes = _xf_colonnes(ex, mn, ey, p) if debout else _xf_colonnes(ex, ey, n, p)
+        if not debout and mode == "semis" and suspendre and values.get("orientation") == "verticale" and abs(n[2]) < 0.999:
+            plat = math.hypot(ex[0], ex[1]) or 1.0          # plafond en pente : les axes à l'horizontale
+            u = (ex[0] / plat, ex[1] / plat, 0.0)
+            axes = _xf_colonnes(u, (-u[1], u[0], 0.0), (0.0, 0.0, 1.0), p)
         tourne = rg.Transform.Rotation(math.radians(rot), rg.Vector3d(n[0], n[1], n[2]), rg.Point3d(p[0], p[1], p[2]))
         xf = core.xf_mul(tourne, axes, ech, cal)
         out.append(R.reference(d, xf, k))

@@ -259,6 +259,22 @@ for usage in ("tables", "salons", "bibliothèques"):
             my = (min(p[1] for p in poly) + max(p[1] for p in poly)) / 2
             verifier(abs(gx - mx) < 0.01 and abs(gy - my) < 0.01, "%s dans %s : ensemble non centré" % (usage, piece))
 
+print("Trame en u et v")
+sol = [(0, 0), (8, 0), (8, 3), (0, 3)]
+tr = lambda **k: E.semis(sol, [1.0], k.pop("rep", "trame"), 0.25, 1.5, 0.5, **k)
+q = tr(nombre=(5, 2))
+xs, ys = sorted(set(round(p[1], 6) for p in q)), sorted(set(round(p[2], 6) for p in q))
+verifier(len(q) == 10 and xs == [0.5, 2.25, 4.0, 5.75, 7.5] and ys == [0.5, 2.5], "trame 5 x 2 : %s %s" % (xs, ys))
+q = tr(pas=(1.0, 1.0))
+verifier(len(q) == 24, "trame au pas de 1 m : %d" % len(q))
+q = tr(pas=(2.0, 0.0), nombre=(3, 1))
+verifier(sorted(round(p[1], 6) for p in q) == [2.0, 4.0, 6.0] and all(abs(p[2] - 1.5) < 1e-9 for p in q), "trame nombre et pas, un rang : %s" % q)
+verifier(len(tr(rep="quinconce", nombre=(4, 3))) == 11, "quinconce 4 x 3 : %d" % len(tr(rep="quinconce", nombre=(4, 3))))
+droite = [(0, 0, 3), (6, 0, 3)]
+q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=3, entraxe=0.8)
+verifier(len(q) == 21 and sorted(set(round(p[2], 6) for p in q)) == [-0.8, 0.0, 0.8], "trois files : %d %s" % (len(q), set(p[2] for p in q)))
+q = E.ligne(droite, lambda r, i: (0, 0.2, 0.2), 1.0, 0.05, 0.0, rangs=2, entraxe=0.8, quinconce=True)
+verifier(len(q) == 13 and abs(q[7][1] - 0.5) < 1e-9, "deux files en quinconce : %d" % len(q))
 print("Trame entre les marges")
 for (a, b), n in (((5, 4), 4), ((4.2, 3.0), 2), ((8, 6), 12), ((1.0, 1.0), 0), ((5.2, 5.2), 9)):
     q = E.semis([(0, 0), (a, 0), (a, b), (0, b)], [1.0], "trame", 0.25, 1.5, 0.6)

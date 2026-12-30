@@ -345,6 +345,34 @@ RECT = [(0, 0), (7, 0), (7, 1), (0, 1), (0, 0)]
 controle(gdl_apercu._sommets(CourbeDouble(RECT), 16) == RECT, "aperçu : le rectangle perd ses angles")
 controle(len(gdl_apercu._sommets(CourbeDouble(droite=True), 16)) == 2 and len(gdl_apercu._sommets(CourbeDouble(), 16)) == 17, "aperçu : découpe d'une droite ou d'un arc")
 
+# trame réglée en u et en v, et files parallèles : le plan les montre et les cote
+s = GD.spec("luminaires")
+d = ouvrir(s, {"emprise": [[0, 0, 2.7], [8, 0, 2.7], [8, 5, 2.7], [0, 5, 2.7]], "trous": []}, apercu=s["build"])
+regler(d, "nb_u", 4)
+regler(d, "nb_v", 3)
+regler(d, "pas_u", 0.0)
+regler(d, "pas_v", 0.0)
+controle(GD._dernier["n"] == 12 and not d.rangs["densite"].Visible, "trame 4 x 3 : %s posés" % GD._dernier["n"])
+regler(d, "nb_u", 0)
+regler(d, "nb_v", 0)
+regler(d, "pas_u", 150)        # la fenêtre est en centimètres
+regler(d, "pas_v", 200)
+controle(GD._dernier["n"] == 10, "trame au pas de 1,5 x 2 m : %s posés" % GD._dernier["n"])
+plan = GD._dernier["plan"]
+controle(set(["pas_u", "pas_v"]) <= set(c[0] for c in plan["cotes"]), "trame : pas non cotés %s" % [c[0] for c in plan["cotes"]])
+cotes_justes(d, "trame", plan, d.values)
+n_plans += 1
+s = GD.spec("luminaires_ligne")
+d = ouvrir(s, {"emprise": [[0, 0, 2.5], [6, 0, 2.5]], "trous": [], "ouverte": 1}, apercu=s["build"])
+une = GD._dernier["n"]
+regler(d, "rangs", 3)
+regler(d, "entraxe", 90)
+controle(abs(d.values["entraxe"] - 0.9) < 1e-9, "entraxe : %s" % d.values["entraxe"])
+plan = GD._dernier["plan"]
+controle(GD._dernier["n"] == 3 * une and "entraxe" in [c[0] for c in plan["cotes"]], "files parallèles : %s pour %s" % (GD._dernier["n"], une))
+cotes_justes(d, "files", plan, d.values)
+n_plans += 1
+
 s = GD.spec("tables")
 d = ouvrir(s, {"emprise": SALLE, "trous": []}, apercu=s["build"])
 for mode, noms in (("contour", ("retrait", "passage")), ("semis", ("distance", )), ("serre", ("strategie", ))):

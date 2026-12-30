@@ -429,15 +429,26 @@ def choisir(rng, proportions):
     return len(proportions) - 1
 
 
+def _rangs(libre, defaut, pas, nombre):
+    """(nombre de rangs, pas) sur la longueur libre entre les marges. Nombre donné sans pas : répartis d'un bord à l'autre ;
+    pas donné sans nombre : autant qu'il en tient ; ni l'un ni l'autre : le pas tiré de la densité."""
+    nombre, pas = int(nombre or 0), float(pas or 0.0)
+    if nombre:
+        return nombre, pas or (max(0.0, libre) / (nombre - 1) if nombre > 1 else 0.0)
+    p = max(0.02, pas or defaut)
+    return (int(libre / p + 1e-6) + 1 if libre >= -1e-9 else 0), p
+
+
 def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5, marge=0.0, graine=1,
           maximum=0, desordre=0.0, var_taille=0.0, rotation=0.0, var_rotation=0.0, reglage=None,
-          rayons=None, recouvrement=0.0):
+          rayons=None, recouvrement=0.0, pas=(0.0, 0.0), nombre=(0, 0)):
     """Points dans le contour 2D. proportions : poids des éléments du mélange.
     reglage(nom, x, y, i, base) -> densité, distance, taille, rotation modulées.
     rayons : demi-encombrement de chaque type (m) ou None. Donnés, chaque type reste à son rayon du
     bord (au moins marge), et deux éléments sont tenus à la somme de leurs rayons × (1 - recouvrement)
     au moins (en plus de la distance minimale) : un arbre et une touffe d'herbe ne demandent pas la
     même place. Répartition aléatoire seulement ; en trame, le plus grand rayon tient le bord.
+    pas, nombre : en trame, le pas et le nombre de rangs dans le sens u (x) puis v (y) ; 0 : d'après la densité.
     Rend [(type, x, y, rotation en degrés, échelle)]."""
     rng = random.Random(graine)
     reglage = reglage or _neutre
@@ -454,7 +465,7 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         m = marge
         if rayons:
             m = max(m, rayons[t] if t is not None else max(rayons))
-        return dedans(poly, x, y) and (m <= 0 or _dist_bord(poly, x, y) >= m)
+        return dedans(poly, x, y) and (m <= 0 or _dist_bord(poly, x, y) >= m - 1e-9)
 
     # densité modulée : moyenne et maximum relevés sur une grille de l'emprise ; le semis vise la
     # moyenne et éclaircit (tirage) en proportion de d / maximum, que la modulation monte ou descende
@@ -480,8 +491,8 @@ def semis(poly, proportions, repartition="aleatoire", densite=1.0, distance=0.5,
         # compte de rangs qui tient entre les marges : compter sur toute la boîte, puis retirer les rangs trop près du bord,
         # laissait une suspension au milieu d'une pièce de 5 × 4 m
         m = 2 * max([marge] + list(rayons or []))
-        nx = int(max(0.0, bx1 - bx0 - m) / p + 1e-6) + 1
-        ny = int(max(0.0, by1 - by0 - m) / dy + 1e-6) + 1
+        nx, p = _rangs(bx1 - bx0 - m, p, pas[0], nombre[0])
+        ny, dy = _rangs(by1 - by0 - m, dy, pas[1], nombre[1])
         ox = bx0 + ((bx1 - bx0) - (nx - 1) * p) / 2.0
         oy = by0 + ((by1 - by0) - (ny - 1) * dy) / 2.0
         for l in range(ny):
@@ -689,11 +700,13 @@ def nombre_au_pas(long_, pas, maximum=0):
     return min(n, int(maximum or 0) or 20000)
 
 
-def ligne(pts, tirer, pas=1.0, ecart=0.05, marge=0.0, cote="axe", retrait=0.0, fermee=False, graine=1, maximum=0):
+def ligne(pts, tirer, pas=1.0, ecart=0.05, marge=0.0, cote="axe", retrait=0.0, fermee=False, graine=1, maximum=0,
+          rangs=1, entraxe=1.0, quinconce=False):
     """Le long de la courbe pts (points 3D en mètres), à pas régulier mesuré sur la courbe vue de dessus.
     tirer(rng, i) -> (type, largeur, profondeur). pas 0 : largeur du plus large de cinq tirages + écart. Courbe ouverte :
     marge à chaque bout, reste réparti ; fermée : le pas est ajusté pour tomber juste. cote : centré, ou dos à la courbe
-    d'un côté, décalé de retrait. Rend [(type, x, y, z, rotation en degrés)]."""
+    d'un côté, décalé de retrait. rangs : files parallèles à la courbe, à entraxe l'une de l'autre, de part et d'autre ;
+    quinconce : une file sur deux décalée d'un demi-pas. Rend [(type, x, y, z, rotation en degrés)], file après file."""
     rng = random.Random(graine)
     pts = [tuple(float(c) for c in p) for p in pts]
     if fermee:
@@ -716,14 +729,21 @@ def ligne(pts, tirer, pas=1.0, ecart=0.05, marge=0.0, cote="axe", retrait=0.0, f
     else:
         n = nombre_au_pas(L - 2 * marge, pas, maximum)
         debut = (L - (n - 1) * pas) / 2.0
+    rangs = max(1, int(rangs or 1))
+    places = []                       # (abscisse sur la courbe, écart de la file à la courbe)
+    for k in range(rangs):
+        lat = (k - (rangs - 1) / 2.0) * entraxe
+        demi = pas / 2.0 if quinconce and k % 2 else 0.0
+        places += [((debut + i * pas + demi) % L if fermee else debut + i * pas + demi, lat) for i in range(n)
+                   if fermee or debut + i * pas + demi <= L - marge + 1e-9]
     out = []
-    for i in range(n):
-        s = debut + i * pas
+    for i, (s, lat) in enumerate(places[:int(maximum or 0) * rangs or 20000]):
         s0, l, a, b = next((q for q in segs if s <= q[0] + q[1] + 1e-9), segs[-1])
         t = min(1.0, max(0.0, (s - s0) / l))
         dx, dy = (b[0] - a[0]) / l, (b[1] - a[1]) / l
         x, y, z = [a[c] + (b[c] - a[c]) * t for c in range(3)]
         typ, _w, d = tirer(rng, i)
+        x, y = x - dy * lat, y + dx * lat
         if cote == "axe":
             rot = math.degrees(math.atan2(dy, dx))
             dec = 0.0
