@@ -357,6 +357,20 @@ class CourbeDouble(object):
 RECT = [(0, 0), (7, 0), (7, 1), (0, 1), (0, 0)]
 controle(gdl_apercu._sommets(CourbeDouble(RECT), 16) == RECT, "aperçu : le rectangle perd ses angles")
 controle(len(gdl_apercu._sommets(CourbeDouble(droite=True), 16)) == 2 and len(gdl_apercu._sommets(CourbeDouble(), 16)) == 17, "aperçu : découpe d'une droite ou d'un arc")
+# et l'aperçu filaire de secours, qui les trace lui aussi : il plantait à la première courbe (gdl_apercu non importé)
+import types
+
+rg_core = core.rg
+core.rg = types.SimpleNamespace(Curve=CourbeDouble, MeshingParameters=types.SimpleNamespace(FastRenderMesh=None),
+                                **dict((n, type(n, (), {})) for n in ("Brep", "Mesh", "InstanceReferenceGeometry")))
+try:
+    secours = core.PreviewView()
+    secours.set_geometry([(CourbeDouble(RECT), (0, 0, 0), "solid"), (CourbeDouble(), (0, 0, 0), "solid"), (CourbeDouble(RECT), (0, 0, 0), "guide")])
+    controle([len(pts) for pts, _c in secours.lines] == [5, 17], "aperçu de secours : courbes mal tracées")
+except Exception as ex:
+    controle(False, "aperçu de secours : %s: %s" % (type(ex).__name__, ex))
+finally:
+    core.rg = rg_core
 
 # trame réglée en u et en v, et files parallèles : le plan les montre et les cote
 s = GD.spec("luminaires")
@@ -490,7 +504,6 @@ GV.plan(gros)
 controle(time.time() - t0 < 1.5, "végétation : %.1f s pour un plan de 2000 sujets" % (time.time() - t0))
 controle(GV.plan(dict(gros, densite=2000.0)) is None, "végétation : 20 000 sujets dessinés")
 
-import types
 
 # ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
 import banquette_plan as BP
@@ -566,7 +579,6 @@ controle(not d.rangs["motif_bout"].Visible and not d.rangs["retours"].Visible, "
 
 # ---- « Mettre à jour depuis le bloc » : un document factice, la vraie mécanique (gdl_bloc_source), les vraies fenêtres
 import json
-import types
 import gdl_banquette as GQ
 import gdl_bloc_source as BS
 import gdl_garde_corps as GG
