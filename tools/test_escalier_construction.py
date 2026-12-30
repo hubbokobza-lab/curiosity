@@ -191,6 +191,16 @@ def toutes():
     return vol
 
 
+def usages():
+    """Quart balancé et ligne en L en ERP, où les nez se règlent sur le mur (42 cm) : volumes fermés, pour chaque construction."""
+    for nom, k in (("quart ERP", dict(forme=ep.QUART_BALANCE, trace_quart=ep.BALANCE)),
+                   ("L ERP", dict(forme=ep.COURBE, _foulee=[(0.0, 0.0), (2.6, 0.0), (2.6, 2.9)], balancement=ep.CONTINU))):
+        for s, _lab in ec.CONSTRUCTIONS:
+            v, r = cas(nom, k, structure=s, reglement="erp", largeur=1.40, nb_hauteurs=18, giron=0.289)
+            for x in ec.volumes(r, v):
+                controle(x, "%s, %s" % (nom, s))
+
+
 def facettes(V, qui):
     """Le maillage de l'aperçu est fermé, à l'endroit, et suit le volume."""
     pts, Q = ec.maillage(V["faces"])
@@ -475,6 +485,7 @@ def replis():
 if __name__ == "__main__":
     t = time.time()
     toutes()
+    usages()
     perrons()
     profondeurs()
     enduits()

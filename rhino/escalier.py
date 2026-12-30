@@ -18,7 +18,8 @@ from gdl_core import P
 import escalier_plan as ep
 import escalier_construction as ec
 import escalier_tremie as et
-for _m in (ep, ec, et):
+import escalier_fiche as fiche
+for _m in (ep, ec, et, fiche):
     (getattr(importlib, "reload", None) or reload)(_m)  # noqa: F821 (IronPython 2.7) : suit les modifications
 
 pt = rg.Point3d
@@ -63,6 +64,8 @@ def _texte(nom, libelle, lignes, suite=None):
 
 VERIF = _texte("verif", "Résultat (calculé)", 6)
 DALLE = P("dalle", "Épaisseur du plancher d'arrivée", "length", 0.20, 0.0, 1.0)
+# Détail du contrôle : ce qui n'est pas respecté, ce qui l'est, et ce que l'outil ne dessine pas.
+FICHE = _texte("fiche", "Règlement choisi, point par point (calculé)", 22)
 MESURE = core.avance(P("mesure_giron", "Parties communes : où mesurer le giron d'un tournant", "choice", ep.MESURE_DEFAUT, options=ep.MESURES))
 
 # Réglages qui n'ont d'effet que pour certaines constructions : grisés pour les autres.
@@ -224,6 +227,7 @@ TABS = [
         core.avance(P("h_rampe", "Rampe : hauteur au-dessus des nez (10 cm de plus sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
         core.avance(P("pilier", "Pilier de départ", "bool", 1)),
     ]),
+    ("Règlement", [FICHE]),
     ("Représentation", [
         P("foulee", "Ligne de foulée (calque GDL Encombrement)", "bool", 1),
         P("matiere", "Pierre, brique, plâtre : teintes de la construction", "bool", 1),
@@ -263,7 +267,7 @@ def constrain(v, changed=""):
                               gmax=r["gmax"] if r and r["gmax"] else 1.0)
     else:
         n = ep.nombre_hauteurs(H, float(v["h_marche"]))
-        if r:  # assez de marches pour rester sous la hauteur maximale du règlement
+        if r and float(v["h_marche"]) <= r["hmax"] + ep.TOL:   # une hauteur conforme le reste ; une hauteur hors règle, voulue, est gardée
             n = max(n, int(math.ceil(H / r["hmax"] - 1e-9)))
     h = H / n
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
@@ -281,6 +285,7 @@ def constrain(v, changed=""):
         v["foulee_g"] = round(float(v["largeur"]) - 0.05, 4)
     bloque = ep.bloquants(v) if courbe else []
     v["_bloque"] = " ; ".join(bloque)
+    v["fiche"] = ""
     if bloque:   # pas d'escalier faux : la fenêtre dit pourquoi, la géométrie se réduit à la ligne de foulée
         v["verif"] = "IMPOSSIBLE : " + v["_bloque"] + "."
         return v
@@ -307,6 +312,7 @@ def constrain(v, changed=""):
         if any(x["nature"] in ep.BLOQUANTES for x in ecarts):
             plus = [ep.remede_ligne(v)] + plus
     v["verif"] = _resultat(v, res, ecarts, plus)
+    v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
 
 
@@ -331,7 +337,7 @@ def _constrain_tremie(v, changed=""):
         propose = v.get("_propose_" + nom)            # valeur proposée au dernier calcul : autre chose vient de l'utilisateur
         if changed == nom or (changed != auto and v.get(auto, 1) and propose is not None and abs(v[nom] - propose) > 6e-4):
             v[auto] = 0
-    v["_bloque"] = v["verif"] = v["bilan"] = ""
+    v["_bloque"] = v["verif"] = v["bilan"] = v["fiche"] = ""
     if not v.get("_tremie"):
         v["_bloque"] = "désignez d'abord le rectangle de la trémie"
     elif v["hauteur"] <= v.get("dalle", 0.20):
@@ -361,6 +367,7 @@ def _constrain_tremie(v, changed=""):
         return v
     plus = _noter_construction(v, res) + ([] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."])
     v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, res["alertes"], plus))
+    v["fiche"] = fiche.fiche(v, res, res["alertes"])
     return v
 
 
@@ -652,7 +659,7 @@ def _fleche(r):
 
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
-TEXTES = ("verif", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "matiere", "foulee")
+TEXTES = ("verif", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "matiere", "foulee")
 
 
 def _volumes(v, r, apercu):
