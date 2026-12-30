@@ -367,5 +367,9 @@ geo10 = K.build(v10)
 verifie([g for g in geo10 if g[2] == "credence" and isinstance(g[0], _M)] and [g for g in geo10 if g[2] == "plan" and g[0][0] == "dalle en biais"],
         "arrondis : crédence et plan de travail refaits en conséquence")
 
+v11 = K.constrain(dict(v_code, teinte_facades="noyer", teinte_hauts="blanc", teinte_colonnes="sauge"))
+t11 = set(g[1] for g in K.build(v11) if g[2] == "facade")
+verifie(set(CF.couleur(CF.TEINTES, t) for t in ("noyer", "blanc")) <= t11, "meubles bas et hauts chacun dans sa teinte (%d teintes)" % len(t11))
+
 print("\n%d échec(s)" % len(ERREURS))
 sys.exit(1 if ERREURS else 0)

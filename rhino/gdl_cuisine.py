@@ -499,7 +499,7 @@ def _construire(values):
             if pose.code and role == "lave_vaisselle" and src == DEFAUT[role]:
                 pose.lot(CF.module_bas(l, r, "integre"), o, d, z)          # lave-vaisselle derrière une façade
             elif pose.dessine(src) and t in C.GRAND:
-                pose.lot(CF.module_colonne(l, r, t == "four"), o, d, z)
+                pose.lot(CF.teinter(CF.module_colonne(l, CF.pour(r, "colonnes"), t == "four"), "colonnes"), o, d, z)
             elif pose.dessine(src):
                 pose.lot(CF.module_bas(l, r, m.get("decoupe") or ("portes" if t == "evier" else None)), o, d, z)
             else:
@@ -525,9 +525,9 @@ def _construire(values):
                 n_haut[0] += 1
                 src = pose.source(h, m.get("src_haut"))
                 if h == "etagere":
-                    pose.lot(CF.etagere(l, r), o, d, zh)
+                    pose.lot(CF.teinter(CF.etagere(l, r), "hauts"), o, d, zh)
                 elif h == "haut" and pose.dessine(src):
-                    pose.lot(CF.module_haut(l, r), o, d, zh)
+                    pose.lot(CF.teinter(CF.module_haut(l, CF.pour(r, "hauts")), "hauts"), o, d, zh)
                 else:
                     pose.module(src, o, d, l, zh, ajuster=ajuster)
     for c in coins:
@@ -545,7 +545,7 @@ def _construire(values):
             s_coin = sum(s_[2] for s_ in C.segments(pts)[:c["c"] + 1])
             src = pose.source("angle_haut", m.get("src_haut"))
             if pose.dessine(src):
-                pose.lot(CF.coin_haut(r), c["o"], c["d_out"], z_haut(None, s_coin))
+                pose.lot(CF.teinter(CF.coin_haut(CF.pour(r, "hauts")), "hauts"), c["o"], c["d_out"], z_haut(None, s_coin))
             else:
                 pose.coin(src, c["o"], c["d_out"], z_haut(None, s_coin))
     # plan de travail continu (interrompu par les colonnes) et crédence
@@ -964,6 +964,10 @@ def _tabs():
             P("teinte_facades", u"Teinte des façades", "choice", "blanc", options=choix(CF.TEINTES)),
             P("teinte_prises", u"Teinte des prises de main", "choice", CF.COMME,
               options=comme(u"Comme les façades") + choix(CF.METAUX)),
+            P("facades_hauts", u"Façades des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + list(CF.FACADES)),
+            P("teinte_hauts", u"Teinte des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)),
+            P("facades_colonnes", u"Façades des colonnes", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + list(CF.FACADES)),
+            P("teinte_colonnes", u"Teinte des colonnes", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)),
             core.avance(P("hauteur_plinthe", u"Hauteur de la plinthe (0 : meubles jusqu'au sol)", "length", 0.1, 0.0, 0.25)),
             core.avance(P("hauteur_hauts", u"Hauteur des meubles hauts", "length", 0.7, 0.3, 1.6)),
             core.avance(P("profondeur_hauts", u"Profondeur des meubles hauts", "length", 0.35, 0.2, 0.6)),

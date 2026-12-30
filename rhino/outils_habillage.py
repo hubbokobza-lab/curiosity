@@ -537,15 +537,16 @@ def cuisine(spec):
             s.add("rayon_meubles")
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
             s.update(["prise", "decoupe", "teinte_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
-                      "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles"])
+                      "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles",
+                      "facades_hauts", "teinte_hauts", "facades_colonnes", "teinte_colonnes"])
         if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
             s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
-                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "rayon_credence"])
+                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "rayon_credence", "facades_hauts", "teinte_hauts"])
             if v.get("dos") != "meubles":
                 s.add("profondeur_dos")
         else:
             s.update(["sur_ilot", "dos", "assises", "profondeur_dos"])
-        s.update([] if v.get("hauts", 1) else ["ecart_hauts", "haut", "angle_haut", "hotte"])
+        s.update([] if v.get("hauts", 1) else ["facades_hauts", "teinte_hauts", "ecart_hauts", "haut", "angle_haut", "hotte"])
         return s
     o = onglets(dict(spec, general=[]))
     o[0] = (o[0][0], o[0][1], [("", ["cote", "hauts"])] + o[0][2])

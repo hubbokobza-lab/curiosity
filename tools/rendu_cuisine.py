@@ -56,6 +56,10 @@ CUISINES = {
     "tasseaux": {"courbe": [(0, 0), (3.0, 0)], "facades": "tasseaux", "prise": "aucune", "teinte_facades": "chene", "teinte_plan": "quartz",
                  "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.2, "joues": "deux",
                  "modules": _disp([_m("bas", 0.6), _m("evier", 0.6), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
+    # bas en noyer, hauts laqués, colonnes en laque foncée
+    "groupes": {"courbe": [(0, 0), (4.2, 0)], "facades": "lisse", "prise": "gorge", "teinte_facades": "noyer", "teinte_hauts": "blanc",
+                "facades_colonnes": "cadre", "teinte_colonnes": "vert", "teinte_plan": "quartz", "epaisseur": 0.02, "decoupe": "casseroliers",
+                "modules": _disp([_m("four", 0.6), _m("colonne", 0.6), _m("bas", 0.6), _m("evier", 0.6), _m("bas", 0.6), _m("plaques", 0.6), _m("bas", 0.6)])},
     # bout et angle arrondis, façades cintrées
     "arrondis": {"courbe": [(0, 0), (3.0, 0), (3.0, -2.5)], "facades": "lisse", "prise": "gorge", "teinte_facades": "sauge", "teinte_plan": "quartz",
                  "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.38, "rayon_credence": 0.12, "bouts_arrondis": "deux", "angles_arrondis": 1,
@@ -129,7 +133,7 @@ def composer(v):
         elif t == "fileuse":
             pose(CF.fileuse(l, r), o, d, 0.0)
         elif t in C.GRAND:
-            pose(CF.module_colonne(l, r, t == "four"), o, d, 0.0)
+            pose(CF.teinter(CF.module_colonne(l, CF.pour(r, "colonnes"), t == "four"), "colonnes"), o, d, 0.0)
         elif t == "lave_vaisselle":
             pose(CF.module_bas(l, r, "integre"), o, d, 0.0)
         elif C.ROLE.get(t):
@@ -144,9 +148,9 @@ def composer(v):
         if hauts and t not in C.GRAND:
             h = m.get("haut") or C.HAUT_DEFAUT.get(t, "haut")
             if h == "haut":
-                pose(CF.module_haut(l, r), o, d, r["zmid"])
+                pose(CF.teinter(CF.module_haut(l, CF.pour(r, "hauts")), "hauts"), o, d, r["zmid"])
             elif h == "etagere":
-                pose(CF.etagere(l, r), o, d, r["zmid"])
+                pose(CF.teinter(CF.etagere(l, r), "hauts"), o, d, r["zmid"])
             elif h == "hotte":
                 boite(o, d, 0.0, l, -0.5, 0.0, r["zmid"], r["zmid"] + 0.06, coul["inox"])
                 boite(o, d, l / 2.0 - 0.13, l / 2.0 + 0.13, -0.3, 0.0, r["zmid"] + 0.06, r["zmid"] + r["hh"], coul["inox"])
@@ -154,7 +158,7 @@ def composer(v):
         if c["nature"] == "angle" and c["m"].get("type") == "angle":
             pose(CF.coin_bas(r), c["o"], c["d_out"], 0.0)
             if hauts:
-                pose(CF.coin_haut(r), c["o"], c["d_out"], r["zmid"])
+                pose(CF.teinter(CF.coin_haut(CF.pour(r, "hauts")), "hauts"), c["o"], c["d_out"], r["zmid"])
     plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
     for lot, o, d in lots:
         pose(lot, o, d, 0.0)

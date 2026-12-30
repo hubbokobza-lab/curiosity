@@ -120,6 +120,15 @@ ronds = F.bouts_arrondis(C, trace, C.placements(trace, disp, 0.6, 1.0)[0], r)
 verifie(sorted(str(x) for x in ronds.values()) == ["('fin', 0.5)", "None"] and len(plans[-1][2]) == 2,
         "bout arrondi : la fileuse est reprise par le meuble, le plan suit le bout et l'angle (%s)" % plans[-1][2])
 
+# une façade et une teinte par groupe
+v = {"facades": "lisse", "prise": "cuvette", "teinte_facades": "noyer", "facades_hauts": "cannelee", "teinte_hauts": "blanc", "teinte_colonnes": "sauge"}
+r, coul = F.reglages(v), F.couleurs(v)
+verifie(F.pour(r, "hauts")["facade"] == "cannelee" and F.pour(r, "hauts")["prise"] == "chant" and F.pour(r, "colonnes")["facade"] == "lisse"
+        and r["prise"] == "cuvette", "façade par groupe : la prise de main s'accorde à celle du groupe, comme les bas à défaut")
+mats = set(m for _S, _F, m, _p in F.teinter(F.module_haut(0.6, F.pour(r, "hauts")), "hauts").morceaux)
+verifie(mats == set(["facade_hauts", "caisson"]) and coul["facade_hauts"] == F.couleur(F.TEINTES, "blanc") and coul["prise_colonnes"] == coul["facade_colonnes"]
+        == F.couleur(F.TEINTES, "sauge") and F.couleurs({"teinte_facades": "noyer"})["facade_hauts"] == coul["facade"], "teinte par groupe (%s)" % sorted(mats))
+
 r = F.reglages({"facades": "lisse", "prise": "gorge"})
 lot = F.module_bas(0.6, r, "tiroirs")
 z = sorted(set(round(min(p[2] for p in S), 4) for S, _F, mat, _p in lot.morceaux if mat == "gorge"))

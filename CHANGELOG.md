@@ -24,6 +24,7 @@ Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
 - **Îlot** : sur une ligne droite, un linéaire libre sans mur, avec plaques, évier ou rien. Son dos est habillé comme les façades, d'un panneau lisse ou de la matière du plan, ou reçoit une seconde rangée de meubles ; le plan déborde à l'arrière pour des assises, de la profondeur voulue.
 - **Retombée du plan de travail jusqu'au sol**, au début, à la fin ou aux deux bouts, contre un mur ou en îlot : même épaisseur, même matière, coupe d'onglet.
 - **Arrondis**, à rayon réglable : bouts du plan de travail, angle supérieur de la crédence, meuble bas en bout de linéaire et meubles d'angle à façades cintrées. Le plan et la plinthe suivent.
+- **Une façade et une teinte par groupe** : meubles hauts et colonnes peuvent quitter celles des meubles bas, qu'ils suivent par défaut. Un îlot, posé à part, a ses propres réglages.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.

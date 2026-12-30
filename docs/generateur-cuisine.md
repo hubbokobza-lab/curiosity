@@ -34,6 +34,8 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py
 
 **Arrondis** (onglet « Arrondis ») : `rayon_plan`, `rayon_credence`, `bouts_arrondis`, `angles_arrondis`, `rayon_meubles`. Un bout ne s'arrondit que s'il est libre, sans retombée, et tenu par un meuble bas dessiné en code ; la fileuse voisine est reprise par le meuble (`bouts_arrondis()`). Les meubles hauts de bout restent droits. Une façade cintrée (`facade_cintree`) est lisse, cannelée ou à tasseaux ; un modèle à cadre ou à montants y devient lisse, et une poignée incrustée n'y est pas fraisée. Dans Rhino, l'arrondi du plan est un vrai arc, sauf quand l'autre bout est coupé d'onglet : il est alors en douze facettes.
 
+**Groupes** : `facades_hauts`, `teinte_hauts`, `facades_colonnes`, `teinte_colonnes`, « Comme les meubles bas » par défaut. `pour(r, groupe)` donne les réglages d'un groupe (la prise de main s'accorde à sa façade), `teinter(lot, groupe)` sa teinte. L'îlot est une cuisine à part : sa façade et sa teinte sont celles de son propre objet. La plinthe reste celle des meubles bas.
+
 Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 3 mm, gorge de 30 mm, jour de 20 mm au-dessus d'un chant profilé, poignée incrustée ronde de 48 mm ou oblongue de 102 × 30 mm, creuse de 12 mm, montant de 25 mm, lèvre de 24 mm.
 
 **Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier, les plaques et la hotte y sont des volumes simples.

@@ -119,6 +119,27 @@ def couleur(liste, cle, defaut=None):
     return defaut if defaut is not None else liste[0][2]
 
 
+GROUPES = [("hauts", u"Meubles hauts"), ("colonnes", u"Colonnes")]    # leur façade et leur teinte, « comme les bas » à défaut
+
+
+def pour(r, groupe):
+    """Réglages d'un groupe de meubles : sa façade, et la prise de main qui va avec."""
+    return dict(r, **(r.get("groupes") or {}).get(groupe, {}))
+
+
+def teinter(lot, groupe):
+    """Meuble d'un groupe : façades et prises de main prennent la teinte du groupe."""
+    lot.morceaux = [(S, F, mat + "_" + groupe if mat in ("facade", "prise", "gorge") else mat, p) for S, F, mat, p in lot.morceaux]
+    return lot
+
+
+def _modele(facade, prise):
+    if facade != ORIGINE and prise not in COMPATIBLE.get(facade, ()):
+        prise = REPLI.get(facade, "chant")
+    return {"facade": facade, "prise": prise, "retrait": RETRAIT if facade == "montants" else 0.0,
+            "mont": MONTANT if facade == "montants" else 0.0}
+
+
 def couleurs(v):
     """Couleur de chaque matière d'une cuisine, d'après ses réglages."""
     facade = couleur(TEINTES, v.get("teinte_facades"))
@@ -126,8 +147,14 @@ def couleurs(v):
     prise = couleur(METAUX, v.get("teinte_prises"), facade) if (v.get("teinte_prises") or COMME) != COMME else facade
     plinthe = couleur(TEINTES, v.get("teinte_plinthe"), facade) if (v.get("teinte_plinthe") or COMME) != COMME else facade
     credence = couleur(PLANS, v.get("teinte_credence"), plan) if (v.get("teinte_credence") or COMME) != COMME else plan
-    return {"facade": facade, "plan": plan, "prise": prise, "gorge": prise, "plinthe": plinthe, "credence": credence,
-            "caisson": CAISSON, "verre": VERRE_NOIR, "inox": couleur(METAUX, "inox")}
+    out = {}
+    for g, _lab in GROUPES:         # hauts, colonnes : leur teinte, celle des meubles bas à défaut
+        t = v.get("teinte_" + g) or COMME
+        out["facade_" + g] = facade if t == COMME else couleur(TEINTES, t, facade)
+        out["prise_" + g] = out["facade_" + g] if (v.get("teinte_prises") or COMME) == COMME else prise
+        out["gorge_" + g] = out["prise_" + g]
+    return dict(out, **{"facade": facade, "plan": plan, "prise": prise, "gorge": prise, "plinthe": plinthe, "credence": credence,
+            "caisson": CAISSON, "verre": VERRE_NOIR, "inox": couleur(METAUX, "inox")})
 
 
 def reglages(v, r=None):
@@ -138,12 +165,13 @@ def reglages(v, r=None):
         r.setdefault(k, d)
     facade = v.get("facades") or ORIGINE
     prise = v.get("prise") or "aucune"
-    if facade != ORIGINE and prise not in COMPATIBLE.get(facade, ()):
-        prise = REPLI.get(facade, "chant")
-    r.update({"facade": facade, "prise": prise, "decoupe": v.get("decoupe") or "portes",
+    r.update(_modele(facade, prise))
+    if facade != ORIGINE:
+        r["groupes"] = dict((g, _modele(v.get("facades_" + g), prise)) for g, _lab in GROUPES
+                            if (v.get("facades_" + g) or COMME) not in (COMME, ORIGINE))
+    r.update({"decoupe": v.get("decoupe") or "portes",
               "hp": max(0.0, f("hauteur_plinthe", 0.1)), "rp": 0.05, "hh": f("hauteur_hauts", 0.7),
-              "ph": f("profondeur_hauts", 0.35), "godet": (v.get("teinte_prises") or COMME) != COMME,
-              "retrait": RETRAIT if facade == "montants" else 0.0, "mont": MONTANT if facade == "montants" else 0.0})
+              "ph": f("profondeur_hauts", 0.35), "godet": (v.get("teinte_prises") or COMME) != COMME})
     # îlot : linéaire libre ; le tracé est le dos des meubles, la face vue reste du côté « pièce »
     r.update({"ilot": bool(v.get("ilot")) and facade != ORIGINE, "dos": v.get("dos") or "facade",
               "pd": f("profondeur_dos", 0.35), "assises": max(0.0, f("assises", 0.3)),
@@ -1067,7 +1095,8 @@ def plan_de_travail(C, pts, disp, r):
     for b, _s, pt, d in bouts:
         if bord[b]:
             o = _decale(pt, d, -JOUE if b == "debut" else 0.0)
-            lots.append((flanc(r, haute[b]) if ilot else joue(r, haute[b]), o, d))
+            lot = flanc(r, haute[b]) if ilot else joue(r, haute[b])
+            lots.append((teinter(lot, "colonnes") if haute[b] else lot, o, d))
         elif retombe[b]:
             lots.append((jambage(r, b, -(r["prof"] + r["deb"]), yb), pt, d))
     plans, credences = [], []
