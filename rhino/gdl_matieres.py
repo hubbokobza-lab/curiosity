@@ -76,6 +76,17 @@ RIVAGE_29 = (224, 216, 208)                  # terrazzo de coquillages des appli
 RIVAGE_22 = (223, 216, 208)                  # le dégradé partant de l'ampoule, et une pour la bague
 RIVAGE_20X50 = (226, 217, 209)
 RIVAGE_BAGUE = (222, 214, 206)
+# menuiseries (gdl_menuiserie)
+LAQUE_CLAIRE = (216, 212, 204)
+LAQUE_BLANCHE = (241, 240, 236)
+LAQUE_ANTHRACITE = (58, 63, 67)
+PVC_BLANC = (245, 245, 243)
+ALU = (200, 202, 203)
+ALU_BRONZE = (96, 82, 68)
+VITRAGE = (215, 227, 225)
+VITRAGE_EXTRA = (233, 239, 239)
+VITRAGE_FUME = (93, 85, 77)
+VITRAGE_DEPOLI = (225, 231, 229)
 PORCELAINE = (249, 247, 243)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
@@ -145,7 +156,20 @@ MATERIAUX = {
     RIVAGE_20X50: ("Terrazzo de coquillages, Rivage 20x50", 0.0, 0.62, 1.0, 0.0),
     RIVAGE_BAGUE: ("Terrazzo de coquillages, bague", 0.0, 0.62, 1.0, 0.0),
     PORCELAINE: ("Porcelaine", 0.0, 0.30, 1.0, 0.25),
+    LAQUE_CLAIRE: ("Laque claire", 0.0, 0.45, 1.0, 0.0),
+    LAQUE_BLANCHE: ("Laque blanche", 0.0, 0.45, 1.0, 0.0),
+    LAQUE_ANTHRACITE: ("Laque anthracite", 0.0, 0.45, 1.0, 0.0),
+    PVC_BLANC: ("PVC blanc", 0.0, 0.30, 1.0, 0.0),
+    ALU: ("Aluminium anodisé", 1.0, 0.38, 1.0, 0.0),
+    ALU_BRONZE: ("Aluminium anodisé bronze", 1.0, 0.38, 1.0, 0.0),
+    VITRAGE: ("Vitrage clair", 0.0, 0.02, 0.10, 0.0),
+    VITRAGE_EXTRA: ("Vitrage extra-clair", 0.0, 0.02, 0.05, 0.0),
+    VITRAGE_FUME: ("Vitrage fumé", 0.0, 0.02, 0.45, 0.0),
+    VITRAGE_DEPOLI: ("Vitrage dépoli", 0.0, 0.35, 0.35, 0.0),
 }
+
+# Verres de menuiserie : indice de réfraction, rugosité de ce qu'on voit au travers (dépoli).
+VERRES = {VITRAGE: (1.52, 0.0), VITRAGE_EXTRA: (1.52, 0.0), VITRAGE_FUME: (1.52, 0.0), VITRAGE_DEPOLI: (1.52, 0.55)}
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
 REFLET = {TOILE_SABLE: 0.0, TISSU_ANTHRACITE: 0.0, VELOURS_TAUPE: 0.0, PAILLE: 0.0, VELOURS: 0.0, VELOURS_FRONCE: 0.0, TOILE_ECRUE: 0.0, CUIR_ANTHRACITE: 0.25}
@@ -194,6 +218,9 @@ TEXTURES = {
     INOX: ("inox_brosse.jpg", 0.25, BOIS),
     LAITON: ("laiton_brosse.jpg", 0.25, BOIS),
 }
+import cuisine_facades
+MATERIAUX.update((k, f) for k, f in cuisine_facades.MATERIAUX.items() if k not in MATERIAUX)   # laques, pierres et caisson de la cuisine
+TEXTURES.update(cuisine_facades.TEXTURES)      # placages à l'échelle réelle
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
 
 
@@ -240,6 +267,43 @@ def plaquer(m, sens):
             s.append(c)
         out.Faces.AddFace(*s)
     return out
+
+
+def oriente(rgb):
+    """Vrai si l'image de cette couleur a un sens (bois, métal brossé) : à poser morceau par morceau par gdl_fil.poser."""
+    image = TEXTURES.get(tuple(int(q) for q in rgb))
+    return image is not None and image[2] == BOIS
+
+
+def coordonner(m, UV):
+    """Donne au maillage les coordonnées d'image rendues par gdl_fil.poser, en mètres."""
+    m.TextureCoordinates.Clear()
+    for u, v in UV:
+        m.TextureCoordinates.Add(u, v)
+    return m
+
+
+def coordonner_solide(b, rgb, k):
+    """Même règle pour un solide déjà maillé (gdl_maillage_leger.finir) : le fil suit son plus grand côté. k : unités du
+    document par mètre."""
+    if not oriente(rgb):
+        return
+    cote = float(TEXTURES[tuple(int(q) for q in rgb)][1])
+    d = b.GetBoundingBox(True).Diagonal
+    d = (d.X, d.Y, d.Z)
+    v = d.index(max(d))
+    for f in b.Faces:
+        m = f.GetMesh(rg.MeshType.Render)
+        if m is None:
+            continue
+        n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
+        n = (abs(n.X), abs(n.Y), abs(n.Z))
+        a = n.index(max(n))
+        lo = v if a != v else (1 if a == 2 else 2)
+        tr = 3 - a - lo
+        P = [(p.X / k, p.Y / k, p.Z / k) for p in m.Vertices.ToPoint3dArray()]
+        coordonner(m, [(p[tr] / cote, p[lo] / cote) for p in P])
+        f.SetMesh(rg.MeshType.Render, m)
 
 
 def plaquer_tout(morceaux):
@@ -316,6 +380,9 @@ def materiau(doc, rgb):
     p.Metallic = metal
     p.Roughness = rugosite
     p.Opacity = opacite
+    verre = VERRES.get(tuple(int(q) for q in rgb))
+    if verre is not None:
+        p.OpacityIOR, p.OpacityRoughness = verre
     reflet = REFLET.get(tuple(int(q) for q in rgb))
     if reflet is not None:
         p.Specular = reflet
