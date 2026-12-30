@@ -85,7 +85,7 @@ Entrée « Îlot de cuisine » du sélecteur (`gdl_cuisine.ILOT`). Le calcul est
 - **Limites** : les meubles ne se remplacent pas un à un ; un plan en bois est d'une seule pièce, fil dans la longueur du devant, même en L ; pas de retombée.
 - **Essais** : `tools/test_cuisine_ilot.py` (quinze formes de `tools/ilots_essai.py`, six jeux de réglages, contours au hasard ; volumes fermés, rien hors du plan, pièces qui ne se croisent pas), puis `tools/hors_rhino/ilot.py` (neuf vraies courbes, lien, copie, refus). Planche : `python3 -B tools/rendu_cuisine.py ilots`.
 
-Pas encore vu dans Rhino.
+Vu dans Rhino 9 sur Mac le 30/12/2026, posé par script : haricot, cercle, L, S, ellipse, arc, trapèze, rectangle ; courbe agrandie, copie tournée et refaite, courbe trop étroite refusée. La fenêtre d'options n'y a pas été ouverte.
 
 ## Hottes dessinées (0.5.3)
 

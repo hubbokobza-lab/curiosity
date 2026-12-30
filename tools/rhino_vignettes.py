@@ -207,7 +207,7 @@ def cadrer(vp, pts, regard):
     vp.SetCameraLocations(cible, cible - d * loin)
     vp.CameraUp = rg.Vector3d.ZAxis
     vi = rdo.ViewportInfo(vp)
-    a = vp.Size.Width / float(vp.Size.Height)            # le carré utile tient dans le petit côté de la vue
+    a = vp.Size.Width / float(vp.Size.Height) if vp.Size.Height else 1.0            # le carré utile tient dans le petit côté de la vue
     l, h = (demi * a, demi) if a > 1 else (demi, demi / a)
     vi.SetFrustum(-l, l, -h, h, loin * 0.01, loin * 3)
     vp.SetViewProjection(vi, True)

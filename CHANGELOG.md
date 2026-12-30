@@ -12,7 +12,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ### Cuisine
 
-Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan et hottes ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan, hottes et îlots sur courbe ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
 
 - **Façades et prises de main au choix.** Les meubles bas, hauts, d'angle et les colonnes sont désormais dessinés par Curiosity, et non plus tirés de la bibliothèque d'Archicad. Un nouvel onglet « Façades » règle toute la cuisine, chaque modèle avec son image :
   - façades : lisse, panneaux entre montants, à cadre fin, à cadre, cannelée, à tasseaux ;
@@ -21,7 +21,7 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
 - **Teintes et matières** des façades (neuf laques, chêne clair, chêne, noyer, inox), des prises de main (comme les façades, laiton, inox, noir), du plan de travail et de la crédence (pierres, marbres, travertin, béton ciré, inox, bois, stratifié), avec leur matériau de rendu.
 - **Hauteurs réglables** : la hauteur sous le plan de travail agit enfin (elle était figée à 90 cm par les meubles de la bibliothèque) ; hauteur de la plinthe (0 : meubles jusqu'au sol), hauteur et profondeur des meubles hauts. Les colonnes s'alignent sur le dessus des meubles hauts.
 - **Nouveaux éléments** : colonne avec four, lave-vaisselle derrière une façade, étagère à la place d'un meuble haut, joue en bout de linéaire (le plan de travail la recouvre).
-- **Îlot de cuisine d'après n'importe quelle courbe**, nouvelle entrée du sélecteur. Vérifié par calcul et avec la bibliothèque de géométrie de Rhino 9, hors de Rhino ; pas encore vu dans Rhino.
+- **Îlot de cuisine d'après n'importe quelle courbe**, nouvelle entrée du sélecteur. Vu dans Rhino 9 sur Mac, posé par script, sur huit courbes ; la fenêtre d'options n'y a pas encore été ouverte.
   - courbe fermée (rectangle, L, trapèze, cercle, ovale, haricot, contour libre) : c'est le bord du plan de travail ; courbe ouverte (droite, arc, S) : c'est l'axe de l'îlot, de la largeur voulue ;
   - meubles, façades et plinthe suivent la courbe en retrait du plan, cintrés là où elle tourne. Une pièce pleine prend la place d'un meuble qui ne pourrait pas s'ouvrir : pointe, courbe trop serrée, îlot trop étroit ;
   - au choix : les côtés qui ont des meubles, le devant, le côté repas et son débord, plaque, évier ou les deux. Un appareil qui ne tient pas n'est pas posé, et la fenêtre le dit ;
@@ -42,10 +42,9 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
 - **Plan de travail en bois à angles** : une pièce par mur, coupée d'onglet à l'angle, le fil dans la longueur de chaque mur. Les plans de pierre restent d'un seul morceau.
 - **Cinq hottes au choix**, en images dans l'onglet « Électroménager » : contre un mur, voile d'enduit, coffre plein dans la matière des façades, tablette aspirante dans celle du plan, ou aspiration dans le plan de travail ; en îlot, coupole ou aspiration dans le plan. Matière, largeur et hauteur au-dessus du plan réglables ; avec la hauteur sous plafond, la hotte ou son conduit y monte. Les 65 cm proposés sont l'usage des notices : suivre celle de l'appareil. La hotte encastrée reste le choix de départ.
 - **Sans hotte** : contre un mur aussi, la hotte peut être retirée ; les meubles hauts passent alors sans interruption au-dessus de la plaque.
-- **Hotte encastrée fermée au-dessus** : un meuble haut raccourci, aligné sur ses voisins en haut et en façade, cache le corps de la hotte ; elle pendait seule entre deux meubles. Vérifié hors de Rhino, pas encore vu dans Rhino. Une cuisine déjà posée ne change pas.
+- **Hotte encastrée fermée au-dessus** : un meuble haut raccourci, aligné sur ses voisins en haut et en façade, cache le corps de la hotte ; elle pendait seule entre deux meubles. Une cuisine déjà posée ne change pas.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte encastrée et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
-- Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.
 
 ### Mur-rideau et boiseries
 
