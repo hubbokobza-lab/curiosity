@@ -82,13 +82,18 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Perron** : une forme de plus dans la fenêtre de l'escalier, avec six dispositions de montées.
 - **Escaliers sur voûte en brique** : sous-face, rives et bout de l'arrivée enduits au plâtre par défaut (1,5 cm, réglable, compté dans l'échappée) ; « Brique apparente » est au choix. Calcul de l'aperçu quatre à six fois plus court pour la voûte algérienne et la vis sur voûte (hors Rhino).
 
+- **Escalier : onglet « Règlement »**, point par point pour l'usage choisi : ce qui n'est pas respecté, ce qui l'est, et ce qui reste à prévoir (mains courantes, garde-corps, bande d'éveil, unités de passage), avec la référence du texte. Un usage de plus : ERP existant. Rien n'empêche de poser un escalier hors norme.
+
 ### Modifié
+- Escalier : une hauteur de marche hors règle, voulue, est gardée et signalée. Elle était ramenée au maximum dès qu'on touchait un autre réglage.
+- Escalier : choisir un usage tient compte de la rampe et du limon dans la largeur, remet les contremarches exigées et une rampe d'au moins 90 cm.
 - Escalier : le quart tournant balancé est vraiment balancé, avec des collets de 10 cm quand la place le permet. L'ancien tracé reste au choix, et les escaliers déjà posés le gardent.
 - Escalier : les réglages sans effet sur la construction ou la forme choisie sont grisés.
 
 ### Corrigé
 - Escalier dans une trémie : un volume plein remplissait le jour sur toute la hauteur. Le jour est vide ; un mur d'échiffre de 15 cm est au choix. Un escalier déjà posé se corrige quand on rouvre ses réglages.
 - Escalier sur une ligne à angle vif : le tournant avait un giron trop court (« À revoir »). Les marches sont balancées sur toute la ligne, et le résultat dit quoi changer quand la ligne est trop courte. Les escaliers déjà posés gardent leur tracé.
+- Escalier tournant en ERP et au travail : une marche dépassait 42 cm au mur dans l'angle. Les marches sont mieux réparties côté mur.
 - Escalier béton : la sous-face est lisse sous les marches tournantes (elle était en gradins), et celle des volées rejoint celle des paliers sans rétrécissement.
 
 ## Plugin 0.5.1 (2026-12-29)

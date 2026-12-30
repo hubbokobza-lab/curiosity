@@ -8,7 +8,7 @@ Trois façons de poser, une seule fenêtre de résultat :
 
 Sur une courbe ou dans un rectangle, l'escalier suit : modifier la courbe le régénère.
 
-Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier.py` (pose, géométrie). Les trois premiers se testent sans Rhino : `python3 -B tools/test_escalier.py` et `python3 -B tools/test_escalier_construction.py`.
+Code : `rhino/escalier_plan.py` (formes, règles), `rhino/escalier_tremie.py` (trémie), `rhino/escalier_construction.py` (ce qui porte les marches), `rhino/escalier_fiche.py` (le règlement point par point), `rhino/escalier.py` (pose, géométrie). Tout sauf le dernier se teste sans Rhino : `python3 -B tools/test_escalier.py`, `tools/test_escalier_construction.py` et `tools/test_escalier_regles.py` (la vraie fenêtre, avec des doublures de Rhino).
 
 ## Construction
 
@@ -72,8 +72,9 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 |---|---|---|---|---|---|
 | Habitation individuelle | 18 cm au plus | 24 cm au moins | 80 cm | 3 marches au moins | arrêté du 24/12/2015, art. 12 |
 | Parties communes | 17 cm au plus | 28 cm au moins | 120 cm ; 110 cm autour d'un fût rond de 40 cm au plus | 3 marches au moins | arrêté du 24/12/2015, art. 6.1 |
-| Parties communes existantes | 17 cm | 28 cm | 100 cm | 3 marches au moins | arrêté du 26/02/2007, **à confirmer** |
+| Parties communes existantes (ce qu'on modifie) | 17 cm au plus | 28 cm au moins | 120 cm ; 100 cm si un élément porteur l'impose | 3 marches au moins | arrêté du 26/02/2007, art. 4, qui renvoie à celui du 24/12/2015 |
 | ERP | 16 cm au plus | 28 cm au moins | 140 cm | 3 à 25 marches | arrêté du 20/04/2017, art. 7-1 ; CO 35, 55, 56 |
+| ERP existant (travaux) | 17 cm au plus | 28 cm au moins | 120 cm ; 110 cm avec une seule main courante | 3 à 25 marches | arrêté du 08/12/2014, art. 7 ; CO 35, 55, 56 |
 | Lieux de travail | 13 à 17 cm (conseil : 16 sans ascenseur) | 28 à 36 cm | 140 cm (deux unités de passage) ; le code en admet une, 90 cm, à petit effectif | 3 à 25 marches | code du travail, R. 4216-5 et R. 4216-12 ; chiffres : plaquette FIB |
 
 - **Passage** : les arrêtés donnent 1,00 m ou 1,20 m *entre mains courantes*. On ajoute 10 cm par main courante. Autour d'un fût de 40 cm au plus, une seule est exigée.
@@ -82,8 +83,32 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 - **Volée** : jamais moins de 3 marches de suite, y compris entre deux paliers. Un texte l'exige en ERP (CO 35) et au travail (R. 4216-12) ; ailleurs la plaquette admet 1 ou 2 marches, mais l'éditeur ne le veut pas : même règle partout. Sans règlement choisi, c'est un conseil, sauf en trémie où l'outil ne le propose pas. On compte les marches seulement ; ni le palier ni le plancher d'arrivée ne comptent.
 - **Palier** : aussi large que l'escalier ; plus de 1 m entre deux volées de même sens (CO 55, R. 4216-12). Texte en ERP et au travail, conseil en habitation.
 - **Échappée** : 2,00 m au moins, 2,20 m conseillés (plaquette FIB). Aucun texte trouvé ne la fixe pour un escalier. Contrôlée sous l'escalier lui-même, et sous le même escalier à l'étage du dessus en trémie. Pour les autres poses, le résultat donne la trémie à prévoir et le nombre de marches qui passent sous le plancher.
-- **Nez** : débord de 1 cm au plus, sauf au travail ; au travail sans contremarche, les marches se recouvrent de 5 cm.
+- **Nez** : débord de 1 cm au plus par rapport à la contremarche, sauf au travail et en ERP existant, dont les textes ne le limitent pas.
+- **Sans contremarche** (marches ouvertes, dalles en porte-à-faux) : recouvrement de 5 cm en ERP (CO 51) et au travail (R. 4216-12, 2°). En ERP et dans les parties communes, la première et la dernière marche doivent en avoir une de 10 cm : l'outil ne sait pas dessiner ces deux-là seules, il le signale, et choisir un de ces usages remet toutes les contremarches.
+- **Tournant** en ERP et au travail : balancement continu, sans marches rayonnantes ni palier intermédiaire (CO 56, R. 4216-12, 7°). Si une marche atteint 42 cm au mur, l'outil étale le balancement, puis règle les nez sur le mur.
+- **Rampe maçonnée** : 90 cm au moins au-dessus des nez (NF P01-012 de novembre 2024, 5.2).
 - **Collet** (largeur côté jour d'une marche balancée) : 10 cm conseillés, 6 cm au moins.
+
+## Règlement : la fiche
+
+L'onglet « Règlement » reprend l'usage choisi point par point : ce qui n'est pas respecté, ce qui l'est, les conseils, et ce qui reste **à prévoir parce que l'outil ne le dessine pas**. Chaque ligne porte sa référence. Rien n'empêche de poser un escalier hors norme (existant, pierre, brique) : les valeurs voulues sont gardées, même en rouvrant l'objet. « Aucun contrôle » ne vérifie rien.
+
+Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
+
+| Règle | Texte, article | Valeur | Dans l'outil |
+|---|---|---|---|
+| Main courante, nombre | 24/12/2015 art. 6.1 et 12 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 ; CO 51 ; R. 4227-10 et R. 4216-6 | chaque côté ; une seule autour d'un noyau de 40 cm au plus, ou en logement entre deux murs ; au travail, chaque côté dès deux unités de passage | rappelé |
+| Main courante, position | mêmes arrêtés | 80 cm à 1 m, continue, prolongée d'une marche ou d'un giron en bas et en haut | rappelé, avec la longueur à garder libre |
+| Main courante intermédiaire | CO 55 | au-delà de quatre unités de passage | rappelé |
+| Unités de passage | CO 36, R. 4216-5 | 0,90 m, 1,40 m, puis 0,60 m chacune | comptées ; le nombre exigé dépend de l'effectif |
+| Garde-corps du rampant | NF P01-012 (nov. 2024) 5.1, 5.2, 6.2 | 90 cm aux nez, 1 m sur palier, moins de 11 cm entre barreaux | rampe maçonnée contrôlée ; sinon rappelé, outil Garde-corps |
+| Bande d'éveil | 24/12/2015 art. 6.1 ; 20/04/2017 art. 7-1 ; 08/12/2014 art. 7 | à 50 cm de la première marche, en haut ; en ERP, sur chaque palier aussi | rappelé |
+| Nez et contremarches contrastés | mêmes arrêtés | 3 cm sur le nez ; 10 cm sur la première et la dernière contremarche | rappelé |
+| Dessous de l'escalier | art. 2 des mêmes arrêtés | sous 2,20 m : fermé ou signalé | rappelé |
+
+**Lieux de travail, à partir du 01/01/2027.** Le chapitre R. 4216 du code du travail est abrogé. Les projets déposés ensuite suivent le code de la construction (R. 144-1 et suivants) et un arrêté auquel il renvoie pour les chiffres. Cet arrêté n'a pas été trouvé : l'outil garde les valeurs d'avant et le dit.
+
+**À l'appréciation du dessinateur** : nombre et largeur des escaliers selon l'effectif (CO 38, R. 4227-5) ; élément porteur qui justifie 1,00 m dans l'existant ; effet équivalent ou dérogation ; où se trouvent les murs, donc les côtés à protéger ; appui qui permet de grimper et marche proche du garde-corps (NF P01-012) ; matériaux incombustibles en 3e et 4e familles (arrêté du 31/01/1986, art. 22), encloisonnement, désenfumage, éclairage ; accessibilité des lieux de travail, parcs de stationnement (0,80 m, arrêté du 31/01/1986, art. 87) et immeubles de grande hauteur, qui ne sont pas des usages de l'outil.
 
 ## Limites
 
@@ -102,4 +127,4 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
-Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (55 cas, captures de dessus et de dessous).
+Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).

@@ -1230,6 +1230,16 @@ def emprise(v):
     return a * v.get("ep_rampe", 0.15) + max(0, b - a) * v.get("l_limon", 0.12)
 
 
+def sans_contremarche(v, s):
+    """Vrai si l'on voit le jour entre les marches : marches rapportées sans contremarche, ou dalles en porte-à-faux."""
+    return (s in RAPPORTEES and not v.get("contremarches", 1)) or (s == PIERRE and v.get("sous_face") == DALLES)
+
+
+def a_rampe(v, s):
+    """Vrai si une rampe maçonnée est dessinée : elle tient lieu de garde-corps."""
+    return v.get("rampe", AUCUN) != AUCUN and s != LIMONS and v.get("forme") != PERRON
+
+
 def _appuis(r, v, s):
     """(limons, rampes, retrait des marches de chaque côté) : les marches s'arrêtent dans l'épaisseur de ce qui les reçoit."""
     jour = cote_jour(r, v)
