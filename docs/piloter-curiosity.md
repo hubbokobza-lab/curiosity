@@ -105,7 +105,7 @@ ids = curiosity.poser("escalier:droit", pt(8, 60), forme="perron", montees="troi
 ids = curiosity.poser("escalier:tremie", ligne((14, 25), (16.6, 25), (16.6, 27), (14, 27), (14, 25)), hauteur=2.8, reglement="individuel")
 ids = curiosity.modifier(ids[0], largeur=1.0)
 
-# Fenêtre dans un mur : (mur en volume fermé, point sur sa face extérieure). Le mur est percé
+# Fenêtre dans un mur : une courbe fermée posée sur le mur, ou (mur en volume fermé, point sur sa face extérieure) pour une forme prête. Le mur est percé
 volume = rg.Box(rg.BoundingBox(pt(0, 30), pt(4, 30.3, 2.8)))
 try:
     ids = curiosity.poser("fenetre", (volume.ToBrep(), pt(2, 30, 1.5)), l=1.2, h=1.35, allege=0.9)
@@ -165,7 +165,7 @@ Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Ch
 - **Valeur corrigée.** Un outil peut ajuster un réglage à ses contraintes. C'est écrit dans `ids.messages`, et `lire` donne la valeur retenue.
 - **`modifier(objet)` sans réglage** relit la courbe ou la surface d'origine (escalier sur courbe, banquette, végétation, cadre, emprise, mur-rideau). Le garde-corps et la moulure ne la relisent pas : les reposer.
 - **Garde-corps posé avant la 0.5.2** : il est lu avec `sur_courbe="facettes"` et garde son aspect ; `modifier(objet, sur_courbe="suivre")` le cintre.
-- **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre dans un mur : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
+- **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre posée avant la 0.5.3 : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
 - **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
 - **IFC.** Python 3 seulement, donc ni Rhino 7 ni IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.
 - **Moteur Python.** Sans `#! python 3` en première ligne, Rhino 8 et 9 lancent le script avec IronPython ; les deux marchent. Rhino 7 n'a qu'IronPython 2.7.

@@ -10,7 +10,19 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-### Fenêtre dans un mur
+### Fenêtre d'après une courbe (nouvel outil, étape A)
+
+- **N'importe quelle courbe fermée posée sur un mur devient une fenêtre** : rond, goutte, galet, contour à creux. Le mur, droit ou
+  courbe, est percé sur toute son épaisseur ; si la courbe change, `CuriosityRegenerer` refait la fenêtre. Sans courbe, sept formes prêtes.
+- **L'outil cherche ce qui peut s'ouvrir** : battant s'il y a un côté droit vertical, soufflet s'il est en bas, sinon pivotant ou basculant, sinon un
+  rectangle ouvrant inscrit avec des fixes autour, sinon fixe. Un ouvrant qui toucherait son dormant en tournant est refusé.
+- Onglet « Ouvrants » : on clique un compartiment dans l'élévation ; une ouverture impossible est grisée, avec sa raison.
+- **Mur courbe** : châssis plan (ouvrable) ou qui suit le mur (fixe) ; percement parallèle à l'axe ou perpendiculaire au mur.
+- Il ne demande plus la bibliothèque FRA-SUI. Les fenêtres déjà posées gardent leur moteur et restent modifiables.
+- Vérifié par script, avec RhinoCommon mais sans ouvrir Rhino (`tools/test_fenetre_courbe.py`) ; **pas encore vu dans Rhino**, ni la
+  désignation de la courbe, ni le percement du mur, ni la fenêtre d'options. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
+
+### Fenêtre dans un mur (fenêtres déjà posées)
 
 - **Anse de panier corrigée, aperçu et objet posé.** L'aperçu coupait les angles et traçait des diagonales. La fenêtre posée
   était fausse aussi : hauteur des côtés ignorée, vitre arrêtée à mi-hauteur sur un vantail. Les deux suivent maintenant le

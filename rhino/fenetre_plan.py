@@ -158,13 +158,13 @@ def possibles(boucle):
         tous = u"trop petit : %.0f x %.0f cm, il faut %.0f x %.0f" % (100 * l, 100 * h, 100 * MINI_L, 100 * MINI_H)
     for t, sens in ((BATTANT_G, "g"), (BATTANT_D, "d"), (SOUFFLET, "b")):
         trop = l > (MAXI_H if sens == "b" else MAXI_L) or h > (MAXI_L if sens == "b" else MAXI_H)
-        out[t] = tous or (u"trop grand : %.2f x %.2f m, au plus %.2f x %.2f" % ((l, h) + ((MAXI_H, MAXI_L) if sens == "b" else (MAXI_L, MAXI_H))) if trop else
+        out[t] = tous or ((u"trop grand : %.2f x %.2f m, au plus %.2f x %.2f" % ((l, h) + ((MAXI_H, MAXI_L) if sens == "b" else (MAXI_L, MAXI_H)))).replace(u".", u",") if trop else
                           _frapper(boucle, V[0], sens))
     for t, b in ((OSCILLO_G, BATTANT_G), (OSCILLO_D, BATTANT_D)):
         out[t] = out[b] or (None if out[SOUFFLET] is None else u"ne peut pas basculer : " + out[SOUFFLET])
     for t, sens in ((PIVOT, "g"), (BASCULE, "b")):
         if tous or max(l, h) > MAXI_PIVOT:
-            out[t] = tous or u"trop grand pour pivoter : au plus %.2f m" % MAXI_PIVOT
+            out[t] = tous or (u"trop grand pour pivoter : au plus %.2f m" % MAXI_PIVOT).replace(u".", u",")
         else:
             out[t], axes[t], axes[t, "delarder"] = _pivoter(boucle, V[0], sens)
     return out, axes

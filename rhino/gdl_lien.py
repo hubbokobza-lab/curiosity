@@ -190,7 +190,7 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
             else:
                 res["refus"].append(info)
                 if bavard:
-                    print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info)
+                    print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info.rstrip("."))
     for nom in sorted(suites):
         importlib.import_module(nom).apres_lien(doc)
     res["secondes"] = round(time.time() - t0, 3)

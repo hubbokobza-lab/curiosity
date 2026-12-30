@@ -127,12 +127,52 @@ def relire(e):
             return rg.Vector3d(v.X, v.Y, t[1])
         crv.Append(rg.Curve.CreateInterpolatedCurve(L, 3, rg.CurveKnotStyle.Chord, tg(P[0], q.tan[0]), tg(P[-1], q.tan[-1])))
     crv.MakeClosed(1e-5)
-    ecart, face = G.face_sous(mur, crv)
+    face = mur.Faces[0]                        # la façade ; le choix de la face (face_sous) ne se vérifie que dans Rhino
     lu, p, nn = G.lire_courbe(sc.doc, crv, mur, face, False)
     A, B = C.points(C.orienter(C.decoder(lu["contour"]))), C.points(C.deplacer(b, -0.4, -0.9))
     att = x(sens * 0.4)
     return {"ecart": 1000 * max(C.distance(q, B) for q in A), "retour": 1000 * max(C.distance(q, A) for q in B), "pointes": len(C.pointes(C.decoder(lu["contour"]))),
             "attendues": len(C.pointes(b)), "guide": lu["guide"][:14], "origine": 1000 * n(p.DistanceTo(rg.Point3d(att.X, att.Y, 0.9))), "mur": lu["mur"]}
+
+
+def face_plane(brep, crv):
+    """gdl_fenetre_courbe.face_sous pour un mur droit : BrepFace.ClosestPoint rend toujours zéro hors de Rhino."""
+    L = []
+    for _i, f in G._faces(brep):
+        ok, plan = f.TryGetPlane(1e-6)
+        L.append((max(abs(n(plan.DistanceTo(p))) for p in G._echantillons(crv, 16)), _i, f))
+    e, _i, f = min(L, key=lambda q: q[:2])
+    return e, f
+
+
+def suivre(unite, k):
+    """Une courbe posée sur un mur, puis changée : le bloc est-il refait à la bonne place ? Le mur n'est pas percé, faute de booléens."""
+    global EPAISSEUR
+    import gdl_lien
+    import gdl_menuiserie
+    EPAISSEUR = 0.3 * k
+    sc.doc = doc = Rhino.RhinoDoc.CreateHeadless(None)
+    doc.ModelUnitSystem, doc.ModelAbsoluteTolerance = unite, 0.0001 * k
+    vrais, gdl_mur.mur_solide, G.face_sous = (gdl_mur.mur_solide, G.face_sous), \
+        lambda b, p: (p, rg.Vector3d(0, -1, 0), EPAISSEUR), face_plane
+    try:
+        mur = doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(4 * k, 0.3 * k, 2.8 * k))).ToBrep())
+        plan = lambda x: rg.Plane(rg.Point3d(x * k, 0, 1.5 * k), rg.Vector3d(0, -1, 0))
+        cid = doc.Objects.AddCurve(rg.Circle(plan(2.0), 0.5 * k).ToNurbsCurve())
+        oid = G.poser_sur_courbe(doc, cid, {}, [mur])
+
+        def lu():
+            L = gdl_menuiserie._MOI.fenetres(doc)
+            r, x = G.reglages(L[0]), L[0].InstanceXform
+            return [len(L), r["l"], r["h"], r["mur"], n(x.M03) / k, n(x.M13) / k, n(x.M23) / k]
+        avant = lu()
+        axes = [plan(2.2).XAxis, plan(2.2).YAxis]
+        a, b = (0.4, 0.6) if abs(axes[1].Z) > 0.5 else (0.6, 0.4)
+        doc.Objects.Replace(cid, rg.Ellipse(plan(2.2), a * k, b * k).ToNurbsCurve())
+        r = gdl_lien.mettre_a_jour(doc, None, False)
+        return {"avant": avant, "apres": lu(), "refaits": r["regeneres"], "refus": r["refus"]}
+    finally:
+        gdl_mur.mur_solide, G.face_sous = vrais
 
 
 with io.open(ENTREES, encoding="utf-8") as f:
@@ -160,5 +200,7 @@ for e in E["fenetres"]:
     out["fenetres"].append(s)
 for e in E["relues"]:
     out["relues"].append(relire(e))
+if E.get("suivi"):
+    out["suivi"] = [suivre(Rhino.UnitSystem.Meters, 1.0), suivre(Rhino.UnitSystem.Millimeters, 1000.0)]
 with io.open(SORTIE, "w", encoding="utf-8") as f:
     f.write(u"" + json.dumps(out, ensure_ascii=False))

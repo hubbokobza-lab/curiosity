@@ -213,7 +213,7 @@ def lancer_rhino():
     for i in range(4):
         e, s = os.path.join(d, "e%d.json" % i), os.path.join(d, "s%d.json" % i)
         with io.open(e, "w", encoding="utf-8") as f:
-            f.write(u"" + json.dumps({"fenetres": E[i::4], "relues": R[i::4]}))
+            f.write(u"" + json.dumps({"fenetres": E[i::4], "relues": R[i::4], "suivi": i == 0}))
         L.append((s, subprocess.Popen([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "fenetre_courbe.py"), ROOT, e, s],
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)))
     return L
@@ -242,6 +242,11 @@ def relever(L):
                 f.append(u"%s : volume de la baie ouvert ou absent" % q["nom"])
             if q["cadre"] > 0.15:
                 f.append(u"%s : cadre faux de %.2f mm" % (q["nom"], q["cadre"]))
+        for q in r.get("suivi", []):
+            n += 1
+            for vu, bon in ((q["avant"], [1, 1.0, 1.0, 0.3, 2.0, 0.1, 1.0]), (q["apres"], [1, 0.8, 1.2, 0.3, 2.2, 0.1, 0.9])):
+                if q["refus"] or q["refaits"] != 1 or max(abs(a - b) for a, b in zip(vu, bon)) > 5e-4:
+                    f.append(u"courbe changée : %s au lieu de %s %s" % (vu, bon, q["refus"]))
         for q in r["relues"]:
             n += 1
             if max(q["ecart"], q["retour"], q["origine"]) > 0.3 or q["pointes"] != q["attendues"] or q["mur"] != 0.25:

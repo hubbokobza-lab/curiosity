@@ -51,7 +51,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Garde-corps](#garde-corps) | une courbe | poteaux, barreaux ou panneaux, main courante, lisses, contrôlés contre la norme |
 | [Mur-rideau et boiseries](#mur-rideau-et-boiseries) | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux |
 | [Escalier](#escalier) | un point, une ligne de foulée ou un rectangle (trémie) | marches, paliers, ce qui les porte, mains courantes |
-| [Fenêtre dans un mur](#fenêtre-dans-un-mur) | un mur en volume fermé, puis un point | une fenêtre et son trou |
+| [Fenêtre dans un mur](#fenêtre-dans-un-mur) | une courbe fermée posée sur un mur | une fenêtre et son trou |
 | [Moulure](#moulure) | une courbe | corniche, plinthe ou cimaise |
 | [Banquette](#banquette) | une courbe | une banquette continue |
 | [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
@@ -108,12 +108,12 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 
 ### Fenêtre dans un mur
 
-- **On part d'** un mur en volume fermé, puis d'un point par fenêtre (`CuriosityFenetre`, ou « Fenêtre dans un mur » au catalogue).
-- **Il pose** une fenêtre et perce le mur. Trois formes : rectangulaire, en anse de panier, à tête en pente.
-- **Réglages** : largeur, hauteur, allège, vantaux, ouverture ; meneau, imposte et appui en réglages avancés.
-- **Après coup** : le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime. Une copie du mur d'origine est gardée dans l'objet ; le mur visible est recalculé.
-- L'outil lit la bibliothèque FRA-SUI d'Archicad, qui n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND). Sans elle, l'outil l'indique et dit où l'installer.
-- Note : [docs/etude-fra-sui.md](docs/etude-fra-sui.md).
+- **On part d'** une courbe fermée posée sur un mur en volume fermé, droit ou courbe (`CuriosityFenetre`, ou « Fenêtre dans un mur » au catalogue). Sans courbe, une forme prête : rectangle, cintre, anse, rond, carré arrondi, goutte, feuille.
+- **Il pose** une fenêtre de cette forme et perce le mur. Il cherche ce qui peut s'ouvrir (battant, soufflet, pivotant, basculant, ou un rectangle ouvrant inscrit) et met des panneaux fixes ailleurs, en disant pourquoi.
+- **Réglages** : ouverture de chaque compartiment, meneaux et traverses, dimensions, pose dans un mur courbe, matières.
+- **Après coup** : le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime ; la fenêtre suit sa courbe (`CuriosityRegenerer`). Une copie du mur d'origine est gardée dans l'objet ; le mur visible est recalculé.
+- Une fenêtre posée avant la 0.5.3 garde son moteur, qui lit la bibliothèque FRA-SUI d'Archicad ; celle-ci n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND).
+- Notes : [docs/generateur-fenetre.md](docs/generateur-fenetre.md), et [docs/etude-fra-sui.md](docs/etude-fra-sui.md) pour l'ancien moteur.
 
 ### Moulure
 
