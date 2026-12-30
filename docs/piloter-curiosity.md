@@ -54,7 +54,7 @@ Le paquet contient `curiosity.py` à partir de la première version publiée apr
 | `poser(outil, entree, **reglages)` | Pose et rend la liste des identifiants. |
 | `lire(objet)` | Outil, variante, réglages et objets d'entrée d'un objet posé. |
 | `modifier(objet, **reglages)` | Refait l'objet à la même place, rend les identifiants à jour. |
-| `mettre_a_jour(objet=None)` | Refait les objets faits de blocs du dessin (banquette) dont un bloc a été retouché ; `["phrase"]` dit ce qui a été fait, « rien n'a changé » compris. |
+| `mettre_a_jour(objet=None)` | Refait les objets faits de blocs du dessin (banquette, garde-corps, moulure, mur-rideau) dont un bloc a été retouché ; `["phrase"]` dit ce qui a été fait, « rien n'a changé » compris. |
 
 `aide()` et `aide(outil)` écrivent la même chose en clair. Un outil s'écrit `"garde-corps"` ou, avec sa variante, `"garde-corps:Barreaux"` ; une pièce de mobilier, `"mobilier:commode"`. `entree` est l'identifiant d'un objet du dessin, ou une géométrie Rhino que l'outil ajoute au dessin (rendue dans `ids.entree`). Une demande impossible lève `curiosity.Erreur`, dont le texte dit quoi corriger et propose les noms les plus proches.
 

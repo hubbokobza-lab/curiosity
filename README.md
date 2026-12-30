@@ -17,7 +17,7 @@ Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son 
 ## Ce que fait Curiosity
 
 - **Des outils de dessin** : on trace une courbe, une surface ou un volume, et l'outil pose l'objet dessus. Ils remplacent les outils d'Archicad absents de Rhino.
-- **38 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
+- **208 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
 - **Quelques pièces d'Archicad** (46) pour la cuisine, le garde-corps et le mur-rideau. Un objet Archicad (GDL) est un petit programme qui dessine l'objet selon ses paramètres ; Curiosity le lit avec son propre interpréteur, écrit en Python.
 - **Un import IFC** et un **pilotage par script**, sans fenêtre.
 
@@ -35,6 +35,7 @@ Rhino 7 doit être à jour (Service Release 38 ou plus). Les outils décrits ici
 - **`Curiosity`, sans sélection** : ouvre le catalogue. Catégories à gauche, vignettes au centre, fiche de l'objet à droite, recherche dans tout le catalogue. Choisir un objet, régler ses options, le placer.
 - **`Curiosity`, avec une courbe, une surface ou des points sélectionnés** : ouvre le catalogue, et l'outil choisi reprend la sélection.
 - **`Curiosity`, avec un objet posé sélectionné** : rouvre ses options et le met à jour sur place. Le bouton **Changer de type…** remplace l'objet par un autre qui se pose sur la même géométrie (un garde-corps en moulure ou en banquette sur sa courbe, un escalier droit en quart tournant), en gardant sa place et son calque.
+- **La palette** (`CuriosityPalette` pour la montrer ou la cacher) : un panneau avec un bouton par outil, ouvert une fois après l'installation. Clic : l'outil, sur la sélection. Clic droit : le catalogue sur la bonne catégorie, et des macros (l'outil avec ses réglages), auxquelles on ajoute les siennes. Voir [docs/palette.md](docs/palette.md). Pas encore vue dans Rhino.
 - **`CuriosityRegenerer`** : vérifie tout le document et refait les objets dont la courbe a changé (escalier, garde-corps).
 - **`CuriosityMiseAJour`** : vérifie tout de suite s'il existe une version plus récente des pièces d'Archicad (le plugin le fait seul, une fois par heure au plus).
 
@@ -248,7 +249,8 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 - `gdl/` : l'interpréteur GDL en Python pur (lexer, expressions, transformations, primitives 3D, bibliothèque, classement des objets). Il produit une scène neutre et n'importe rien de Rhino.
 - `rhino/` : la couche Rhino (catalogue, fenêtres d'options à onglets, blocs, outils de dessin, mobilier, synchronisation des pièces `gdl_sync.py`). Compatible Python 3 (Rhino 8 et 9) et IronPython 2.7 (Rhino 7). Le calcul de chaque outil est dans un module sans Rhino (`*_plan.py`, `gdl_emprise.py`, `mur_rideau_surface.py`), sa pose dans le module `gdl_*.py` correspondant.
 - `rhino/vignettes/` : une vignette par entrée du catalogue.
-- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`), et le manifeste du paquet.
+- `rhino/palette/` : les boutons, les icônes et les macros de la palette.
+- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`, et celles de la palette), la palette elle-même (`Palette.cs`), et le manifeste du paquet.
 - `docs/` : une note par outil et par interface commune.
 - `rhino/gdl_maillage.py` : les modèles figés (fiche, téléchargement, pose, remplacement).
 - `sources/Poly Haven/selection.json` : les modèles Poly Haven retenus, avec leur nom français et leur catégorie. `tools/polyhaven.py` les télécharge et produit les fiches, `tools/rhino_maillages.py` (dans Rhino 8 ou 9) les convertit au format Rhino 7.

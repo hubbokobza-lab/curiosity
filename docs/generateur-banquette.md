@@ -231,7 +231,8 @@ des blocs imbriqués). `rhino/gdl_bloc_source.py` (nouveau, commun) compare et r
 
 Une banquette posée avant ce suivi n'a pas d'empreinte : elle est refaite une fois « par précaution ».
 Pour brancher un autre générateur : une ligne dans `GENERATEURS`, `ROLES_BLOCS`,
-`refaire_blocs(doc, obj)` et l'écriture de l'empreinte dans son `texte_utilisateur`.
+`refaire_blocs(doc, obj)` et l'écriture de l'empreinte dans son `texte_utilisateur`. Le garde-corps, la
+moulure et le mur-rideau passent par `blocs_sources` (voir l'en-tête de `gdl_bloc_source.py`).
 
 Vérifié hors Rhino : `python3 tools/test_bloc_source.py` (empreinte, « rien n'a changé », bloc
 retouché sans changer de boîte, bloc disparu). **Pas vu dans Rhino** : la lecture d'un vrai bloc,

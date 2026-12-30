@@ -34,7 +34,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp18"
+VERSION = "mobp22"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -57,6 +57,13 @@ def _finesse(reglages):
 # ----------------------------------------------------------------------------
 # Outils
 # ----------------------------------------------------------------------------
+def _au_milieu(p, anneau):
+    """Ce pôle est-il dans le plan de ses quatre points ? (sinon il bombe la face : on le garde)"""
+    a, b, c, d = anneau
+    n = rg.Vector3d.CrossProduct(c - a, d - b)
+    return n.Unitize() and max(abs((q - a) * n) for q in (b, p)) < 1e-5
+
+
 def grille_fermee(anneaux, bas=None, haut=None):
     """Maillage fermé d'une pile d'anneaux de même nombre de points ; bas et haut : points des
     deux pôles. Sans pôles, le dernier anneau se raccorde au premier (corps creux)."""
@@ -71,7 +78,10 @@ def grille_fermee(anneaux, bas=None, haut=None):
         for j in range(n):
             j2 = (j + 1) % n
             m.Faces.AddFace(i * n + j, i * n + j2, i2 * n + j2, i2 * n + j)
-    if bas is not None:
+    if bas is not None and n == 4 and _au_milieu(bas, anneaux[0]) and _au_milieu(haut, anneaux[-1]):
+        m.Faces.AddFace(3, 2, 1, 0)          # quatre coins : une seule face, sans point au milieu
+        m.Faces.AddFace(4 * k - 4, 4 * k - 3, 4 * k - 2, 4 * k - 1)
+    elif bas is not None:
         b, h = m.Vertices.Add(bas), m.Vertices.Add(haut)
         for j in range(n):
             j2 = (j + 1) % n
@@ -2974,6 +2984,21 @@ PIECES = {
 AVEC_BRAS = {"chaise_empilable": 0.545, "chaise_tapissee": 0.585, "chaise_bureau": 0.70, "chaise_terrasse": 0.63}      # largeur avec accoudoirs
 
 
+# Pièces relevées sur plans cotés : leurs fiches portent leurs réglages (gdl_mobilier_outils.fiche). Importées ici, quand
+# les outils ci-dessus existent déjà : elles s'en servent.
+import gdl_mobilier_outils as outils
+import gdl_mobilier_tables
+import gdl_mobilier_assises
+import gdl_mobilier_canapes
+import gdl_mobilier_luminaires
+import gdl_mobilier_rangements
+import gdl_mobilier_fauteuils
+MODULES = (gdl_mobilier_tables, gdl_mobilier_assises, gdl_mobilier_canapes, gdl_mobilier_luminaires, gdl_mobilier_rangements,
+           gdl_mobilier_fauteuils)
+for _m in MODULES:
+    PIECES.update(_m.PIECES)
+
+
 def encombrement(dims, reglages):
     """Boîte réelle (le canapé prend la largeur de ses places)."""
     places = (reglages or {}).get("places")
@@ -2990,7 +3015,7 @@ def _disposable(cle, detail="intermediaire"):
     reg["detail"] = detail
     return {"nom": p["nom"], "objet": lambda d, r: plaquer_tout(p["objet"](d, r)), "tailles": [p["taille"]], "reglages": reg,
             "libelle": "%s (%s)" % (p["nom"], p["famille"].lower()), "famille": p["famille"],
-            "encombrement": encombrement}
+            "encombrement": encombrement if p.get("params") is None else (lambda d, r: outils.dimensions(p, r) if p["dims"] else (d["A"], d["B"], d["ZZYZX"]))}
 
 
 DISPOSABLES = [_disposable(c) for c in (
@@ -3000,6 +3025,7 @@ DISPOSABLES = [_disposable(c) for c in (
     "chaise_paillee", "chaise_bureau", "bergere", "tabouret_bas", "pouf",
     "meridienne", "canape_capitonne", "chevet", "bureau", "console", "commode",
     "banc_lit", "applique", "chaise_terrasse", "bain_soleil", "parasol")]
+DISPOSABLES += [_disposable(c) for m in MODULES for c in sorted(m.PIECES)]
 
 
 def construire(cle, values=None):
@@ -3007,6 +3033,9 @@ def construire(cle, values=None):
     p = PIECES[cle]
     v = dict(p["reglages"])
     v.update(values or {})
+    if p.get("params") is not None:
+        A, B, Z = outils.dimensions(p, v)
+        return plaquer_tout(p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v))
     A0, B0, Z0 = p["taille"]
     A, B, Z = float(v.get("A") or A0), B0, float(v.get("ZZYZX") or Z0)
     if cle == "fauteuil_boudins":
@@ -3054,7 +3083,9 @@ def spec(cle):
         return None
     from gdl_core import P
     p = PIECES[cle]
-    if cle == "chaise_tube":
+    if p.get("params") is not None:
+        gen = [P(q[0], q[1], q[2], q[3], q[4], q[5], options=q[6]) for q in p["params"]]
+    elif cle == "chaise_tube":
         gen = [P("hauteur_assise", "Hauteur d'assise", "length", 0.488, 0.42, 0.80)]
     elif cle == "fauteuil_boudins":
         gen = [P("boudins", "Boudins", "choice", "4", options=[(str(i), "%d boudins" % i) for i in (3, 4, 5, 8, 12)])]
@@ -3142,7 +3173,7 @@ def spec(cle):
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
         "build": lambda values: construire(cle, values), "habiller": habiller,
         "apercu": lambda values: gdl_mobilier.apercu(lambda v: construire(cle, v), values),
-        "meta": {"source": "Modelé d'après photo", "licence": "Curiosity"},
+        "meta": {"source": "Modelé d'après photo" if p.get("params") is None else "Modelé d'après plan coté", "licence": "Curiosity"},
     }
 
 

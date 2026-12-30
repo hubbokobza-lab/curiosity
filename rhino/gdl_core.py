@@ -1039,7 +1039,11 @@ def _guide_layer_index(doc):
 
 
 def ensure_definition(doc, spec, values):
-    name = _def_name(spec["id"], values, spec.get("version", ""))
+    version = spec.get("version", "")
+    if spec.get("blocs_sources"):    # blocs du dessin employés : retouchés, ils changent le nom, donc la définition
+        import gdl_bloc_source
+        version += gdl_bloc_source.cle_empreintes(doc, spec["blocs_sources"](values))
+    name = _def_name(spec["id"], values, version)
     existing = doc.InstanceDefinitions.Find(name)
     if existing is not None:
         return existing.Index, name
@@ -1114,6 +1118,10 @@ def _tag(attr, spec, values):
     if isinstance(mod, dict) and mod.get("actif"):  # onglet Modulation, lisible dans les propriétés
         import gdl_modulation
         attr.SetUserString("Modulation", gdl_modulation.resume(values["modulation"]))
+    if spec.get("blocs_sources"):      # empreinte de chaque bloc du dessin employé (gdl_bloc_source)
+        import gdl_bloc_source as BS
+        r = BS.releve_sources(sc.doc, spec["blocs_sources"](values))
+        attr.SetUserString(BS.CLE, BS.texte(r) if r else None)
     if spec.get("texte_utilisateur"):  # ex. loi de variation d'un générateur, en JSON
         for cle, val in spec["texte_utilisateur"](values).items():
             attr.SetUserString(cle, val)

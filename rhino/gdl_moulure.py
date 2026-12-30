@@ -442,6 +442,24 @@ def build(values):
     return m.geometrie
 
 
+NOM_OBJET = u"Moulure"      # phrases de gdl_bloc_source
+LIBELLES_ROLES = {"element": u"élément répété", "motif_angle": u"motif d'angle", "motif_bout": u"motif de bout"}
+
+
+def blocs_sources(values):
+    """{rôle: "bloc:Nom"} des blocs du dessin que la moulure emploie vraiment (gdl_bloc_source)."""
+    return dict((r, values.get(r)) for r in ROLES if (values.get(r) or "")[:5].lower() == "bloc:"
+                and (r != "element" or values.get("forme") == ELEMENT))
+
+
+def refaire_blocs(doc, obj):
+    """Moulure refaite depuis ses blocs actuels, à sa place, réglages gardés. Rend (identifiant, "") ou (None, raison)."""
+    import json
+    import gdl_core as core
+    import gdl_bloc_source
+    return gdl_bloc_source.reposer(doc, obj, spec(), json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+
+
 def spec(forme=None):
     import gdl_lib
     import gdl_repartition as R
@@ -458,6 +476,7 @@ def spec(forme=None):
     return {
         "id": ID, "name": "Moulure", "dialog_title": "Options de la moulure", "general": [], "tabs": _tabs(forme),
         "constrain": constrain, "build": build, "creer": creer, "roles": ROLES,
+        "blocs_sources": blocs_sources,
         "version": gdl_lib.version_moteur() + "+moulure" + VERSION + "+" + CO.VERSION,
         "apres_options": lambda values, doc: R.resoudre_selections(doc, values, ("motif_angle", "motif_bout")),
         "modulation": CO.cibles,

@@ -7,6 +7,7 @@ appliquées ici.
 from __future__ import division, print_function, absolute_import
 import math, colorsys, unicodedata, zlib
 import Rhino.Geometry as rg
+import gdl_quads
 
 TOL = 1e-4
 
@@ -390,7 +391,7 @@ def shape_to_geometry(s):
         m.Faces.CullDegenerateFaces()   # facettes nulles : maillage déclaré invalide (fa_barcelonaCushion…)
         m.Normals.ComputeNormals()
         m.Compact()
-        out.append(m)
+        out.append(gdl_quads.reunir(m))
     elif k == "text":
         out.extend(_texte(p))
     elif k == "line":

@@ -26,6 +26,7 @@ import gdl_core as core
 from gdl_core import P
 import gdl_modulation as M
 import gdl_moulure as MO      # le pinceau de motif commun : blocs répétés, déformés le long de la courbe
+import gdl_quads
 import gdl_repartition as R
 import gdl_bloc_source as BS
 import banquette_plan as B
@@ -38,7 +39,7 @@ FAMILLE = "Banquette sur une courbe"
 LIEN = "Curiosity Courbe"      # texte utilisateur : identifiant de la courbe qui pilote l'objet
 ROLE = "banquette"             # rôle des réglages dans la modulation
 # Version de la géométrie : à monter à chaque correction.
-VERSION = "3"
+VERSION = "4"
 
 FIXES = ("hauteur_socle", "retrait_socle", "hauteur_assise", "epaisseur_coussin")
 M.LIBELLES.update({"hauteur_dossier": "hauteur du dossier", "profondeur_assise": "profondeur d'assise",
@@ -509,7 +510,7 @@ def _maillage(V, F, ferme=True):
             pass
     m.Unweld(math.radians(32.0), True)   # arêtes vives : coutures, angles, bouts
     m.Normals.ComputeNormals()
-    return m
+    return gdl_quads.reunir(m)
 
 
 def _pieds(pieds):

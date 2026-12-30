@@ -59,7 +59,8 @@ _reload(gdl_matieres)
 import gdl_mobilier
 _reload(gdl_mobilier)
 import gdl_mobilier_pieces
-_reload(gdl_mobilier_pieces)
+for _m in (gdl_mobilier_pieces.outils,) + gdl_mobilier_pieces.MODULES + (gdl_mobilier_pieces,):
+    _reload(_m)
 import gdl_dispositions
 _reload(gdl_dispositions)
 import gdl_emprise
@@ -108,6 +109,8 @@ import gdl_menuiserie
 _reload(gdl_menuiserie)
 import gdl_type
 _reload(gdl_type)
+import gdl_palette
+_reload(gdl_palette)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -224,17 +227,20 @@ def changer_maillage(oid):
 
 
 def main():
+    dem = gdl_palette.demande()        # bouton de la palette : outil à poser, ou catégorie à montrer ; {} sinon
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
     gdl_menuiserie.reprendre(sc.doc)   # murs percés par des fenêtres : trous remis en face, puis suivis
     sel = rs.SelectedObjects() or []
     gdl = []
     mur = [o for o in sel if rs.GetUserText(o, gdl_mur_rideau.MR_ID)]
-    if mur:
+    if mur and not dem:
         gdl_mur_rideau.commande(choisir_type=changeur(mur[0]))   # pièce d'un mur-rideau : le modifier
         return
+    courbe = next((rs.IsCurveClosed(o) and "fermee" or "ouverte" for o in sel if rs.IsCurve(o)), None)
     surfaces = [o for o in sel if rs.IsSurface(o) or rs.IsPolysurface(o)]
     if sel:
-        gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)]
+        gdl = [o for o in sel if rs.IsBlockInstance(o) and rs.GetUserText(o, gdl_core.USER_ID)
+               and gdl_palette.concerne(dem, rs.GetUserText(o, gdl_core.USER_ID))]
         pieces = [o for o in gdl if rs.GetUserText(o, gdl_core.USER_ID) == gdl_cuisine.PIECE_ID]
         if pieces:  # module, coin ou plan de travail d'une cuisine : remplacement sur place
             if len(pieces) > 1:
@@ -312,9 +318,12 @@ def main():
             forme = ""
         gdl_core.edit_object(spec_main(nom, forme), oid, changeur(oid))
         return
-    choix = gdl_picker.pick(_entrees(), gdl_lib.vignette)
+    choix = gdl_palette.choix_direct(dem, courbe, entrees=_entrees)
     if not choix:
-        return
+        choix = gdl_picker.pick(gdl_palette.reduites(dem, _entrees()), gdl_lib.vignette, categorie=dem.get("catalogue"))
+        if not choix:
+            return
+        gdl_palette.retenir(choix)
     if choix.endswith("|courbe"):
         # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
         if not rs.Command("_CuriosityEscalier", False):

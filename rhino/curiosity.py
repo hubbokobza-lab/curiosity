@@ -1064,7 +1064,7 @@ def _cuisine_de_id(cuisine_id):
 
 def mettre_a_jour(objet=None):
     """Refait, avec leurs réglages, les objets faits de blocs du dessin dont un bloc a été retouché depuis
-    leur pose (banquette). objet : un objet posé, ou rien pour tout le document. Rend un dictionnaire :
+    leur pose (banquette, garde-corps, moulure, mur-rideau). objet : un objet posé, ou rien pour tout le document. Rend un dictionnaire :
     "refaits" (identifiants), "a_jour", "disparus", "refus" (nombres), "phrase" (ce qui a été fait, en clair).
     Rien n'est touché si un bloc source n'existe plus dans le fichier."""
     return _mod("gdl_bloc_source").mettre_a_jour(_doc(), None if objet is None else [_objet(objet).Id], bavard=False)

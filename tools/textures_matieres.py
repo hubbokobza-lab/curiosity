@@ -134,6 +134,26 @@ def travertin(nom, graine, clair, fonce, n=1024):
     ecrire(nom, 0.30 + 0.16 * lits + 0.03 * bruit(n, graine + 5, 0.8, 0.8) + 0.55 * trous, clair, fonce)
 
 
+def marbre(nom, graine, clair, fonce, force, n=1024):
+    """Fond laiteux et veines fines : lignes de niveau d'un bruit étiré, plus ou moins marquées selon l'endroit."""
+    a, b = bruit(n, graine, 70, 120), bruit(n, graine + 1, 120, 60)
+    grain = 0.10 * bruit(n, graine + 2, 9, 14)
+    veines = np.exp(-np.abs(a + grain) / 0.035) * np.clip(0.55 + 0.5 * b, 0, 1)
+    fines = np.exp(-np.abs(b - 0.4 + 1.5 * grain) / 0.02) * np.clip(0.3 + 0.4 * a, 0, 1)
+    ecrire(nom, 0.16 + 0.07 * bruit(n, graine + 3, 90, 90) + force * (0.75 * veines + 0.5 * fines), clair, fonce)
+
+
+def tressage(nom, graine, clair, fonce, n=512, mailles=16):
+    """Fil rond tressé serré, un dessus un dessous."""
+    y, x = np.mgrid[0:n, 0:n]
+    p = n // mailles
+    i, j = x // p, y // (p // 2)
+    u, w = (x % p + 0.5) / p, (y % (p // 2) + 0.5) / (p // 2)
+    haut = (i + j) % 2 == 0
+    v = 0.75 - 0.62 * np.sin(np.pi * w) ** 0.7 * np.where(haut, np.sin(np.pi * u) ** 0.4, 0.45)
+    ecrire(nom, v + 0.05 * bruit(n, graine, 6, 1), clair, fonce)
+
+
 def brosse(nom, graine, clair, fonce, n=512):
     ecrire(nom, 0.5 + 0.20 * bruit(n, graine, 0.6, 90) + 0.10 * bruit(n, graine + 1, 3, 160), clair, fonce)
 
@@ -155,6 +175,11 @@ if __name__ == "__main__":
     toile("laine_anthracite.jpg", 251, (94, 95, 98), (50, 50, 53), 0.12, 512)
     velours("velours_taupe.jpg", 261, (186, 172, 153), (92, 80, 66))
     cannage("cannage.jpg", 161, (222, 190, 134), (70, 50, 30))
+    marbre("marbre_blanc.jpg", 411, (243, 241, 237), (128, 126, 126), 0.55)
+    marbre("marbre_noir.jpg", 431, (38, 37, 40), (214, 208, 198), 0.60)
+    tressage("tressage_resine.jpg", 451, (156, 142, 124), (58, 50, 42))
+    brosse("rotin.jpg", 461, (212, 168, 114), (150, 106, 62))
+    bouclette("peau_mouton.jpg", 471, (246, 238, 222), (206, 190, 162))
     travertin("travertin.jpg", 171, (234, 222, 202), (158, 134, 104))
     brosse("inox_brosse.jpg", 181, (196, 197, 195), (160, 161, 159))
     brosse("laiton_brosse.jpg", 191, (200, 158, 94), (166, 127, 68))

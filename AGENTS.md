@@ -46,12 +46,16 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_scene.py` : convertit la scène neutre en géométrie Rhino.
 - `gdl_lib.py`, `gdl_maillage.py`, `gdl_sync.py` : bibliothèque, modèles figés, téléchargement des objets.
 - `gdl_picker.py` et `gdl_catalogue.py` : la fenêtre du sélecteur, et son contenu (catégories, noms, phrases, façon de poser), sans Rhino. **Une entrée = une vignette** dans `rhino/vignettes/`, produite par `tools/rhino_vignettes.py` ; jamais de niveau à un seul enfant ni de variante cachée.
+- `gdl_palette.py`, `palette_macro.py`, `palette/` : la palette (un bouton par outil, clic droit, macros). Le panneau est en C# (`plugin/Palette.cs`) ; boutons, icônes et macros sont des fichiers de `rhino/palette/`, contrôlés par `tools/test_palette.py`. Un bouton dépose une demande que `gdl.py` lit en tête de `main()`. Voir `docs/palette.md`.
+- Le plugin est chargé avec Rhino : dans `OnLoad` et à la fabrication du panneau, ni Python, ni réseau, ni `ScriptPath` (il lit le serveur avec `CuriosityDev`). `_-CuriosityPalette _Mesures` donne les durées.
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
+- `gdl_quads.py` : `reunir(m)`, à appeler à la fin de tout maillage écrit par le code : les triangles voisins deviennent des quadrilatères, sans déplacer un sommet ni franchir une arête vive. Le mobilier y passe par `plaquer_tout`. Le maillage de rendu d'un solide, lui, est fait par Rhino.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_habillage.py` (ce que la fenêtre d'options montre, sans Rhino) et `gdl_options.py` (ses contrôles dessinés) : onglets à icônes, types en images, schéma coté, contrôle sous l'aperçu. `gdl_plan.py` (plan coté des dispositions et de la végétation) et `outils_habillage.py` (coupes et élévations des autres outils) font les dessins, sans Rhino. `gdl_blocs_fenetre.py` met « Mettre à jour depuis le bloc » dans la fenêtre de tout générateur inscrit dans `gdl_bloc_source.GENERATEURS`. Voir `docs/fenetre-options.md`.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
+- `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé, mise à jour par `CuriosityRegenerer` ou par script. Un générateur s'y branche par `blocs_sources` et `refaire_blocs` (mode d'emploi en tête du module) ; essai : `tools/test_blocs_generateurs.py`.
 - `gdl_lien.py` : le lien « l'objet suit sa courbe », tenu par Curiosity et non par l'Historique de Rhino ; l'escalier (ligne de foulée, rectangle de trémie) et le garde-corps s'en servent. Voir `docs/socle-courbe.md`.
 
 **Pièces d'Archicad.** `gdl_sync.py` prend d'abord la bibliothèque complète si le poste l'a déjà, sinon l'archive réduite `pieces-` (2,5 Mo), téléchargée à la première utilisation. `tools/pieces.py` en fait l'inventaire par générateur : le relancer quand un générateur emploie un objet de plus. Rien, à l'ouverture du sélecteur, ne doit appeler `gdl_lib.library()` (elle peut télécharger) ; pour une vignette, `gdl_lib.dossier_piece()`. `CURIOSITY_ARCHICAD=1` remontre les objets d'Archicad.
@@ -72,7 +76,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
-| Mobilier (38 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` | point | 35 pièces sont la sélection de Boîte à Part : mention et adresse affichées par le sélecteur |
+| Mobilier (208 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` ; d'après plans cotés : `gdl_mobilier_tables.py`, `_assises`, `_canapes`, `_fauteuils`, `_luminaires`, `_rangements`, sur l'établi `gdl_mobilier_outils.py` | point | 205 pièces sont la sélection de Boîte à Part : mention et adresse affichées par le sélecteur. Pièce nouvelle : une fonction `f(e)` et une ligne `fiche(...)` dans `PIECES`, les tailles d'un même meuble étant un réglage « Format » |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
@@ -102,7 +106,7 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 - au besoin, dans la fiche, `"habillage"` : onglets, images, schéma coté et contrôle de sa fenêtre (`docs/fenetre-options.md`) ;
 - au besoin `modifier(oid)` pour rouvrir un objet posé, et `DISPOSABLES` pour que ses éléments soient proposés par la disposition dans une emprise (champs décrits dans `docs/disposition-interface.md`).
 
-Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle.
+Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle. Un outil nouveau a aussi son bouton dans la palette : une ligne dans `rhino/palette/boutons.txt`, une icône, une ligne dans `gdl_palette.OUTILS` et une commande dans `plugin/Palette.cs` ; `tools/test_palette.py` dit ce qui manque.
 
 **Rangement.** Une entrée va dans la catégorie de l'objet qu'on cherche, pas dans celle de l'outil qui la fabrique. Une disposition est rangée avec ce qu'elle pose (`gdl_catalogue.DISPOSITIONS`), après les objets seuls, sous le titre « Dispositions, pour remplir un contour » ; jamais dans une catégorie à elle.
 
@@ -138,12 +142,17 @@ python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événem
 python3 -B tools/test_fenetres.py                # toutes les fenêtres d'options, ouvertes et manipulées sans Rhino (--page dossier : à regarder)
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
+python3 -B tools/test_mobilier.py                # chaque pièce relevée sur plan coté : emprise, hauteur, maillages fermés, 8 000 faces au plus (1 min)
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
+python3 -B tools/test_quads.py                   # part de triangles des 121 entrées posées hors de Rhino (40 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
+python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_regles, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
-Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
+`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon sans ouvrir Rhino (géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages).
+
+Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose tous les meubles (208) par les vraies fenêtres (`curiosity_pose_combien` pour en limiter le nombre), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
 **Vitesse** : `tools/rhino_mesure_garde_corps_poids.py` pour le garde-corps (faces de rendu, fenêtre, aperçu) ; `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent. `CuriosityDev` remédie à cela de deux façons : le plugin lance une copie locale du code, remise à jour quand le serveur change (`plugin/Miroir.cs`, au plus une vérification toutes les 30 s) ; et quand `hsf/` est sur un partage réseau, `gdl_lib.mode_dev()` lui préfère les pièces installées sur le poste (`CURIOSITY_MODE=dev` pour forcer `hsf/`).
 

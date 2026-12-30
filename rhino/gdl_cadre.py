@@ -30,12 +30,13 @@ from System.Drawing import Color
 import gdl_core as core
 import gdl_cadre_images as IMG
 import outils_habillage
+import gdl_quads
 
 ID = "CADRE"
 PREFIX = ID + ":"
 CATEGORIE = "Cadres et tableaux"
 PROVENANCE = "Curiosity"
-VERSION = "1"
+VERSION = "2"
 COURBE = "Curiosity Courbe"        # texte utilisateur : identifiant du rectangle qui porte le cadre
 TOL = 1e-6
 
@@ -481,7 +482,7 @@ def _disque(rect, t, uv=None, n=SEGMENTS):
     for i in range(n):
         m.Faces.AddFace(0, 1 + i, 1 + (i + 1) % n)
     m.Normals.ComputeNormals()
-    return m
+    return gdl_quads.reunir(m)
 
 
 def _toile(rect, p, uv):

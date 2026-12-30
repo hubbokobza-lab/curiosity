@@ -368,3 +368,15 @@ ses points, donc dans le nom de son bloc : chaque nouvelle hauteur la refaisait,
 Comptes par `tools/test_garde_corps_hauteur.py` (le vrai générateur, doublure de Rhino) et `tools/test_garde_corps.py <hsf>`.
 **Reste lent, à surveiller** : la main courante profilée de la fonte garde 49 pans par tronçon. Elle n'est plus refaite quand la
 hauteur change, mais elle l'est à l'ouverture. `tools/rhino_mesure_garde_corps_poids.py` mesure les quatre modèles en facettes.
+
+## Mise à jour depuis les blocs (30/12/2026)
+
+Le garde-corps retient l'empreinte de ses blocs (`gdl_bloc_source`). `CuriosityRegenerer` le refait quand l'un d'eux a changé :
+- à sa place, sous le même identifiant, avec ses réglages et son lien avec la courbe ;
+- un bloc posé tel quel est remis à la taille de sa place, une copie cintrée est refaite, l'ancienne est retirée ;
+- l'empreinte entre dans le nom de la définition : sans cela, à réglages égaux, l'ancienne serait reprise.
+
+Un bloc fait à partir d'objets désignés est suivi comme les autres. C'est le bloc qu'il faut modifier : retoucher les objets
+d'origine, restés à côté, ne change rien. Un élément teinté par une modulation (outil masqué) garde l'ancienne copie teintée.
+
+Vérifié hors Rhino (`tools/test_blocs_generateurs.py`), sans géométrie réelle. Pas vu dans Rhino.

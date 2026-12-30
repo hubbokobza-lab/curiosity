@@ -56,11 +56,11 @@ Une cote dont le champ est replié ou dans un autre onglet n'est pas dessinée ;
 
 ## « Mettre à jour depuis le bloc »
 
-Le bouton est dans l'onglet des réglages qui désignent un bloc (`ROLES_BLOCS`), pour un objet déjà posé qui emploie un bloc du dessin. Il est gris quand rien n'a changé ou quand le bloc a disparu ; la phrase dessous dit pourquoi, puis ce qui a été fait. Il refait tout de suite l'objet posé, avec ses réglages enregistrés : « Annuler » ne le défait pas, et les réglages en cours dans la fenêtre restent en attente de « OK ».
+Le bouton est dans l'onglet des réglages qui désignent un bloc (ses rôles, ou `<rôle>_src`), pour un objet déjà posé qui emploie un bloc du dessin. Il est gris quand rien n'a changé ou quand le bloc a disparu ; la phrase dessous dit pourquoi, puis ce qui a été fait. Il refait tout de suite l'objet posé, avec ses réglages enregistrés : « Annuler » ne le défait pas, et les réglages en cours dans la fenêtre restent en attente de « OK ».
 
-- **Un générateur ouvert par `gdl_core.edit_object`** (garde-corps, moulure) n'a rien à écrire : une ligne dans `gdl_bloc_source.GENERATEURS`, `ROLES_BLOCS` et `refaire_blocs` dans son module, et le bouton paraît.
-- **S'il a son propre `modifier`** (banquette) : `blocs = gdl_blocs_fenetre.pour(doc, oid)`, le passer à `options_ou_type` ou à `ask_options`, puis relire l'objet par `blocs.oid` si `blocs.refait` : son identifiant peut avoir changé.
-- **Un objet en plusieurs pièces** (mur-rideau) passe à `ask_options(…, blocs=…)` un objet à lui, avec `roles`, `etat()`, `refaire()`, `oid` et `refait` : voir l'en-tête de `gdl_blocs_fenetre.py`.
+- **Un générateur ouvert par `gdl_core.edit_object`** (garde-corps, moulure) n'a rien à écrire pour la fenêtre : dès qu'il est branché sur `gdl_bloc_source`, le bouton paraît.
+- **S'il a sa propre commande** (banquette, mur-rideau) : `blocs = gdl_blocs_fenetre.pour(doc, oid)`, le passer à `options_ou_type` ou à `ask_options`, puis relire l'objet par `blocs.oid` si `blocs.refait` : son identifiant peut avoir changé.
+- **Un objet en plusieurs pièces** (mur-rideau) se désigne par n'importe laquelle ; il est refait en entier.
 
 ## Outil par outil
 

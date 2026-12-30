@@ -7,7 +7,8 @@ description: >
   Curiosity : outils de dessin paramétriques et mobilier pour Rhino. Garde-corps,
   mur-rideau et boiseries, escalier, fenêtre dans un mur, moulure, banquette, cuisine,
   pieds de meuble, cadres, végétation, dispositions de mobilier, import IFC,
-  et 38 pièces de mobilier modélisées, réglables après la pose. Commande Curiosity.
+  et 38 pièces de mobilier modélisées, réglables après la pose. Commande Curiosity, ou palette
+  ancrable, un bouton par outil (commande CuriosityPalette).
   Cuisine, garde-corps et mur-rideau assemblent quelques pièces de la bibliothèque
   d'Archicad (c) GRAPHISOFT, CC BY 4.0, interprétées depuis leur source GDL.
   Bouchaud Architectes, Hors-Piste. Contact : h.bokobza@bouchaudarchitectes.com

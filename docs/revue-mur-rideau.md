@@ -200,3 +200,13 @@ par maille s'écarterait de 139 mm : les mailles de 1,20 x 1,50 m y sont trop gr
 Rien de cette étape n'a été lancé dans Rhino : assemblage des nappes en volumes, faces de rendu réelles, bords détourés,
 composants déformés, fenêtre d'options, désignation d'une face. `tools/rhino_revue_surfaces.py` pose 12 murs et 4
 garde-corps, mesure et photographie.
+
+## Mise à jour depuis les blocs (30/12/2026)
+
+Le mur retient l'empreinte de ses blocs (`gdl_bloc_source`), pièces remplacées une à une comprises. `CuriosityRegenerer` refait le
+mur entier quand l'un d'eux a changé, une seule fois par mur :
+- le nouveau mur est posé avant de retirer l'ancien ; un refus ou Échap ne fait rien perdre ;
+- un mur déplacé à part de sa surface y revient, comme à la modification ; si la surface a disparu, il n'est pas refait ;
+- les pièces masquées ou verrouillées sont remplacées aussi (calque « Écart de planéité » masqué : ses anciens maillages restaient).
+
+Vérifié hors Rhino (`tools/test_blocs_generateurs.py`), sans géométrie réelle. Pas vu dans Rhino.

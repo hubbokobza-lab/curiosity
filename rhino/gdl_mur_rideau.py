@@ -1559,10 +1559,13 @@ def _calque(doc, cat):
     return idx
 
 
-def _marquer(attr, mur_id, opt, source):
+def _marquer(attr, mur_id, opt, source, blocs=None):
     attr.SetUserString(MR_ID, mur_id)
     attr.SetUserString(MR_PARAMS, json.dumps(opt, sort_keys=True, ensure_ascii=not IRONPYTHON))
     attr.SetUserString(MR_SOURCE, source)
+    if blocs:                      # empreinte des blocs du dessin employés (gdl_bloc_source)
+        import gdl_bloc_source as BS
+        attr.SetUserString(BS.CLE, blocs)
 
 
 def _morphable(g):
@@ -1695,6 +1698,9 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
         morph.PreserveStructure = False
         morph.QuickPreview = False
         morph.Tolerance = doc.ModelAbsoluteTolerance
+    import gdl_bloc_source as BS
+    blocs = BS.releve_sources(doc, blocs_sources(opt))
+    blocs = BS.texte(blocs) if blocs else None
     cache, ouverts = {}, 0
     prog = _Progression(len(liste), "Mur-rideau : pose (Échap pour arrêter)")
     interrompu = False
@@ -1718,7 +1724,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.WireDensity = -1            # sans quoi Rhino dessine une grille sur les vitrages cintrés
                 maillage_leger(doc, attr)
                 attr.SetUserString("Curiosity Nom", "Panneau cintré" if quoi == "panneau" else "Cadre cintré")
-                _marquer(attr, mur_id, opt, source)
+                _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 ids.append(doc.Objects.AddBrep(b, attr))
                 continue
@@ -1735,7 +1741,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 compte[cat] = compte.get(cat, 0) + 1
                 attr = rdo.ObjectAttributes()
                 attr.LayerIndex = _calque(doc, cat)
-                _marquer(attr, mur_id, opt, source)
+                _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
@@ -1761,7 +1767,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr = rdo.ObjectAttributes()
                 attr.LayerIndex = lay
                 core._tag(attr, spec, values)
-                _marquer(attr, mur_id, opt, source)
+                _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
@@ -1792,7 +1798,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
                 attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
                 attr.SetUserString("Curiosity Nom", _court(nom))
-                _marquer(attr, mur_id, opt, source)
+                _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
@@ -1809,7 +1815,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     if ouverts:
         print("Mur-rideau : %d pièce(s) cintrée(s) ne sont pas des volumes fermés." % ouverts)
     if analyses:
-        ids += _analyse(doc, analyses, opt, k, mur_id, source)
+        ids += _analyse(doc, analyses, opt, k, mur_id, source, blocs)
     ids = [i for i in ids if i is not None and str(i) != "00000000-0000-0000-0000-000000000000"]
     if ids:
         g = doc.Groups.Add("Mur-rideau " + mur_id[:8])
@@ -1833,7 +1839,7 @@ def _phrase_ecart(devs, admis, k, forme, sortie=0.0):
     return t + (" : coupés en triangles." if forme == FORME_TRIANGLES else ".")
 
 
-def _analyse(doc, analyses, opt, k, mur_id, source):
+def _analyse(doc, analyses, opt, k, mur_id, source, blocs=None):
     """Écart de planéité : un maillage coloré par panneau (calque « Écart de planéité », à masquer
     à volonté), posé juste devant le vitrage, avec l'écart en attribut. Rend les ids."""
     admis = max((opt.get("ecart") or 0.0) * k, doc.ModelAbsoluteTolerance)
@@ -1865,7 +1871,7 @@ def _analyse(doc, analyses, opt, k, mur_id, source):
         attr.LayerIndex = lay
         attr.ObjectColor = couleur_ecart(dev / admis)
         attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
-        _marquer(attr, mur_id, opt, source)
+        _marquer(attr, mur_id, opt, source, blocs)
         attr.SetUserString(MR_ROLE, "analyse|" + role.split("|", 1)[1])
         attr.SetUserString(MR_ECART, "%.1f" % (dev / k * 1000.0))
         ids.append(doc.Objects.AddMesh(m, attr))
@@ -1873,17 +1879,70 @@ def _analyse(doc, analyses, opt, k, mur_id, source):
 
 
 def pieces_du_mur(doc, mur_id):
-    return list(doc.Objects.FindByUserString(MR_ID, mur_id, True) or [])
+    """Pièces du mur, y compris masquées ou verrouillées (le calque « Écart de planéité » est fait pour être masqué)."""
+    es = rdo.ObjectEnumeratorSettings()
+    es.HiddenObjects = es.LockedObjects = True
+    return [o for o in doc.Objects.GetObjectList(es) if o.Attributes.GetUserString(MR_ID) == mur_id]
 
 
-def supprimer(doc, mur_id):
+NOM_OBJET, MASCULIN = u"Mur-rideau", True       # phrases de gdl_bloc_source
+LIBELLES_ROLES = {"panneau": u"panneaux", "montant": u"montants", "traverse": u"traverses", "bord": u"cadres de bord",
+                  "porte": u"portes", "fenetre": u"fenêtres"}
+
+
+def reglages_blocs(obj):
+    return json.loads(obj.Attributes.GetUserString(MR_PARAMS) or "{}")
+
+
+def blocs_sources(opt):
+    """{rôle: "bloc:Nom"} des blocs du dessin du mur, pièces remplacées une à une comprises (gdl_bloc_source)."""
+    opt = sources(dict(opt))
+    out = dict((r, opt.get(r)) for r in ROLES if R.nature(opt.get(r))[0] == "bloc")
+    seuls = sorted(set(s for s in (opt.get("surcharges") or {}).values() if R.nature(s)[0] == "bloc"))
+    for i, s in enumerate(seuls):
+        out[u"pièces remplacées" + (u" %d" % (i + 1) if i else u"")] = s
+    return out
+
+
+def refaire_blocs(doc, obj):
+    """Mur refait depuis ses blocs actuels, sur sa surface d'origine, réglages gardés. Le nouveau est posé avant de retirer
+    l'ancien : en cas de refus ou d'arrêt par Échap, rien n'est perdu. Rend (identifiant d'une pièce, "") ou (None, raison)."""
+    mur_id, source = obj.Attributes.GetUserString(MR_ID), obj.Attributes.GetUserString(MR_SOURCE) or ""
+    _o, face = face_source(doc, source)
+    if face is None:
+        return None, u"sa surface d'origine n'est plus dans le dessin"
+    comp = composants()
+    if not comp["Cadre"] or not comp["Panneau"]:
+        return None, u"composants de mur-rideau introuvables"
+    lu = reglages_blocs(obj)
+    sp = options_spec(comp, None, doc, lu.get("preset"))
+    opt = core.defaults_of(sp["tabs"], sp["general"])
+    opt.update(lu)
+    _migrer(opt, lu)
+    sources(opt)
+    for c in ("constat", "constat_allege", "schema_bloc"):
+        opt.pop(c, None)
+    anciennes = pieces_du_mur(doc, mur_id)
+    srf = orienter(face, opt.get("inverser"), opt.get("permuter"))
+    rs.EnableRedraw(False)
+    try:
+        _m, _compte, ids = construire(doc, srf, opt, source, mur_id, face, R.loi(lois(opt)))
+        if not ids:
+            return None, u"rien n'a été posé"
+        supprimer(doc, mur_id, anciennes)
+    finally:
+        rs.EnableRedraw(True)
+    return ids[0], ""
+
+
+def supprimer(doc, mur_id, lesquelles=None):
     """Retire les pièces du mur et les blocs de composants devenus inutiles. Un bloc du dessin employé comme panneau, montant
-    ou traverse reste dans le fichier, même si plus rien ne s'en sert (core.effacer_bloc)."""
+    ou traverse reste dans le fichier, même si plus rien ne s'en sert (core.effacer_bloc). lesquelles : ces pièces seulement."""
     defs = set()
-    for o in pieces_du_mur(doc, mur_id):
+    for o in pieces_du_mur(doc, mur_id) if lesquelles is None else lesquelles:
         if isinstance(o, rdo.InstanceObject):
             defs.add((o.InstanceDefinition.Index, o.Attributes.GetUserString(core.USER_ID)))
-        doc.Objects.Delete(o, True)
+        doc.Objects.Delete(o, True, True)      # masquées et verrouillées comprises
     for i, ident in defs:
         core.effacer_bloc(doc, doc.InstanceDefinitions[i], ident)
 
@@ -2070,13 +2129,13 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
         rs.MessageBox("Composants de mur-rideau introuvables dans la bibliothèque.")
         return
     k = core.unit_factor(doc)
-    mur_id, opt, obj, face, roles = None, None, None, None, []
+    mur_id, opt, obj, face, roles, piece = None, None, None, None, [], None
     for oid in rs.SelectedObjects() or []:
         mid = rs.GetUserText(oid, MR_ID)
         if not mid or (mur_id and mid != mur_id):
             continue
         if mur_id is None:
-            mur_id = mid
+            mur_id, piece = mid, oid
             opt = json.loads(rs.GetUserText(oid, MR_PARAMS) or "{}")
             obj, face = face_source(doc, rs.GetUserText(oid, MR_SOURCE) or "")
         r = rs.GetUserText(oid, MR_ROLE)
@@ -2120,8 +2179,12 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
     else:
         srf0 = orienter(face, base.get("inverser"), base.get("permuter"))
         spec = options_spec(comp, _apercu(srf0, k), doc, preset)
+        import gdl_blocs_fenetre
+        blocs = gdl_blocs_fenetre.pour(doc, piece)
         while True:
-            vals = core.ask_options(spec, base, doc, preset or "Mur-rideau" if choisir_type and mur_id else None)
+            vals = core.ask_options(spec, base, doc, preset or "Mur-rideau" if choisir_type and mur_id else None, blocs)
+            if blocs is not None and blocs.refait and choisir_type:
+                choisir_type.suivre(blocs.oid)      # la pièce sélectionnée a été remplacée ; le mur garde son identifiant
             if vals == core.SWAP:
                 r = choisir_type(spec, base)
                 if r and "fait" in r:
@@ -2131,6 +2194,7 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                     nouveau = options_spec(comp, _apercu(srf0, k), doc, preset)
                     base = dict(gdl_type.reprendre(sp0, base, nouveau, True), preset=preset)
                     sp0 = spec = nouveau
+                    blocs = None      # autre type : plus les blocs du mur posé
                 continue
             if vals is None:
                 return

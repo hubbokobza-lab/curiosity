@@ -352,6 +352,8 @@ import json
 import types
 import gdl_banquette as GQ
 import gdl_bloc_source as BS
+import gdl_garde_corps as GG
+import gdl_moulure as GM_
 import gdl_blocs_fenetre as BF
 
 DESSIN = {"bloc:Module": "1|a|b", "bloc:Coin": "1|c|d"}        # empreinte des blocs du fichier
@@ -363,9 +365,9 @@ class Attributs(dict):
 
 
 class Pose(object):
-    def __init__(self, ident, ident_outil, valeurs, roles):
+    def __init__(self, ident, ident_outil, valeurs, sources):
         self.Id = ident
-        self.Attributes = Attributs({core.USER_ID: ident_outil, core.USER_PARAMS: json.dumps(valeurs), BS.CLE: BS.texte(BS.releve(None, valeurs, roles))})
+        self.Attributes = Attributs({core.USER_ID: ident_outil, core.USER_PARAMS: json.dumps(valeurs), BS.CLE: BS.texte(BS.releve_sources(None, sources(valeurs)))})
 
 
 class Objets(dict):
@@ -376,16 +378,23 @@ class Objets(dict):
         return iter(list(self.values()))
 
 
-def outil_factice(roles, change_id):
-    """Générateur branché sur gdl_bloc_source : refait l'objet sous un autre identifiant, ou le même."""
+def sources_banquette(v):
+    return dict((r, v[r]) for r in GQ.roles_blocs_utiles(v))
+
+
+def outil_factice(vrai, sources, change_id):
+    """Le module branché sur gdl_bloc_source, sans sa géométrie : refait l'objet sous un autre identifiant, ou le même."""
     def refaire_blocs(doc, obj):
         v = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS))
-        n = Pose("neuf" if change_id else obj.Id, obj.Attributes.GetUserString(core.USER_ID), v, roles)
+        n = Pose("neuf" if change_id else obj.Id, obj.Attributes.GetUserString(core.USER_ID), v, sources)
         del doc.Objects[obj.Id]
         doc.Objects[n.Id] = n
         return n.Id, ""
     m = types.ModuleType("factice")
-    m.ROLES_BLOCS, m.refaire_blocs, m.NOM_OBJET = roles, refaire_blocs, "Objet"
+    for n in ("ROLES", "ROLES_BLOCS", "NOM_OBJET", "MASCULIN", "LIBELLES_ROLES", "blocs_sources", "roles_blocs_utiles"):
+        if hasattr(vrai, n):
+            setattr(m, n, getattr(vrai, n))
+    m.refaire_blocs = refaire_blocs
     return m
 
 
@@ -393,18 +402,16 @@ BS.empreinte = lambda doc, source: DESSIN.get(source, "")
 import Rhino.DocObjects as _rdo
 _rdo.InstanceObject = Pose
 n_blocs = 0
-for nom, s, v, roles, onglet in (
-        ("banquette", E["BANQUETTE:Brasserie capitonnée"], {"motif": "bloc", "bloc_courant": "bloc:Module", "angle": "bloc", "bloc_angle": "bloc:Coin"}, None, "Blocs du dessin"),
-        ("garde-corps", GC, {"poteau_src": "bloc:Module"}, ["poteau_src", "barreau_src", "panneau_src", "main_courante_src", "lisse_src"], "Éléments"),
-        ("moulure", next(x for _o, c, x in fiches if c.startswith("MOULURE")), {"element": "bloc:Module"}, ["element"], None)):
+for nom, s, v, vrai, sources, onglet in (
+        ("banquette", E["BANQUETTE:Brasserie capitonnée"], {"motif": "bloc", "bloc_courant": "bloc:Module", "angle": "bloc", "bloc_angle": "bloc:Coin"}, GQ, sources_banquette, "Blocs du dessin"),
+        ("garde-corps", GC, {"poteau_src": "bloc:Module"}, GG, GG.blocs_sources, "Éléments"),
+        ("moulure", next(x for _o, c, x in fiches if c.startswith("MOULURE")), {"forme": GM_.ELEMENT, "element": "bloc:Module"}, GM_, GM_.blocs_sources, None)):
     DESSIN.update({"bloc:Module": "1|a|b", "bloc:Coin": "1|c|d"})
-    module = outil_factice(roles or GQ.ROLES_BLOCS, nom != "garde-corps")
-    if roles is None:
-        module.LIBELLES_ROLES, module.roles_blocs_utiles = GQ.LIBELLES_ROLES, GQ.roles_blocs_utiles
+    module = outil_factice(vrai, sources, nom != "garde-corps")
     BS._generateur = lambda obj, m=module: m
     vals = dict(core.defaults_of(s["tabs"], s["general"]), **v)
     doc = types.SimpleNamespace(Objects=Objets(), Views=types.SimpleNamespace(Redraw=lambda: None))
-    doc.Objects["pose"] = Pose("pose", s["id"], v, module.roles_blocs_utiles(v) if roles is None else roles)
+    doc.Objects["pose"] = Pose("pose", s["id"], v, sources)
 
     def fenetre(oid="pose"):
         sortie = io.StringIO()
@@ -431,7 +438,7 @@ for nom, s, v, roles, onglet in (
         etat_blocs = d
         regler(d, "hauteur_assise", 51.0)
     dans(d, d.bouton_blocs.Click, d.bouton_blocs, None)
-    controle("refaite" in d.dit_blocs.Text and not d.bouton_blocs.Enabled and d.blocs.refait, "%s : après le clic : %s" % (nom, d.dit_blocs.Text))
+    controle("refait" in d.dit_blocs.Text and not d.bouton_blocs.Enabled and d.blocs.refait, "%s : après le clic : %s" % (nom, d.dit_blocs.Text))
     controle(d.blocs.oid == ("pose" if nom == "garde-corps" else "neuf") and d.blocs.oid in doc.Objects, "%s : identifiant après la mise à jour" % nom)
     controle(nom != "banquette" or abs(d._collect()["hauteur_assise"] - 0.51) < 1e-6, "%s : réglage en cours perdu" % nom)
     # bloc supprimé du fichier : bouton gris, phrase, rien n'est touché
@@ -444,7 +451,7 @@ for nom, s, v, roles, onglet in (
         controle(not d.ligne_blocs.Visible, "banquette : plus de bloc, bouton encore là")
     controle("Traceback" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:300]))
     # objet sans bloc : pas de ligne ; objet pas encore posé, ou générateur non branché : pas de bouton du tout
-    doc.Objects["sans"] = Pose("sans", s["id"], {}, [])
+    doc.Objects["sans"] = Pose("sans", s["id"], {}, lambda v: {})
     controle(not fenetre("sans").ligne_blocs.Visible, "%s : bouton sans bloc" % nom)
     controle(fenetre(None).ligne_blocs is None, "%s : bouton avant la pose" % nom)
     BS._generateur = lambda obj: None
@@ -453,7 +460,7 @@ for nom, s, v, roles, onglet in (
     BS._generateur = lambda obj, m=module: m
     DESSIN["bloc:Module"] = "1|a|f"
     doc.Objects.clear()
-    doc.Objects["pose"] = Pose("pose", s["id"], v, roles or GQ.ROLES_BLOCS)
+    doc.Objects["pose"] = Pose("pose", s["id"], v, sources)
     DESSIN["bloc:Module"] = "1|a|g"
     vus, suivis = [], []
     garde = core.ask_options, core.remplacer_instance, core.sc.doc

@@ -2,7 +2,9 @@
 u"""« Mettre à jour depuis le bloc », dans la fenêtre d'options : ce que dit la ligne et ce que fait le bouton. Sans Rhino ni Eto ;
 la mécanique est dans gdl_bloc_source. Un générateur inscrit dans gdl_bloc_source.GENERATEURS a le bouton sans rien écrire.
 
-La fenêtre (gdl_core.OptionsDialog, argument blocs) ne demande que ceci, qu'un objet fait de plusieurs pièces peut fournir lui-même :
+Un objet fait de plusieurs pièces (mur-rideau) est désigné par n'importe laquelle.
+
+La fenêtre (gdl_core.OptionsDialog, argument blocs) ne demande que ceci :
     roles       réglages qui désignent un bloc : le bouton va dans leur onglet
     etat()      (utilise un bloc du dessin, mise à jour utile, phrase)
     refaire()   refait l'objet posé et rend la phrase à afficher
@@ -16,7 +18,9 @@ IMMEDIAT = u" La mise à jour se fait tout de suite, « Annuler » ne la défait
 class Blocs(object):
     def __init__(self, doc, oid, source, module):
         self.doc, self.oid, self.source, self.module = doc, oid, source, module
-        self.roles = list(module.ROLES_BLOCS)
+        self.roles = []
+        for r in getattr(module, "ROLES_BLOCS", None) or module.ROLES:
+            self.roles += [r, r + "_src"]        # un rôle est réglé par son champ, ou par « <rôle>_src » à côté du composant
         self.refait = False
 
     def etat(self):
@@ -27,7 +31,8 @@ class Blocs(object):
             return False, False, u""
         libelles = getattr(self.module, "LIBELLES_ROLES", None) or {}
         if S.a_refaire(etats) is None:
-            return True, False, S.phrase(getattr(self.module, "NOM_OBJET", u"Objet"), etats, actuel, libelles)
+            return True, False, S.phrase(getattr(self.module, "NOM_OBJET", u"Objet"), etats, actuel, libelles,
+                                         getattr(self.module, "MASCULIN", False))
         dit = lambda r: u"« %s » (%s)" % (S.nom_de(actuel[r].get("source")), libelles.get(r, r))
         changes = [dit(r) for r in sorted(etats) if etats[r] == S.MODIFIE]
         if changes:

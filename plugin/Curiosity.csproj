@@ -20,6 +20,12 @@
       <HintPath>$(RhinoCommonPath)</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Eto : panneau de la palette ; fourni par Rhino, jamais copié dans le paquet -->
+    <Reference Include="Eto">
+      <HintPath>$([System.IO.Path]::GetDirectoryName('$(RhinoCommonPath)'))/Eto.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <EmbeddedResource Include="palette.ico" LogicalName="Curiosity.palette.ico" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>

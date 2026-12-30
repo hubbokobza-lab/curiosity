@@ -17,12 +17,19 @@ Pour brancher un générateur : une entrée dans GENERATEURS (GDL_ID -> module),
     ROLES_BLOCS                        les rôles qui portent une source « bloc:Nom »
     refaire_blocs(doc, obj) -> (identifiant ou None, message)   refait l'objet avec ses réglages
 et dans son spec : "texte_utilisateur" qui écrit CLE = texte(releve(doc, values, ROLES_BLOCS)).
+Plus court, pour un objet dont la définition est partagée par réglages (garde-corps, moulure) :
+    blocs_sources(values) -> {rôle: "bloc:Nom"}   à la place de ROLES_BLOCS, et dans la fiche sous la clé
+"blocs_sources" : gdl_core écrit alors le relevé et met les empreintes dans le nom de la définition (sans
+quoi un bloc retouché, à réglages égaux, reprendrait l'ancienne). refaire_blocs appelle reposer().
+Objet fait de plusieurs pièces (mur-rideau) : une entrée dans MARQUES, et dans le module
+    reglages_blocs(obj) -> réglages ; il n'est compté et refait qu'une fois.
+MASCULIN = True dans le module accorde les phrases.
 
 Les fonctions somme, comparer et phrase n'ont pas besoin de Rhino (tools/test_bloc_source.py).
 Python 2.7 (Rhino 7) et 3 (Rhino 8/9).
 """
 from __future__ import division, print_function, absolute_import
-import json, hashlib, importlib
+import json, hashlib, importlib, sys
 
 CLE = "Curiosity blocs"
 PREFIXE = "bloc:"
@@ -31,6 +38,12 @@ INCHANGE, MODIFIE, DISPARU, INCONNU = u"inchangé", u"modifié", u"disparu", u"i
 # id de spec (GDL_ID) -> module du générateur (ROLES_BLOCS, refaire_blocs)
 GENERATEURS = {
     "BANQUETTE": "gdl_banquette",
+    "GARDE-CORPS": "gdl_garde_corps",
+    "MOULURE": "gdl_moulure",
+}
+# objet fait de plusieurs pièces : texte utilisateur qui porte son identifiant, commun à ses pièces -> module
+MARQUES = {
+    "Curiosity Mur-rideau": "gdl_mur_rideau",
 }
 
 
@@ -88,26 +101,29 @@ def nom_de(source):
     return s[len(PREFIXE):] if s[:len(PREFIXE)].lower() == PREFIXE else s
 
 
-def phrase(nom, etats, sources, libelles=None):
+def phrase(nom, etats, sources, libelles=None, masculin=False):
     """Ce qu'on dit d'un objet : nom (« Banquette »), ses états et ses sources par rôle."""
     lib = libelles or {}
+    e, elle = (u"", u"il") if masculin else (u"e", u"elle")
     dit = lambda role: u"« %s » (%s)" % (nom_de((sources.get(role) or {}).get("source")), lib.get(role, role))
     if not etats:
         return u"%s : aucun bloc du dessin, rien à mettre à jour." % nom
     partis = [dit(r) for r in sorted(etats) if etats[r] == DISPARU]
     if partis:
-        return (u"%s : le bloc %s n'existe plus dans le fichier ; elle est laissée telle quelle. Le redessiner "
-                u"sous le même nom, ou en choisir un autre dans ses options." % (nom, ", ".join(partis)))
+        return (u"%s : le bloc %s n'existe plus dans le fichier ; %s est laissé%s tel%s quel%s. Le redessiner "
+                u"sous le même nom, ou en choisir un autre dans ses options."
+                % (nom, ", ".join(partis), elle, e, u"" if masculin else u"le", u"" if masculin else u"le"))
     changes = [dit(r) for r in sorted(etats) if etats[r] == MODIFIE]
     if changes:
-        return u"%s : refaite depuis le bloc %s." % (nom, ", ".join(changes))
+        return u"%s : refait%s depuis le bloc %s." % (nom, e, ", ".join(changes))
     if INCONNU in etats.values():
-        return u"%s : posée avant le suivi des blocs, refaite par précaution." % nom
+        return u"%s : posé%s avant le suivi des blocs, refait%s par précaution." % (nom, e, e)
     return u"%s : rien n'a changé, ses blocs sont les mêmes qu'à la pose." % nom
 
 
 def texte(releve_):
-    return json.dumps(releve_ or {}, sort_keys=True)
+    # IronPython (Rhino 7) : json.dumps échoue sur un nom de bloc accentué avec ensure_ascii=True (voir gdl_core)
+    return json.dumps(releve_ or {}, sort_keys=True, ensure_ascii=sys.platform != "cli")
 
 
 def lu(texte_):
@@ -180,18 +196,63 @@ def empreinte(doc, source):
 
 def releve(doc, values, roles):
     """{rôle: {"source", "empreinte"}} pour les rôles qui désignent un bloc du dessin."""
+    return releve_sources(doc, dict((role, values.get(role)) for role in roles))
+
+
+def releve_sources(doc, sources):
+    """Le même relevé, depuis {rôle: source}. Une source qui n'est pas un bloc du dessin est ignorée."""
     out = {}
-    for role in roles:
-        src = values.get(role) or ""
+    for role, src in sources.items():
+        src = src or ""
         if src[:len(PREFIXE)].lower() == PREFIXE:
             out[role] = {"source": src, "empreinte": empreinte(doc, src)}
     return out
 
 
+def cle_empreintes(doc, sources):
+    """Ce que les blocs sources ajoutent au nom d'une définition ; "" sans bloc du dessin (nom inchangé)."""
+    r = releve_sources(doc, sources)
+    return "|" + ";".join("%s=%s" % (k, r[k]["empreinte"]) for k in sorted(r)) if r else ""
+
+
+def _marque(obj):
+    """(texte utilisateur, identifiant) d'une pièce d'objet composé, ou None."""
+    for cle in MARQUES:
+        v = obj.Attributes.GetUserString(cle)
+        if v:
+            return cle, v
+    return None
+
+
 def _generateur(obj):
     import gdl_core as core
     nom = GENERATEURS.get(obj.Attributes.GetUserString(core.USER_ID) or "")
+    if not nom:
+        m = _marque(obj)
+        nom = MARQUES[m[0]] if m else None
     return importlib.import_module(nom) if nom else None
+
+
+def reposer(doc, obj, spec, values):
+    """Objet refait avec les mêmes réglages, à la même place et si possible sous le même identifiant, dans une définition
+    neuve ; l'ancienne et ses copies cintrées sont retirées si plus rien ne s'en sert. Rend (id ou None, raison)."""
+    import Rhino.DocObjects as rdo
+    import gdl_core as core
+    import gdl_lien
+    ancien = obj.InstanceDefinition
+    copies = dict((o.InstanceDefinition.Id, o.InstanceDefinition) for o in ancien.GetObjects() or []
+                  if isinstance(o, rdo.InstanceObject) and u" cintré " in o.InstanceDefinition.Name)
+    idx, _nom = core.ensure_definition(doc, spec, values)
+    if idx < 0:
+        return None, u"rien à poser avec ses blocs actuels"
+    attr = obj.Attributes.Duplicate()
+    core._tag(attr, spec, values)
+    attr.SetUserString("GDL_POIGNEES", None)     # positions périmées
+    oid = gdl_lien._remplacer(doc, obj, idx, obj.InstanceXform, attr)
+    if ancien.Index != idx and core.effacer_bloc(doc, ancien, spec["id"]):
+        for d in copies.values():
+            core.effacer_bloc(doc, d)
+    return oid, ""
 
 
 def _roles_utiles(mod, values):
@@ -205,8 +266,10 @@ def etat(doc, obj):
     mod = _generateur(obj)
     if mod is None:
         return {}, {}
-    values = lu(obj.Attributes.GetUserString(core.USER_PARAMS))
-    actuel = releve(doc, values, _roles_utiles(mod, values))
+    lire = getattr(mod, "reglages_blocs", None)
+    values = lire(obj) if lire else lu(obj.Attributes.GetUserString(core.USER_PARAMS))
+    f = getattr(mod, "blocs_sources", None)
+    actuel = releve_sources(doc, f(values)) if f else releve(doc, values, _roles_utiles(mod, values))
     return comparer(lu(obj.Attributes.GetUserString(CLE)), actuel), actuel
 
 
@@ -215,21 +278,25 @@ def mettre_a_jour(doc, ids=None, bavard=True):
     ids : identifiants d'objets posés (None : tous ceux du document). Rien n'est touché si un bloc
     source a disparu. Rend {"refaits": [ids], "a_jour": n, "disparus": n, "refus": n, "phrases": [...],
     "phrase": tout en une ligne}."""
-    import Rhino.DocObjects as rdo
-    import gdl_core as core
+    vus = set()                           # objets faits de plusieurs pièces, déjà traités
     voulu = set(str(i).lower() for i in ids) if ids is not None else None
     res = {"refaits": [], "a_jour": 0, "disparus": 0, "refus": 0, "phrases": []}
     for o in list(doc.Objects):
-        if not isinstance(o, rdo.InstanceObject) or (voulu is not None and str(o.Id).lower() not in voulu):
+        if voulu is not None and str(o.Id).lower() not in voulu:
             continue
         mod = _generateur(o)
         if mod is None:
             continue
+        marque = _marque(o)
+        if marque is not None:
+            if marque in vus:
+                continue
+            vus.add(marque)
         etats, actuel = etat(doc, o)
         if not etats and voulu is None:
             continue                      # objet sans bloc du dessin : on n'en parle pas dans un passage général
         nom = getattr(mod, "NOM_OBJET", u"Objet")
-        dire = phrase(nom, etats, actuel, getattr(mod, "LIBELLES_ROLES", None))
+        dire = phrase(nom, etats, actuel, getattr(mod, "LIBELLES_ROLES", None), getattr(mod, "MASCULIN", False))
         faire = a_refaire(etats) if etats else False
         if faire is None:
             res["disparus"] += 1
@@ -239,7 +306,7 @@ def mettre_a_jour(doc, ids=None, bavard=True):
             oid, message = mod.refaire_blocs(doc, o)
             if oid is None:
                 res["refus"] += 1
-                dire = u"%s : non refaite (%s)." % (nom, message)
+                dire = u"%s : non refait%s (%s)." % (nom, u"" if getattr(mod, "MASCULIN", False) else u"e", message)
             else:
                 res["refaits"].append(oid)
         res["phrases"].append(dire)
