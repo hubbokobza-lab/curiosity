@@ -147,4 +147,5 @@ Les **pièces d'Archicad** ne passent pas par ce paquet (section 2).
 5. ~~Passage à **Curiosity** (0.3.0) et modèles Poly Haven : dépôt renommé, Release `maillages-1`, Release d'objets avec les fiches, paquet public.~~ Fait. À vérifier : le retrait de `rhinotheque` (`yak yank rhinotheque 0.2.0`).
 6. ~~Versions 0.4.0, 0.4.1, 0.5.0 et 0.5.1 sur le serveur de test (28 et 29/12/2026) ; Release `pieces-2026.12.28`.~~ Fait.
 7. **0.5.2, première version 0.5 publique (30/12/2026)** : fusion d'`integration` dans `main`, `tools/paquet.sh --test`, essai dans Rhino, puis `tools/paquet.sh --public`. Ne pas supprimer la Release `objets-…` : la 0.3.0 publique s'en sert encore.
-8. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
+8. **0.5.3 (30/12/2026)** : réunion des huit branches, essais sur l'ensemble, `tools/paquet.sh --test`, essai au clavier dans Rhino, puis `tools/paquet.sh --public`.
+9. Page Hors-Piste : passer le brouillon en publié une fois les liens connus (dépôt, paquet).
