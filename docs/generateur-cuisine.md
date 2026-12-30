@@ -32,7 +32,7 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py
 
 **Îlot et retombées.** `cuisine_facades.plan_de_travail(C, pts, disp, r)` rend le contour du plan (dessus et dessous), les joues, flancs, dos d'îlot, retombées et la crédence ; la pose et les rendus de contrôle passent par elle. Réglages : `ilot`, `sur_ilot`, `dos`, `profondeur_dos`, `assises` (onglet « Îlot »), `jambage` (onglet « Plan de travail »). Le tracé d'un îlot est le dos de ses meubles principaux, la face vue du côté de la pièce ; il faut une ligne droite, un tracé coudé reste contre ses murs. Passer en îlot, ou en revenir, recompose le linéaire (`disposition()["ilot"]`). Une retombée se pose hors du linéaire, comme une joue qu'elle remplace ; il n'y en a pas au bout occupé par une colonne. Le plan coupé d'onglet est un solide assemblé face par face (`gdl_cuisine_dalle.py`), vérifié avec RhinoCommon sans la découpe de l'évier, que seul Rhino sait percer.
 
-**Arrondis** (onglet « Arrondis ») : `rayon_plan`, `rayon_credence`, `bouts_arrondis`, `angles_arrondis`, `rayon_meubles`. Un bout ne s'arrondit que s'il est libre, sans retombée, et tenu par un meuble bas dessiné en code ; la fileuse voisine est reprise par le meuble (`bouts_arrondis()`). Les meubles hauts de bout restent droits. Une façade cintrée (`facade_cintree`) est lisse, cannelée ou à tasseaux ; un modèle à cadre ou à montants y devient lisse, et une poignée incrustée n'y est pas fraisée. Dans Rhino, l'arrondi du plan est un vrai arc, sauf quand l'autre bout est coupé d'onglet : il est alors en douze facettes.
+**Arrondis** (onglet « Angles et bouts ») : `rayon_plan`, `rayon_credence`, `bouts_arrondis`, `angles_arrondis`, `rayon_meubles`. Un bout ne s'arrondit que s'il est libre, sans retombée, et tenu par un meuble bas dessiné en code ; la fileuse voisine est reprise par le meuble (`bouts_arrondis()`). Les meubles hauts de bout restent droits. Une façade cintrée (`facade_cintree`) est lisse, cannelée ou à tasseaux ; un modèle à cadre ou à montants y devient lisse, et une poignée incrustée n'y est pas fraisée. Dans Rhino, l'arrondi du plan est un vrai arc, sauf quand l'autre bout est coupé d'onglet : il est alors en douze facettes.
 
 **Groupes** : `facades_hauts`, `teinte_hauts`, `facades_colonnes`, `teinte_colonnes`, « Comme les meubles bas » par défaut. `pour(r, groupe)` donne les réglages d'un groupe (la prise de main s'accorde à sa façade), `teinter(lot, groupe)` sa teinte. L'îlot est une cuisine à part : sa façade et sa teinte sont celles de son propre objet. La plinthe reste celle des meubles bas.
 
@@ -45,6 +45,21 @@ Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 
 **Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier, les plaques et la hotte y sont des volumes simples.
 
 **Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble.
+
+## Angle de transition (0.5.3, à venir)
+
+Réglage `angles` : `transition` (cuisines nouvelles) ou `meuble` (meuble d'angle de rangement ; c'est aussi ce que vaut un réglage absent, donc une cuisine déjà posée). Calcul dans `gdl_cuisine_plan.coins_transition`, pièce dans `cuisine_facades.coin_transition`, contour et cotes du plan dans `cuisine_facades.plan_angle`.
+
+- **Avant** : seul un angle rentrant de 90° (à 2° près) recevait une pièce, le meuble d'angle. À un autre angle rentrant, les façades se touchaient, et les portes voisines se heurtaient. À un angle sortant, le coin restait ouvert sous le plan de travail.
+- **Rentrant** : deux fileurs coupés d'onglet. Largeur calculée (`largeur_fileur`) d'après l'angle, ce que la prise de main dépasse (mesuré sur le meuble, `saillie`) et un vantail ou un tiroir de 65 cm ouvert à 90° ; `angle_fileur` (5 cm) est un minimum. Un angle fermé demande de larges fileurs : 38 cm à 60°, 1,14 m à 30°. Hypothèse : on n'ouvre qu'un côté à la fois ; deux tiroirs tirés ensemble de part et d'autre de l'angle se croisent.
+- **Sortant** (`angle_sortant`) : arête vive, pan coupé ou arrondi, de rayon `rayon_meubles` (la profondeur des meubles au plus). Au-delà de 100° de virage, l'arête vive ferait une pointe : elle devient un pan coupé.
+- **Presque droit** (moins de 10°) : coupe d'onglet, sans module.
+- Le jeu qui reste contre l'angle est repris par la pièce (`absorbe`), au lieu d'une fileuse à côté d'un fileur. Aucun appareil n'est placé dans un angle.
+- Mur trop court pour ses fileurs : ils se partagent la place ; si les façades se croisaient, le coin est laissé tel quel (`serre`). Segment de moins de 30 cm libres : un fileur. La fenêtre et la ligne de commande le disent (`alertes_angles`).
+- Joints et gorges des tiroirs ne traversent l'angle que si les deux meubles voisins ont la même découpe ; sinon la pièce a une façade d'un seul tenant. En haut, la pièce n'est posée qu'entre deux meubles hauts.
+- Une courbe lisse est toujours refusée par l'outil : rien de changé.
+
+Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150°, L, U, Z ; ni jour, ni chevauchement, ni choc à l'ouverture. **Pas encore vu dans Rhino.**
 
 ## Comment ça marche
 

@@ -10,7 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois et évier sous plan ont été vus dans Rhino 9 sur Mac (30/12/2026) ; l'angle de transition **pas encore**. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
 
 ### Cuisine
 
@@ -27,8 +27,12 @@ Vérifié par calcul et par script hors de Rhino ; **pas encore vu dans Rhino**.
 - **Une façade et une teinte par groupe** : meubles hauts et colonnes peuvent quitter celles des meubles bas, qu'ils suivent par défaut. Un îlot, posé à part, a ses propres réglages.
 - **Fil du bois** : il suit le plus grand côté de chaque morceau, vertical sur les montants, les joues et les colonnes, horizontal sur les traverses, les plinthes, les lèvres et les plans. Sur les façades il se règle, vertical ou horizontal, et se continue de l'une à l'autre. Placages de chêne clair, de chêne et de noyer redessinés à l'échelle réelle, noyer plus sombre.
 - **Évier sous plan** : cuve en inox accrochée sous le plan, avec bonde et mitigeur, au choix à la place de l'évier posé.
+- **Angle de transition.** Quand la courbe fait un angle, une pièce pleine, sans porte ni tiroir, relie les deux linéaires, à tout angle, rentrant ou sortant, meubles hauts compris. Elle remplace le meuble d'angle dans les cuisines nouvelles ; le meuble de rangement reste au choix pour les angles droits rentrants (onglet « Angles et bouts »).
+  - angle rentrant : deux fileurs assez larges pour qu'une porte ou un tiroir voisin s'ouvre sans heurter l'autre côté, poignée comprise ; largeur minimale réglable ;
+  - angle sortant, resté ouvert jusqu'ici : un panneau ferme le coin, à arête vive, en pan coupé ou arrondi ; le plan de travail suit ;
+  - façade, teinte, plinthe, gorge et lèvre filent d'un linéaire à l'autre. Un segment trop court pour un meuble est fermé par un fileur, et la fenêtre le dit.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
-- **Une cuisine déjà posée garde ses meubles d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
+- **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)

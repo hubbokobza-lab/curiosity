@@ -196,6 +196,7 @@ for p in sp["general"] + [q for _t, ps in sp["tabs"] for q in ps]:
 v["courbe"] = [[0, 0, 0], [3.6, 0, 0], [3.6, -2.4, 0]]
 v_code = K.constrain(dict(v))          # façades dessinées par Curiosity (0.5.3) : essayées plus bas
 verifie(v["facades"] == "lisse" and v["prise"] == "gorge", "cuisine neuve : façades lisses à gorge")
+v["angles"] = "meuble"
 v["facades"] = "origine"               # cuisine d'avant la 0.5.3 : meubles de la bibliothèque, comme avant
 v = K.constrain(v)
 geo = K.build(v)
@@ -310,6 +311,7 @@ class _M(object):
 K._maillage = lambda S, F, UV=None: _M(S, F)
 vieux = dict(v)
 vieux.pop("facades")
+vieux.pop("angles")
 verifie([g[0][1] for g in K.build(vieux) if g[2] == "bloc"] == noms,
         "cuisine posée avant la 0.5.3 (sans réglage de façade) : mêmes meubles de la bibliothèque")
 geo = K.build(v_code)
@@ -318,6 +320,12 @@ verifie(not [n for n in noms5 if K._meuble(n)] and "Lave-vaisselle encastrable 2
         "façades dessinées : plus aucun meuble de la bibliothèque, lave-vaisselle derrière une façade")
 verifie(noms5.count(u"Evier à double bacs 27") == 1 and noms5.count("Table de cuisson encastrable 27") == 1
         and noms5.count("Hotte encastrable 27") == 1, "évier, plaques et hotte restent ceux de la bibliothèque")
+verifie(v_code["modules"]["coins"][0]["type"] == "transition" and any(isinstance(g[0], _M) and g[0].xf is not None for g in geo),
+        "cuisine neuve : angle de transition au lieu du meuble d'angle")
+biais = K.constrain(dict(v_code, courbe=[[0, 0, 0], [3.0, 0, 0], [4.8, -1.8, 0]], modules=None))
+verifie(biais["modules"]["coins"][0]["type"] == "transition" and K.build(biais), "angle obtus : une pièce de transition")
+rouverte = K.constrain(dict(vieux, facades="origine"))
+verifie(rouverte["modules"]["coins"][0]["type"] == "angle", "cuisine posée avant : son meuble d'angle reste")
 mailles = [g for g in geo if isinstance(g[0], _M)]
 pieces5 = set(g[2] for g in mailles)
 verifie(set(["facade", "caisson", "plinthe", "gorge"]) <= pieces5, "pièces posées : façades, caissons, plinthes, gorges (%s)" % sorted(pieces5))

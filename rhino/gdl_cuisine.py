@@ -484,8 +484,8 @@ def _construire(values):
         out.cle = ("m", p["i"], p["k"])
         out.reperes[out.cle] = (o, d, z)
         rond = ronds.get((p["i"], p["k"]), False)
-        if rond is None:
-            pass                                    # fileuse reprise par le meuble de bout arrondi
+        if rond is None or p.get("absorbe"):
+            pass                                    # fileuse reprise par le meuble de bout arrondi, ou par la pièce d'angle
         elif rond and pose.dessine(pose.source("bas", m.get("src"))):
             pose.lot(CF.module_bout(rond[1], r, rond[0], m.get("decoupe")), o, d, z)
         elif t == "fileuse" and pose.code:
@@ -542,6 +542,13 @@ def _construire(values):
                     pose.module(src, o, d, l, zh, ajuster=ajuster)
     for c in coins:
         m = c["m"]
+        if c["nature"] in C.RELIEE and m.get("type") == "transition":
+            out.cle = ("c", c["c"])
+            out.reperes[out.cle] = (c["o"], c["d_out"], z)
+            pose.lot(CF.coin_transition(r, c, CF.decoupe_voisine(r, disp, c)), c["o"], c["d_out"], z)
+            if hauts and CF.coin_a_hauts(C, disp, c):
+                s_coin = sum(s_[2] for s_ in C.segments(pts)[:c["c"] + 1])
+                pose.lot(CF.teinter(CF.coin_transition(CF.pour(r, "hauts"), c, None, True), "hauts"), c["o"], c["d_out"], z_haut(None, s_coin))
         if c["nature"] != "angle" or m.get("type") != "angle":
             continue
         out.cle = ("c", c["c"])
@@ -621,7 +628,7 @@ def _choix_bloc(source, role, defaut_de, signaler=None):
 class DialogueModule(ef.Dialog[bool]):
     """Fenêtre d'un module : type, largeur, élément, élément haut, épinglé."""
 
-    def configurer(self, titre, m, defauts, coin=False):
+    def configurer(self, titre, m, defauts, coin=False, nature="angle"):
         self.m = dict(m)
         self.coin = coin
         self.defauts = defauts
@@ -633,7 +640,7 @@ class DialogueModule(ef.Dialog[bool]):
         lay.Spacing = ed.Size(6, 6)
 
         self.type = ef.DropDown()
-        types = C.COINS if coin else C.TYPES
+        types = C.choix_coins(nature) if coin else C.TYPES
         self.types = [t for t, _l in types]
         for _t, lab in types:
             self.type.Items.Add(lab)
@@ -734,13 +741,15 @@ class DialogueModule(ef.Dialog[bool]):
         role = self._role()
         self.c_src = _choix_bloc(self.m.get("src") if role == C.ROLE.get(self.m.get("type"), "") or self.coin else "",
                                  role, lambda: self.defauts.get(role, "")) if role else None
-        self.zone_src.Content = self.c_src if self.c_src is not None else self._lab(u"Aucun élément (case vide)")
+        self.zone_src.Content = self.c_src if self.c_src is not None else self._lab(
+            u"Pièce pleine, façade et teinte des meubles voisins" if self._type_actuel() == "transition" else u"Aucun élément (case vide)")
         rp = "" if self.coin else C.SUR_PLAN.get(self._type_actuel(), "")
         self.c_plan = _choix_bloc(self.m.get("src_plan") or "", rp, lambda: self.defauts.get(rp, "")) if rp else None
         self.zone_plan.Content = self.c_plan
         rh = self._role_haut()
         self.c_haut = _choix_bloc(self.m.get("src_haut") or "", rh, lambda: self.defauts.get(rh, "")) if rh else None
-        self.zone_haut.Content = self.c_haut if self.c_haut is not None else self._lab(u"Rien au-dessus")
+        self.zone_haut.Content = self.c_haut if self.c_haut is not None else self._lab(
+            u"La même pièce entre deux meubles hauts" if self._type_actuel() == "transition" else u"Rien au-dessus")
 
     def _valeurs(self):
         m = dict(self.m)
@@ -748,7 +757,9 @@ class DialogueModule(ef.Dialog[bool]):
         m["src"] = self.c_src.valeur() if self.c_src is not None else ""
         m["src_plan"] = self.c_plan.valeur() if self.c_plan is not None else ""
         m["src_haut"] = self.c_haut.valeur() if self.c_haut is not None else ""
-        if not self.coin:
+        if self.coin:
+            m["choisi"] = 1
+        else:
             m["l"] = round(float(self.largeur.Value) / 100.0, 4)
             m["haut"] = [t for t, _l in C.HAUTS][self.haut.SelectedIndex]
             m["epingle"] = 1 if self.epingle.Checked else 0
@@ -823,6 +834,8 @@ class PlanCuisine(ef.Drawable):
             m, o, d = p["m"], p["o"], p["d"]
             n = C.droite(d)
             l, pr = float(m["l"]), r["prof"]
+            if p.get("absorbe"):
+                continue
             q = [o, (o[0] + d[0] * l, o[1] + d[1] * l), (o[0] + d[0] * l + n[0] * pr, o[1] + d[1] * l + n[1] * pr),
                  (o[0] + n[0] * pr, o[1] + n[1] * pr)]
             poly = [T(x) for x in q]
@@ -843,6 +856,9 @@ class PlanCuisine(ef.Drawable):
             self.cases.append((poly, ("module", p["i"], p["k"])))
         for c in coins:
             o, a = c["o"], r["angle"]
+            if c["nature"] in C.RELIEE:
+                self._angle(g, T, c, r, police)
+                continue
             if c["nature"] != "angle":
                 continue
             q = [o, (o[0] - c["d_in"][0] * a, o[1] - c["d_in"][1] * a), (o[0] - c["d_in"][0] * a + c["d_out"][0] * a,
@@ -865,11 +881,24 @@ class PlanCuisine(ef.Drawable):
                 msg = u"Tronçon %d : dépasse de %g cm, réduisez un module" % (i + 1, round(trop * 100, 1))
                 g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
                 y += 14
-        for i in C.coins_serres(pts, r["prof"], r["angle"]):
-            msg = u"Coin %d : mur trop court pour le meuble d'angle (%g cm par mur), coin laissé vide" % (
-                i + 1, round(r["angle"] * 100, 1))
+        for msg in C.alertes_angles(pts, r["prof"], r["angle"]):
             g.DrawText(police, ed.Color.FromArgb(190, 30, 30), 8, y, msg)
             y += 14
+
+    def _angle(self, g, T, c, r, police):
+        """Module d'angle de transition : son contour, et la largeur de ses fileurs ou de son habillage."""
+        poly2, cotes = CF.plan_angle(r, c)
+        if len(poly2) < 4:
+            return
+        poly = [T(x) for x in poly2]
+        plein = c["m"].get("type") == "transition"
+        g.FillPolygon(ed.Color.FromArgb(*((222, 206, 178) if plein else (250, 250, 248))), System.Array[ed.PointF](poly))
+        g.DrawPolygon(ed.Color.FromArgb(60, 60, 60), System.Array[ed.PointF](poly))
+        self.cases.append((poly, ("coin", c["c"], 0)))
+        for (x, y), l in cotes if plein else []:
+            q, txt = T((x, y)), "%g" % round(l * 100, 1)
+            t = g.MeasureString(police, txt)
+            g.DrawText(police, ed.Color.FromArgb(150, 80, 20), q.X - t.Width / 2, q.Y - t.Height / 2, txt)
 
     @staticmethod
     def _dedans(pt, poly):
@@ -902,7 +931,10 @@ class PlanCuisine(ef.Drawable):
             dlg = DialogueModule().configurer(titre, m, self._defauts())
         else:
             m = self.disp["coins"][i]
-            dlg = DialogueModule().configurer(u"Coin %d" % (i + 1), m, self._defauts(), coin=True)
+            pts, _z = trace(self.vals)
+            r = _reglages(self.vals)
+            nature = C.coins_du_trace(pts, r["prof"], r["angle"])[i][0]
+            dlg = DialogueModule().configurer(u"Coin %d" % (i + 1), m, self._defauts(), coin=True, nature=nature)
         try:
             valide, action, m = dlg.ShowModal(self), dlg.action, dlg.m
         finally:
@@ -1008,7 +1040,10 @@ def _tabs():
               options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
                        ("deux", u"Aux deux bouts")]),
         ]),
-        (u"Arrondis", [
+        (u"Angles et bouts", [
+            P("angles", u"Angles du tracé", "choice", "transition", options=list(CF.ANGLES)),
+            P("angle_sortant", u"Angle sortant", "choice", "vif", options=list(CF.SORTANTS)),
+            P("angle_fileur", u"Largeur minimale d'un fileur d'angle", "length", 0.05, 0.02, 0.3),
             P("rayon_plan", u"Bouts du plan de travail : rayon (0 : droits)", "length", 0.0, 0.0, 0.6),
             P("rayon_credence", u"Angle supérieur de la crédence : rayon (0 : droit)", "length", 0.0, 0.0, 0.5),
             P("bouts_arrondis", u"Meuble bas arrondi en bout de linéaire", "choice", "aucun", options=list(CF.BOUTS)),
@@ -1330,7 +1365,7 @@ def creer(spec_, cid=None, values=None):
 
 def _resume(values, n, duree):
     d = values["modules"]
-    nmod = sum(len(t) for t in d["troncons"]) + sum(1 for c in d["coins"] if c.get("type") == "angle")
+    nmod = sum(len(t) for t in d["troncons"]) + sum(1 for c in d["coins"] if c.get("type") in ("angle", "transition"))
     cotes, somme = triangle(values)
     tri = u""
     if somme:
@@ -1340,8 +1375,7 @@ def _resume(values, n, duree):
     alertes = [u"tronçon %d dépasse de %g cm" % (i + 1, round(C.depassement(t, b - a) * 100, 1))
                for i, (t, (a, b)) in enumerate(zip(d["troncons"], C.libre(pts, r["prof"], r["angle"])))
                if C.depassement(t, b - a) > 0.005]
-    alertes += [u"coin %d trop court pour un meuble d'angle, laissé vide" % (i + 1)
-                for i in C.coins_serres(pts, r["prof"], r["angle"])]
+    alertes += [a[0].lower() + a[1:] for a in C.alertes_angles(pts, r["prof"], r["angle"])]
     print(u"Cuisine posée : %d modules, %d pièces, en %.1f s%s." % (nmod, n, duree, tri))
     for a in alertes:
         print(u"Curiosity : " + a + u".")
@@ -1426,9 +1460,12 @@ def choix_pour(values, cle):
             out.append((u"Au-dessus : %s" % lab, dessus))
     elif cle[0] == "c":
         n = cle[1]
-        for t, lab in C.COINS:
+        pts, _z = trace(values)
+        r = _reglages(values)
+        cs = C.coins_du_trace(pts, r["prof"], r["angle"])
+        for t, lab in C.choix_coins(cs[n][0] if n < len(cs) else ""):
             def coin(v, t=t):
-                v["modules"]["coins"][n]["type"] = t
+                v["modules"]["coins"][n].update({"type": t, "choisi": 1})
                 return v
             out.append((lab, coin))
     return out
@@ -1469,6 +1506,7 @@ def changer(oid, choisir_type=None):
     if not rep:
         return None
     if rep == REGLAGES:
+        values.setdefault("angles", "meuble")      # cuisine d'avant l'angle de transition : ses coins restent
         values.setdefault("facades", CF.ORIGINE)   # cuisine d'avant la 0.5.3 : ses façades restent tant qu'on n'en choisit pas d'autres
         spec_ = spec()
         spec_, v, remplacee = core.options_ou_type(spec_, values, doc, choisir_type)

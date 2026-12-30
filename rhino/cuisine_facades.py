@@ -14,12 +14,14 @@ cuisine ; COMPATIBLE dit lesquels vont ensemble.
     module_colonne(l, r, four)  colonne, avec ou sans four
     fileuse(l, r)               panneau qui bouche un jeu
     coin_bas(r), coin_haut(r)   meubles d'angle, sommet du coin à l'origine, murs le long de +X et de -Y
+    coin_transition(r, coin)    angle de transition : pièce pleine qui relie deux linéaires, à tout angle
     etagere(l, r)               tablette murale à la place d'un meuble haut
 
 r : réglages en mètres (voir reglages()).
 """
 from __future__ import division, print_function, absolute_import
 import math
+import gdl_cuisine_plan
 import gdl_fil
 
 E = 0.019          # épaisseur d'une façade
@@ -196,6 +198,9 @@ def reglages(v, r=None):
               "arr_bouts": (v.get("bouts_arrondis") or "aucun") if facade != ORIGINE else "aucun",
               "arr_angles": bool(v.get("angles_arrondis")) and facade != ORIGINE, "arr_R": max(0.1, f("rayon_meubles", 0.3))})
     r.setdefault("deb", 0.02)
+    r["sortant"] = v.get("angle_sortant") or "vif"
+    if v.get("angles") == "transition":
+        r["angle"] = gdl_cuisine_plan.Transition(r["angle"], max(0.02, f("angle_fileur", 0.05)), saillie(r))
     r["zmid"] = r["H"] + r["ep"] + r["ecart"]          # dessous des meubles hauts
     r["Hc"] = r["zmid"] + r["hh"]                      # dessus des colonnes, aligné sur les hauts
     return r
@@ -1016,6 +1021,257 @@ def bouts_arrondis(C, pts, mods, r):
 
 
 # ----------------------------------------------------------------------------
+# Angle de transition : pièce pleine entre deux linéaires, à tout angle rentrant ou sortant
+# ----------------------------------------------------------------------------
+ANGLES = [("transition", u"De transition : pièce pleine, à tout angle"), ("meuble", u"Meuble de rangement (angles droits rentrants)")]
+SORTANTS = [("vif", u"À arête vive"), ("coupe", u"En pan coupé"), ("arrondi", u"Arrondi")]
+VIF_MAX = math.radians(100.0)      # au-delà, une arête vive ferait une pointe : pan coupé
+_SAILLIES = {}
+
+
+def saillie(r):
+    """Ce que la prise de main dépasse de la face des meubles, mesuré sur un meuble à porte et un meuble à tiroirs."""
+    if r["facade"] == ORIGINE:
+        return 0.045                       # poignées des meubles de la bibliothèque
+    k = (r["facade"], r["prise"])
+    if k not in _SAILLIES:
+        q = dict(r, prof=0.6, H=0.9, hp=0.1)
+        _SAILLIES[k] = max(0.0, max(-0.6 - module_bas(0.6, q, d).boite_hors_tout()[0][1] for d in ("portes", "tiroirs")))
+    return _SAILLIES[k]
+
+
+def forme_sortant(r, a):
+    """Forme retenue pour un angle sortant de virage a."""
+    if abs(a) < gdl_cuisine_plan.SEUIL:
+        return "vif"
+    return "coupe" if r["sortant"] == "vif" and a > VIF_MAX else r["sortant"]
+
+
+def rayon_sortant(r, a, p):
+    """Rayon de l'arrondi, ou du cercle dont le pan coupé est la corde ; la profondeur p des meubles au plus."""
+    if r["sortant"] == "vif":              # pan coupé à la place d'une pointe : d'une façade à l'autre
+        return p
+    return p if p - min(p, r["arr_R"]) < 0.03 else min(p, r["arr_R"])
+
+
+def chemin_angle(r, a, r_in, r_out, p, forme=None):
+    """Tracé de la face d'un angle de transition, du linéaire entrant au sortant. Rend q -> [(x, y)] : ce tracé ramené
+    à la profondeur q (p : la face), à nombre de points constant. Repère : le sommet à l'origine, le mur sortant vers
+    +X, la pièce vers -Y. a : virage, positif à gauche (angle sortant)."""
+    t = abs(a) / 2.0
+    di, ni = (math.cos(a), -math.sin(a)), (-math.sin(a), -math.cos(a))
+    A = lambda s, q: (-s * di[0] + q * ni[0], -s * di[1] + q * ni[1])
+    B = lambda s, q: (s, -q)
+    k = math.tan(t)
+    if a < 0:
+        a0, b0 = r_in - p * k > 0.002, r_out - p * k > 0.002
+        return lambda q: ([A(r_in, q)] if a0 else []) + [A(q * k, q)] + ([B(r_out, q)] if b0 else [])
+    forme = forme or forme_sortant(r, a)
+    if forme == "vif":
+        return lambda q: [A(r_in, q), A(-q * k, q), B(r_out, q)]
+    R = rayon_sortant(r, a, p)
+    droit = (p - R) * k + min(r_in, r_out) > 0.002       # façade droite de part et d'autre
+    if not droit and max(r_in, r_out) > 0.002:             # d'un seul côté : le même tracé, un peu plus serré de l'autre
+        R, droit = p - 0.004 / k, True
+    cx, cy = -(p - R) * k, -(p - R)
+    if forme == "coupe":
+        def points(q):
+            if droit:
+                s = (p - R) * k - (p - q) * math.tan(t / 2.0)
+                m = [A(-s, q), B(-s, q)]
+            else:                          # le pan va d'un linéaire à l'autre : il s'arrête au bord de leurs meubles
+                s = p - (p - q) / math.cos(t)
+                m = [A(0.0, s), B(0.0, s)]
+            m.insert(1, ((m[0][0] + m[1][0]) / 2.0, (m[0][1] + m[1][1]) / 2.0))
+            if droit:
+                return [A(r_in, q)] + m + [B(r_out, q)]
+            return m
+    else:
+        n = max(4, 2 * int(math.ceil(a / math.radians(15.0))))
+        d0 = math.atan2(ni[1], ni[0])
+
+        def points(q):
+            m = [(cx + (R - p + q) * math.cos(d0 + a * i / n), cy + (R - p + q) * math.sin(d0 + a * i / n)) for i in range(n + 1)]
+            return [A(r_in, q)] + m + [B(r_out, q)] if droit else m
+    return points
+
+
+def _place_angle(chemin, p):
+    """place(u, w) le long d'un tracé d'angle, longueur développée et abscisses de ses sommets, sur la face vue."""
+    F = chemin(p)
+    U = [0.0]
+    for a, b in zip(F, F[1:]):
+        U.append(U[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+
+    def place(u, w):
+        i = 0
+        while i < len(U) - 2 and u > U[i + 1]:
+            i += 1
+        k = (u - U[i]) / (U[i + 1] - U[i])
+        Q = chemin(p - w)
+        return Q[i][0] + (Q[i + 1][0] - Q[i][0]) * k, Q[i][1] + (Q[i + 1][1] - Q[i][1]) * k
+    return place, U
+
+
+def _bandeau(lot, place, U, u0, u1, w0, w1, z0, z1, matiere, piece, motif=None):
+    """Pièce qui suit le tracé d'un angle de u0 à u1, entre les profondeurs w0 et w1. motif : relief de la face vue."""
+    if u1 - u0 < 0.002 or z1 - z0 < 0.002:
+        return
+    if motif is None:
+        profil = [(u, 0.0) for u in [u0] + [u for u in U if u0 + 1e-4 < u < u1 - 1e-4] + [u1]]
+    else:                                   # le relief repart à chaque arête : elle reste nette
+        profil, bornes = [], [u0] + [u for u in U if u0 + 0.02 < u < u1 - 0.02] + [u1]
+        if len(bornes) > 4:                 # façade cintrée : un seul relief, déroulé
+            bornes = [u0, u1]
+        for a, b in zip(bornes, bornes[1:]):
+            m = [(a + u, w) for u, w in motif(b - a)]
+            profil += m[1:] if profil else m
+    S, F = f_profil([(u, w0 + w) for u, w in profil], z1 - z0, w1)
+    lot.ajoute(([place(u, w) + (z0 + v,) for u, v, w in S], F), matiere, piece)
+
+
+def _masse(lot, bord, z0, z1, matiere, piece):
+    """Prisme plein entre le sommet du mur (l'origine) et un bord d'un nombre pair de côtés, en quadrilatères."""
+    P = [(0.0, 0.0)] + bord
+    n = len(P)
+    S = [(x, y, z) for z in (z0, z1) for x, y in P]
+    F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    for i in range(1, n - 1, 2):
+        F += [(0, i + 2, i + 1, i), (n, n + i, n + i + 1, n + i + 2)]
+    lot.ajoute((S, F), matiere, piece)
+
+
+def coin_transition(r, coin, decoupe=None, haut=False):
+    """Pièce pleine à un sommet du tracé : fileurs d'un angle rentrant, panneau d'habillage d'un angle sortant. coin : un
+    des coins de gdl_cuisine_plan.placements. decoupe : celle des deux meubles voisins quand c'est la même, pour que les
+    joints et les gorges filent d'un linéaire à l'autre."""
+    lot = Lot()
+    a = gdl_cuisine_plan.virage(coin["d_in"], coin["d_out"])
+    p = r["ph"] if haut else r["prof"]
+    chemin = chemin_angle(r, a, coin["r_in"], coin["r_out"], p)
+    if len(chemin(p)) < 2:                  # angle rentrant sans fileur : les façades se touchent
+        return lot
+    place, U = _place_angle(chemin, p)
+    L, j = U[-1], JEU / 2.0
+    if L < 0.006:
+        return lot
+    rf = _en_haut(r) if haut else r
+    retrait = rf.get("retrait", 0.0)
+    wc = retrait + E + VIDE
+    z0, z1 = (0.0, r["hh"]) if haut else (r["hp"], r["H"])
+    # corps
+    bord = chemin(p - wc)
+    k = math.tan(abs(a) / 2.0)
+    if a < 0:
+        mur = lambda s, sortant: (s, 0.0) if sortant else (-s * math.cos(a), s * math.sin(a))
+        bord = [mur(coin["r_in"], False)] + (bord if len(bord) == 3 else [bord[0]]) + [mur(coin["r_out"], True)]
+        if len(bord) == 5:
+            _masse(lot, bord, z0, z1, "caisson", "caisson")
+    elif (len(bord) - 1) % 2 == 0:
+        if coin["r_in"] > 1e-4 or coin["r_out"] > 1e-4:      # le jeu repris le long du mur
+            bord = [(-coin["r_in"] * math.cos(a), coin["r_in"] * math.sin(a))] + bord + [(coin["r_out"], 0.0)]
+        _masse(lot, bord, z0, z1, "caisson", "caisson")
+    # façade, joint et prise de main comme les voisins
+    sous = SOUS if haut and rf["prise"] == "aucune" else 0.0
+    rangs = [("porte", -sous, r["hh"])] if haut else _rangs(decoupe if decoupe in PARTS else "portes", r)
+    motif = {"cannelee": profil_cannele, "tasseaux": profil_tasseaux}.get(rf["facade"])
+    m = rf.get("mont", 0.0) if L > 0.06 else 0.0
+    if m:
+        for u0, u1 in ((0.0, m), (L - m, L)):
+            _bandeau(lot, place, U, u0, u1, 0.0, retrait + E, z0 - sous, z1, "facade", "montant")
+    else:
+        m = 0.0
+    fin = L > 0.03                          # assez large pour des joints
+    for _genre, a0, a1 in rangs:
+        u0, u1 = m + (j if fin else 0.0), L - m - (j if fin else 0.0)
+        _bandeau(lot, place, U, u0, u1, retrait, retrait + E, a0 + j, a1 - j, "facade", "facade", motif)
+        if rf["prise"] == "levre":
+            v = a0 + j if haut else a1 - j - LEVRE
+            _bandeau(lot, place, U, u0, u1, retrait - max(retrait, 0.012), retrait, v, v + LEVRE, "prise", "prise")
+        elif rf["prise"] == "gorge" and not haut:
+            _bandeau(lot, place, U, 0.0, L, wc - 0.001, wc, a1, a1 + GORGE, "gorge", "gorge")
+    if not haut and r["hp"] > 0.005:
+        _bandeau(lot, place, U, 0.0, L, r["rp"], r["rp"] + PLINTHE, 0.0, r["hp"], "plinthe", "plinthe")
+    return lot
+
+
+def plan_angle(r, coin):
+    """Plan d'un angle de transition, dans le repère du tracé : (contour, [((x, y), longueur)] des cotes à écrire)."""
+    a = gdl_cuisine_plan.virage(coin["d_in"], coin["d_out"])
+    p, d, o = r["prof"], coin["d_out"], coin["o"]
+    chemin = chemin_angle(r, a, coin["r_in"], coin["r_out"], p)
+    F = chemin(p)
+    if len(F) < 2:
+        return [], []
+    mur = [(-coin["r_in"] * math.cos(a), coin["r_in"] * math.sin(a))], [(coin["r_out"], 0.0)]
+    T = lambda q: (o[0] + d[0] * q[0] - d[1] * q[1], o[1] + d[1] * q[0] + d[0] * q[1])
+    cotes = []
+    bouts = [(F[i], F[i + 1]) for i in range(len(F) - 1)]
+    if len(F) > 5:                          # arrondi : une seule cote, développée
+        cotes.append((T(chemin(p * 0.6)[len(F) // 2]), sum(math.hypot(b[0] - a_[0], b[1] - a_[1]) for a_, b in bouts)))
+    else:
+        for i, (a_, b) in enumerate(bouts):
+            l = math.hypot(b[0] - a_[0], b[1] - a_[1])
+            if l > 0.02:
+                m = ((a_[0] + b[0]) / 2.0, (a_[1] + b[1]) / 2.0)
+                u = ((b[0] - a_[0]) / l, (b[1] - a_[1]) / l)
+                e = -0.12 if a < 0 else 0.13           # angle rentrant : dans la pièce, où les cotes s'écartent ; sortant : devant
+                cotes.append((T((m[0] + u[1] * e, m[1] - u[0] * e)), l))
+    return [T(q) for q in [(0.0, 0.0)] + mur[0] + F + mur[1]], cotes
+
+
+def decoupe_voisine(r, disp, coin):
+    """Découpe commune aux deux meubles qui touchent un coin ; sinon une seule façade sur la hauteur."""
+    def de(t, k):
+        t = [m for m in t if m["type"] != "fileuse"]
+        if not t:
+            return None
+        m = t[k]
+        return {"lave_vaisselle": "integre", "evier": m.get("decoupe") or "portes"}.get(m["type"], m.get("decoupe") or r["decoupe"])
+    a, b = de(disp["troncons"][coin["i"]], -1), de(disp["troncons"][coin["j"]], 0)
+    return a if a == b or b is None else (b if a is None else None)
+
+
+def coin_a_hauts(C, disp, coin):
+    """Vrai si un meuble haut touche le coin de chaque côté : l'angle de transition se prolonge alors en haut."""
+    for t, k in ((disp["troncons"][coin["i"]], -1), (disp["troncons"][coin["j"]], 0)):
+        t = [m for m in t if m["type"] != "fileuse"]
+        if t and (t[k]["type"] in C.GRAND or (t[k].get("haut") or C.HAUT_DEFAUT.get(t[k]["type"], "haut")) != "haut"):
+            return False
+    return True
+
+
+def plan_a_l_angle(r, coin):
+    """Ce que le contour du plan de travail fait au sommet d'un angle sortant : ("arrondi", rayon), ("coupe", longueur
+    ôtée de chaque côté) ou None."""
+    a = gdl_cuisine_plan.virage(coin["d_in"], coin["d_out"])
+    if coin["nature"] != "saillant" or coin["m"].get("type") != "transition":
+        return None
+    forme = forme_sortant(r, a)
+    if forme == "vif":
+        return None
+    R, t = rayon_sortant(r, a, r["prof"]), a / 2.0
+    if forme == "arrondi":
+        return forme, R + r["deb"]
+    return forme, (R + r["deb"] / math.cos(t)) * math.tan(t)
+
+
+def _couper(contour, coupes, rayons):
+    """Contour dont les sommets donnés sont remplacés par un pan coupé, et les rayons aux rangs qui en résultent."""
+    out, rang, N = [], {}, len(contour)
+    for i, b in enumerate(contour):
+        rang[i] = len(out)
+        if i not in coupes:
+            out.append(b)
+            continue
+        for a in (contour[i - 1], contour[(i + 1) % N]):
+            l = math.hypot(a[0] - b[0], a[1] - b[1])
+            k = min(coupes[i], l - 1e-3) / l
+            out.append((b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k))
+    return out, dict((rang[i], R) for i, R in rayons.items())
+
+
+# ----------------------------------------------------------------------------
 # Contours arrondis
 # ----------------------------------------------------------------------------
 def arrondi_au_sommet(a, b, c, rayon):
@@ -1195,8 +1451,12 @@ def plan_de_travail(C, pts, disp, r):
             n = C.droite(segs[0][3])
             haut[0], haut[nc - 1] = _decale(haut[0], n, -yb), _decale(haut[nc - 1], n, -yb)
         bas = list(haut)
-        rayons, libres = {}, []
+        rayons, libres, coupes = {}, [], {}
         for c in coins:             # angle rentrant : le plan suit la façade cintrée
+            forme = plan_a_l_angle(r, c)    # angle sortant de transition : le plan suit son pan coupé ou son arrondi
+            for i in range(1, nc - 1) if forme else ():
+                if math.hypot(haut[i][0] - c["o"][0], haut[i][1] - c["o"][1]) < 1e-6:
+                    (rayons if forme[0] == "arrondi" else coupes)[2 * nc - 1 - i] = forme[1]
             R = rayon_coin(r)
             if R and c["nature"] == "angle" and c["m"].get("type") == "angle":
                 for i in range(1, nc - 1):
@@ -1224,6 +1484,9 @@ def plan_de_travail(C, pts, disp, r):
                     haut[i] = bas[i] = _decale(haut[i], d, sens * (JOUE + r["deb"]))
                 elif retombe[b]:
                     haut[i] = _decale(haut[i], d, sens * r["ep"])
+        if coupes:
+            bas, _r = _couper(bas, coupes, rayons)
+            haut, rayons = _couper(haut, coupes, rayons)
         plans.append((haut, bas, rayons))
         if not ilot:
             credences.append((C.bande(pts, s0, s1, min(r["ep"], 0.02) if r["facade"] != ORIGINE else 0.01),

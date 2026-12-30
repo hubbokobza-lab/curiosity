@@ -8,6 +8,7 @@ vers le dehors, rien que des quadrilatères, le meuble dans sa case. Puis les r�
 avec la façade, meubles hauts sans poignée, poignée incrustée ramenée dans une petite façade.
 """
 from __future__ import print_function
+import math
 import os
 import sys
 
@@ -119,6 +120,108 @@ plans, lots, cred = F.plan_de_travail(C, trace, disp, r)
 ronds = F.bouts_arrondis(C, trace, C.placements(trace, disp, 0.6, 1.0)[0], r)
 verifie(sorted(str(x) for x in ronds.values()) == ["('fin', 0.5)", "None"] and len(plans[-1][2]) == 2,
         "bout arrondi : la fileuse est reprise par le meuble, le plan suit le bout et l'angle (%s)" % plans[-1][2])
+
+# angle de transition : morceaux sains, ni chevauchement ni jour, portes et tiroirs voisins ouverts sans heurt
+def separes(P, Q, eps=1e-4):
+    """Vrai si deux polygones convexes ne se recouvrent pas (axes séparateurs)."""
+    for A in (P, Q):
+        for i in range(len(A)):
+            u = (A[i][1] - A[i - 1][1], A[i - 1][0] - A[i][0])
+            l = math.hypot(*u)
+            if l < 1e-9:
+                continue
+            a = [(p[0] * u[0] + p[1] * u[1]) / l for p in P]
+            b = [(p[0] * u[0] + p[1] * u[1]) / l for p in Q]
+            if min(a) > max(b) - eps or min(b) > max(a) - eps:
+                return True
+    return False
+
+
+def en_place(o, d, P):
+    return [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y) for x, y in P]
+
+
+def coin_de(deg, L=3.0):
+    a = math.radians(deg)
+    return [(-L, 0.0), (0.0, 0.0), (L * math.cos(a), L * math.sin(a))]
+
+
+TRACES = [("%d" % s, coin_de(s)) for q in range(30, 151, 15) for s in (-q, q)]
+TRACES += [("%d, presque droit" % s, coin_de(s)) for s in (-8, -2, 2, 8)]
+TRACES += [("L", [(0, 0), (3.6, 0), (3.6, -2.4)]), ("U", [(0, -2.4), (0, 0), (3.2, 0), (3.2, -2.4)]), ("Z", [(0, 0), (2.7, 0), (2.7, -2.2), (5.2, -2.2)]),
+           ("Z étroit", [(0, 0), (2.7, 0), (2.7, -0.9), (5.2, -0.9)]), ("U court", [(0, -2.4), (0, 0), (1.45, 0), (1.45, -2.4)])]
+fautes, chocs, jours, n, essais = [], [], [], 0, 0
+for sortant in ("vif", "coupe", "arrondi"):
+    for fa, pr in (("lisse", "gorge"), ("lisse", "barre"), ("montants", "levre"), ("cannelee", "bouton"), ("tasseaux", "aucune")):
+        r = F.reglages({"facades": fa, "prise": pr, "angles": "transition", "angle_sortant": sortant, "decoupe": "casseroliers"})
+        p, sa = r["prof"], r["angle"].saillie
+        for nom, pts in TRACES:
+            essais += 1
+            pts = C.normaliser(pts)
+            disp = C.accorder(None, pts, p, r["angle"])
+            mods, coins = C.placements(pts, disp, p, r["angle"])
+            rect = lambda q, y0, y1, x0=0.0, x1=None: en_place(q["o"], q["d"], [(x0, y0), (float(q["m"]["l"]) if x1 is None else x1, y0),
+                                                                                (float(q["m"]["l"]) if x1 is None else x1, y1), (x0, y1)])
+            poses = [q for q in mods if not q.get("absorbe")]
+            pleins = [(("m", q["i"], q["k"]), [rect(q, -p, 0.0)]) for q in poses]
+            for c in coins:
+                for haut in (False, True):
+                    for S, Fa, mat, piece in F.coin_transition(r, c, "casseroliers", haut).morceaux:
+                        n += 1
+                        if F.ouvertures(S, Fa) or F.volume(S, Fa) <= 0 or any(len(f) != 4 for f in Fa):
+                            fautes.append((nom, fa, sortant, piece))
+                contour, _cotes = F.plan_angle(r, c)
+                if contour:
+                    pleins.append((("c", c["c"]), [[contour[0], contour[i], contour[i + 1]] for i in range(1, len(contour) - 1)
+                                                   if abs(F._aire([contour[0], contour[i], contour[i + 1]])) > 1e-6]))
+                # la face de la pièce commence et finit exactement où celles des voisins s'arrêtent
+                face = contour[2:-1] or None
+                for t, bout in ((c["i"], 0), (c["j"], 1)):
+                    v = [q for q in poses if q["i"] == t]
+                    if v and face:
+                        q = v[-1] if bout == 0 else v[0]
+                        g = rect(q, -p, 0.0)[1 if bout == 0 else 0]
+                        f = face[0] if bout == 0 else face[-1]
+                        if math.hypot(g[0] - f[0], g[1] - f[1]) > 1e-6:
+                            jours.append((nom, fa, sortant, c["c"], g, f))
+            for i, (ka, A) in enumerate(pleins):
+                for kb, B in pleins[i + 1:]:
+                    if any(not separes(a, b) for a in A for b in B):
+                        chocs.append(("chevauchement", nom, fa, sortant, ka, kb))
+            # une porte à la fois, charnière d'un côté ou de l'autre, entrouverte puis à 90 degrés ; un tiroir tiré de 50 cm
+            for c in coins:
+                # presque droit : comme entre deux meubles d'un mur droit, où la poignée est loin de la charnière
+                sa = 0.0 if c["nature"] == "onglet" else r["angle"].saillie
+                for t, autre, bout in ((c["i"], c["j"], -1), (c["j"], c["i"], 0)):
+                    v = [q for q in poses if q["i"] == t]
+                    if not v or v[bout]["m"]["type"] == "fileuse":
+                        continue
+                    q = v[bout]
+                    l = float(q["m"]["l"])
+                    fermes = [P for k, L_ in pleins if k == ("c", c["c"]) for P in L_] + [rect(w, -p - sa, 0.0) for w in poses if w["i"] == autre]
+                    w = l / 2.0 if l > 0.65 else l
+                    ouverts = [[(0.0, -p - 0.5 - sa), (l, -p - 0.5 - sa), (l, -p), (0.0, -p)]]
+                    for x0, s in ((0.0, 1.0), (l, -1.0)):
+                        for deg in (30, 60, 90):
+                            b = math.radians(deg)
+                            u, e = (s * math.cos(b), -math.sin(b)), (-s * math.sin(b), -math.cos(b))    # le long du vantail ; vers sa face vue
+                            h = F.E + sa
+                            a0 = (x0 + (s * F.E if deg == 90 else 0.0), -p)
+                            ouverts.append([a0, (a0[0] + u[0] * w, a0[1] + u[1] * w), (a0[0] + u[0] * w + e[0] * h, a0[1] + u[1] * w + e[1] * h),
+                                            (a0[0] + e[0] * h, a0[1] + e[1] * h)])
+                    for P in ouverts:
+                        if any(not separes(en_place(q["o"], q["d"], P), B, 1e-3) for B in fermes):
+                            chocs.append(("ouverture", nom, fa, pr, sortant, t))
+                            break
+verifie(not fautes, "angle de transition : %d morceaux fermés, en quadrilatères%s" % (n, " : %s" % fautes[:3] if fautes else ""))
+verifie(not jours, "angle de transition : aucun jour entre la pièce et les meubles voisins%s" % (" : %s" % jours[:3] if jours else ""))
+verifie(not chocs, "%d linéaires en L, U et Z, angles de 30 à 150 degrés : ni chevauchement, ni porte ou tiroir voisin qui heurte%s"
+        % (essais, " : %d, %s" % (len(chocs), chocs[:6]) if chocs else ""))
+r = F.reglages({"facades": "lisse", "angles": "transition"})
+messages = [C.alertes_angles(C.normaliser(q), 0.6, r["angle"]) for _n, q in TRACES[-5:]]
+verifie(not messages[0] and not messages[1] and messages[3] and messages[4], "segment trop court : fermé par un fileur, et la fenêtre le dit (%s)" % messages[3][0])
+verifie(C.coins_du_trace([(0, 0), (3, 0), (3, -3)]) == [("angle", 1.0, 1.0)] and "mini" not in dir(F.reglages({})["angle"]),
+        "sans le réglage (cuisine déjà posée) : les meubles d'angle d'avant")
 
 # fil du bois : chaque morceau le long de son plus grand côté, échelle vraie, façades réglables et continues
 import gdl_fil

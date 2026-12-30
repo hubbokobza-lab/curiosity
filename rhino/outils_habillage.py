@@ -491,6 +491,22 @@ def cuisine(spec):
                 cotes.append(("hauteur_credence", "F", (0.0, top), (0.0, top + hc), -14, 0))
         return cadrer(formes, cotes, W, Ht)
 
+    def _angle_en_plan(formes, cotes, r, x, y, vir, cle, lettre, rond):
+        """Un angle droit de transition, vu de dessus : vir -1 rentrant, 1 sortant ; sommet du mur en (x, y)."""
+        s = r["prof"] + max(r["angle"].mini, r["angle"].saillie * 2 + 0.005) if vir < 0 else 0.0
+        coin = {"d_in": (1.0, 0.0), "d_out": (0.0, float(vir)), "o": (x, y), "r_in": s, "r_out": s, "nature": "rentrant" if vir < 0 else "saillant"}
+        contour, _c = CF.plan_angle(r, coin)
+        p, l = r["prof"], 0.45
+        for a in ([(x - s - l, y), (x - s, y), (x - s, y - p), (x - s - l, y - p)],
+                  [(x, y + vir * s), (x, y + vir * (s + l)), (x - vir * -p, y + vir * (s + l)), (x - vir * -p, y + vir * s)]):
+            formes.append(("f", a, "trou", None))
+        formes += [("f", contour, "bois", cle if vir < 0 else "angle_sortant"), ("l", [(x - s - l, y), (x, y), (x, y + vir * (s + l))], "sol", None)]
+        if vir < 0:
+            cotes.append((cle, lettre, (x - s, y - p), (x - p, y - p), 0, 14))
+        elif not rond and r["sortant"] != "vif":
+            R = CF.rayon_sortant(r, math.pi / 2.0, p)
+            cotes.append((cle, lettre, (x + p - R, y - p), (x + p, y - p), 0, 14))
+
     def arrondis(v, W, Ht):
         """Plan d'un bout de linéaire, et au-dessus la crédence vue de face."""
         pr, deb, L = _f(v, "profondeur", 0.6), _f(v, "debord", 0.02), 1.5
@@ -513,6 +529,9 @@ def cuisine(spec):
             formes.append(("f", CF.arrondir([(0.0, z), (L, z), (L, z + hc), (0.0, z + hc)], {2: rc}), "dessus", "rayon_credence"))
             if rc > 0.01:
                 cotes.append(("rayon_credence", "L", (L, z + hc - rc), (L, z + hc), 14, 0))
+        if v.get("angles") == "transition":        # à droite : l'angle rentrant et ses fileurs, l'angle sortant
+            for x, y, vir, cle, lettre in ((L + 2.0, 0.0, -1, "angle_fileur", "N"), (L + 2.9, -0.75, 1, "rayon_meubles", "M")):
+                _angle_en_plan(formes, cotes, r, x, y, vir, cle, lettre, rond)
         return cadrer(formes, cotes, W, Ht)
 
     def coupe_ilot(v, W, Ht, h, ep, deb, pr):
@@ -533,17 +552,20 @@ def cuisine(spec):
 
     def sans_effet(v):
         s = set() if v.get("credence", 1) else set(["hauteur_credence", "teinte_credence", "rayon_credence"])
-        if (v.get("bouts_arrondis") or "aucun") == "aucun" and not v.get("angles_arrondis"):
+        trans = v.get("angles") == "transition"
+        s.update(["cote_angle", "angle_bas", "angle_haut", "angles_arrondis"] if trans else ["angle_sortant", "angle_fileur"])
+        if (v.get("bouts_arrondis") or "aucun") == "aucun" and not (v.get("angles_arrondis") and not trans) \
+                and not (trans and (v.get("angle_sortant") or "vif") != "vif"):
             s.add("rayon_meubles")
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
             s.update(["prise", "decoupe", "teinte_facades", "fil_facades", "evier_pose", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
-                      "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles",
+                      "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis",
                       "facades_hauts", "teinte_hauts", "facades_colonnes", "teinte_colonnes"])
         if not any(CF.couleur(CF.TEINTES, v.get(q)) in CF.TEXTURES for q in ("teinte_facades", "teinte_hauts") if v.get(q)):
             s.add("fil_facades")
         if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
             s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
-                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "rayon_credence", "facades_hauts", "teinte_hauts"])
+                      "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "angles", "angle_sortant", "angle_fileur", "rayon_credence", "facades_hauts", "teinte_hauts"])
             if v.get("dos") != "meubles":
                 s.add("profondeur_dos")
         else:
@@ -561,5 +583,5 @@ def cuisine(spec):
             "volume": {"facades": ("facade", "montant"), "fil_facades": ("facade",), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
                        "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "evier_pose": ("evier",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
-                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M"},
-            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, "Arrondis": arrondis}, "haut": HAUT, "sans_effet": sans_effet}
+                        "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M", "angle_fileur": "N"},
+            "schemas": {"Dimensions": coupe, "Plan de travail": coupe, u"Façades": coupe, u"Îlot": coupe, u"Angles et bouts": arrondis}, "haut": HAUT, "sans_effet": sans_effet}

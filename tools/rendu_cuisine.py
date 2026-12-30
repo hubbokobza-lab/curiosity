@@ -66,6 +66,16 @@ CUISINES = {
                  "rayon_meubles": 0.35,
                  "modules": {"troncons": [[_m("bas", 0.6), _m("evier", 0.8), _m("bas", 0.6)], [_m("plaques", 0.9), _m("bas", 0.6)]],
                              "coins": [{"type": "angle", "src": "", "src_haut": ""}]}},
+    # angles de transition : L rentrant, L sortant, angle obtus, U
+    "angle_l": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.6)], "angles": "transition", "facades": "lisse", "prise": "gorge", "decoupe": "casseroliers",
+                "teinte_facades": "chene", "teinte_hauts": "blanc", "teinte_plan": "quartz", "epaisseur": 0.02},
+    "angle_sortant": {"courbe": [(0, 0), (2.4, 0), (2.4, 2.4)], "angles": "transition", "angle_sortant": "arrondi", "rayon_meubles": 0.35, "facades": "lisse",
+                      "prise": "gorge", "teinte_facades": "sauge", "teinte_plan": "marbre", "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.3},
+    "angle_obtus": {"courbe": [(0, 0), (2.8, 0), (2.8 + 2.4 * 0.7071, -2.4 * 0.7071)], "angles": "transition", "facades": "montants", "prise": "levre",
+                    "teinte_facades": "noyer", "fil_facades": "horizontal", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "hauts": 0,
+                    "hauteur_credence": 0.38},
+    "angle_u": {"courbe": [(0, -2.4), (0, 0), (3.2, 0), (3.2, -2.4)], "angles": "transition", "facades": "lisse", "prise": "barre", "teinte_prises": "noir",
+                "teinte_facades": "creme", "teinte_plan": "travertin", "epaisseur": 0.03, "hauts": 0, "hauteur_credence": 0.4},
     # îlot à assises, retombée du plan aux deux bouts, dos en façades
     "ilot": {"courbe": [(0, 0), (2.4, 0)], "ilot": 1, "facades": "lisse", "prise": "gorge", "teinte_facades": "chene", "teinte_plan": "travertin",
              "epaisseur": 0.04, "debord": 0.02, "assises": 0.35, "jambage": "deux", "decoupe": "casseroliers"},
@@ -144,7 +154,7 @@ def composer(v):
     for p in mods:
         m, o, d, l, t = p["m"], p["o"], p["d"], float(p["m"]["l"]), p["m"]["type"]
         rond = ronds.get((p["i"], p["k"]), False)
-        if rond is None:
+        if rond is None or p.get("absorbe"):
             continue
         if rond:
             pose(CF.module_bout(rond[1], r, rond[0], m.get("decoupe")), o, d, 0.0)
@@ -177,6 +187,10 @@ def composer(v):
                 boite(o, d, 0.0, l, -0.5, 0.0, r["zmid"], r["zmid"] + 0.06, coul["inox"])
                 boite(o, d, l / 2.0 - 0.13, l / 2.0 + 0.13, -0.3, 0.0, r["zmid"] + 0.06, r["zmid"] + r["hh"], coul["inox"])
     for c in coins:
+        if c["nature"] in C.RELIEE and c["m"].get("type") == "transition":
+            pose(CF.coin_transition(r, c, CF.decoupe_voisine(r, disp, c)), c["o"], c["d_out"], 0.0)
+            if hauts and CF.coin_a_hauts(C, disp, c):
+                pose(CF.teinter(CF.coin_transition(CF.pour(r, "hauts"), c, None, True), "hauts"), c["o"], c["d_out"], r["zmid"])
         if c["nature"] == "angle" and c["m"].get("type") == "angle":
             pose(CF.coin_bas(r), c["o"], c["d_out"], 0.0)
             if hauts:

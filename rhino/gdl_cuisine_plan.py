@@ -12,7 +12,10 @@ Module (dict, clés ASCII) :
     haut     élément au-dessus : "" (selon le type), "haut", "hotte", "aucun"
     src_haut source de l'élément haut ("" = rôle)
     epingle  1 : le module garde sa place et sa largeur quand le linéaire se recalcule
-Coin (dict) : type "angle" | "vide", src, src_haut.
+Coin (dict) : type "angle" | "transition" | "vide", src, src_haut.
+Deux façons de traiter un sommet du tracé, selon ce qu'on passe en cote_angle : une longueur (meuble d'angle
+de rangement, dans les angles droits rentrants) ou une Transition (à tout angle, une pièce pleine qui relie les
+deux linéaires : voir coins_transition).
 
 Disposition : {"troncons": [[module…] par segment], "coins": [coin… par sommet intérieur],
 "signature": [longueurs arrondies]} — la signature dit sur quel tracé la disposition a été calculée.
@@ -46,6 +49,7 @@ GRAND = ("frigo", "colonne", "four")                                  # interrom
 HAUTS = [("", u"Selon le type"), ("haut", u"Meuble haut"), ("hotte", u"Hotte"), ("etagere", u"Étagère"),
          ("aucun", u"Rien")]
 COINS = [("angle", u"Meuble d'angle"), ("vide", u"Plan de travail seul")]
+COINS_TRANSITION = [("transition", u"Angle de transition, sans rangement"), ("vide", u"Plan de travail seul")]
 # Lettres du plan (fenêtre) : repère rapide de chaque type
 LETTRE = {"bas": u"", "evier": u"Év", "plaques": u"Pl", "lave_vaisselle": u"LV", "frigo": u"Fr",
           "colonne": u"Col", "four": u"Four", "fileuse": u"", "vide": u"—"}
@@ -113,13 +117,103 @@ def virage(d1, d2):
 # ----------------------------------------------------------------------------
 # Coins
 # ----------------------------------------------------------------------------
+SEUIL = math.radians(10.0)      # sous cet angle, pas de module : les deux linéaires se coupent d'onglet
+OUVERTURE = 0.65                # vantail le plus large, ou tiroir tiré : ce qui doit passer devant la façade voisine
+JEU_ANGLE = 0.005               # entre une façade ouverte et ce qu'elle frôle
+RELIEE = ("rentrant", "saillant", "onglet")      # natures d'un sommet traité en transition
+TROP_COURT = 0.3                # en dessous, un segment ne reçoit aucun meuble
+
+
+class Transition(float):
+    """Longueur des meubles d'angle (float ordinaire) qui porte en plus les réglages de l'angle de transition :
+    mini : largeur minimale d'un fileur (m) ; saillie : ce que la prise de main dépasse de la façade (m)."""
+
+    def __new__(cls, longueur, mini=0.05, saillie=0.0):
+        t = float.__new__(cls, longueur)
+        t.mini, t.saillie = float(mini), float(saillie)
+        return t
+
+
+def largeur_fileur(a, mini=0.05, saillie=0.0):
+    """Largeur d'un fileur d'angle rentrant ; a : virage (radians). Une porte ouverte à 90 degrés ou un tiroir tiré
+    ne touche ni la façade fermée de l'autre côté, ni sa poignée."""
+    t = math.pi - abs(a)                     # angle entre les deux façades, vu de la pièce
+    portee = OUVERTURE * math.cos(t) if t < math.pi / 2.0 else 0.0
+    return max(mini, saillie + (saillie + JEU_ANGLE + portee) / math.sin(t))
+
+
+def coins_transition(pts, profondeur, reglage):
+    """coins_du_trace en transition. nature : "rentrant" (deux fileurs), "saillant" (panneau d'habillage), "onglet" (angle
+    presque plat), "serre" (les façades des deux côtés se croiseraient : rien à poser)."""
+    segs = segments(pts)
+    n = len(segs)
+    paires = [(i, i + 1) for i in range(n - 1)] + ([(n - 1, 0)] if ferme(pts) else [])
+    out, socle = [], []
+    for i, j in paires:
+        a = virage(segs[i][3], segs[j][3])
+        s = profondeur * math.tan(min(abs(a), math.radians(175.0)) / 2.0) if a < 0 else 0.0
+        f = largeur_fileur(a, reglage.mini, reglage.saillie) if a < 0 and abs(a) >= SEUIL else 0.0
+        out.append(["onglet" if abs(a) < SEUIL else ("rentrant" if a < 0 else "saillant"), s + f, s + f])
+        socle.append(s)
+    for k, seg in enumerate(segs):           # mur trop court : ses fileurs se partagent ce qui reste
+        avant = k - 1 if k > 0 else (len(out) - 1 if ferme(pts) else None)
+        apres = k if k < len(out) else None
+        bouts = [(c, q) for c, q in ((avant, 2), (apres, 1)) if c is not None]
+        if sum(out[c][q] for c, q in bouts) <= seg[2] + EPS:
+            continue
+        reste = seg[2] - sum(socle[c] for c, _q in bouts)
+        if reste < -EPS:
+            for c, q in bouts:
+                if socle[c] > 0:
+                    out[c][0] = "serre"
+            continue
+        fileurs = sum(out[c][q] - socle[c] for c, q in bouts)
+        for c, q in bouts:
+            out[c][q] = socle[c] + (out[c][q] - socle[c]) * max(0.0, reste) / fileurs
+    return [tuple(c) for c in out]
+
+
+def segments_courts(pts, profondeur, cote_angle):
+    """Segments sans place pour un meuble, en transition : [(rang, longueur libre)] ; un fileur les ferme."""
+    if not hasattr(cote_angle, "mini"):
+        return []
+    serres = set()
+    for i, c in enumerate(coins_transition(pts, profondeur, cote_angle)):
+        if c[0] == "serre":
+            serres.update((i, i + 1))
+    return [(i, b - a) for i, (a, b) in enumerate(libre(pts, profondeur, cote_angle)) if b - a < TROP_COURT - EPS and i not in serres]
+
+
+def alertes_angles(pts, profondeur, cote_angle):
+    """Ce que la fenêtre et la ligne de commande disent des angles et des segments trop courts."""
+    trans = hasattr(cote_angle, "mini")
+    out = []
+    for i in coins_serres(pts, profondeur, cote_angle):
+        out.append(u"Coin %d : mur trop court, les façades se croiseraient ; angle laissé sans fileur" % (i + 1) if trans else
+                   u"Coin %d : mur trop court pour le meuble d'angle (%g cm par mur), coin laissé vide" % (i + 1, round(cote_angle * 100, 1)))
+    for i, l in segments_courts(pts, profondeur, cote_angle):
+        out.append(u"Tronçon %d : trop court pour un meuble (%g cm libres), fermé par un fileur" % (i + 1, round(l * 100, 1)))
+    return out
+
+
+def choix_coins(nature):
+    """Ce qu'on peut mettre à un sommet."""
+    return COINS_TRANSITION if nature in RELIEE else COINS
+
+
+def coin_neuf(nature):
+    return "angle" if nature == "angle" else ("transition" if nature in RELIEE else "vide")
+
+
 def coins_du_trace(pts, profondeur=0.6, cote_angle=1.0):
     """Pour chaque sommet intérieur : (nature, retrait sur le segment entrant, retrait sur le sortant).
 
     nature : "angle" (coin rentrant à angle droit : meuble d'angle), "biais" (coin rentrant d'un autre
     angle : les modules s'arrêtent avant de se toucher), "serre" (coin droit trop court pour le meuble
     d'angle : traité comme un biais), "sortant" (coin saillant : rien à retirer).
-    Le meuble d'angle occupe cote_angle (m) sur chaque mur."""
+    Le meuble d'angle occupe cote_angle (m) sur chaque mur. cote_angle est une Transition : voir coins_transition."""
+    if hasattr(cote_angle, "mini"):
+        return coins_transition(pts, profondeur, cote_angle)
     segs = segments(pts)
     out = []
     n = len(segs)
@@ -291,7 +385,7 @@ def disposition_par_defaut(pts, profondeur=0.6, cote_angle=1.0, ilot=None):
                     troncons[j][k] = module("lave_vaisselle", STANDARD, 1)
                     troncons[j] = ameliorer(troncons[j])
                     break
-    coins = [{"type": "angle" if c[0] == "angle" else "vide", "src": "", "src_haut": ""} for c in cs]
+    coins = [{"type": coin_neuf(c[0]), "src": "", "src_haut": ""} for c in cs]
     return {"troncons": troncons, "coins": coins, "signature": signature(pts)}
 
 
@@ -372,7 +466,12 @@ def accorder(disp, pts, profondeur=0.6, cote_angle=1.0, ilot=None):
     d = copy.deepcopy(disp)
     d["troncons"] = [recalculer(t, b - a) for t, (a, b) in zip(d["troncons"], lib)]
     for c, (nat, _r0, _r1) in zip(d["coins"], cs):
-        if nat != "angle" and c.get("type") == "angle":
+        if nat in RELIEE:                    # « vide » choisi dans la fenêtre : gardé
+            if c.get("type") != "vide" or not c.get("choisi"):
+                c["type"] = "transition"
+        elif c.get("type") == "transition":
+            c["type"] = coin_neuf(nat)
+        elif nat != "angle" and c.get("type") == "angle":
             c["type"] = "vide"
     d["signature"] = signature(pts)
     return d
@@ -400,10 +499,24 @@ def placements(pts, disp, profondeur=0.6, cote_angle=1.0):
     cs = coins_du_trace(pts, profondeur, cote_angle)
     coins = []
     n = len(segs)
-    for c, (nat, _r0, _r1) in enumerate(cs):
+    for c, (nat, r0, r1) in enumerate(cs):
         i, j = (c, c + 1) if c < n - 1 else (n - 1, 0)
+        # le jeu laissé contre un angle de transition est repris par sa pièce : pas de fileuse à côté d'un fileur
+        if nat in RELIEE and disp["coins"][c].get("type") == "transition" and not (nat == "onglet" and r0 < EPS and virage(segs[i][3], segs[j][3]) < 0):
+            for t, rang, cote in ((i, -1, 0), (j, 0, 1)):
+                bout = [m for m in mods if m["i"] == t]
+                if bout and not cote:        # les largeurs sont arrondies : la pièce part du bord réel du dernier meuble
+                    reel = segs[i][2] - (bout[-1]["s1"] - cum[i])
+                    if abs(reel - r0) < 0.05 and reel >= 0:
+                        r0 = reel
+                if bout and bout[rang]["m"]["type"] == "fileuse" and not bout[rang].get("absorbe"):
+                    bout[rang]["absorbe"] = 1
+                    if cote:
+                        r1 += float(bout[rang]["m"]["l"])
+                    else:
+                        r0 += float(bout[rang]["m"]["l"])
         coins.append({"c": c, "m": disp["coins"][c], "o": segs[i][1], "d_in": segs[i][3], "d_out": segs[j][3],
-                      "nature": nat})
+                      "nature": nat, "i": i, "j": j, "r_in": r0, "r_out": r1})
     return mods, coins
 
 
@@ -469,7 +582,7 @@ def intervalles_plan(pts, disp, profondeur=0.6, cote_angle=1.0):
         cum.append(cum[-1] + sg[2])
     portees = [(m["s0"], m["s1"]) for m in mods]
     for c, (nat, r0, r1) in zip(coins, coins_du_trace(pts, profondeur, cote_angle)):
-        if nat == "angle" and c["m"].get("type") == "angle" and c["c"] + 1 < len(cum):
+        if (nat == "angle" and c["m"].get("type") == "angle" or nat in RELIEE and c["m"].get("type") == "transition") and c["c"] + 1 < len(cum):
             portees.append((cum[c["c"] + 1] - r0, cum[c["c"] + 1] + r1))
     if not portees and not ferme(pts):
         return []  # rien de posé : pas de plan de travail dans le vide
