@@ -307,7 +307,7 @@ class _M(object):
         self.xf = xf
 
 
-K._maillage = lambda S, F: _M(S, F)
+K._maillage = lambda S, F, UV=None: _M(S, F)
 vieux = dict(v)
 vieux.pop("facades")
 verifie([g[0][1] for g in K.build(vieux) if g[2] == "bloc"] == noms,

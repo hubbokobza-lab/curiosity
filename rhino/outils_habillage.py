@@ -536,9 +536,11 @@ def cuisine(spec):
         if (v.get("bouts_arrondis") or "aucun") == "aucun" and not v.get("angles_arrondis"):
             s.add("rayon_meubles")
         if (v.get("facades") or CF.ORIGINE) == CF.ORIGINE:      # façades de la bibliothèque : rien de cela ne s'y règle
-            s.update(["prise", "decoupe", "teinte_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
+            s.update(["prise", "decoupe", "teinte_facades", "fil_facades", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
                       "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis", "rayon_meubles",
                       "facades_hauts", "teinte_hauts", "facades_colonnes", "teinte_colonnes"])
+        if not any(CF.couleur(CF.TEINTES, v.get(q)) in CF.TEXTURES for q in ("teinte_facades", "teinte_hauts") if v.get(q)):
+            s.add("fil_facades")
         if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
             s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
                       "angle_haut", "hotte", "hauteur_hauts", "profondeur_hauts", "cote_angle", "angles_arrondis", "rayon_credence", "facades_hauts", "teinte_hauts"])
@@ -556,7 +558,7 @@ def cuisine(spec):
                        "hauteur_hauts": "Hauteur des meubles hauts", "profondeur_hauts": "Profondeur des meubles hauts"},
             "images_dans": {"facades": [(k, lab, None, facade_dessin(k)) for k, lab in list(CF.FACADES) + [(CF.ORIGINE, u"Bibliothèque")]],
                             "prise": [(k, lab, None, prise_dessin(k)) for k, lab in CF.PRISES]},
-            "volume": {"facades": ("facade", "montant"), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
+            "volume": {"facades": ("facade", "montant"), "fil_facades": ("facade",), "prise": ("prise", "gorge"), "decoupe": ("facade",), "hauteur_plinthe": ("plinthe",),
                        "joues": ("joue",), "dos": ("dos",), "jambage": ("jambage",), "assises": ("plan",), "rayon_plan": ("plan",), "rayon_credence": ("credence",), "epaisseur": ("plan",), "debord": ("plan",), "hauteur_credence": ("credence",)},
             "lettres": {"hauteur_bas": "A", "profondeur": "B", "epaisseur": "C", "debord": "D", "ecart_hauts": "E", "hauteur_credence": "F",
                         "hauteur_hauts": "G", "hauteur_plinthe": "H", "assises": "I", "profondeur_dos": "J", "rayon_plan": "K", "rayon_credence": "L", "rayon_meubles": "M"},

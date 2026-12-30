@@ -306,8 +306,9 @@ class _Pose(object):
     def lot(self, lot, o, d, z):
         """Pose un lot de cuisine_facades dans le repère d'un meuble : origine o, mur le long de d, à l'altitude z."""
         xf = rg.Transform.Multiply(R.repere(_v(o), rg.Vector3d(d[0], d[1], 0)), rg.Transform.Translation(0, 0, z))
-        for S, F, mat, piece in lot.par_matiere():
-            m = _maillage(S, F)
+        bois = set(mat for mat, rgb in self.couleurs.items() if gdl_matieres.oriente(rgb))
+        for S, F, mat, piece, UV in lot.habille(self.r, bois, o[0] * d[0] + o[1] * d[1]):
+            m = _maillage(S, F, UV)
             m.Transform(xf)
             self.out.append((m, self.couleurs.get(mat, CF.CAISSON), piece))
 
@@ -381,7 +382,7 @@ class _Pose(object):
         self.out.append(R.reference(defn, xf, self.k))
 
 
-def _maillage(S, F):
+def _maillage(S, F, UV=None):
     """Maillage Rhino d'un morceau de cuisine_facades : quadrilatères, arêtes vives."""
     m = rg.Mesh()
     for p in S:
@@ -389,8 +390,11 @@ def _maillage(S, F):
     for f in F:
         m.Faces.AddFace(*f)
     m.Normals.ComputeNormals()
-    m.Unweld(0.4, True)
-    m.Compact()
+    if UV is None:
+        m.Unweld(0.4, True)
+        m.Compact()
+    else:                                  # sommets déjà doublés aux arêtes vives par gdl_fil
+        gdl_matieres.coordonner(m, UV)
     return m
 
 
@@ -962,6 +966,7 @@ def _tabs():
             P("prise", u"Prise de main", "choice", "gorge", options=list(CF.PRISES)),
             P("decoupe", u"Meubles bas", "choice", "portes", options=list(CF.DECOUPES)),
             P("teinte_facades", u"Teinte des façades", "choice", "blanc", options=choix(CF.TEINTES)),
+            P("fil_facades", u"Fil du bois des façades (colonnes : vertical)", "choice", "vertical", options=list(CF.FILS)),
             P("teinte_prises", u"Teinte des prises de main", "choice", CF.COMME,
               options=comme(u"Comme les façades") + choix(CF.METAUX)),
             P("facades_hauts", u"Façades des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + list(CF.FACADES)),
@@ -1182,12 +1187,13 @@ def _definition_piece(doc, nom, cadre, items, k):
         if g is None:
             continue
         h = g.Duplicate()
-        h.Transform(rg.Transform.Multiply(ech, inv))
+        h.Transform(inv)
         a = rdo.ObjectAttributes()
         a.ObjectColor = System.Drawing.Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
         a.ColorSource = rdo.ObjectColorSource.ColorFromObject
         if isinstance(h, rg.Mesh):         # morceaux dessinés en code : matériau de rendu et image du bois
-            h = gdl_matieres.plaquer_tout([(h, rgb, kind)])[0][0]
+            h = gdl_matieres.plaquer_tout([(h, rgb, kind)])[0][0]      # en mètres, avant l'unité du document
+        h.Transform(ech)
         try:
             gdl_matieres.habiller(doc, a, rgb)
         except Exception as ex:
@@ -1197,6 +1203,12 @@ def _definition_piece(doc, nom, cadre, items, k):
     if not geoms:
         return -1
     gdl_maillage_leger.finir(doc, geoms, attrs)
+    for h, a in zip(geoms, attrs):             # plan de travail en bois
+        if isinstance(h, rg.Brep):
+            try:
+                gdl_matieres.coordonner_solide(h, (a.ObjectColor.R, a.ObjectColor.G, a.ObjectColor.B), k)
+            except Exception as ex:
+                print(u"Cuisine : fil du bois du plan non posé : %s" % ex)
     while doc.InstanceDefinitions.Find(nom) is not None:
         nom += "+"
     return doc.InstanceDefinitions.Add(nom, u"Cuisine Curiosity", rg.Point3d.Origin, geoms, attrs)

@@ -34,7 +34,7 @@ def _disp(*troncons):
 CUISINES = {
     # linéaire bas en noyer : panneaux entre montants, lèvre filante, deux grands tiroirs par meuble, pierre fine, crédence basse
     "noyer": {"courbe": [(0, 0), (3.3, 0)], "hauts": 0, "facades": "montants", "prise": "levre", "decoupe": "casseroliers",
-              "teinte_facades": "noyer", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38, "rayon_credence": 0.05,
+              "teinte_facades": "noyer", "fil_facades": "horizontal", "teinte_plan": "pierre_claire", "epaisseur": 0.02, "debord": 0.025, "hauteur_credence": 0.38, "rayon_credence": 0.05,
               "joues": "fin", "hauteur_plinthe": 0.09,
               "modules": _disp([_m("evier", 0.6, decoupe="casseroliers"), _m("plaques", 0.9), _m("bas", 0.6), _m("bas", 0.6), _m("bas", 0.6)])},
     "gorge": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.4)], "facades": "lisse", "prise": "gorge", "teinte_facades": "chene_clair",
@@ -97,6 +97,7 @@ def composer(v):
     r = CF.reglages(v, {"H": f("hauteur_bas", 0.9), "ep": f("epaisseur", 0.04), "deb": f("debord", 0.02), "prof": f("profondeur", 0.6),
                         "ecart": f("ecart_hauts", 0.6), "angle": f("cote_angle", 1.0)})
     coul = CF.couleurs(v)
+    bois = set(mat for mat, rgb in coul.items() if rgb in CF.TEXTURES)
     pts = C.normaliser(v["courbe"])
     r["ilot"] = CF.est_ilot(v, pts)
     disp = C.accorder(v.get("modules"), pts, r["prof"], r["angle"], (v.get("sur_ilot") or "plaques") if r["ilot"] else None)
@@ -104,9 +105,9 @@ def composer(v):
     out = []
 
     def pose(lot, o, d, z):
-        for S, F, mat, _piece in lot.morceaux:
+        for S, F, mat, _piece, UV in lot.habille(r, bois, o[0] * d[0] + o[1] * d[1]):
             P = [(o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z + zz) for x, y, zz in S]
-            out.append({"v": P, "f": [list(q) for q in F], "rgb": coul.get(mat, CF.CAISSON)})
+            out.append({"v": P, "f": [list(q) for q in F], "rgb": coul.get(mat, CF.CAISSON), "uv": UV})
 
     def boite(o, d, x0, x1, y0, y1, z0, z1, rgb):
         lot = CF.Lot()
@@ -118,7 +119,12 @@ def composer(v):
         n = len(contour)
         P = [(x, y, z0) for x, y in (bas or contour)] + [(x, y, z1) for x, y in contour]
         F = [list(range(n - 1, -1, -1)), list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
-        out.append({"v": P, "f": F, "rgb": rgb})
+        uv = None
+        if rgb in CF.TEXTURES:
+            import gdl_fil
+            P, F, uv = gdl_fil.poser(P, F)
+            F = [list(q) for q in F]
+        out.append({"v": P, "f": F, "rgb": rgb, "uv": uv})
     H, ep = r["H"], r["ep"]
     haut_plan = H + ep
     hauts = bool(v.get("hauts", 1)) and not r["ilot"]
@@ -214,9 +220,9 @@ def dans_blender(fichier):
     def lin(c):
         return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
 
-    def matiere(rgb, fil):
+    def matiere(rgb, fil, uv=False):
         fiche = lot["matieres"].get(",".join(str(int(q)) for q in rgb))
-        k = (tuple(rgb), fil if fiche and fiche["image"] else 0)
+        k = (tuple(rgb), fil if fiche and fiche["image"] else 0, uv)
         if k in mats:
             return mats[k]
         m = bpy.data.materials.new("m")
@@ -232,12 +238,12 @@ def dans_blender(fichier):
                 mp = nt.nodes.new("ShaderNodeMapping")
                 t = nt.nodes.new("ShaderNodeTexImage")
                 t.image = bpy.data.images.load(fiche["image"], check_existing=True)
-                t.projection = "BOX"
+                t.projection = "FLAT" if uv else "BOX"
                 s = 1.0 / fiche["cote"]
                 mp.inputs["Scale"].default_value = (s, s, s)
-                if fiche["bois"]:          # le fil de l'image est vertical : on le couche le long du morceau
+                if fiche["bois"] and not uv:          # le fil de l'image est vertical : on le couche le long du morceau
                     mp.inputs["Rotation"].default_value = {0: (0, 1.5708, 0), 1: (1.5708, 0, 0), 2: (0, 0, 0)}[fil]
-                nt.links.new(co.outputs["Object"], mp.inputs["Vector"])
+                nt.links.new(co.outputs["UV" if uv else "Object"], mp.inputs["Vector"])
                 nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
                 nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
         else:
@@ -255,7 +261,11 @@ def dans_blender(fichier):
         for m in image["maillages"]:
             me = bpy.data.meshes.new("x")
             me.from_pydata(m["v"], [], m["f"])
-            me.materials.append(matiere(m["rgb"], m.get("fil", 2)))
+            if m.get("uv"):
+                couche = me.uv_layers.new(name="fil")
+                for b in me.loops:
+                    couche.data[b.index].uv = m["uv"][b.vertex_index]
+            me.materials.append(matiere(m["rgb"], m.get("fil", 2), bool(m.get("uv"))))
             sc.collection.objects.link(bpy.data.objects.new("x", me))
         cam = bpy.data.cameras.new("c")
         cam.lens = image["focale"]

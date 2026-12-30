@@ -120,6 +120,51 @@ ronds = F.bouts_arrondis(C, trace, C.placements(trace, disp, 0.6, 1.0)[0], r)
 verifie(sorted(str(x) for x in ronds.values()) == ["('fin', 0.5)", "None"] and len(plans[-1][2]) == 2,
         "bout arrondi : la fileuse est reprise par le meuble, le plan suit le bout et l'angle (%s)" % plans[-1][2])
 
+# fil du bois : chaque morceau le long de son plus grand côté, échelle vraie, façades réglables et continues
+import gdl_fil
+
+
+def etire(S, F, UV):
+    """Plus grand écart entre une arête et sa longueur sur l'image."""
+    pire = 0.0
+    for f in F:
+        for i, j in zip(f, f[1:] + f[:1]):
+            a = sum((S[i][q] - S[j][q]) ** 2 for q in range(3)) ** 0.5
+            b = sum((UV[i][q] - UV[j][q]) ** 2 for q in range(2)) ** 0.5
+            pire = max(pire, abs(a - b))
+    return pire
+
+
+def long_du_fil(S, F, UV, axe):
+    """Toute arête parallèle à l'axe donné est parallèle au fil de l'image, hors des bouts du morceau."""
+    for f in F:
+        for i, j in zip(f, f[1:] + f[:1]):
+            d = [abs(S[i][q] - S[j][q]) for q in range(3)]
+            if d[axe] > 1e-6 and sum(d) - d[axe] < 1e-9 and abs(abs(UV[i][1] - UV[j][1]) - d[axe]) > 1e-9:
+                return False
+    return True
+
+
+for nom, dims, axe in (("montant", (0.02, 0.02, 0.8), 2), ("traverse", (0.9, 0.02, 0.03), 0), ("plinthe en retour", (0.02, 0.9, 0.1), 1), ("joue", (0.02, 0.6, 0.9), 2)):
+    S_, F_, UV_ = gdl_fil.poser(*F.boite(0.0, dims[0], 0.0, dims[1], 0.0, dims[2]))
+    verifie(etire(S_, F_, UV_) < 1e-9 and long_du_fil(S_, F_, UV_, axe), "fil du bois : %s le long de son plus grand côté, à l'échelle" % nom)
+pire, n = 0.0, 0
+for fa, _l in F.FACADES:
+    for fil in ("vertical", "horizontal"):
+        r = F.reglages({"facades": fa, "prise": F.COMPATIBLE[fa][0], "fil_facades": fil, "angles_arrondis": 1, "rayon_meubles": 0.3})
+        for lot in (F.module_bas(0.6, r, "casseroliers"), F.coin_bas(r), F.module_bout(0.6, r)):
+            for S_, F_, m_, p_, UV_ in lot.habille(r, set(["facade"])):
+                if m_ == "facade":
+                    n += len(F_)
+                    pire = max(pire, etire(S_, F_, UV_))
+verifie(pire < 0.004, "fil du bois : façades planes, cintrées, à cadre, à l'échelle vraie (%d faces, écart %.1f mm)" % (n, pire * 1000))
+r = F.reglages({"facades": "lisse", "prise": "gorge", "fil_facades": "horizontal"})
+a, b = [[c for c in F.module_bas(0.6, r, "casseroliers").habille(r, set(["facade"]), s) if c[2] == "facade"][0] for s in (0.0, 0.6)]
+fa = max(c[1] for c in a[4]); fb = min(c[1] for c in b[4] if c[1] > 0.3)
+verifie(abs(fa - 0.6) < 0.03 and abs(fb - 0.6) < 0.03, "fil horizontal : l'image continue d'un meuble au suivant (%.3f, %.3f)" % (fa, fb))
+verifie(F.sens_du_fil(r, "facade_colonnes", "facade")[0] == gdl_fil.DEBOUT and F.sens_du_fil(r, "facade", "facade")[0] == gdl_fil.COUCHE
+        and F.sens_du_fil(r, "facade", "montant")[0] is None, "colonnes toujours debout, montants selon leur longueur")
+
 # une façade et une teinte par groupe
 v = {"facades": "lisse", "prise": "cuvette", "teinte_facades": "noyer", "facades_hauts": "cannelee", "teinte_hauts": "blanc", "teinte_colonnes": "sauge"}
 r, coul = F.reglages(v), F.couleurs(v)
@@ -154,7 +199,7 @@ verifie(len([1 for _S, _F, mat, _p in bas.morceaux if mat == "prise"]) == 1, "po
 verifie(F.place_cuvette(0.05, 0.05, 0.02, 0.02, 0.024, 0.0) is None and F.place_cuvette(0.3, 0.1, 0.29, 0.09, 0.015, 0.036) is not None,
         "poignée incrustée : ramenée dans la façade, abandonnée si la façade est trop petite")
 c = F.couleurs({"teinte_facades": "noyer", "teinte_plan": "marbre"})
-verifie(c["facade"] == (162, 120, 79) and c["prise"] == c["facade"] and c["credence"] == c["plan"] == (232, 230, 226),
+verifie(c["facade"] == F.couleur(F.TEINTES, "noyer") and c["prise"] == c["facade"] and c["credence"] == c["plan"] == (232, 230, 226),
         "teintes : prises de main comme les façades, crédence comme le plan, à défaut d'autre choix")
 cles = [rgb for liste in (F.TEINTES, F.PLANS, F.METAUX) for _k, _l, rgb in liste]
 try:

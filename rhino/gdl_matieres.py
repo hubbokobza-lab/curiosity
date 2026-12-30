@@ -196,6 +196,7 @@ TEXTURES = {
 }
 import cuisine_facades
 MATERIAUX.update((k, f) for k, f in cuisine_facades.MATERIAUX.items() if k not in MATERIAUX)   # laques, pierres et caisson de la cuisine
+TEXTURES.update(cuisine_facades.TEXTURES)      # placages à l'échelle réelle
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
 
 
@@ -242,6 +243,43 @@ def plaquer(m, sens):
             s.append(c)
         out.Faces.AddFace(*s)
     return out
+
+
+def oriente(rgb):
+    """Vrai si l'image de cette couleur a un sens (bois, métal brossé) : à poser morceau par morceau par gdl_fil.poser."""
+    image = TEXTURES.get(tuple(int(q) for q in rgb))
+    return image is not None and image[2] == BOIS
+
+
+def coordonner(m, UV):
+    """Donne au maillage les coordonnées d'image rendues par gdl_fil.poser, en mètres."""
+    m.TextureCoordinates.Clear()
+    for u, v in UV:
+        m.TextureCoordinates.Add(u, v)
+    return m
+
+
+def coordonner_solide(b, rgb, k):
+    """Même règle pour un solide déjà maillé (gdl_maillage_leger.finir) : le fil suit son plus grand côté. k : unités du
+    document par mètre."""
+    if not oriente(rgb):
+        return
+    cote = float(TEXTURES[tuple(int(q) for q in rgb)][1])
+    d = b.GetBoundingBox(True).Diagonal
+    d = (d.X, d.Y, d.Z)
+    v = d.index(max(d))
+    for f in b.Faces:
+        m = f.GetMesh(rg.MeshType.Render)
+        if m is None:
+            continue
+        n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
+        n = (abs(n.X), abs(n.Y), abs(n.Z))
+        a = n.index(max(n))
+        lo = v if a != v else (1 if a == 2 else 2)
+        tr = 3 - a - lo
+        P = [(p.X / k, p.Y / k, p.Z / k) for p in m.Vertices.ToPoint3dArray()]
+        coordonner(m, [(p[tr] / cote, p[lo] / cote) for p in P])
+        f.SetMesh(rg.MeshType.Render, m)
 
 
 def plaquer_tout(morceaux):

@@ -23,7 +23,7 @@ import cuisine_facades as CF
 import gdl_matieres
 
 
-def maillage(S, F):
+def maillage(S, F, UV):
     """Le même que gdl_cuisine._maillage (ce module-là demande les fenêtres de Rhino)."""
     m = rg.Mesh()
     for p in S:
@@ -31,8 +31,11 @@ def maillage(S, F):
     for f in F:
         m.Faces.AddFace(*f)
     m.Normals.ComputeNormals()
-    m.Unweld(0.4, True)
-    m.Compact()
+    if UV is None:
+        m.Unweld(0.4, True)
+        m.Compact()
+    else:
+        gdl_matieres.coordonner(m, UV)
     return m
 
 
@@ -43,8 +46,9 @@ for fa, _l in CF.FACADES:
         coul = CF.couleurs({"teinte_prises": "laiton", "teinte_facades": "noyer"})
         for nom, lot in (("bas", CF.module_bas(0.6, r, "tiroir_porte")), ("haut", CF.module_haut(0.9, r)),
                          ("colonne", CF.module_colonne(0.6, r, True)), ("coin", CF.coin_bas(r))):
-            for S, F, mat, piece in lot.par_matiere():
-                m = maillage(S, F)
+            bois = set(q for q, rgb in coul.items() if gdl_matieres.oriente(rgb))
+            for S, F, mat, piece, UV in lot.habille(r, bois, 1.2):
+                m = maillage(S, F, UV)
                 m2 = gdl_matieres.plaquer_tout([(m, coul.get(mat, CF.CAISSON), piece)])[0][0]
                 out["morceaux"] += 1
                 out["faces"] += m2.Faces.Count

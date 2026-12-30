@@ -20,6 +20,7 @@ r : réglages en mètres (voir reglages()).
 """
 from __future__ import division, print_function, absolute_import
 import math
+import gdl_fil
 
 E = 0.019          # épaisseur d'une façade
 JEU = 0.003        # joint entre deux façades
@@ -65,9 +66,9 @@ TEINTES = [
     ("vert", u"Laque vert profond", (51, 72, 61)),
     ("bleu", u"Laque bleu nuit", (39, 51, 71)),
     ("terracotta", u"Laque terracotta", (177, 99, 71)),
-    ("chene_clair", u"Chêne clair", (204, 168, 118)),
-    ("chene", u"Chêne", (170, 128, 84)),
-    ("noyer", u"Noyer", (162, 120, 79)),
+    ("chene_clair", u"Chêne clair", (206, 176, 135)),
+    ("chene", u"Chêne", (170, 132, 91)),
+    ("noyer", u"Noyer", (112, 78, 56)),
     ("inox", u"Inox brossé", (178, 179, 177)),
 ]
 PLANS = [
@@ -79,8 +80,8 @@ PLANS = [
     ("granit", u"Pierre grise", (121, 121, 118)),
     ("beton", u"Béton ciré", (169, 167, 160)),
     ("inox", u"Inox brossé", (178, 179, 177)),
-    ("chene", u"Chêne", (170, 128, 84)),
-    ("noyer", u"Noyer", (162, 120, 79)),
+    ("chene", u"Chêne", (170, 132, 91)),
+    ("noyer", u"Noyer", (112, 78, 56)),
     ("stratifie_noir", u"Stratifié noir", (33, 33, 35)),
 ]
 METAUX = [
@@ -90,9 +91,12 @@ METAUX = [
 ]
 CAISSON = (226, 223, 215)
 VERRE_NOIR = (21, 22, 24)
-# Matériaux de rendu propres à la cuisine : (nom, métal, rugosité, opacité, lumière). Les bois, les marbres et les
+# Matériaux de rendu propres à la cuisine : (nom, métal, rugosité, opacité, lumière). Les marbres et les
 # métaux sont ceux du mobilier.
 MATERIAUX = {
+    (206, 176, 135): (u"Placage de chêne clair", 0.0, 0.6, 1.0, 0.0),
+    (170, 132, 91): (u"Placage de chêne", 0.0, 0.55, 1.0, 0.0),
+    (112, 78, 56): (u"Placage de noyer", 0.0, 0.5, 1.0, 0.0),
     (244, 243, 239): (u"Laque blanche mate", 0.0, 0.55, 1.0, 0.0),
     (231, 224, 208): (u"Laque crème", 0.0, 0.5, 1.0, 0.0),
     (199, 199, 193): (u"Laque gris clair", 0.0, 0.5, 1.0, 0.0),
@@ -110,6 +114,15 @@ MATERIAUX = {
     CAISSON: (u"Caisson de cuisine", 0.0, 0.7, 1.0, 0.0),
     VERRE_NOIR: (u"Verre noir", 0.0, 0.08, 1.0, 0.0),
 }
+
+
+# Placages à l'échelle réelle (tools/textures_placage.py) : fichier, côté couvert en mètres, le fil suit le morceau.
+TEXTURES = {
+    (206, 176, 135): ("placage_chene_clair.jpg", 2.0, "long"),
+    (170, 132, 91): ("placage_chene.jpg", 2.0, "long"),
+    (112, 78, 56): ("placage_noyer.jpg", 2.0, "long"),
+}
+FILS = [("vertical", u"Vertical"), ("horizontal", u"Horizontal")]
 
 
 def couleur(liste, cle, defaut=None):
@@ -169,6 +182,7 @@ def reglages(v, r=None):
     if facade != ORIGINE:
         r["groupes"] = dict((g, _modele(v.get("facades_" + g), prise)) for g, _lab in GROUPES
                             if (v.get("facades_" + g) or COMME) not in (COMME, ORIGINE))
+    r["fil"] = v.get("fil_facades") or "vertical"
     r.update({"decoupe": v.get("decoupe") or "portes",
               "hp": max(0.0, f("hauteur_plinthe", 0.1)), "rp": 0.05, "hh": f("hauteur_hauts", 0.7),
               "ph": f("profondeur_hauts", 0.35), "godet": (v.get("teinte_prises") or COMME) != COMME})
@@ -467,6 +481,39 @@ class Lot(object):
             S0.extend(S)
             F0.extend(tuple(n + i for i in f) for f in F)
         return out
+
+
+    def habille(self, r, bois, decal=0.0):
+        """par_matiere, avec les coordonnées d'image des matières de bois : [(sommets, faces, matière, pièce, UV ou None)].
+        bois : matières au veinage orienté ; decal : place du meuble le long de son mur."""
+        out, rang = [], {}
+        for q, (S, F, mat, piece) in enumerate(self.morceaux):
+            UV = None
+            if mat in bois:
+                sens, cadre = sens_du_fil(r, mat, piece)
+                S, F, UV = gdl_fil.poser(S, F, sens, decal, 0.0 if sens else 0.137 * q, cadre)
+            k = (mat, piece)
+            if k not in rang:
+                rang[k] = len(out)
+                out.append(([], [], mat, piece, None if UV is None else []))
+            S0, F0, _m, _p, UV0 = out[rang[k]]
+            n = len(S0)
+            S0.extend(S)
+            F0.extend(tuple(n + i for i in f) for f in F)
+            if UV is not None:
+                UV0.extend(UV)
+        return out
+
+
+def sens_du_fil(r, matiere, piece):
+    """(sens du fil, largeur du cadre) d'un morceau. Seules les façades se règlent ; tout le reste suit son plus grand
+    côté. Colonnes, cannelures et tasseaux : toujours debout."""
+    if not matiere.startswith("facade") or piece not in ("facade", "dos"):
+        return None, 0.0
+    groupe = matiere[7:]
+    modele = pour(r, groupe).get("facade") if groupe else r.get("facade")
+    debout = groupe == "colonnes" or modele in ("cannelee", "tasseaux") or r.get("fil") != "horizontal"
+    return gdl_fil.DEBOUT if debout else gdl_fil.COUCHE, {"cadre": 0.018, "cadre_large": 0.06}.get(modele, 0.0)
 
 
 # ----------------------------------------------------------------------------
