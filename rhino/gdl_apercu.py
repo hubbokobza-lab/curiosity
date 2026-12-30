@@ -73,15 +73,26 @@ def _visibles(rangees, xf, mini):
     return out
 
 
+def aretes_vives(m, seuil):
+    """[(indice, vive)] des arêtes d'un maillage ; vive : libre, ou entre deux faces dont les normales font un cosinus sous
+    seuil. Chaque normale est lue une fois : les demander à Rhino arête par arête faisait l'essentiel de l'aperçu."""
+    m.FaceNormals.ComputeFaceNormals()
+    te, n, out = m.TopologyEdges, [(v.X, v.Y, v.Z) for v in m.FaceNormals], []
+    faces = te.GetConnectedFaces
+    for i in range(te.Count):
+        f = faces(i)
+        if len(f) != 2:
+            out.append((i, True))
+            continue
+        a, b = n[f[0]], n[f[1]]
+        out.append((i, a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < seuil))
+    return out
+
+
 def aretes(m):
     """Arêtes vives ou libres d'un maillage."""
-    m.FaceNormals.ComputeFaceNormals()
-    te, fn, out = m.TopologyEdges, m.FaceNormals, []
-    for i in range(te.Count):
-        f = te.GetConnectedFaces(i)
-        if len(f) != 2 or rg.Vector3d.Multiply(rg.Vector3d(fn[f[0]]), rg.Vector3d(fn[f[1]])) < 0.80:
-            out.append(te.EdgeLine(i))
-    return out
+    te = m.TopologyEdges
+    return [te.EdgeLine(i) for i, vive in aretes_vives(m, 0.80) if vive]
 
 
 def _morceaux(c, n):

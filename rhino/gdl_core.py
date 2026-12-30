@@ -476,13 +476,9 @@ def _vue_vignette(chemin, cote=120):
 
 def _aretes_maillage(m):
     """[(ligne, vive)] : les arêtes d'un maillage lisse sont tracées en clair, sinon l'aperçu n'est qu'un nuage de triangles."""
-    m.FaceNormals.ComputeFaceNormals()
-    te, fn, out = m.TopologyEdges, m.FaceNormals, []
-    for i in range(te.Count):
-        f = te.GetConnectedFaces(i)
-        vive = len(f) != 2 or rg.Vector3d.Multiply(rg.Vector3d(fn[f[0]]), rg.Vector3d(fn[f[1]])) < 0.87
-        out.append((te.EdgeLine(i), vive))
-    return out
+    import gdl_apercu
+    te = m.TopologyEdges
+    return [(te.EdgeLine(i), vive) for i, vive in gdl_apercu.aretes_vives(m, 0.87)]
 
 
 class PreviewView(ef.Drawable):
