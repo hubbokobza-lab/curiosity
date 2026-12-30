@@ -12,6 +12,19 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 - Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
 
+### Mur-rideau et boiseries
+
+Vérifié par script hors de Rhino, avec sa bibliothèque de géométrie ; pas encore vu dans Rhino. Un mur déjà posé ne change pas tant qu'on ne le rouvre pas.
+
+- Corrigé — **« Sens » semblait ne rien faire** : il tournait la trame à la pose, mais ni l'aperçu ni le schéma de la fenêtre ne bougeaient. Il s'appelle maintenant « Pose de la trame » (debout : montants verticaux ; couchée : montants horizontaux) et la fenêtre le suit, comme elle suit « Inverser la face extérieure ».
+- **Deux décalages au lieu d'un** : un rang sur deux en u, une travée sur deux en v, chacun de 1/2, 1/3, 1/4 ou d'une valeur libre. Montants, traverses et panneaux suivent, les panneaux de rive sont recoupés. Les deux ensemble donnent un appareillage croisé : aucun joint ne file d'un bord à l'autre et chaque panneau reste un rectangle. L'ancien décalage « sur n rangs » devient, à la réouverture, 1/n sur un rang sur deux.
+- **L'onglet « Variation » disparaît.** À la place, dans l'onglet Trame : un **rythme** pour les largeurs et un pour les hauteurs (régulier, alterné, progressif, aléatoire avec son tirage et ses limites, ou des proportions comme 1, 2, 1), et l'**alternance des panneaux** (suite de deux ou trois types qui se répète d'une travée à l'autre, d'un rang à l'autre ou en damier ; composant, bloc du dessin ou vide). Un mur posé avec une ancienne variation la garde jusqu'à ce qu'on valide sa fenêtre ; il revient alors à ses composants d'origine.
+- **Matières, dans l'onglet Finitions**, choisies par pastilles : profils en aluminium naturel, bronze ou noir, en acier, laqués (six teintes ou une couleur libre), en chêne ou en noyer avec le fil dans la longueur de chaque profil ; vitrages en verre clair, extra-clair, fumé, réfléchissant ou dépoli, sur le calque « Curiosity vitrage » ; panneaux pleins en laque, aluminium, bois ou pierre. Un mur neuf est en aluminium et en verre clair, des boiseries neuves sont en chêne. Les blocs du dessin gardent leurs propres matières.
+
+### Garde-corps
+
+- **Panneaux en verre** : le même verre que le mur-rideau, au choix dans l'onglet Éléments, sur le même calque. Un garde-corps neuf a un verre clair ; un garde-corps déjà posé garde sa teinte. Pas encore vu dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

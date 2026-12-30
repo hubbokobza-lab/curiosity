@@ -3,6 +3,7 @@
 from __future__ import division, print_function, absolute_import
 import re
 import gdl_catalogue as cat
+import gdl_finitions as FI
 import gdl_habillage as H
 
 COTES, ELEMENTS = "Cotes", "Éléments"
@@ -13,7 +14,7 @@ ONGLETS = [
         ("Remplissage", ["repartition", "espacement", "nb_lisses", "z_lisses", "panneau_bas", "panneau_retrait"]),
         ("Autour", ["support", "marche_h", "marche_d"])]),
     (ELEMENTS, "elements", [
-        ("Ce qui est posé", [r + "_src" for r in ("main_courante", "poteau", "barreau", "panneau", "lisse")]),
+        ("Ce qui est posé", [r + "_src" for r in ("main_courante", "poteau", "barreau", "panneau", "lisse")] + ["vitrage"]),
         ("Composants par défaut", ["main_courante", "poteau", "barreau", "panneau", "lisse"]),
         ("Blocs du dessin", ["bloc_hauteur", "ajustement", "schema_bloc", "aide_bloc", "aide_bloc_long"])]),
 ]
@@ -23,7 +24,7 @@ COURTS = {
     "z_lisses": "Hauteur de la lisse basse", "panneau_bas": "Jour au sol", "panneau_retrait": "Jour sous la main courante",
     "support": "Muret ou seuil dessous", "marche_h": "Marche proche : hauteur (0 : aucune)", "marche_d": "Marche proche : distance",
     "main_courante": "Main courante", "poteau": "Poteaux", "barreau": "Barreaux", "panneau": "Panneaux", "lisse": "Lisses",
-    "lisse_src": "Lisses", "bloc_hauteur": "Poteau ou barreau", "ajustement": "Panneau",
+    "lisse_src": "Lisses", "vitrage": "Verre des panneaux", "bloc_hauteur": "Poteau ou barreau", "ajustement": "Panneau",
 }
 LETTRES = {"hauteur": "A", "entraxe": "B", "espacement": "C", "z_lisses": "D", "panneau_retrait": "E", "panneau_bas": "F"}
 PARTIES = {"hauteur": "main_courante", "entraxe": "poteau", "poteaux_sommets": "poteau", "espacement": "barreau",
@@ -65,6 +66,8 @@ def sans_effet(v, G):
         out.add("z_lisses")
     if not p["panneau"]:
         out.add("panneau_retrait")
+    if G.VITRE not in str(G.source(v, "panneau")):
+        out.add("vitrage")
     if not p["panneau"] and (lisses or not p["barreau"]):
         out.add("panneau_bas")
     if not (p["panneau"] and v.get("sur_courbe") == G.SUIVRE):
@@ -197,4 +200,5 @@ def habillage(G, defauts):
             "schemas": {COTES: lambda v, w, h: schema(v, w, h, G)},
             "images": {"nom": None, "courant": courant, "valeurs": valeurs,
                        "choix": [(t, lab, cat.image(G.PREFIX + t), None) for t, lab in TYPES]},
+            "images_dans": {"vitrage": FI.pastilles(FI.GARDE_CORPS)},
             "sans_effet": lambda v: sans_effet(v, G), "controle": lambda v: controle(v, G)}

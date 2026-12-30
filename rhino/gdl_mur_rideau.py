@@ -36,6 +36,8 @@ import gdl_lib
 import gdl_repartition as R
 import gdl_type
 import mur_rideau_surface as MS
+import mur_rideau_trame as MT
+import gdl_finitions as FI
 import garde_corps_normes as GN
 import outils_habillage
 from gdl_maillage_leger import finir, maillage_leger
@@ -123,14 +125,10 @@ def _vignette(role):
     return f
 
 
-def _source_variee(vals):
-    return sources(dict(vals)).get(vals.get("loi_role") or "") or ""
-
-
 PRESETS = {
     # Boiseries : même générateur, réglé pour un lambris à cadres et panneaux pleins
     "Boiseries": {"largeurs_m": [0.6], "hauteurs_m": [2.5], "largeur": 0.05, "profondeur": 0.03,
-                  "epaisseur": 0.019, "analyse": 0, "panneau_cherche": "boîte",
+                  "epaisseur": 0.019, "analyse": 0, "panneau_cherche": "boîte", "matiere": "chene",
                   "mode": MODE_FACETTE, "forme": FORME_TRIANGLES},
 }
 
@@ -143,6 +141,8 @@ def _composant(noms, cherche):
 
 
 SOURCES = ("panneau", "montant", "traverse")
+MATIERES = ("matiere_cadres", "matiere_panneau", "matiere_panneau_b", "matiere_panneau_c")
+TYPES_PANNEAU = ("panneau", "panneau_b", "panneau_c")      # A, B, C de l'alternance (mur_rideau_trame)
 JOINT = 0.01        # m, entre deux panneaux qui se touchent, sans cadre entre eux
 TOUT_RETIRE = "Tous les éléments du mur-rideau sont retirés : il ne reste rien à poser. En garder au moins un (onglet Éléments)."
 
@@ -154,6 +154,10 @@ def sources(opt):
         if role + "_src" in opt:
             src = opt.get(role + "_src") or ""
             opt[role] = "" if src == R.SANS else src if src else opt.get(role + "_gdl", opt.get(role, ""))
+    vus = MT.types(opt)
+    for i, role in enumerate(TYPES_PANNEAU[1:]):      # « Comme A » par défaut ; un type absent de la suite n'emploie rien
+        src = opt.get(role + "_src") or ""
+        opt[role] = "" if i + 1 not in vus or src == R.SANS else src or opt.get("panneau", "")
     return opt
 
 
@@ -171,7 +175,35 @@ def _migrer(base, ancien):
             base[role + "_src"] = v
         else:
             base[role + "_src"], base[role + "_gdl"] = "", v
+    if ancien and int(ancien.get("decalage") or 1) > 1 and "decalage_u" not in ancien:
+        for n in ("decalage_u", "decalage_v"):
+            base.pop(n, None)
+        MT.reprendre(base)
+    for n in MATIERES if ancien else ():       # mur posé avant les matières : il garde ses teintes
+        if n not in ancien:
+            base[n] = FI.SANS
     return base
+
+
+def _anciens(reglages):
+    """Réglages d'avant la 0.5.3 donnés par script : « decalage » (sur n rangs) devient le décalage d'un sens."""
+    r = dict(reglages)
+    n, col = r.pop("decalage", None), r.pop("decalageSens", 0)
+    if n is not None:
+        v = MT.reprendre({"decalage": n, "decalageSens": col}) if int(n) > 1 else {"decalage_u": 0.0, "decalage_v": 0.0}
+        for q in ("decalage_u", "decalage_v", "decalage_u_libre", "decalage_v_libre"):
+            if q in v:
+                r.setdefault(q, v[q])
+    return r
+
+
+def sans_variation(opt):
+    """L'onglet « Variation » n'existe plus (0.5.3) : à l'ouverture de sa fenêtre, un mur qui en avait une revient à ses composants
+    d'origine. Tant qu'on ne le rouvre pas, il garde son aspect, mise à jour de ses blocs comprise. Vrai s'il en avait une."""
+    avait = bool(lois(opt))
+    for n in [n for n in opt if n.startswith("loi_")]:
+        del opt[n]
+    return avait
 
 
 def _designer_bloc(doc, role):
@@ -204,7 +236,7 @@ def _designer_bloc(doc, role):
 
 def options_spec(comp, apercu=None, doc=None, preset=None):
     """Fenêtre d'options, comme les autres générateurs (gdl_fenetre). Peu de réglages visibles
-    (sens, tailles, décalage, marge) ; composants dans les réglages avancés ; variation et finitions ont leur onglet.
+    (tailles, rythme, décalages, alternance, marge) ; composants dans les réglages avancés ; finitions dans leur onglet.
     Les suites de tailles sont en unités du modèle."""
     import gdl_fenetre as F
     P, G, A = core.P, R.GDL, core.avance
@@ -212,19 +244,28 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     k = core.unit_factor(doc)
     ul = core.unit_label(doc)
     base = PRESETS.get(preset or "", {})
-    lst = lambda noms: [(n, _court(n)) for n in noms]
+    lst = lambda noms: [(n, _court(n[len(G):] if n.startswith(G) else n)) for n in noms]
     defaut = lambda noms: G + noms[0] if noms else ""
     panneau0 = G + _composant(comp["Panneau"], base["panneau_cherche"]) if base.get("panneau_cherche") and comp["Panneau"] else defaut(comp["Panneau"])
+    blocs = R._blocs_du_modele(doc) if doc is not None else []
+
+    def rythme(s, quoi):
+        """Réglages du rythme d'un côté ; ceux qui ne servent pas au rythme choisi sont masqués (outils_habillage)."""
+        return [P("rythme_" + s, "Rythme : " + quoi.lower(), "choice", MT.REGULIER, options=list(MT.RYTHMES)),
+                P("proportions_" + s, quoi + " : proportions, ex. 1, 2, 1", "string", "1, 2, 1"),
+                P("mini_" + s, quoi + " : la plus petite (% de la moyenne)", "int", 60, 20, 100),
+                P("maxi_" + s, quoi + " : la plus grande (% de la moyenne)", "int", 140, 100, 300),
+                P("tirage_" + s, quoi + " : tirage n°", "int", 1, 0, 99999)]
+
+    def autre(role, libelle):
+        return P(role + "_src", libelle, "choice", "", options=[("", "Comme le panneau A"), (R.SANS, "Aucun (vide)")] + lst([G + n for n in comp["Panneau"]])
+                 + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs] + [(R.SELECTION + role, "Bloc du dessin… (à désigner après OK)")])
     trame = [
-        P("permuter", "Sens", "choice", 0, options=[(0, "Montants verticaux"), (1, "Montants horizontaux")]),
+        P("permuter", "Pose de la trame", "choice", 0, options=[(0, "Debout : montants verticaux"), (1, "Couchée : montants horizontaux")]),
         P("largeurs", "Largeurs des travées (%s), suite qui se répète : ex. 120, 60, 60" % ul, "string",
           _texte_suite([x * k for x in base.get("largeurs_m", [1.5])])),
         P("hauteurs", "Hauteurs des rangs (%s), suite qui se répète" % ul, "string",
           _texte_suite([x * k for x in base.get("hauteurs_m", [3.0])])),
-        P("decalage", "Décalage sur n rangs (1 : aucun, 2 : quinconce, 3 : un tiers…)", "int", 1, 1, 9),
-        P("decalageSens", "Ce qui se décale", "choice", DECALE_LIGNES,
-          options=[(DECALE_LIGNES, "Les montants, d'un rang à l'autre"),
-                   (DECALE_COLONNES, "Les traverses, d'une travée à l'autre")]),
         P("marge", "Marge au bord", "length", 0.0, 0.0, 100.0),
         P("mode", "Surface courbe : cadres", "choice", base.get("mode", MODE_SUIVRE),
           options=[(MODE_SUIVRE, "Suivent la surface"),
@@ -234,6 +275,15 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
           options=[(FORME_CINTRES, "Suivent la surface (cintrés)"),
                    (FORME_TRIANGLES, "Facettes planes, triangulées si besoin"),
                    (FORME_PLANS, "Facettes planes, une par maille")]),
+    ] + rythme("u", "Largeurs") + rythme("v", "Hauteurs") + [
+        P("decalage_u", "Un rang sur deux, en u (fraction de travée)", "choice", 0.0, options=list(MT.DECALAGES)),
+        P("decalage_u_libre", "Décalage en u : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
+        P("decalage_v", "Une travée sur deux, en v (fraction de rang)", "choice", 0.0, options=list(MT.DECALAGES)),
+        P("decalage_v_libre", "Décalage en v : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
+        P("aide_decalage", "Le décalage en u demande au moins deux rangs, le décalage en v au moins deux travées.", "title"),
+        P("alternance", "Types de panneau", "choice", MT.UN_SEUL, options=list(MT.ALTERNANCES)),
+        P("alternance_suite", "Suite qui se répète : A, B ou A, A, B ou A, B, C", "string", "A, B"),
+        autre("panneau_b", "Panneau B"), autre("panneau_c", "Panneau C"),
     ] + ([F.constat("constat", "Planéité des panneaux", apercu.constat),
           F.constat("constat_allege", "Allège des fenêtres", apercu.allege)] if hasattr(apercu, "constat") else []) + [
         A(P("trame", "Découpage", "choice", TRAME_ISO,
@@ -243,14 +293,13 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         A(P("inverser", "Inverser la face extérieure", "bool", 0)),
     ]
     import gdl_ajuste_bloc as AB
-    blocs = R._blocs_du_modele(doc) if doc is not None else []
 
     def source(role, libelle):
         opts = [("", "Par défaut"), (R.SANS, "Aucun")] + [(R.BLOC + n, "Bloc « %s »" % n) for n in blocs]
         opts.append((R.SELECTION + role, "Bloc du dessin… (à désigner après OK)"))
         return P(role + "_src", libelle, "choice", "", options=opts)
     elements = [
-        source("panneau", "Panneau"),
+        source("panneau", "Panneau (type A)"),
         source("montant", "Montant"),
         source("traverse", "Traverse"),
         P("aide_bloc", AB.CONVENTION + " ; Y négatif : l'extérieur.", "title"),
@@ -270,39 +319,25 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         F.choix_bloc("fenetre", "Fenêtres (un rang)", lst(comp["Fenêtre"]), _vignette("fenetre"), "Aucune fenêtre", ""),
         P("fenetreRang", "Rang des fenêtres (1 = en bas)", "int", 2, 1, 200),
     ]]
-    variation = [
-        P("loi_role", "Élément qui varie", "choice", "",
-          options=[("", "Aucune variation"), ("panneau", "Panneaux"), ("montant", "Montants"),
-                   ("traverse", "Traverses"), ("bord", "Cadres de bord")]),
-        F.parametre_loi("loi_param", "Paramètre qui varie", _source_variee, "echelle_z"),
-        P("loi_type", "Loi", "choice", "lineaire", options=list(R.LOIS)),
-        P("loi_axe", "Sens", "choice", "s", options=[("s", "Le long du mur"), ("t", "Sur la hauteur")]),
-        P("loi_a", "Valeur au début", "real", 0.0),
-        P("loi_b", "Valeur à la fin", "real", 1.0),
-        F.graphe_loi("loi_apercu", "Évolution sur le mur", lois),
-        (P("loi_pas", "Arrondi des valeurs (0 : aucun)", "real", 0.0)),
-        (P("loi_graphe", "Courbe : points début:valeur (0 à 1)", "string", "0:0 0.5:1 1:0")),
-        (P("loi_periodes", "Sinus : nombre d'ondulations", "real", 2.0)),
-        (P("loi_x", "Point attracteur : distance depuis le bord gauche", "length", 0.0, -1000.0, 1000.0)),
-        (P("loi_y", "Point attracteur : hauteur", "length", 0.0, -1000.0, 1000.0)),
-        (P("loi_rayon", "Point attracteur : rayon d'influence", "length", 2.0, 0.01, 1000.0)),
-        P("loi_graine", "Aléatoire : tirage n°", "int", 1, 0, 99999),
-    ]
     finitions = [
         P("largeur", "Largeur vue des cadres", "length", base.get("largeur", 0.06), 0.005, 0.5),
         P("profondeur", "Profondeur des cadres", "length", base.get("profondeur", 0.15), 0.005, 1.0),
         P("epaisseur", "Épaisseur des panneaux", "length", base.get("epaisseur", 0.028), 0.004, 0.3),
+        P("matiere_cadres", "Montants, traverses et bords", "choice", base.get("matiere", "alu"), options=[c[:2] for c in FI.CADRES]),
+        P("couleur_cadres", "Montants, traverses : couleur de la laque", "color", [60, 78, 72]),
     ]
+    for s, lab in (("", "Panneaux"), ("_b", "Panneaux B"), ("_c", "Panneaux C")):
+        finitions += [P("matiere_panneau" + s, lab + " : matière", "choice", base.get("matiere", FI.AUTO) if not s else FI.AUTO, options=[c[:2] for c in FI.PANNEAUX]),
+                      P("couleur_panneau" + s, lab + " : couleur de la laque", "color", [160, 60, 50])]
     nom = preset or "Mur-rideau"
     return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
-            "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Variation", variation),
-                                    ("Finitions", finitions)],
-            "constrain": lambda v, c="": v, "build": apercu,
+            "general": [], "tabs": [("Trame", trame), ("Éléments", elements), ("Finitions", finitions)],
+            "constrain": lambda v, c="": v, "build": apercu, "anciens": _anciens,
             "habillage": lambda s: outils_habillage.mur_rideau(s, apercu)}
 
 
 def lois(vals):
-    """La loi de l'onglet Variation, au format de gdl_repartition (liste)."""
+    """La loi de l'ancien onglet « Variation » (murs posés avant la 0.5.3), au format de gdl_repartition (liste)."""
     role = vals.get("loi_role") or ""
     param = vals.get("loi_param") or ""
     if param == AUTRE:
@@ -467,6 +502,15 @@ def _modules(L, tailles, marge):
     return pos, pos[1] - pos[0]
 
 
+def _travees(L, tailles, marge, opt, sens):
+    """Divisions d'un côté du mur : la suite de tailles telle quelle, ou un rythme autour de sa moyenne (mur_rideau_trame)."""
+    rythme = opt.get("rythme_" + sens) or MT.REGULIER
+    if rythme == MT.REGULIER or not tailles:
+        return _modules(L, tailles, marge)
+    return MT.rythmer(L, sum(tailles) / len(tailles), marge, rythme, mini=opt.get("mini_" + sens, 60) / 100.0, maxi=opt.get("maxi_" + sens, 140) / 100.0,
+                      graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens))
+
+
 def _decale(pos, decal, ecart):
     """Divisions intérieures d'une rangée décalée de « decal » (fraction), sans morceau plus étroit
     que « ecart » contre une autre division ou un bord."""
@@ -519,8 +563,7 @@ def grille(srf, opt, k=None):
     """Trame du mur sur la surface, dans le plan développé W (x le long du mur, y en hauteur) :
     {"Lh", "Lv", "ni", "nj", "montants": [(a, b, i, j, court0, court1, continu)],
      "traverses": [...], "cellules": [(i, j, [4 coins])], "lignes": [(a, b)], "W": fonction}.
-    Les montants suivent les « largeurs », les traverses les « hauteurs » ; le décalage sur n
-    rangées décale les montants d'une rangée à l'autre (ou les traverses d'une colonne à l'autre)."""
+    Les montants suivent les « largeurs », les traverses les « hauteurs » ; rythme et décalages : mur_rideau_trame."""
     k = k or core.unit_factor(sc.doc)
     du, dv = srf.Domain(0), srf.Domain(1)
     um, vm = _mid(srf)
@@ -530,13 +573,20 @@ def grille(srf, opt, k=None):
         Lv = Lv or max(_long(srf, 1, du.Min), _long(srf, 1, du.Max))
     marge = max(0.0, (opt.get("marge") or 0.0) * k)
     marge = min(marge, 0.45 * min(Lh, Lv))
-    PU, mu = _modules(Lh, _suite_opt(opt, "largeurs", "trameH", k), marge)
-    PV, mv = _modules(Lv, _suite_opt(opt, "hauteurs", "trameV", k), marge)
-    n = max(1, int(opt.get("decalage") or 1))
-    par_col = n > 1 and opt.get("decalageSens", DECALE_LIGNES) == DECALE_COLONNES
+    PU, mu = _travees(Lh, _suite_opt(opt, "largeurs", "trameH", k), marge, opt, "u")
+    PV, mv = _travees(Lv, _suite_opt(opt, "hauteurs", "trameV", k), marge, opt, "v")
     ecart_u = 2.0 * opt.get("largeur", 0.06) * k / Lh
     ecart_v = 2.0 * opt.get("largeur", 0.06) * k / Lv
-    if not par_col:
+    vieux, fu, fv = MT.ancien(opt), MT.fraction(opt, "decalage_u"), MT.fraction(opt, "decalage_v")
+    n, par_col = vieux or (2 if fu or fv else 1, bool(fv))
+    croise = not vieux and fu > 0 and fv > 0
+    if croise:
+        m, t = MT.croise(PU, PV, fu, fv, ecart_u, ecart_v)
+        FU, FV = _fusion(PU, *m), _fusion(PV, *t)
+    elif not vieux and n > 1:
+        rangs = MT.rangees(PV, len(PU) - 1, fv, ecart_v) if par_col else MT.rangees(PU, len(PV) - 1, fu, ecart_u)
+        FU, FV = (list(PU), _fusion(PV, *rangs)) if par_col else (_fusion(PU, *rangs), list(PV))
+    elif not par_col:
         rangs = [_decale(PU, (j % n) / float(n) * mu, ecart_u) for j in range(len(PV) - 1)]
         FU, FV = _fusion(PU, *rangs), list(PV)
     else:
@@ -586,7 +636,23 @@ def grille(srf, opt, k=None):
         return cache[cle]
 
     montants, traverses, cellules = [], [], []
-    if not par_col:
+    if croise:
+        ni_, nj_ = len(PU) - 1, len(PV) - 1
+        # un cadre va jusqu'à la vraie hauteur (ou abscisse) de celui contre lequel il s'arrête ; là où il file, la coupure est sans effet
+        y = lambda i, j: PV[j] if j in (0, nj_) or not MT.montant_saute(i, j) else t[i][j]
+        x = lambda i, j: PU[i] if i in (0, ni_) or MT.montant_saute(i, j) else m[i][j]
+        for i in range(1, ni_):
+            for j in range(nj_):
+                montants.append((Wp(m[i][j], y(i, j)), Wp(m[i][j], y(i, j + 1)), i, j, MT.montant_saute(i, j), MT.montant_saute(i, j + 1), False))
+        for j in range(1, nj_):
+            for i in range(ni_):
+                traverses.append((Wp(x(i, j), t[i][j]), Wp(x(i + 1, j), t[i][j]), i, j, not MT.montant_saute(i, j),
+                                  not MT.montant_saute(i + 1, j), False))
+        for i in range(ni_):
+            for j in range(nj_):
+                a, b, c, d = m[i][j], m[i + 1][j], t[i][j], t[i][j + 1]
+                cellules.append((i, j, [Wp(a, c), Wp(b, c), Wp(b, d), Wp(a, d)]))
+    elif not par_col:
         for j in range(len(PV) - 1):
             v0, v1 = PV[j], PV[j + 1]
             for q, c in enumerate(rangs[j]):
@@ -611,9 +677,19 @@ def grille(srf, opt, k=None):
             for q in range(len(pts) - 1):
                 montants.append((Wp(PU[i], pts[q]), Wp(PU[i], pts[q + 1]), i, q, False, False, True))
     bord = [Wp(PU[0], PV[0]), Wp(PU[-1], PV[0]), Wp(PU[-1], PV[-1]), Wp(PU[0], PV[-1])]
+    cotes = {}                        # ce que chaque décalage déplace, pour le schéma de la fenêtre
+    if croise:
+        l = next(((m[i][0], m[i][2], i) for i in range(1, len(PU) - 1) if len(PV) > 3 and abs(m[i][0] - m[i][2]) > 1e-9), None)
+        if l:
+            cotes["decalage_u"] = [Wp(min(l[:2]), PV[1]), Wp(max(l[:2]), PV[1])]
+        l = next(((t[0][j], t[2][j], j) for j in range(1, len(PV) - 1) if len(PU) > 3 and abs(t[0][j] - t[2][j]) > 1e-9), None)
+        if l:
+            cotes["decalage_v"] = [Wp(PU[1], min(l[:2])), Wp(PU[1], max(l[:2]))]
+    elif n > 1 and len(rangs) > 1 and rangs[1]:
+        cotes["decalage_v" if par_col else "decalage_u"] = [Wp(PU[1], PV[0]), Wp(PU[1], rangs[1][0])] if par_col else [Wp(PU[0], PV[1]), Wp(rangs[1][0], PV[1])]
     return {"Lh": Lh, "Lv": Lv, "ni": len(PU) - 1, "nj": len(PV) - 1, "marge": marge,
             "montants": montants, "traverses": traverses, "cellules": cellules, "cadre": bord,
-            "pas": min(mu * Lh, mv * Lv), "pasH": mu * Lh}
+            "pas": min(mu * Lh, mv * Lv), "pasH": mu * Lh, "cotes": cotes}
 
 
 # ----------------------------------------------------------------------------
@@ -1490,7 +1566,7 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                     cy = sum(p[1] for p in cell) / 4.0
                     polys = [cell] if region.dedans(cx, cy) else []
             for poly in polys:
-                nom, cat, det, role = opt["panneau"], "Panneaux", 4, "panneau"
+                nom, cat, det, role = opt[TYPES_PANNEAU[MT.type_de(opt, i, j)]], "Panneaux", 4, "panneau"
                 if etat == "plein":
                     if opt.get("porte") and j == 0 and i == porte_i:
                         nom, cat, det, role = opt["porte"], "Portes", 1, "porte"
@@ -1680,6 +1756,34 @@ def _teinte(nom):
     return gdl_scene.material_rgb(0, _nfc(nom))
 
 
+def _table(opt, role):
+    """Matières d'une pièce (gdl_finitions.table) ; vide : elle garde ses teintes. role : « panneau|i|j »."""
+    r, i, j = role.split("|")[:3]
+    s = ("", "_b", "_c")[MT.type_de(opt, int(i), int(j))] if r == "panneau" else ""
+    return FI.table(opt.get("matiere_cadres"), opt.get("matiere_panneau" + s), opt.get("couleur_cadres"), opt.get("couleur_panneau" + s))
+
+
+def _spec_habillee(spec, tab, cadre):
+    """La fiche du composant avec ses matières ; elles entrent dans le nom du bloc. cadre : le fil suit l'axe z du profil."""
+    if not tab:
+        return spec
+    axe = [rg.Point3d(0, 0, 0), rg.Point3d(0, 0, 1)] if cadre else None
+    return dict(spec, habiller=FI.habilleur(tab), fil=lambda g, a, k: FI.fil(g, a, k, axe),
+                version="%s+m%s" % (spec.get("version", ""), json.dumps(sorted((list(a), list(b)) for a, b in tab.items()))))
+
+
+def _axe_balaye(nappes):
+    """Ligne médiane de la plus longue nappe d'une pièce balayée : la direction de son fil."""
+    mieux = (0.0, None)
+    for _du, _dv, c in nappes:
+        for l in (c, list(zip(*c))):
+            pts = [rg.Point3d(*[sum(p[q] for p in r) / len(r) for q in range(3)]) for r in l]
+            L = sum(a.DistanceTo(b) for a, b in zip(pts, pts[1:]))
+            if L > mieux[0]:
+                mieux = (L, pts)
+    return mieux[1]
+
+
 def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     """Pose le mur-rideau ; rend (identifiant du mur, nombre de pièces par catégorie, ids)."""
     k = core.unit_factor(doc)
@@ -1721,12 +1825,16 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.LayerIndex = _calque(doc, cat)
                 attr.ObjectColor = Color.FromArgb(*_teinte(BALAYES[quoi]))
                 attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
+                v = _table(opt, role).get(tuple(_teinte(BALAYES[quoi])))
+                if v is not None:
+                    FI.poser(doc, attr, v)
                 attr.WireDensity = -1            # sans quoi Rhino dessine une grille sur les vitrages cintrés
                 maillage_leger(doc, attr)
                 attr.SetUserString("Curiosity Nom", "Panneau cintré" if quoi == "panneau" else "Cadre cintré")
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 finir(doc, [b], [attr])
+                FI.fil(b, attr, k, _axe_balaye(vals))
                 ids.append(doc.Objects.AddBrep(b, attr))
                 continue
             if nom.lower().startswith("gdl:"):   # préfixes de rhino/gdl_repartition.py
@@ -1765,8 +1873,9 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
             values = _valeurs(spec, vals)
             lay = _calque(doc, cat)
             compte[cat] = compte.get(cat, 0) + 1
+            tab, est_cadre = _table(opt, role), role.split("|")[0] in ("montant", "traverse", "bord")
             if not plat:
-                idx, _n = core.ensure_definition(doc, spec, values)
+                idx, _n = core.ensure_definition(doc, _spec_habillee(spec, tab, est_cadre), values)
                 attr = rdo.ObjectAttributes()
                 attr.LayerIndex = lay
                 core._tag(attr, spec, values)
@@ -1800,12 +1909,18 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.LayerIndex = lay
                 attr.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
                 attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
+                FI.habilleur(tab)(doc, attr, rgb)
                 attr.SetUserString("Curiosity Nom", _court(nom))
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
                 finir(doc, [g], [attr])
+                axe = None
+                if est_cadre and vals.get("ZZYZX"):
+                    axe = [xf * rg.Point3d(0, 0, vals["ZZYZX"] * k * q / 12.0) for q in range(13)]
+                    axe = [morph.MorphPoint(q) for q in axe]
+                FI.fil(g, attr, k, axe)
                 ids.append(doc.Objects.Add(g, attr))
     finally:
         prog.fin()
@@ -1890,7 +2005,7 @@ def pieces_du_mur(doc, mur_id):
 
 
 NOM_OBJET, MASCULIN = u"Mur-rideau", True       # phrases de gdl_bloc_source
-LIBELLES_ROLES = {"panneau": u"panneaux", "montant": u"montants", "traverse": u"traverses", "bord": u"cadres de bord",
+LIBELLES_ROLES = {"panneau": u"panneaux", "panneau_b": u"panneaux B", "panneau_c": u"panneaux C", "montant": u"montants", "traverse": u"traverses", "bord": u"cadres de bord",
                   "porte": u"portes", "fenetre": u"fenêtres"}
 
 
@@ -1901,7 +2016,7 @@ def reglages_blocs(obj):
 def blocs_sources(opt):
     """{rôle: "bloc:Nom"} des blocs du dessin du mur, pièces remplacées une à une comprises (gdl_bloc_source)."""
     opt = sources(dict(opt))
-    out = dict((r, opt.get(r)) for r in ROLES if R.nature(opt.get(r))[0] == "bloc")
+    out = dict((r, opt.get(r)) for r in ROLES + TYPES_PANNEAU[1:] if R.nature(opt.get(r))[0] == "bloc")
     seuls = sorted(set(s for s in (opt.get("surcharges") or {}).values() if R.nature(s)[0] == "bloc"))
     for i, s in enumerate(seuls):
         out[u"pièces remplacées" + (u" %d" % (i + 1) if i else u"")] = s
@@ -1999,22 +2114,42 @@ def choisir_face(doc):
     return obj, brep.Faces[i or 0]
 
 
-def _apercu(srf, k):
-    """Aperçu de la trame. build.constat(réglages) : la planéité des panneaux, en une phrase."""
-    du, dv = srf.Domain(0), srf.Domain(1)
+def _apercu(srf, k, face=None):
+    """Aperçu de la trame. build.constat(réglages) : la planéité des panneaux, en une phrase. face : la surface est réorientée selon « Pose
+    de la trame » et « Inverser » ; sans elle (essais), srf sert telle quelle. Avant la 0.5.3 elle ne l'était pas : le réglage
+    ne changeait rien dans la fenêtre, seulement à la pose."""
     plane = srf.IsPlanar(1e-4 * k)
-    cache = {}
+    cache, sens = {}, {}
+
+    def surface(opt):
+        if face is None:
+            return srf
+        cle = (bool(opt.get("inverser")), bool(opt.get("permuter")))
+        if cle not in sens:
+            sens[cle] = orienter(face, *cle)
+        return sens[cle]
+    CLES = ["largeurs", "hauteurs", "trameH", "trameV", "marge", "decalage", "decalageSens", "largeur", "trame", "permuter", "inverser"] + [
+        "decalage_" + n for n in ("u", "v", "u_libre", "v_libre")] + [n + s for n in ("rythme_", "proportions_", "mini_", "maxi_", "tirage_") for s in "uv"]
 
     def trame(opt):
-        cle = json.dumps(dict((n, opt.get(n)) for n in ("largeurs", "hauteurs", "trameH", "trameV", "marge", "decalage",
-                                                       "decalageSens", "largeur", "trame")), sort_keys=True)
+        cle = json.dumps(dict((n, opt.get(n)) for n in CLES), sort_keys=True)
         if cle not in cache:
             cache.clear()
-            cache[cle] = grille(srf, opt, k)
+            s = surface(opt)
+            cache[cle] = dict(grille(s, opt, k), srf=s, vue=vue(s, opt))
         return cache[cle]
 
+    def vue(s, opt):
+        """Point du plan déroulé -> point du schéma, vu de dehors : une trame couchée a ses travées dans la hauteur."""
+        if not opt.get("permuter"):
+            return lambda G, p: (p[0], p[1])
+        um, vm = _mid(s)
+        monte = _derivees(s, um, vm)[0].Z >= 0
+        return lambda G, p: (G["Lv"] - p[1], p[0]) if monte else (p[1], G["Lh"] - p[0])
+
     def p3(G, q):
-        return srf.PointAt(du.ParameterAt(q[0] / G["Lh"]), dv.ParameterAt(q[1] / G["Lv"]))
+        s = G["srf"]
+        return s.PointAt(s.Domain(0).ParameterAt(q[0] / G["Lh"]), s.Domain(1).ParameterAt(q[1] / G["Lv"]))
 
     def build(opt):
         try:
@@ -2060,7 +2195,8 @@ def _apercu(srf, k):
         z = [min(p3(G, q).Z for q in cell) for _i, j, cell in G["cellules"] if j == rang]
         if not z:
             return "Fenêtres : ce rang n'existe pas dans la trame."
-        bas = min(srf.PointAt(u, v).Z for u in (du.Min, du.Max) for v in (dv.Min, dv.Max))     # marge comprise
+        s = G["srf"]
+        bas = min(s.PointAt(u, v).Z for u in (s.Domain(0).Min, s.Domain(0).Max) for v in (s.Domain(1).Min, s.Domain(1).Max))     # marge comprise
         return GN.allege((min(z) - bas) / k)
     build.constat, build.allege, build.trame, build.plane = constat, allege, trame, plane
     return build
@@ -2181,8 +2317,10 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
         vals["surcharges"] = surch
         srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
     else:
+        if sans_variation(base):
+            print("Mur-rideau : l'onglet Variation n'existe plus ; ce mur revient à ses composants d'origine si vous validez.")
         srf0 = orienter(face, base.get("inverser"), base.get("permuter"))
-        spec = options_spec(comp, _apercu(srf0, k), doc, preset)
+        spec = options_spec(comp, _apercu(srf0, k, face), doc, preset)
         import gdl_blocs_fenetre
         blocs = gdl_blocs_fenetre.pour(doc, piece)
         while True:
@@ -2195,7 +2333,7 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                     return [r["fait"]]
                 if r:   # mur-rideau <-> boiseries : défauts du nouveau type, mêmes réglages changés
                     preset = r["valeurs"]["preset"]
-                    nouveau = options_spec(comp, _apercu(srf0, k), doc, preset)
+                    nouveau = options_spec(comp, _apercu(srf0, k, face), doc, preset)
                     base = dict(gdl_type.reprendre(sp0, base, nouveau, True), preset=preset)
                     sp0 = spec = nouveau
                     blocs = None      # autre type : plus les blocs du mur posé
@@ -2205,12 +2343,12 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
             for c in ("constat", "constat_allege", "schema_bloc"):
                 vals.pop(c, None)      # affichage, pas des réglages
             sources(vals)
-            if not any(vals.get(r) for r in ROLES):
+            if not any(vals.get(r) for r in ROLES + TYPES_PANNEAU[1:]):
                 rs.MessageBox(TOUT_RETIRE, 0, "Curiosity")
                 base = vals
                 continue
-            for role in SOURCES:
-                if (vals.get(role) or "").startswith(R.SELECTION):
+            for role in SOURCES + TYPES_PANNEAU[1:]:
+                if (vals.get(role) or "").startswith(R.SELECTION) and (vals.get(role + "_src") or "").startswith(R.SELECTION):
                     src = _designer_bloc(doc, role)
                     if src is None:
                         return

@@ -212,3 +212,14 @@ mur entier quand l'un d'eux a changé, une seule fois par mur :
 - les pièces masquées ou verrouillées sont remplacées aussi (calque « Écart de planéité » masqué : ses anciens maillages restaient).
 
 Vérifié hors Rhino (`tools/test_blocs_generateurs.py`), sans géométrie réelle. Pas vu dans Rhino.
+
+## Trame, alternance et matières (0.5.3)
+
+- **« Sens »** échangeait bien u et v à la pose, mais la fenêtre calculait son aperçu et son schéma sur une surface orientée une fois pour toutes à l'ouverture (la limite notée plus haut). `_apercu` réoriente maintenant la face selon « Pose de la trame » et « Inverser ».
+- **`mur_rideau_trame.py`** (Python pur) calcule les rythmes, les deux décalages et l'alternance ; `gdl_mur_rideau.grille` en fait des points. Décaler rangs et travées d'un même bloc laisserait des trous : avec les deux décalages, montants et traverses sautent à tour de rôle, un nœud sur deux chacun.
+- **Mur d'avant la 0.5.3** : `decalage`, `decalageSens` et `loi_*` ne sont plus dans la fiche mais restent lus dans les réglages rangés ; `CuriosityRegenerer` redonne la même géométrie. À la réouverture, `_migrer` reprend le décalage et `sans_variation` retire la loi. Une matière absente laisse les teintes d'avant.
+- **`gdl_finitions.py`** : matières des profils, des vitrages et des panneaux, partagées avec le garde-corps. Le verre est celui des fenêtres, le fil du bois celui de la cuisine (`gdl_matieres.coordonner_solide`) ; une pièce cintrée suit sa ligne médiane (`le_long`). Le fil est posé dans le repère de la pièce, avant sa mise en place.
+- **Non fait** : capots et profils intérieurs de matières différentes. Le cadre par défaut est un profil d'un seul tenant.
+- L'outil demande une surface ou une face ; une courbe est refusée.
+
+Vérifié hors Rhino par `tools/test_mur_rideau_trame.py` : plan, onde en u, onde en u et v, avec le vrai RhinoCommon, sans booléens, ni maillage des solides, ni fenêtre. Pas vu dans Rhino : le verre au rendu, le fil du bois sur les profils, les pastilles de la fenêtre.
