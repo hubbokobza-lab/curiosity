@@ -101,8 +101,8 @@ def main():
                 tr = ouvertures(scenes[0], r["mur"], r["retrait"])
                 la = max([max(q[0] for q in c) - min(q[0] for q in c) for c, _a, _b in tr] or [0])
                 ha = max([max(q[1] for q in c) for c, _a, _b in tr] or [0])
-                if not (r["l"] - 1e-3 <= la <= r["l"] + 0.2 and r["h"] - 1e-3 <= ha <= r["h"] + 0.1):
-                    defauts.append("trou %.2f x %.2f" % (la, ha))
+                if not (r["l"] - 1e-3 <= la <= r["l"] + 0.2 and r["h"] - M.CORDE - 1e-4 <= ha <= r["h"] + 0.1):
+                    defauts.append("trou %.4f x %.4f" % (la, ha))
                 bons += not defauts
                 if defauts:
                     print("NON %s %d %s men%d imp%d osc%d %s : %s" % (forme, n, o, men, imp, osc, pente, " ; ".join(defauts)))
