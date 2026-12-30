@@ -120,7 +120,6 @@ def controle():
     # la pose rejouée sur les vrais maillages (ce que fait gdl_vegetation.planter : variante au hasard,
     # rotation, taille variée de 15 %, puis sujet réduit s'il dépasserait) : aucun sommet hors du
     # contour, alors que le rayon réel d'une touffe dépasse l'envergure déclarée
-    import random
     for cle, W, H in (("buis", 5.0, 3.0), ("pelouse", 6.0, 4.0)):
         formes = []
         for i in range(4):

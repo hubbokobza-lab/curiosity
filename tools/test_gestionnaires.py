@@ -72,7 +72,7 @@ def _protection():
             Children = ()
         exterieure, avant = gdl_garde.marque(), gdl_garde.protege(lambda: 1)
         repere, d = gdl_garde.marque(), Fenetre()
-        d.g, vue = gdl_garde.protege(lambda: d), weakref.ref(d)
+        d.g, vue = gdl_garde.protege(lambda: d), weakref.ref(d)  # noqa: F821 (d effacé plus bas, exprès)
         g = d.g
         assert g() is d and hash(g) != hash(avant)
         gdl_garde.liberer(repere, d)

@@ -28,6 +28,7 @@ plugin/   lanceur C# : commandes, palette, poignées, copie locale du code (Curi
 tools/    essais, diagnostic, publication
 docs/     une note par générateur et par interface commune
 editeurs/ objets d'éditeurs hors bibliothèque Archicad
+modeles/  modèle d'objet à copier, hors du plugin publié (docs/creer-un-objet.md)
 data/     liste des images libres de droits des cadres (les images elles-mêmes sont téléchargées)
 ```
 
@@ -125,6 +126,8 @@ Convention de découpage : le **calcul** est dans un module en Python pur (`*_pl
 
 ## 5. Ajouter ou modifier un générateur
 
+Pour créer un objet de zéro, suivre [docs/creer-un-objet.md](docs/creer-un-objet.md) : modèle à copier, contrôle hors de Rhino, essai chez soi, puis branchement au dépôt.
+
 Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 
 - `ID` : l'identifiant écrit dans le texte utilisateur des objets posés ;
@@ -190,6 +193,7 @@ python3 -B tools/planche_fenetres.py <dossier>    # sa planche d'images (Rhino 9
 python3 -B tools/test_apercu_fenetre.py          # outil Fenêtre : l'aperçu de chaque forme de baie est l'objet posé (bibliothèque FRA-SUI ; Rhino 9 pour les traits)
 python3 -B tools/test_baie.py                    # outil Fenêtre : volumes du trou nets (plans, arcs vrais, toute l'épaisseur), mur droit et courbe
 python3 -B tools/test_matieres_fenetre.py        # outil Fenêtre : matière de chaque pièce, vitrage fermé, transparent et sur son calque
+python3 -B tools/test_modele_objet.py            # modèle d'objet, contrôle des objets et tutoriel (10 s) ; tools/controle_objet.py <dossier> contrôle un objet
 python3 -B tools/test_emprise.py                 # disposition dans une emprise : ni chevauchement ni débord, refus expliqués (30 s)
 python3 -B tools/test_parterre.py               # parterre : ni chevauchement ni siège hors de la salle ou dans une allée, compteur, règles (1 min)
 python3 -B tools/test_garde_corps.py             # répartition le long d'une courbe, pièces allégées (vrais composants si la bibliothèque est là)

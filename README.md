@@ -8,6 +8,7 @@ Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau
 
 - Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 7, 8 et 9
 - Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
+- Fabriquer son propre objet, seul ou avec une IA : [docs/creer-un-objet.md](docs/creer-un-objet.md), avec un modèle à copier
 - Version publique, version de test et ce qui a été vérifié : voir [État](#état)
 
 Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son nom actuel depuis la 0.3.
@@ -302,4 +303,4 @@ Pour contribuer, ou pour qu'un agent (IA) s'y retrouve : [AGENTS.md](AGENTS.md) 
 
 ## Droits
 
-© 2026 Bouchaud Architectes. Tous droits réservés sur le code, la conception et la mise en forme de Curiosity. Les objets de la bibliothèque Archicad restent la propriété de GRAPHISOFT et sont réutilisés sous licence CC BY 4.0. Les lampes Rivage sont la propriété de Boîte à Part et de Bouchaud Architectes. Le détail est dans [LICENCE.md](LICENCE.md). Pour toute demande de réutilisation : [h.bokobza@bouchaudarchitectes.com](mailto:h.bokobza@bouchaudarchitectes.com)
+© 2026 Bouchaud Architectes. Tous droits réservés sur le code, la conception et la mise en forme de Curiosity. Les objets de la bibliothèque Archicad restent la propriété de GRAPHISOFT et sont réutilisés sous licence CC BY 4.0. Les lampes Rivage sont la propriété de Boîte à Part et de Bouchaud Architectes. Seuls les fichiers de `modeles/` peuvent être copiés et adaptés, pour fabriquer ses propres objets, que leur auteur peut publier et partager, sans les vendre et en citant Bouchaud Architectes. Le détail est dans [LICENCE.md](LICENCE.md). Pour toute demande de réutilisation : [h.bokobza@bouchaudarchitectes.com](mailto:h.bokobza@bouchaudarchitectes.com)
