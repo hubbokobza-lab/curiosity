@@ -241,7 +241,7 @@ gauches = sum(1 for d in devs if d > 0.5)
 # surface très gauche (selle de 2 m sur 6 x 3 m), une seule facette par maille : le panneau passe au milieu de ses quatre coins, et
 # l'écart annoncé est bien celui de ce qui est posé. Avant, il partait du premier coin et sortait de plus du double.
 SURF["selle"] = Surface(lambda x, z: 2.0 * (x / 6.0) * (z / 3.0) + 0.8 * math.sin(math.pi * x / 6) * math.sin(math.pi * z / 3))
-for mode, quoi in ((MR.MODE_FACETTE, {}), (MR.MODE_FACETTE, {"decalage": 2}), (MR.MODE_SUIVRE, {}), (MR.MODE_SUIVRE, {"panneau_src": "bloc:Cassette"})):
+for mode, quoi in ((MR.MODE_FACETTE, {}), (MR.MODE_FACETTE, {"decalage_u": 0.5}), (MR.MODE_SUIVRE, {}), (MR.MODE_SUIVRE, {"panneau_src": "bloc:Cassette"})):
     out, an = poser("selle", mode=mode, forme=MR.FORME_PLANS, largeurs="200", **quoi)
     coins = dict((r, (Q, d, s)) for Q, d, r, s in an)
     ratio, dehors, annonce = 0.0, 0.0, max(s for _q, _d, _r, s in an)
@@ -323,7 +323,7 @@ controle(all(MR._apercu(SURF["plan"], 100.0).constat(dict(core.defaults_of(sp["t
 
 c = compte(poser("onde UV", porte="gdl:Porte MR 27")[0])
 controle(c["porte", "bloc"] == 1 and c["panneau", "volume"] == len(devs) - 1, "porte : plane dans sa maille")
-c = compte(poser("onde U", decalage=2)[0])
+c = compte(poser("onde U", decalage_u=0.5)[0])
 controle(set(g for _r, g in c) == {"volume"} and c["traverse", "volume"] == 1, "quinconce : traverse d'un seul tenant, montants coupés %s" % c)
 c = compte(poser("onde U", loi_role="panneau", loi_param="echelle_z")[0])
 controle(("panneau", "volume") not in c, "panneaux qui varient : composant d'origine")

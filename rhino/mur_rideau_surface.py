@@ -285,9 +285,9 @@ def cadre(axe, largeur, arriere, avant, tol, court=(0.0, 0.0), coupes=(None, Non
 # ----------------------------------------------------------------------------
 # Panneaux
 # ----------------------------------------------------------------------------
-def panneau(pn, coins, retrait, epaisseur, tol):
+def panneau(pn, coins, retrait, epaisseur, tol, milieu=0.0):
     """Panneau découpé dans la surface entre les quatre coins (W, sens direct), en retrait de ses bords (longueur réelle),
-    épaissi de part et d'autre : nappes du volume, ou None si la maille est trop petite."""
+    épaissi de part et d'autre (milieu : distance du milieu de l'épaisseur à la surface, vers l'extérieur) : nappes du volume, ou None si la maille est trop petite."""
     a, b, c, d = coins
     memo = {}
 
@@ -313,7 +313,7 @@ def panneau(pn, coins, retrait, epaisseur, tol):
         s0, s1 = bords("s", t)
         t0, t1 = bords("t", s)
         P, N = pn(*brut(s0 + s * (1 - s0 - s1), t0 + t * (1 - t0 - t1)))
-        return plus(P, N, -epaisseur / 2.0), plus(P, N, epaisseur / 2.0)
+        return plus(P, N, milieu - epaisseur / 2.0), plus(P, N, milieu + epaisseur / 2.0)
     if any(sum(bords(q, x)) > 0.9 for q in "st" for x in (0.0, 0.5, 1.0)):
         return None
     lignes = (0.0, 0.25, 0.5, 0.75, 1.0)

@@ -80,6 +80,9 @@ def longueur(c, n=64):
     return sum(a.DistanceTo(b) for a, b in zip(P, P[1:]))
 
 
+SOUDER = True      # ouvertes.py s'en passe : souder les faces d'une main courante de 65 facettes prend 30 s
+
+
 def balayer(profil, chemin):
     """Remplace gdl_scene._sweep, dont le balayage arrête net Rhino hors de Rhino : le profil, coupé à l'onglet, d'un point à l'autre."""
     import gdl_scene
@@ -100,8 +103,28 @@ def balayer(profil, chemin):
     for A, B in zip(tours, tours[1:]):
         for k in range(len(A)):
             b.Append(rg.NurbsSurface.CreateFromCorners(A[k - 1], A[k], B[k], B[k - 1]).ToBrep())
+    if not SOUDER:
+        return [b]
     b.JoinNakedEdges(gdl_scene.TOL)
     return [gdl_scene._cap(b)]
+
+
+def index_pret():
+    """Racines de la bibliothèque : celles de l'index préparé par l'appelant (hors_rhino.indexer). Hors de Rhino, glob oublie les dossiers
+    accentués ; l'index paraissait périmé et chaque lancement reparcourait 4000 dossiers (plus d'une minute)."""
+    import gdl_sync
+    vrai = gdl_sync.racines
+
+    def racines(vdir):
+        f = os.path.join(vdir, "index.json")
+        if not os.path.isfile(f):
+            return vrai(vdir)
+        try:
+            with io.open(f, "rb") as g:
+                return json.loads(g.read().decode("utf-8"))["roots"]
+        except (ValueError, KeyError):         # un autre banc, lancé en même temps, est en train de le réécrire
+            return vrai(vdir)
+    gdl_sync.racines = racines
 
 
 def preparer():
@@ -110,6 +133,7 @@ def preparer():
     import gdl_mur_rideau
     import gdl_scene
     gdl_scene._sweep = balayer
+    index_pret()
     gdl_mur_rideau._long = lambda s, d, c: longueur(s.IsoCurve(d, c))
     vrai = getattr(gdl_maillage_leger, "finir", None)
     if vrai is None:          # commit d'avant

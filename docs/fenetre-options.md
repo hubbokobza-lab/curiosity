@@ -37,7 +37,7 @@ Le module de l'outil met dans sa fiche `"habillage": f`, où `f(fiche)` rend un 
 | `parties` | `{réglage: partie du schéma}` à colorer quand on le règle |
 | `volume` | `{réglage: (pièces,)}` : pièces de l'aperçu en volume montrées en bleu pendant qu'on le règle |
 | `images` | le type en images : `nom`, `choix` `[(valeur, libellé, fichier, dessin)]`, `courant(valeurs)`, et `valeurs(choix, valeurs)` si un type vaut plusieurs réglages |
-| `images_dans` | `{réglage: choix}` : images à la place d'une liste, dans son onglet |
+| `images_dans` | `{réglage: choix}` : images à la place d'une liste, dans son onglet. Pour une matière : `gdl_finitions.pastilles` (style de dessin `rgb:r,v,b`) |
 | `sans_effet` | `f(valeurs)`, l'ensemble des réglages à replier |
 | `controle` | `f(valeurs)` : état, titre, jauges, et des points rattachés à un champ |
 | `regle` | le réglage placé dans le contrôle (règlement, usage) |

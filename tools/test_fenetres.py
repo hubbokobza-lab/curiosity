@@ -614,6 +614,12 @@ for nom, (s, v) in sorted(essais.items()):
                 regler(d, c[1], v0 * 100)
     dans(d, d._ouvrir, 0)
     controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
+d = ouvrir(MR.options_spec(CP, apercu_mur, None), {"rythme_u": "aleatoire", "tirage_u": 4})
+dans(d, d.ctrl["autre_tirage_u"].bouton.Click, d.ctrl["autre_tirage_u"].bouton, None)
+controle(d.values["tirage_u"] == 5 and d.ctrl["tirage_u"].Value == 5, "mur-rideau : « Un autre tirage » ne change pas le tirage")
+controle("autre_tirage_u" not in d.sans, "mur-rideau : bouton du tirage caché avec un rythme aléatoire")
+regler(d, "largeur", 7.0)
+controle(d.values["tirage_u"] == 5, "mur-rideau : le tirage change avec un autre réglage")
 controle(n_cotes > 100, "schémas des outils : %d cotes seulement" % n_cotes)
 
 if "--page" in sys.argv:
@@ -641,11 +647,14 @@ if "--page" in sys.argv:
     rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
     P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]
     P["hottes"].append((etat(E["CUISINE:Complète"], rang, dict(HO, ilot=1, hotte_ilot="coupole")), "coupole"))
+    P["mur-rideau"] = [(etat(MR.options_spec(CP, apercu_mur, None), o, v), n) for o, v, n in (
+        (0, {"hauteurs": "100"}, "Trame"), (0, {"hauteurs": "100", "rythme_u": "aleatoire", "alternance": "u", "panneau_b_src": "plein", "decalage_u": -1.0}, "Tout déplié"),
+        (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]
-    P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 3), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]
+    P["outils2"] = [(dans(d, d._ouvrir, r) or d, "%s %d" % (n, r)) for n, r in (("PIEDS", 1), ("Mur-rideau", 2), ("BANQUETTE", 2), ("CADRE", 1), ("CUISINE", -1)) for d in outils[n][-1:]]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))

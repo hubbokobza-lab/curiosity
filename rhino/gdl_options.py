@@ -79,12 +79,20 @@ def lettre(g, x, y, t, vive):
     centrer(g, ed.Fonts.Sans(8, ed.FontStyle.Bold), BLANC, x, y, t)
 
 
+def _style(nom):
+    """STYLES, ou « rgb:r,v,b » : la couleur d'une matière (gdl_finitions.pastilles)."""
+    if nom[:4] != "rgb:":
+        return STYLES[nom]
+    c = ed.Color.FromArgb(*[int(q) for q in nom[4:].split(",")])
+    return c, c, 1.0
+
+
 def peindre(g, dessin, actif=None, partie=None):
     """Primitives de gdl_habillage ; les cotes par-dessus. actif : réglage en cours ; partie : à mettre en couleur."""
     for p in dessin:
         if p[0] == "c":
             continue
-        fond, trait, e = VIF if partie and p[3] == partie else STYLES[p[2]]
+        fond, trait, e = VIF if partie and p[3] == partie else _style(p[2])
         if p[0] == "f" and fond is not None:
             g.FillPath(fond, _chemin(p[1], True))
         _tracer(g, ed.Pen(trait, e), p[1], p[0] == "f")

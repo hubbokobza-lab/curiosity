@@ -251,7 +251,16 @@ def le_long(pts, entraxe=None, nombre=None, debut=True, fin=True, sommets=False)
         for j in range(n + 1):
             if (j == 0 and not premier) or (j == n and not dernier):
                 continue
-            ok, t = pl.LengthParameter(L * j / n)
+            # Les bouts sont pris sur le domaine, pas par la longueur : L * n / n dépasse parfois L d'un bit,
+            # LengthParameter échoue alors et rend 0, et le dernier élément se posait au départ du tracé
+            # (un garde-corps ouvert se refermait par un panneau).
+            dom = pl.Domain
+            if j == 0 or j == n:
+                t = dom.Min if j == 0 else dom.Max
+            else:
+                ok, t = pl.LengthParameter(L * j / n)
+                if not ok:
+                    t = dom.ParameterAt(j / n)
             res.append((pl.PointAt(t), pl.TangentAt(t)))
         return res
 

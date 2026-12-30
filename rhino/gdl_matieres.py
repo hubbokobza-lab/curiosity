@@ -76,6 +76,18 @@ RIVAGE_29 = (224, 216, 208)                  # terrazzo de coquillages des appli
 RIVAGE_22 = (223, 216, 208)                  # le dégradé partant de l'ampoule, et une pour la bague
 RIVAGE_20X50 = (226, 217, 209)
 RIVAGE_BAGUE = (222, 214, 206)
+# menuiseries (gdl_menuiserie)
+LAQUE_CLAIRE = (216, 212, 204)
+LAQUE_BLANCHE = (241, 240, 236)
+LAQUE_ANTHRACITE = (58, 63, 67)
+PVC_BLANC = (245, 245, 243)
+ALU = (200, 202, 203)
+ALU_BRONZE = (96, 82, 68)
+VITRAGE = (215, 227, 225)
+VITRAGE_EXTRA = (233, 239, 239)
+VITRAGE_FUME = (93, 85, 77)
+VITRAGE_DEPOLI = (225, 231, 229)
+VITRAGE_REFLECHISSANT = (168, 184, 190)      # verre à couche : on voit au travers, il reflète fort (MIROIR, lui, est opaque)
 PORCELAINE = (249, 247, 243)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
@@ -145,7 +157,22 @@ MATERIAUX = {
     RIVAGE_20X50: ("Terrazzo de coquillages, Rivage 20x50", 0.0, 0.62, 1.0, 0.0),
     RIVAGE_BAGUE: ("Terrazzo de coquillages, bague", 0.0, 0.62, 1.0, 0.0),
     PORCELAINE: ("Porcelaine", 0.0, 0.30, 1.0, 0.25),
+    LAQUE_CLAIRE: ("Laque claire", 0.0, 0.45, 1.0, 0.0),
+    LAQUE_BLANCHE: ("Laque blanche", 0.0, 0.45, 1.0, 0.0),
+    LAQUE_ANTHRACITE: ("Laque anthracite", 0.0, 0.45, 1.0, 0.0),
+    PVC_BLANC: ("PVC blanc", 0.0, 0.30, 1.0, 0.0),
+    ALU: ("Aluminium anodisé", 1.0, 0.38, 1.0, 0.0),
+    ALU_BRONZE: ("Aluminium anodisé bronze", 1.0, 0.38, 1.0, 0.0),
+    VITRAGE: ("Vitrage clair", 0.0, 0.02, 0.10, 0.0),
+    VITRAGE_EXTRA: ("Vitrage extra-clair", 0.0, 0.02, 0.05, 0.0),
+    VITRAGE_FUME: ("Vitrage fumé", 0.0, 0.02, 0.45, 0.0),
+    VITRAGE_DEPOLI: ("Vitrage dépoli", 0.0, 0.35, 0.35, 0.0),
+    VITRAGE_REFLECHISSANT: ("Vitrage réfléchissant", 0.5, 0.02, 0.30, 0.0),
 }
+
+# Verres de menuiserie : indice de réfraction, rugosité de ce qu'on voit au travers (dépoli).
+VERRES = {VITRAGE: (1.52, 0.0), VITRAGE_EXTRA: (1.52, 0.0), VITRAGE_FUME: (1.52, 0.0), VITRAGE_DEPOLI: (1.52, 0.55),
+          VITRAGE_REFLECHISSANT: (1.52, 0.0)}
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.
 REFLET = {TOILE_SABLE: 0.0, TISSU_ANTHRACITE: 0.0, VELOURS_TAUPE: 0.0, PAILLE: 0.0, VELOURS: 0.0, VELOURS_FRONCE: 0.0, TOILE_ECRUE: 0.0, CUIR_ANTHRACITE: 0.25}
@@ -379,6 +406,9 @@ def materiau(doc, rgb):
     p.Metallic = metal
     p.Roughness = rugosite
     p.Opacity = opacite
+    verre = VERRES.get(tuple(int(q) for q in rgb))
+    if verre is not None:
+        p.OpacityIOR, p.OpacityRoughness = verre
     reflet = REFLET.get(tuple(int(q) for q in rgb))
     if reflet is not None:
         p.Specular = reflet

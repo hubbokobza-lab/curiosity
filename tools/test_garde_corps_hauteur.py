@@ -33,6 +33,11 @@ class Ligne(object):
     def __init__(self, pts):
         self.pts = pts
 
+    @property
+    def Domain(self):
+        L = self.GetLength()
+        return type("Interval", (), {"Min": 0.0, "Max": L, "ParameterAt": staticmethod(lambda t: t * L)})
+
     def GetLength(self, *a):
         return sum(a.DistanceTo(b) for a, b in zip(self.pts, self.pts[1:]))
 

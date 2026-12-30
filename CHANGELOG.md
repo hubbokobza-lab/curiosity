@@ -10,9 +10,9 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan et hottes ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
-
 ### Cuisine
+
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois, évier sous plan, angle de transition, table de cuisson, joues, image du plan et hottes ont été vus dans Rhino 9 sur Mac (30/12/2026), posés par script ; la fenêtre d'options n'y a **pas encore** été ouverte. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
 
 - **Façades et prises de main au choix.** Les meubles bas, hauts, d'angle et les colonnes sont désormais dessinés par Curiosity, et non plus tirés de la bibliothèque d'Archicad. Un nouvel onglet « Façades » règle toute la cuisine, chaque modèle avec son image :
   - façades : lisse, panneaux entre montants, à cadre fin, à cadre, cannelée, à tasseaux ;
@@ -39,6 +39,22 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte encastrée et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.
+
+### Mur-rideau et boiseries
+
+Vérifié par script hors de Rhino, avec sa bibliothèque de géométrie ; pas encore vu dans Rhino. Un mur déjà posé ne change pas tant qu'on ne le rouvre pas.
+
+- Corrigé — **« Sens » semblait ne rien faire** : il tournait la trame à la pose, mais ni l'aperçu ni le schéma de la fenêtre ne bougeaient. Il s'appelle maintenant « Pose de la trame » (debout : montants verticaux ; couchée : montants horizontaux) et la fenêtre le suit, comme elle suit « Inverser la face extérieure ».
+- **Deux décalages au lieu d'un** : un rang sur deux en u, une travée sur deux en v, chacun de 1/2, 1/3, 1/4 ou d'une valeur libre. Montants, traverses et panneaux suivent, les panneaux de rive sont recoupés. Les deux ensemble donnent un appareillage croisé : aucun joint ne file d'un bord à l'autre et chaque panneau reste un rectangle. L'ancien décalage « sur n rangs » devient, à la réouverture, 1/n sur un rang sur deux.
+- **L'onglet « Variation » disparaît.** À la place, dans l'onglet Trame : un **rythme** pour les largeurs et un pour les hauteurs (régulier, alterné, progressif, aléatoire avec son tirage et ses limites, ou des proportions comme 1, 2, 1), avec une largeur que les travées ne passent jamais, et l'**alternance des panneaux** (suite de deux ou trois types qui se répète d'une travée à l'autre, d'un rang à l'autre ou en damier ; vitrage, panneau plein, bloc du dessin ou vide). Un tirage aléatoire reste le même quand on change un autre réglage ; le bouton « Un autre tirage » en essaie un nouveau. Un mur posé avec une ancienne variation la garde jusqu'à ce qu'on valide sa fenêtre ; il revient alors à ses composants d'origine.
+- **Matières, dans l'onglet Finitions**, choisies par pastilles : profils en aluminium naturel, bronze ou noir, en acier, laqués (six teintes ou une couleur libre), en chêne ou en noyer avec le fil dans la longueur de chaque profil ; vitrages en verre clair, extra-clair, fumé, réfléchissant ou dépoli, sur le calque « Curiosity vitrage » ; panneaux pleins en laque, aluminium, bois ou pierre. Un mur neuf est en aluminium et en verre clair, des boiseries neuves sont en chêne. Les blocs du dessin gardent leurs propres matières.
+- **Panneau plein** : une plaque au nu du verre, prise dans la trame, de 4 cm par défaut ; épaisseur et retrait se règlent. Il suit aussi une surface courbe.
+- Corrigé — **boiseries posées en coffres de 60 cm.** Leur panneau était le « Panneau Boîte » de la bibliothèque, qui est une vitrine saillante. Les boiseries sont maintenant des panneaux pleins de 19 mm, séparés par un joint creux de 6 mm réglable, dans un cadre de bord. Le joint laisse voir le mur derrière. Pour un lambris à cadres, remettre « Par défaut » à Montant et à Traverse. Des boiseries déjà posées ne changent pas : choisir « Panneau plein » dans leurs options, ou les reposer. Dans la liste des composants, l'ancien panneau s'appelle « Vitrine saillante (60 cm) ».
+
+### Garde-corps
+
+- Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
+- **Panneaux en verre** : le même verre que le mur-rideau, au choix dans l'onglet Éléments, sur le même calque. Un garde-corps neuf a un verre clair ; un garde-corps déjà posé garde sa teinte. Pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 

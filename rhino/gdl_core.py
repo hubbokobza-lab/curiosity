@@ -1130,7 +1130,11 @@ def geometries(doc, spec, values):
         geoms.append(g)
         attrs.append(a)
     import gdl_maillage_leger
-    return gdl_maillage_leger.finir(doc, geoms, attrs)
+    gdl_maillage_leger.finir(doc, geoms, attrs)
+    if spec.get("fil"):               # fil du bois, sur le maillage fait et dans le repère de la pièce (gdl_finitions)
+        for g, a in zip(geoms, attrs):
+            spec["fil"](g, a, k)
+    return geoms, attrs
 
 
 def _tag(attr, spec, values):
