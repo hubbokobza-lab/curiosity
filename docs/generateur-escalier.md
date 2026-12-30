@@ -69,6 +69,27 @@ Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barr
 - **Rampe maçonnée** : la main courante s'y fixe, par-dessus le débord du chaperon. **Noyau** : aucune main courante de ce côté.
 - **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Il faudrait décaler les volées d'une marche ; la fiche le rappelle.
 
+## Ligne du garde-corps
+
+Réglage « Ligne du garde-corps », en tête de l'onglet « Mains courantes » ; il vaut pour le dessus d'une rampe maçonnée, pour le garde-corps à barreaux et pour la main courante. Calcul : `rhino/escalier_ligne.py`, sans Rhino.
+
+- **Tendue** (d'office pour un nouvel escalier) : les nez de marche ne donnent plus la hauteur, seulement un couloir. On y cherche la ligne qui change le moins souvent de pente, puis on arrondit les angles autant que le couloir le permet. Une seule pente quand elle tient.
+- **Suit chaque marche** : l'ancien tracé, à hauteur constante au-dessus de chaque nez. Un escalier déjà posé le garde tant qu'on n'y touche pas.
+
+Le couloir, au-dessus des nez :
+
+| | Au moins | Au plus |
+|---|---|---|
+| Main courante au mur | 80 cm | 1 m (arrêtés du 24 décembre 2015, art. 6.1, et du 20 avril 2017, art. 7-1) |
+| Garde-corps à barreaux | la hauteur demandée (90 cm : NF P01-012, 5.2) ; 1 m sur un palier (5.1.4) | 1 m, parce que sa lisse sert de main courante |
+| Rampe maçonnée | la hauteur demandée, mêmes minimums | **aucun texte lu ne donne de maximum pour un mur plein** : 20 cm de plus que le minimum, soit la largeur du couloir de la main courante |
+
+Le minimum tient en tout point, entre les nez aussi. Avec un palier, le minimum de 1 m règle aussi les volées : le garde-corps ne fait plus de ressaut à l'entrée du palier. Le long d'une rampe maçonnée, la main courante la suit au plus près de la parallèle et reste au moins 5 cm sous son dessus.
+
+Le dépassement : quand les marches sont trop serrées au pivot, aucune ligne calme ne tient dans le couloir. La ligne monte alors plus haut, jamais plus bas, et la fenêtre dit de combien et à quelle marche. La pente y est limitée à 1,7 (choix de dessin, pas une règle). La fenêtre affiche la fourchette réelle, « 0,92 à 0,98 m », de chaque côté.
+
+Non concernés : le chaperon à redans, qui suit les marches par définition, le dessus des limons, et le dessous de la rampe, réglé par « Forme du dessous ». Limite : un garde-corps à barreaux avec palier n'a aucun jeu (1 m au moins, 1 m au plus) ; l'angle y reste vif au bord du palier.
+
 ## Dans une trémie
 
 Dessiner un rectangle horizontal, dans n'importe quelle orientation, puis choisir « Escalier, dans une trémie ». Donner la hauteur à franchir et l'usage. L'outil pose le type le plus simple qui tient ; l'onglet « Trémie » donne les autres et, pour ceux qui ne tiennent pas, la règle en cause et la cage qu'il faudrait.
@@ -161,5 +182,7 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
 Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).
+
+Ligne tendue (0.5.3), hors Rhino seulement : `tools/test_escalier_ligne.py` contrôle, sur toutes les formes, le minimum en tout point, la fourchette ou son dépassement signalé, l'absence de saut, et compare à l'ancien tracé (deux fois moins de variations de pente, quatre fois moins d'inflexions) ; volumes fermés. Pas encore vue dans Rhino.
 
 Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

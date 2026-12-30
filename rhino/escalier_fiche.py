@@ -62,7 +62,7 @@ def respecte(v, res, ecarts):
     if r.get("recouvre") and ec.sans_contremarche(v, s):
         dit(("recouvrement",), "marches qui se recouvrent de 5 cm", src["recouvre"][1])
     if ec.a_rampe(v, s):
-        dit(("garde-corps",), "rampe de %s au-dessus des nez, 90 cm au moins" % ep._cm(v.get("h_rampe", 0.9)), ep.GARDE_CORPS)
+        dit(("garde-corps",), "rampe %s au-dessus des nez, 90 cm au moins" % em.hauteur_rampe(v, res), ep.GARDE_CORPS)
     return out + em.respecte(v, res, faux)
 
 

@@ -32,6 +32,7 @@ ONGLETS = [
         ("Limon", ["limon", "l_limon", "d_limon", "retombee"]),
         ("Rampe", ["rampe", "h_rampe", "ep_rampe", "chaperon", "pilier", "echiffre", "debord", "forme_debord"])]),
     ("Mains courantes", "rampe", [
+        ("", ["ligne_gc", "note_ligne"]),
         ("De chaque côté", ["mc_jour", "mc_mur", "h_mc", "prolonge"]),
         ("Détails", ["d_mc", "deg_mc", "ec_mc", "vide_gc"])]),
     ("Règlement", "regle", [("", ["verif", "fiche"])]),
@@ -50,10 +51,11 @@ COURTS = {
     "encastrement": "Prise dans le mur (0 = au nu)", "deux_murs": "Prise dans les deux murs", "recouvrement": "Recouvrement des marches",
     "nb_auto": "Nombre de marches proposé", "foulee_g": "Distance au bord gauche (0 = milieu)", "giron_min": "Giron minimal côté jour",
     "nb_balancement": "Marches balancées de part et d'autre", "limon": "Limon", "rampe": "Rampe maçonnée", "chaperon": "Chaperon",
-    "h_rampe": "Hauteur au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
+    "h_rampe": "Hauteur minimale au-dessus des nez", "ep_rampe": "Épaisseur de la rampe", "l_limon": "Épaisseur du limon",
     "d_limon": "Hauteur au-dessus des nez", "retombee": "Retombée sous la sous-face",
     "debord": "Débord sous l'escalier", "forme_debord": "Forme du dessous", "matiere": "Teintes de la construction",
     "foulee": "Ligne de foulée", "mc_jour": "Côté jour", "mc_mur": "Côté mur", "h_mc": "Hauteur au-dessus des nez", "prolonge": "Prolongées en bas et en haut",
+    "ligne_gc": "Ligne du garde-corps", "note_ligne": "Au-dessus des nez",
     "d_mc": "Diamètre", "deg_mc": "Vide derrière, au mur", "ec_mc": "Entraxe des supports", "vide_gc": "Vide entre barreaux",
 }
 COURT_FORME = {ep.DROIT: "Droit", ep.PALIER: "Avec palier", ep.QUART: "Quart, palier", ep.QUART_BALANCE: "Quart balancé", ep.DEMI: "Demi-tour",
@@ -72,14 +74,14 @@ VOLUME = dict([(n, ("marches",)) for n in ("h_marche", "giron", "nb_hauteurs", "
               + [(n, ("structure", "limon")) for n in ("ep_paillasse", "ep_voute", "nb_cremailleres", "l_cremaillere", "h_limon", "ep_limon")]
               + [(n, ("enduit",)) for n in ("enduit", "ep_enduit")] + [(n, ("appui", "chaperon")) for n in ("rampe", "h_rampe", "ep_rampe", "pilier", "debord", "forme_debord")]
               + [("chaperon", ("chaperon",)), ("mur_jour", ("echiffre",)), ("ep_mur_jour", ("echiffre",))]
-              + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
+              + [("ligne_gc", ("appui", "chaperon", "main"))] + [(n, ("main",)) for n in ("mc_jour", "mc_mur", "h_mc", "prolonge", "d_mc", "deg_mc", "ec_mc", "vide_gc")])
 # écart d'escalier_plan.alertes -> champ qui le corrige
 CHAMPS = {"hauteur": "h_marche", "hauteur mini": "h_marche", "sans ascenseur": "h_marche", "perron": "h_marche", "giron": "giron",
           "giron maxi": "giron", "2h+g": "giron", "giron tournant": "trace_quart", "giron au mur": "trace_quart", "giron dans l'angle": "trace_quart",
           "collet": "trace_quart", "balancement": "trace_quart", "passage": "largeur", "passage réduit": "largeur", "volée": "nb_hauteurs",
           "volée courte": "nb_hauteurs", "volée longue": "nb_hauteurs", "palier": "long_palier", "nez": "nez", "contremarches": "contremarches",
           "recouvrement": "recouvrement", "paillasse": "ep_paillasse", "garde-corps": "h_rampe",
-          "main courante": "h_mc", "garde-corps barreaux": "h_mc", "main au tournant": "h_mc", "vide": "vide_gc", "jeu": "jeu", "prolongement": "prolonge",
+          "main courante": "h_mc", "garde-corps barreaux": "h_mc", "main au tournant": "ligne_gc", "rampe au tournant": "ligne_gc", "vide": "vide_gc", "jeu": "jeu", "prolongement": "prolonge",
           "prolongement hors cage": "prolonge", "dégagement": "deg_mc", "section": "d_mc", "saillie": "largeur"}
 
 
@@ -335,6 +337,8 @@ def dessous_rampe(v, n=4):
         bas = [(x, z - d) for x, z in P]
     H0 = float(v.get("h_rampe") or 0.9) if rampe else float(v.get("d_limon") or 0.0)
     plus = 0.10 if rampe else 0.0
+    if rampe and ec.tendue(v) and v.get("chaperon") != ec.REDANS:        # ligne tendue : le minimum du palier règle aussi la volée, sans ressaut
+        H0, plus = ec.sur_palier(H0), 0.0
     haut = [(0.0, h + H0), (n * g, (n + 1) * h + H0), (n * g + plus * g / h, (n + 1) * h + H0 + plus), (fin, (n + 1) * h + H0 + plus)]
     return {"marches": marches, "sous_face": P, "bas": bas, "haut": haut, "debord": d, "rampe": rampe, "sol": rampe and ec.au_sol(dict(v, structure=s))}
 

@@ -7,7 +7,8 @@
     prises, libre, largeur_mini    le passage compté entre mains courantes
     alertes(v, res), respecte(v, res), a_prevoir(v, res)   pour le contrôle et l'onglet « Règlement »
 
-Tracé : la ligne passe à la hauteur demandée à l'aplomb de chaque nez, là où le nez la croise en plan. Sur un palier elle est de
+Tracé, « Tendue » (escalier_ligne) : la ligne la plus calme entre la hauteur minimale et la hauteur maximale au-dessus de chaque nez ;
+contre une rampe maçonnée, elle est parallèle à son dessus. « Suit chaque marche » : la ligne passe à la hauteur demandée à l'aplomb de chaque nez, là où le nez la croise en plan. Sur un palier elle est de
 niveau. Avant le premier nez et après le dernier, elle continue à l'horizontale de la longueur d'un giron.
 
 Le garde-corps a ses barreaux posés sur les marches, sans lisse basse. Une lisse posée sur les nez laisserait dans l'angle de la
@@ -20,6 +21,7 @@ Sources, avec nos mots : arrêtés du 24/12/2015 (art. 6.1 et 12), du 20/04/2017
 from __future__ import division, print_function, absolute_import
 import math
 import escalier_construction as ec
+import escalier_ligne as el
 import escalier_plan as ep
 
 AUCUNE, GC, MURALE = "aucune", "garde_corps", "mur"
@@ -39,6 +41,9 @@ RESERVE = 0.10                    # place comptée pour une main courante exigé
 SAILLIE = 0.10                    # CO 37 ; et arrêté du 24/12/2015, art. 12
 BARREAU, POTEAU = 0.014, 0.030    # section carrée
 BORD = 0.05                       # axe du garde-corps au bord des marches
+PARALLELE = 0.03                  # écart admis au parallèle, le long d'une rampe maçonnée : son développé n'est pas le même
+SOUS = 0.05                  # la main courante reste au moins 5 cm sous le dessus de la rampe qui la porte
+BOUT = 0.08                       # de niveau 8 cm de plus sur la première et la dernière marche, pour arrondir l'angle
 RAIDE = 1.7                       # pente maximale de la main courante au collet
 CHAPERON = 0.03                   # débord du chaperon d'une rampe maçonnée (escalier_construction.rampe)
 SAILLIES = "règlement ERP, CO 37"
@@ -299,6 +304,7 @@ def trace(v, res, cote):
     for k in range(len(X) - 2, -1, -1):                             # collet étroit : la montée s'étale au lieu de sauter
         if k not in milieu:
             Z[k][0] = max(Z[k][0], Z[k + 1][0] - RAIDE * (X[k + 1] - X[k]))
+    ruban = _tendue(v, res, c, m, X, S[-1], g, h, H) if ec.tendue(v) else None
     pts = [(0.0, Z[0][0])]
     for k, s in enumerate(X):
         pts.append((s, Z[k][0]))
@@ -316,10 +322,14 @@ def trace(v, res, cote):
             if s <= b + 1e-12:
                 return za + (zb - za) * max(0.0, s - a) / (b - a)
         return prof[-1][1]
+    if ruban:                                                        # les angles du plan d'abord, puis ce qu'il faut de points aux raccords
+        zmc = ruban.z
+        vifs = [s for s, _z, x in ruban.sommets if x < 0.005]
+        prof = [(s, zmc(s)) for s in ruban.points() if s in vifs or min(abs(s - x) for x in S) > 0.012]
     en = lambda s: ep.point_a(L, S, s)[0]
     ligne = []
-    haut = [x[0] for x in prof]                                      # un angle du plan tout contre un nez s'efface devant lui
-    for s in sorted(set(haut + [s for s in S if min(abs(s - x) for x in haut) > 0.008])):
+    haut = vifs if ruban else [x[0] for x in prof]                                      # un angle du plan tout contre un nez s'efface devant lui
+    for s in sorted(set([x[0] for x in prof] + [s for s in S if min(abs(s - x) for x in haut) > 0.008])):
         p = en(s)
         q = (p[0], p[1], zmc(s))
         if ligne and math.sqrt(sum((x - y) ** 2 for x, y in zip(ligne[-1], q))) < 0.002 and s < S[-1] - EPS:
@@ -328,9 +338,48 @@ def trace(v, res, cote):
     nez = [(s, (k + 1) * h, k < len(M) and M[k]["type"] == "palier") for k, s in enumerate(X)]
     T = dict(mode=m, cote=cote, c=c, ligne=ligne, P=L, S=S, nez=nez, bout=min(X[0], S[-1] - X[-1]), z=zmc, axe=e, mur=mur, sens=sens,
              trop=[zmc(s) - z - H for s, z, pal in nez if not pal], palier=[zmc((X[k] + X[k + 1]) / 2.0) - (k + 1) * h for k in milieu])
+    T["fourchette"] = (min(zmc(s) - z for s, z, _p in nez), max(zmc(s) - z for s, z, _p in nez))
+    T["depasse"] = None
+    if ruban:
+        T["ruban"], T["trop"], T["depasse"] = ruban, [ruban.depasse[0]] if ruban.depasse else [0.0], ruban.depasse
+        T["palier"] = [zmc((X[k] + X[k + 1]) / 2.0) - (k + 1) * h for k in range(len(M)) if M[k]["type"] == "palier" and X[k + 1] - X[k] > 0.3]
     if m == GC:
         _barreaux(v, res, T, en)
     return T
+
+
+def _bornes(m, H):
+    """(bas, haut, minimum sur palier) admis au-dessus d'un nez. Un garde-corps ne descend pas sous la hauteur demandée (90 cm) ni, sur un
+    palier, sous 1 m ; une main courante au mur va de 80 cm à 1 m, la hauteur demandée est celle qu'elle préfère."""
+    if m == GC:
+        return H, max(HAUT, H), ec.sur_palier(H)
+    return min(BAS, H), max(HAUT, H), min(BAS, H)
+
+
+def _tendue(v, res, c, m, X, fin, g, h, H):
+    """La ligne tendue de la main courante, de niveau avant le premier nez et après le dernier."""
+    M = res["marches"]
+    nez = [(s, (k + 1) * h, k < len(M) and M[k]["type"] == "palier") for k, s in enumerate(X)]
+    bas, haut, palier = _bornes(m, H)
+    if len(X) > 1 and M[-1]["type"] == "palier":                     # palier d'arrivée : de niveau, la hauteur suivante est au-delà
+        nez.pop()
+    long = [k for k in range(len(nez) - 1) if nez[k][2] and nez[k + 1][0] - nez[k][0] > 0.02]
+    cible, impose = max(H, palier) if m == GC and long else H, None
+    cote = JOUR if c == ec.cote_jour(res, v) else MUR
+    if _massif(v, cote)[0] and v.get("chaperon", ec.RAMPANT) != ec.REDANS:
+        R, B = ec.ligne_rampe(res, v, c)
+        d = ec.sous_rampe(v)
+        impose = lambda e: lambda u: (R.z(B.s(c, u)) - d, e, min(e, d - SOUS))
+    plats = [(0.0, X[0]), (nez[-1][0], fin)]
+    raide = max([h / max(0.02, nez[i + 1][0] - nez[i][0]) for i in (0, len(nez) - 2)] or [0.0]) if len(nez) > 1 else 0.0
+    bout = min(BOUT, 0.05 / max(raide, 0.1))                         # au collet, 8 cm de niveau feraient monter la main courante au-dessus de la rampe
+    faire = lambda f: el.tendre(el.couloir(nez, fin, g, h, bas, haut, palier, cible, plats, f, 0.0 if m == GC else bout))
+    L = faire(impose(HAUT - BAS) if impose else None)                # la même hauteur visée, seulement tenue sous le dessus de la rampe
+    for e in ((PARALLELE, 2 * PARALLELE) if impose else ()):         # le parallèle le plus serré qui ne coûte pas plus d'un angle
+        K = faire(impose(e))
+        if not K.secours and len(K.sommets) <= len(L.sommets) + 1 and not K.depasse:
+            return K
+    return L
 
 
 def _barreaux(v, res, T, en):
@@ -490,13 +539,24 @@ def alertes(v, res):
     if gc and H < ep.H_GARDE_CORPS - ep.TOL:
         dire("garde-corps barreaux", ep.METIER if r else ep.CONSEIL, ep.GARDE_CORPS, H, ep.H_GARDE_CORPS,
              "garde-corps trop bas : %s au-dessus des nez de marche, 90 cm au moins" % ep._cm(H))
+    for cote in (JOUR, MUR):
+        R = _rampe_tendue(v, res, cote)
+        if R and R.depasse:
+            dire("rampe au tournant", ep.CONSEIL, ep.ART, max(R.hauteurs), v.get("h_rampe", 0.9) + HAUT - BAS,
+                 "%s, à la marche %d, les marches sont trop serrées pour une ligne calme : la rampe y monte %s au-dessus de sa fourchette"
+                 % (_NOM[cote], R.depasse[1] + 1, ep._cm(R.depasse[0])))
     if gc and max(T["vide"] for T in gc) >= VIDE - 1e-4:
         x = max(T["vide"] for T in gc)
         dire("vide", ep.METIER if r else ep.CONSEIL, VIDES, x, VIDE, "vide de %s entre barreaux, moins de 11 cm" % ep._cm(x))
     if v.get("forme") == ep.TREMIE and v.get("jeu", 0.0) > JEU_PIED + ep.TOL:
         dire("jeu", ep.METIER if r else ep.CONSEIL, VIDES, v["jeu"], JEU_PIED, "vide de %s entre les marches et le mur, 5 cm au plus" % ep._cm(v["jeu"]))
     x = max([0.0] + [t for T in L for t in T["trop"]])
-    if L and src and H <= HAUT and H + x > HAUT + 0.005:
+    serre = [T for T in L if T["depasse"]]
+    if serre and src and H <= HAUT:
+        T = max(serre, key=lambda T: T["depasse"][0])
+        dire("main au tournant", ep.CONSEIL, src, HAUT + T["depasse"][0], HAUT, "%s, aucune ligne nette ne tient sous 1 m : à la marche %d, la main courante "
+             "monte %s plus haut" % (_NOM[T["cote"]], T["depasse"][1] + 1, ep._cm(T["depasse"][0])))
+    elif L and src and H <= HAUT and H + x > HAUT + 0.005:
         dire("main au tournant", ep.CONSEIL, src, H + x, HAUT, "au collet, la main courante monte à %s d'un nez : les marches y sont trop serrées "
              "pour la tenir à 1 m" % ep._cm(H + x))
     if src and regl(v, "prolonge") == NON and [T for T in L if k in ENTRE or T["mode"] == MURALE]:
@@ -524,6 +584,57 @@ def alertes(v, res):
     return out
 
 
+def _cote_c(v, res, cote):
+    jour = ec.cote_jour(res, v)
+    return jour if cote == JOUR else ec.autre(jour)
+
+
+def _rampe_tendue(v, res, cote):
+    """Ligne tendue du dessus de la rampe maçonnée de ce côté, ou None."""
+    if not _massif(v, cote)[0] or not ec.tendue(v) or res.get("perron") or v.get("chaperon", ec.RAMPANT) == ec.REDANS:
+        return None
+    return ec.ligne_rampe(res, v, _cote_c(v, res, cote))[0]
+
+
+def de_a(a, b):
+    """« 0,92 à 0,98 m », ou une seule valeur."""
+    m = lambda x: ("%.2f" % x).replace(".", ",")
+    return m(a) + " m" if m(a) == m(b) else "%s à %s m" % (m(a), m(b))
+
+
+def hauteur_rampe(v, res):
+    """« de 0,92 à 0,98 m », les deux côtés réunis ; la hauteur du réglage quand la rampe suit chaque nez."""
+    H = [x for c in (JOUR, MUR) for R in (_rampe_tendue(v, res, c),) if R for x in R.hauteurs]
+    return "de " + (de_a(min(H), max(H)) if H else ep._cm(v.get("h_rampe", 0.9)))
+
+
+def fourchettes(v, res):
+    """Hauteurs réelles au-dessus des nez, de chaque côté : [phrase]."""
+    out = []
+    for cote in (JOUR, MUR):
+        R, T, t = _rampe_tendue(v, res, cote), trace(v, res, cote), []
+        if R:
+            t.append("rampe %s" % de_a(min(R.hauteurs), max(R.hauteurs)))
+        if T:
+            t.append("%s %s" % ("main courante" if T["mode"] == MURALE else "garde-corps", de_a(*T["fourchette"])))
+        if t:
+            n = [len(x.p) - (0 if x is R else 2) for x in (R, (T or {}).get("ruban")) if x][:1]      # sans les bouts de niveau d'une main courante
+            out.append("%s : %s%s" % (_majuscule(_NOM[cote]), ", ".join(t), "" if not n else " (une seule pente)" if n[0] == 1 else ""))
+    return out
+
+
+def _a(T, H, tendu):
+    """« à 90 cm », ou « de 0,85 à 0,95 m » quand la hauteur varie."""
+    if not tendu:
+        return "à " + ep._cm(H)
+    x = de_a(min(q["fourchette"][0] for q in T), max(q["fourchette"][1] for q in T))
+    return ("de " if " à " in x else "à ") + x
+
+
+def _majuscule(t):
+    return t[:1].upper() + t[1:]
+
+
 def _dehors(v, res, L):
     """(où, longueur) si le prolongement du départ sort du rectangle d'une cage fermée. L'arrivée, elle, est toujours au bord."""
     if v.get("forme") != ep.TREMIE or not v.get("cage_fermee", 1) or not v.get("_tremie"):
@@ -543,7 +654,8 @@ def respecte(v, res, faux):
     if not set(exigees(v, res)) - set(T["cote"] for T in L):
         out.append(("main courante %s : %s" % ("de chaque côté" if len(L) == 2 else "unique, noyau de 40 cm au plus" if fut_fin(res) else "d'un côté", ou), src or "code du travail, R. 4227-10 et R. 4216-6"))
     if src and "main courante" not in faux:
-        out.append(("main courante à %s des nez de marche, entre 80 cm et 1 m, continue sur les paliers et dans les tournants" % ep._cm(H), src))
+        out.append(("main courante %s des nez de marche, entre 80 cm et 1 m, continue sur les paliers et dans les tournants"
+                    % _a(L, H, ec.tendue(v)), src))
     X = [T for T in L if T["bout"] > 0.05]
     if src and X and "prolongement" not in faux:
         out.append(("main courante prolongée de %s à l'horizontale en bas et en haut%s" % (
@@ -551,7 +663,7 @@ def respecte(v, res, faux):
     G = [T for T in L if T["mode"] == GC]
     if G and "garde-corps barreaux" not in faux:
         pal = min([1.0] + [x for T in G for x in T["palier"]])
-        out.append(("garde-corps à %s des nez%s" % (ep._cm(H), ", %s sur palier" % ep._m(pal) if any(T["palier"] for T in G) else ""), ep.GARDE_CORPS))
+        out.append(("garde-corps %s des nez%s" % (_a(G, H, ec.tendue(v)), ", %s sur palier" % ep._m(pal) if any(T["palier"] for T in G) else ""), ep.GARDE_CORPS))
     if G and "vide" not in faux:
         out.append(("%s entre barreaux, moins de 11 cm ; barreaux posés sur les marches ou le limon : aucun vide en pied"
                     % ep._cm(max(T["vide"] for T in G)), VIDES))

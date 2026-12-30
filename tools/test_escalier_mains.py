@@ -53,7 +53,11 @@ def mesure(qui, v, r, u):
         dire(all(b[2] > a[2] - 1e-6 for a, b in zip(L, L[1:])), q + "la main courante redescend")
         for s, z, pal in T["nez"]:                                   # hauteur à l'aplomb de chaque nez, sur la ligne dessinée
             x = sur(L, ep.point_a(T["P"], T["S"], s)[0])[1] - z
-            if pal or v.get("trace_quart") == ep.RAYONNANT:
+            if ec.tendue(v):                                         # ligne tendue : dans la fourchette, ou le dépassement est signalé
+                bas = (1.0 if pal else H) if T["mode"] == em.GC else min(0.80, H)
+                trop = T["depasse"][0] if T["depasse"] else 0.0
+                dire(bas - 2e-3 < x < max(1.0, H) + trop + 0.006, q + "%.3f au-dessus d'un %s" % (x, "palier" if pal else "nez"))
+            elif pal or v.get("trace_quart") == ep.RAYONNANT:
                 dire(x > H - 0.011, q + "%.3f au-dessus d'un palier" % x)
             else:
                 dire(abs(x - H) < 0.012 and 0.80 - 1e-3 <= x <= 1.0 + 0.012, q + "%.3f au-dessus d'un nez" % x)

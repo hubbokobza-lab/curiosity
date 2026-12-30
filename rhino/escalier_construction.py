@@ -16,6 +16,7 @@ L'« angle rentrant » est le pied de contremarche ; c'est de là que se mesure 
 """
 from __future__ import division, print_function, absolute_import
 import math
+import escalier_ligne as el
 import escalier_plan as ep
 
 BETON, LIMONS = "beton", "limons"
@@ -42,6 +43,7 @@ DELARDEE, RESSAUTS, DALLES = "delardee", "ressauts", "dalles"
 AUCUN, JOUR, DEUX = "aucun", "jour", "deux"
 PLATRE, APPARENTE = "platre", "apparente"                    # sous-face des voûtes en brique
 RAMPANT, ARRONDI, REDANS = "rampant", "arrondi", "redans"
+TENDUE, NEZ = "tendue", "nez"          # dessus d'un garde-corps : ligne la plus calme dans la fourchette, ou parallèle à chaque nez
 SUIVI, TENDU = "suivi", "droit"      # bas d'une rampe : parallèle à la sous-face, ou une seule ligne droite
 
 LISSAGE = 0.25          # demi-longueur sur laquelle les cassures des courbes développées sont adoucies
@@ -62,7 +64,7 @@ DEFAUTS = dict(
     ep_voute=0.10, fleche_mur=0.10, fleche_angle=0.25, fleche_berceau=0.6, retrait_voute=0.02, enduit=PLATRE, ep_enduit=0.015, cote_jour="auto",
     limon=AUCUN, l_limon=0.12, retombee=0.0,
     rampe=AUCUN, ep_rampe=0.15, h_rampe=0.90, chaperon=RAMPANT, pilier=1, echiffre=0, montees="une",
-    debord=0.0, forme_debord=SUIVI)
+    debord=0.0, forme_debord=SUIVI, ligne_gc=NEZ)      # un escalier posé avant le réglage garde sa ligne
 
 
 def _lerp(a, b, t):
@@ -1307,17 +1309,56 @@ def limon(F, v, c):
     return [corps("appui", T + _par_zones(B, c, zones, haut, tr))]
 
 
+LIGNES = [(TENDUE, "Tendue : la plus calme dans la fourchette de hauteur"), (NEZ, "Suit chaque marche")]
+H_PALIER = 1.00             # garde-corps sur un palier (NF P01-012, 5.1.4)
+MAIN_BAS, MAIN_HAUT = 0.80, 1.00     # main courante, depuis le nez de marche (arrêtés du 24/12/2015, art. 6.1, et du 20/04/2017, art. 7-1)
+
+
+def tendue(v):
+    """Vrai si le dessus du garde-corps et la main courante suivent une ligne tendue."""
+    return v.get("ligne_gc", NEZ) == TENDUE
+
+
+def sur_palier(H):
+    """Hauteur minimale sur un palier d'un garde-corps qui passe à H au moins au-dessus des nez."""
+    return max(H, min(H_PALIER, H + 0.10))
+
+
+def sous_rampe(v):
+    """Hauteur de la main courante sous le dessus de la rampe : la rampe à sa hauteur minimale, la main courante est à la sienne."""
+    return max(0.0, v.get("h_rampe", 0.90) - MAIN_BAS)
+
+
+def ligne_rampe(r, v, c, B=None):
+    """Ligne tendue du dessus de la rampe, côté c, sur la bande entière : (escalier_ligne.Ligne, bande).
+    Hauteur minimale : celle du réglage au-dessus des nez, 1 m sur un palier. Aucun texte ne donne de maximum pour un mur plein : le
+    couloir a la largeur de celui de la main courante (80 cm à 1 m), qui lui reste parallèle."""
+    import escalier_mains as em
+    B = B or Bande(r, None, COLLET_PLEIN, True)
+    H, N, A = v.get("h_rampe", 0.90), B.N, B.abscisses[c]
+    nez = [(A[k][0][1], (k + 1) * B.h, B.m[k]["type"] == "palier") for k in range(N)] + [(A[-1][-1][1], (N + 1) * B.h, False)]
+    if nez[-2][2]:                                                       # palier d'arrivée : de niveau jusqu'au bout
+        nez.pop()
+    cote = em.JOUR if c == cote_jour(r, v) else em.MUR
+    cible = max(H, em.regl(v, "h_mc") + sous_rampe(v)) if em.mode(v, r, cote) != em.AUCUNE else H
+    if [1 for a, b in zip(nez, nez[1:]) if a[2] and b[0] - a[0] > 0.02]:
+        cible = max(cible, sur_palier(H))
+    return el.tendre(el.couloir(nez, A[-1][-1][1], B.g, B.h, H, H + MAIN_HAUT - MAIN_BAS, sur_palier(H), min(cible, H + MAIN_HAUT - MAIN_BAS))), B
+
+
 def rampe(F, v, c):
     """Rampe d'appui maçonnée (p. 266-269) : mur au-dessus des marches, chaperon qui déborde des deux côtés, pilier de départ.
-    Hauteur prise au-dessus des nez, 10 cm de plus sur les paliers (0,90 m et 1,00 m). Son dessous prolonge la sous-face de
+    Son dessus est une ligne tendue (ligne_rampe), ou suit chaque nez, 10 cm plus haut sur les paliers (0,90 m et 1,00 m). Son dessous prolonge la sous-face de
     l'escalier, ou descend plus bas du débord demandé ; avec un mur d'échiffre, il va au sol."""
     B = F.base
     H, hc, ep_, deb, h = v["h_rampe"], 0.06, v["ep_rampe"], 0.03, B.h
-    Z = Courbe(B, c, "nez", 0.10)
+    forme = v["chaperon"]
+    Z = ligne_rampe(F.r, v, c, B)[0] if tendue(v) and forme != REDANS else None
+    Z, H = (Z, 0.0) if Z else (Courbe(B, c, "nez", 0.10), H)
     u_ = lambda g, d: g if c == "gauche" else d
     tr, trc = _bandeau(B, c, 0.0, ep_), _bandeau(B, c, -deb, ep_ + deb)
     zones = [((0.0, 0.0), (B.N, B.N), AU_SOL)] if au_sol(v) else F.bas(c, v["debord"], v["forme_debord"])
-    out, forme, l = [], v["chaperon"], 0.03
+    out, l = [], 0.03
     if forme == REDANS:
         T = []
         for k in range(B.N):
@@ -1334,7 +1375,7 @@ def rampe(F, v, c):
         T = [] if v["pilier"] else [_pied_bandeau(B, trc, lambda t, w: bas(0, 0, w) - p * l * (1 - t), lambda t, w: haut(0, 0, w) - p * l * (1 - t), l)]
         out.append(corps("chaperon", T + portion(B, (0, 0), (B.N, B.N), haut, bas, trc, sol=False, fondre=True), dv, nv))
     if v["pilier"]:
-        s, z = max(0.24, ep_ + 0.08), h + H + 0.10
+        s, z = max(0.24, ep_ + 0.08), (Z.z(0.0) if H == 0.0 else h + H) + 0.10
         a, b = tr(*(B.rang(0, 0) + (0, 0)))
         n, d = _montee(B, 0), _vers(a, b)
         m = _plus(ep._mil(a, b), n, -s / 2.0)

@@ -136,6 +136,8 @@ def sans_effet(v):
         sans += ["mc_jour", "mc_mur"]
     if perron or mains == [em.AUCUNE] * 2:
         sans += ["h_mc", "d_mc", "prolonge", "deg_mc", "ec_mc", "vide_gc", "c_garde"]
+        if "h_rampe" in sans:
+            sans += ["ligne_gc", "note_ligne"]
     else:
         maconnee = s != LIMONS and v.get("rampe") != ec.AUCUN
         if em.MURALE not in mains and not maconnee and not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
@@ -235,10 +237,12 @@ TABS = [
         core.avance(P("d_limon", "Limon au-dessus des nez de marche", "length", D["d_limon"], 0.0, 0.3)),
         core.avance(P("retombee", "Limon : retombée sous la sous-face", "length", D["retombee"], 0.0, 0.4)),
         core.avance(P("ep_rampe", "Rampe : épaisseur", "length", D["ep_rampe"], 0.08, 0.40)),
-        core.avance(P("h_rampe", "Rampe : hauteur au-dessus des nez (10 cm de plus sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
+        core.avance(P("h_rampe", "Rampe : hauteur minimale au-dessus des nez (1 m au moins sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
         core.avance(P("pilier", "Pilier de départ", "bool", 1)),
     ]),
     ("Mains courantes", [
+        P("ligne_gc", "Ligne du garde-corps", "choice", ec.TENDUE, options=ec.LIGNES),
+        _texte("note_ligne", "Hauteurs au-dessus des nez de marche (calculé)", 3),
         P("mc_jour", "Main courante côté jour", "choice", em.GC, options=em.MODES),
         P("mc_mur", "Main courante côté mur", "choice", em.MURALE, options=em.MODES),
         P("h_mc", "Hauteur au-dessus des nez de marche", "length", 0.90, 0.60, 1.30),
@@ -338,6 +342,7 @@ def constrain(v, changed=""):
         if any(x["nature"] in ep.BLOQUANTES for x in ecarts):
             plus = [ep.remede_ligne(v)] + plus
     v["verif"] = _resultat(v, res, ecarts, plus)
+    _noter_ligne(v, res)
     v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
 
@@ -351,6 +356,11 @@ def _suivre_palier(v, changed):
     if v.get("palier_auto"):
         v["long_palier"] = round(ep.long_palier(v), 4)
     v["_propose_long_palier"] = v["long_palier"] if v.get("palier_auto") else None
+
+
+def _noter_ligne(v, res):
+    """Ce que la ligne du garde-corps donne vraiment, sous son réglage."""
+    v["note_ligne"] = "\n".join(em.fourchettes(v, res)) or "Ni rampe ni main courante."
 
 
 def _resultat(v, res, ecarts, plus=()):
@@ -407,6 +417,7 @@ def _constrain_tremie(v, changed=""):
     ecarts = res["alertes"] + em.alertes(v, res)
     plus = _noter_construction(v, res) + ([] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."])
     v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, ecarts, plus))
+    _noter_ligne(v, res)
     v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
 
@@ -699,7 +710,7 @@ def _fleche(r):
 
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
-TEXTES = ("verif", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
+TEXTES = ("verif", "note_ligne", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
           "h_mc", "prolonge", "ec_mc", "vide_gc")
 
 
@@ -781,8 +792,9 @@ META = {
 }
 
 def reprise(v):
-    """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante."""
-    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE), **v)
+    """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante ; avant la 0.5.3, son garde-corps
+    suivait chaque nez."""
+    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ), **v)
     if "palier_auto" not in v:           # avant la 0.5.3 : 1,20 m tant qu'on n'y touchait pas ; une autre longueur a été voulue
         v["palier_auto"] = int(min(abs(v.get("long_palier", 1.20) - x) for x in (1.20, v.get("largeur", 1.20))) < 6e-4)
     return v
