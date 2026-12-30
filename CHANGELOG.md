@@ -83,7 +83,7 @@ Posé et regardé dans Rhino 9 (Mac), en Ombré et en Rendu, par script ; les fe
 - Corrigé — **garde-corps en facettes droites : barreaux et panneaux à côté de la main courante.** Sur une courbe, la main courante et les lisses suivaient la courbe alors que le reste allait droit d'un poteau à l'autre (une dizaine de centimètres d'écart sur un arc de 2,2 m de rayon). Tout va maintenant droit d'un poteau à l'autre. Un garde-corps posé avant la 0.5.2 garde son aspect.
 - **Panneaux en verre** : le même verre que le mur-rideau, au choix dans l'onglet Éléments, sur le même calque. Un garde-corps neuf a un verre clair ; un garde-corps déjà posé garde sa teinte. Vu dans Rhino 9 (Mac), pose par script.
 
-### Fenêtre d'après une courbe (nouvel outil, étape A)
+### Fenêtre d'après une courbe (nouvel outil)
 
 - **N'importe quelle courbe fermée posée sur un mur devient une fenêtre** : rond, goutte, galet, contour à creux. Le mur, droit ou
   courbe, est percé sur toute son épaisseur ; si la courbe change, la fenêtre est refaite. Sans courbe, sept formes prêtes.
@@ -95,7 +95,17 @@ Posé et regardé dans Rhino 9 (Mac), en Ombré et en Rendu, par script ; les fe
 - Il ne demande plus la bibliothèque FRA-SUI. Les fenêtres déjà posées gardent leur moteur et restent modifiables.
 - Vérifié dans Rhino 9 (Mac) par script : 20 fenêtres posées, mur droit et mur de 6 m de rayon, murs percés restés des volumes fermés, courbe
   changée après la pose, verre en mode Rendu. **Pas encore manipulé à la main** : désignation de la courbe, fenêtre d'options ; ni Rhino 7 et 8,
-  ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
+  ni Windows.
+- **Bois** : chêne clair, chêne, noyer ou bois peint, avec le fil dans la longueur de chaque pièce, le long de la courbe pour un cadre cintré. La
+  matière côté rue peut être différente de celle de la pièce. Teinte libre partout.
+- **Parois du trou** : comme le mur (par défaut), enduit, pierre, bois, métal, teinte libre ; le reste du mur ne change pas.
+- **Angle d'embrasure**, côté pièce et côté rue, sur toutes les formes, avec appui horizontal ou non.
+- **Encadrement** dedans, dehors ou des deux côtés : largeur, saillie, matière ; il suit la courbe, le mur courbe et l'embrasure.
+- **Imposte et allège vitrées**, en plus de la dimension de la fenêtre : le trou s'agrandit d'autant. Autour d'un rond ou d'une goutte, elles remplissent le
+  rectangle jusqu'à la courbe. Une allège vitrée affiche un rappel : protection contre la chute et vitrage de sécurité à vérifier.
+- Un réglage qui ferait sortir la baie du mur, ou la ferait se recouper, est refusé avec sa raison. Une fenêtre déjà posée ne change pas toute seule.
+- Ces cinq points sont posés par script et vus dans Rhino 9 (Mac), en Ombré et en Rendu : 13 fenêtres, murs droits et mur de 6 m de rayon. Le Ctrl+Z
+  unique est vérifié hors de Rhino ; la fenêtre d'options, par script seulement. **Rien n'est encore manipulé à la main.**
 - La face du mur qui porte la courbe est prise pour la façade. **« Retourner »**, dans les options, échange intérieur et extérieur sans déplacer la
   fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vu dans Rhino 9, sauf le bouton lui-même.
 - **Bavette** sur tout bas horizontal (rectangle, cintre, anse, contour libre à base plate), avec son débord et sa matière. Vu dans Rhino 9.

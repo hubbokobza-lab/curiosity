@@ -3,7 +3,8 @@
 Demande d'origine (30/12/2026) : désigner une courbe fermée sur un mur, et qu'elle dessine une fenêtre, quelle qu'elle soit, comme celles des tours
 Nuages ; l'outil repère ce qui peut s'ouvrir, et met des panneaux fixes ailleurs. Mur droit et mur courbe.
 
-**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe, bavette, « Retourner », courbe qui suit la fenêtre.
+**État au 30/12/2026. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe, bavette, « Retourner », courbe qui suit la fenêtre, bois,
+parois, embrasure, encadrement, imposte et allège vitrées.
 Vérifiés hors de Rhino seulement : le Ctrl+Z unique et la reprise du suivi dans un fichier rouvert. Pas encore manipulé à la main.**
 
 **Ne pas modifier un fichier qui contient ces fenêtres avec un plugin d'avant la 0.5.3** : son suivi des murs ne les connaît pas et rebouche tous les trous (vu le
@@ -52,6 +53,34 @@ d'office quand le bas du contour a un côté droit et horizontal d'au moins 20 c
 côté. Un rond, une goutte, une feuille ou un bas courbe n'en ont pas, une porte ou une baie qui descend au pied du mur non plus. Avec « Retourner » elle passe de l'autre côté ;
 sur un mur courbe, son nez suit la façade. Réglages : « Bavette », son débord (4 cm) et sa matière. Une fenêtre posée avant la reçoit quand elle est refaite.
 
+## Matières
+
+- **Cadre** : laqués et métaux, chêne clair, chêne, noyer, bois peint, teinte libre. En bois, le cadre est débité en pièces coupées d'onglet, et le fil suit la
+  longueur de chacune, donc la courbe pour un cadre cintré. Un carré très arrondi n'est pas débité : le fil y suit le contour.
+- **Cadre côté rue** : comme le cadre, ou une autre matière, en capot de 12 mm sur la face extérieure.
+- **Parois du trou** : un habillage de 8 mm posé dans la baie, qui fait partie de la fenêtre. Les faces du mur ne sont pas touchées, donc rien à remettre quand
+  la fenêtre part. Pièce et rue se règlent séparément ; « Comme le mur » n'ajoute rien.
+
+## Embrasure et encadrement
+
+- **Angle d'embrasure**, de 0 à 70 degrés, côté pièce et côté rue, compté depuis la perpendiculaire au mur. « Appui horizontal » garde le bas à plat.
+- L'embrasure évasée remplace le percement perpendiculaire : le trou est fait de surfaces réglées, du châssis à chaque face du mur.
+- **Encadrement** : largeur et saillie, communs aux deux côtés, autour de la baie telle qu'elle arrive au nu du mur. Il s'arrête sur la bavette et au sol.
+- « Retourner » échange aussi angles, parois et encadrements.
+- Refusé, avec la raison : une baie qui sort du mur ou qui se recoupe. Un contour à creux n'accepte presque pas d'embrasure ni d'encadrement large.
+
+## Imposte et allège vitrées
+
+La fenêtre garde sa dimension ; le trou s'agrandit de la hauteur de chacune. Deux cas :
+
+| Haut (ou bas) de la fenêtre | Ce qui est posé |
+|---|---|
+| un côté droit horizontal d'au moins 25 cm | un vitrage de la largeur de ce côté, séparé par une traverse |
+| courbe, pointe, biais | un rectangle de la largeur hors tout, dont le vitrage descend jusqu'à la courbe (écoinçons vitrés) |
+
+Le rectangle hors tout a été préféré à un prolongement de la courbe : il se fabrique, et il vaut pour toutes les formes. L'allège ne descend pas sous le pied du mur.
+Allège vitrée : protection contre la chute et vitrage de sécurité sont **à vérifier** ; l'outil le rappelle, il ne donne aucune valeur.
+
 ## Ce qui suit quoi
 
 | Geste | Ce qui se passe |
@@ -79,8 +108,14 @@ Un seul Ctrl+Z défait le geste et ce qui a suivi, un seul Ctrl+Y les refait. Le
 - `fenetre_contour.py` : un contour est une suite de côtés, droits ou courbes, avec leurs tangentes. Le décalage se fait point par point, coupe les
   noeuds et garde les îlots ; les courbes sont rendues à Rhino en splines, à 0,02 mm près. Une pointe reste une pointe.
 - `fenetre_plan.py` : découpage, ouvertures possibles, pièces. `fenetre_mur.py` : trace du mur, baie, avertissements.
+- `fenetre_baie.py` : imposte et allège, embrasure, encadrement, parois, débit des bois. Python pur.
 - `gdl_fenetre_courbe.py` : une extrusion par pièce, enroulée le long du mur si le châssis le suit ; pose, lien avec la courbe et le mur.
+
+**Piège : `Brep.SolidOrientation`.** Rhino se trompe sur les fins croissants d'une imposte dans un châssis cintré, puis retourne la pièce en l'ajoutant au dessin :
+elle s'affiche en noir. `cintrer` fait donc juger la pièce sous un autre angle quand la première réponse est fausse (3 729 pièces contrôlées dans Rhino 9).
+L'essai hors de Rhino ne voit pas cette erreur.
 
 ## Reste à faire
 
-Étape B : bois et fil le long de la courbe, matière des parois de la baie, angle d'embrasure, encadrement, imposte et allège vitrées.
+- Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 7 et 8, Windows.
+- Largeur et saillie d'encadrement différentes dedans et dehors, si le besoin se présente.
