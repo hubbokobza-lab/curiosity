@@ -175,7 +175,7 @@ class _Reponses(object):
             setattr(m, n, f)
         return False
 
-    def options(self, spec, values, doc, type_label=None):
+    def options(self, spec, values, doc, type_label=None, blocs=None):      # mêmes arguments que gdl_core.ask_options
         """Ce que fait la fenêtre d'options : contraintes à l'ouverture, puis à chaque réglage changé."""
         f = spec["constrain"] or (lambda vals, changed="": vals)   # le mobilier modélisé n'a pas de contrainte
         v = dict(core._call_constrain(f, dict(values, **self.bruts), ""))

@@ -297,6 +297,19 @@ class Bloc(object):
 GCC.System.UInt32 = int
 verifie(GCC._empreinte(Bloc(1)) != GCC._empreinte(Bloc(2)), "copie cintrée : autre nom quand le bloc change")
 
+# poser par script (curiosity.py) remplace la fenêtre d'options : il doit accepter tout ce que les outils lui passent
+import ast
+import io
+
+
+def arguments(fichier, nom):
+    with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rhino", fichier), encoding="utf-8") as f:
+        a = [n for n in ast.walk(ast.parse(f.read())) if isinstance(n, ast.FunctionDef) and n.name == nom]
+    return [x.arg for x in a[0].args.args if x.arg != "self"]
+
+
+verifie(arguments("curiosity.py", "options") == arguments("gdl_core.py", "ask_options"), "curiosity.py : la fenêtre d'options n'a plus les mêmes arguments")
+
 print("Blocs des générateurs : %d essais, %d faute(s)" % (essais[0], len(fautes)))
 for f in fautes:
     print("  " + f)

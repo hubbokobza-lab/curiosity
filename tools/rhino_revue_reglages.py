@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-u"""Revue des vraies fenêtres d'options (Rhino 8 ou 9). Ne pose rien et ne touche pas au document.
+u"""Revue des vraies fenêtres d'options (Rhino 8 ou 9). Ne pose aucun objet ; les définitions de bloc que des outils créent en route
+sont retirées par identifiant. Travaille dans scriptcontext.doc : un document neuf si on veut ne rien risquer.
   1. Fabrique la fenêtre de chaque outil, sans aperçu ni affichage : chaque onglet s'ouvre, hauteur comparée à celle de l'écran.
   2. Montre quelques fenêtres, onglet par onglet, relève ce qui déborde ou n'a pas de taille, puis les ferme seules : c'est le
      moment de regarder ou de capturer.
@@ -36,6 +37,9 @@ def commande():
     with io.open(f, encoding="utf-8") as s:
         source = s.read().rstrip()
     ns = {"__name__": "__main__", "__file__": f}
+    import gdl_document
+    doc = sc.doc
+    gdl_document.actif = lambda: doc      # gdl.py remettrait le document actif, qui n'est pas forcément celui de la revue
     exec(compile(source[:-len("main()")].replace("coding: utf-8", ""), f, "exec"), ns)
     return ns
 
@@ -51,6 +55,7 @@ def fenetre(core, s, doc):
 
 def montrer(core, garde, s, doc):
     """Ouvre la fenêtre, passe d'un onglet à l'autre, relève les tailles affichées, puis ferme."""
+    repere = garde.marque()
     w = fenetre(core, s, doc)
     n = [0]
 
@@ -58,6 +63,9 @@ def montrer(core, garde, s, doc):
         titre, _ic, page, noms, _vide = w.pages[n[0]]
         lignes.append(u"  %s : page %d x %d dans une zone %d x %d ; fenêtre %d x %d" % (
             titre or u"(sans onglet)", page.Width, page.Height, w.zone.Width, w.zone.Height, w.Width, w.Height))
+        voulu = page.GetPreferredSize(ed.SizeF(w.zone.Content.Width, 10000)).Width
+        if voulu > w.zone.Content.Width + 1:
+            fautes.append(u"%s, %s : contenu coupé, %d pour %d" % (s["dialog_title"], titre, voulu, w.zone.Content.Width))
         if page.Width > w.zone.Width:
             fautes.append(u"%s, %s : plus large que la fenêtre" % (s["dialog_title"], titre))
         for nom in noms:
@@ -87,9 +95,9 @@ def montrer(core, garde, s, doc):
         w.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     finally:
         m.Stop()
-        m.Dispose()
         w.timer.Stop()
-        w.Dispose()     # une fenêtre non libérée reste en mémoire dans Rhino
+        garde.liberer(repere, w, w.timer, m)      # jamais w.Dispose() : une fenêtre cachée de plus à chaque fois (Mac)
+        m.Dispose()
 
 
 def revue():
@@ -112,8 +120,9 @@ def revue():
             if cle in vus:
                 continue            # même fenêtre qu'un autre type du même outil
             vus.add(cle)
+            repere = G["gdl_garde"].marque()
             w = fenetre(core, s, doc)
-            ouvertes.append(w)
+            ouvertes.append((w, repere))
             for i in range(len(w.pages)):
                 w._ouvrir(i)
             r = replis(w)
@@ -125,9 +134,9 @@ def revue():
             fautes.append(u"%s : %s" % (choix, traceback.format_exc()))
         finally:
             while ouvertes:
-                w = ouvertes.pop()
+                w, repere = ouvertes.pop()
                 w.timer.Stop()
-                w.Dispose()
+                G["gdl_garde"].liberer(repere, w, w.timer)
     for debut in MONTRER:
         choix, s = next(((c, s) for c, s in fiches if c.startswith(debut)), (None, None))
         if s is None:
@@ -137,10 +146,15 @@ def revue():
         montrer(core, G["gdl_garde"], s, doc)
 
 
+avant = set(d.Id for d in sc.doc.InstanceDefinitions if d is not None and not d.IsDeleted)
 try:
     revue()
 except Exception:
     fautes.append(traceback.format_exc())
+import gdl_core
+for _passage in range(4):       # un bloc contenu dans un autre ne part qu'après lui
+    for d in [d for d in sc.doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Id not in avant]:
+        gdl_core.effacer_bloc(sc.doc, d)
 with io.open(os.path.join(RACINE, "reglages.txt"), "w", encoding="utf-8") as f:
     f.write(u"\n".join(lignes + [u"%d faute(s)" % len(fautes)] + [u"%s" % x for x in fautes]))
 print("reglages.txt : %d faute(s)" % len(fautes))

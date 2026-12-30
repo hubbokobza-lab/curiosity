@@ -58,6 +58,7 @@ def montrer(nom, s, v, reglages):
             return r
         habits["schemas"][onglet] = chrono
     t = time.time()
+    repere = gdl_garde.marque()
     w = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], dict(core.defaults_of(s["tabs"], s["general"]), **v),
                            core.unit_factor(doc), core.unit_label(doc), s["constrain"], s["build"], None, habits)
     ouverture = time.time() - t
@@ -89,9 +90,9 @@ def montrer(nom, s, v, reglages):
         w.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     finally:
         m.Stop()
-        m.Dispose()
         w.timer.Stop()
-        w.Dispose()
+        gdl_garde.liberer(repere, w, w.timer, m)      # jamais w.Dispose() : une fenêtre cachée de plus à chaque fois (Mac)
+        m.Dispose()
 
 
 def bleues():
@@ -105,6 +106,7 @@ def bleues():
 def montrer_bleues(nom, s, v, champs):
     """Chaque champ est réglé à son tour ; à l'écran, sa pièce doit être bleue et le reste garder sa teinte."""
     doc = sc.doc
+    repere = gdl_garde.marque()
     vals = s["constrain"](dict(core.defaults_of(s["tabs"], s["general"]), **v)) if s["constrain"] else v
     w = core.OptionsDialog(s["dialog_title"], s["general"], s["tabs"], vals, core.unit_factor(doc), core.unit_label(doc),
                            s["constrain"], s.get("apercu") or s["build"], None, gdl_habillage.pour(s))
@@ -130,9 +132,9 @@ def montrer_bleues(nom, s, v, champs):
         w.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow)
     finally:
         m.Stop()
-        m.Dispose()
         w.timer.Stop()
-        w.Dispose()
+        gdl_garde.liberer(repere, w, w.timer, m)      # jamais w.Dispose() : une fenêtre cachée de plus à chaque fois (Mac)
+        m.Dispose()
 
 
 def revue():

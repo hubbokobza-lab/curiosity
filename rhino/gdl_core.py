@@ -263,7 +263,10 @@ class OptionsDialog(ef.Dialog[bool]):
         pile.Add(None)                   # pousse tout en haut : sur Mac, un contenu plus court que la vue se range en bas
         zone = ef.Scrollable()
         zone.Border = System.Enum.Parse(ef.BorderType, "None")
-        zone.ExpandContentWidth = zone.ExpandContentHeight = True
+        zone.ExpandContentHeight = True
+        # largeur fixe, barre verticale comptée : élargie à la vue, la page dépasse d'un pixel et une barre horizontale paraît (Mac)
+        zone.ExpandContentWidth = False
+        pile.Width = O.LARGEUR - 18
         zone.Content = pile
         nombre = max([len(p[3]) for p in pages] or [0])
         tout = self.HAUT_MAXI + (h["haut"] or 150) - 150 if h["onglets"] else min(self.HAUT_MAXI, max(self.HAUT, 60 + 30 * nombre))
@@ -341,11 +344,22 @@ class OptionsDialog(ef.Dialog[bool]):
 
     def _viser(self, nom):
         """Réglage en cours : sa lettre et sa partie du schéma s'allument, son champ prend le curseur."""
-        self.depart = ""
-        self._suivre(nom)
+        self.depart, self.actif = "", nom      # redessiné même si le curseur y est déjà
+        self._dessiner(self.values)
         c = self.ctrl.get(nom)
         if c is not None:
             c.Focus()
+            self._montrer_ligne(nom)
+
+    def _montrer_ligne(self, nom):
+        """Fait défiler la page jusqu'au champ s'il est hors de vue. Confort seulement : jamais une faute."""
+        try:
+            haut = self.rangs[nom].PointToScreen(ed.PointF(0, 0)).Y - self.zone.PointToScreen(ed.PointF(0, 0)).Y
+            if haut < 0 or haut > self.zone.Height - 34:
+                p = self.zone.ScrollPosition
+                self.zone.ScrollPosition = ed.Point(0, int(max(0, p.Y + haut - 40)))
+        except Exception:
+            pass
 
     def _suivi(self, nom):
         return bool(self.habits["volume"]) or nom in self.lettres or nom in self.habits["parties"]
@@ -635,7 +649,7 @@ class OptionsDialog(ef.Dialog[bool]):
                 c.Visible = False
                 im = O.ChoixImages().configurer(images, (lambda n: lambda v: v.get(n))(p.name),
                                                 (lambda n: lambda v: self._appliquer({n: v}, n))(p.name),
-                                                O.LARGEUR - 24 - (marge + 200 if len(images) < 3 else 0), 80, 58)
+                                                O.LARGEUR - 24 - (marge + 226 if len(images) < 3 else 0), 80, 58)
                 self.repetes.append(im)
             if p.pleine_ligne or (images and len(images) > 2):
                 r.Rows.Add(ef.TableRow(ef.TableCell(lab, True)))
@@ -654,7 +668,7 @@ class OptionsDialog(ef.Dialog[bool]):
                 if images:
                     cases.append(ef.TableCell(im, False))
                 if p.kind == "choice":
-                    c.Width = O.LARGEUR - 24 - 200 - marge - 12
+                    c.Width = O.LARGEUR - 24 - 200 - marge - 16
                 cases.append(ef.TableCell(c, False))
                 if p.kind == "length":
                     u = ef.Label()
@@ -719,7 +733,7 @@ class OptionsDialog(ef.Dialog[bool]):
             return c
         c = ef.TextBox()
         c.Text = "" if v is None else str(v)
-        c.Width = 220
+        c.Width = 204
         return c
 
     # -- lecture
