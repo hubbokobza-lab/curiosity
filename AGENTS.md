@@ -48,6 +48,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_picker.py` et `gdl_catalogue.py` : la fenêtre du sélecteur, et son contenu (catégories, noms, phrases, façon de poser), sans Rhino. **Une entrée = une vignette** dans `rhino/vignettes/`, produite par `tools/rhino_vignettes.py` ; jamais de niveau à un seul enfant ni de variante cachée.
 - `gdl_garde.py` : `protege(f)`, à mettre autour de **tout** gestionnaire d'événement (`bouton.Click += protege(self._ok)`). Sans lui, sur Mac, une exception ferme Rhino.
 - `gdl_apercu.py` : aperçu en volume des fenêtres d'options, dessiné par Rhino en axonométrie ; l'ancien filaire (`gdl_core.PreviewView`) reste en secours.
+- `gdl_quads.py` : `reunir(m)`, à appeler à la fin de tout maillage écrit par le code : les triangles voisins deviennent des quadrilatères, sans déplacer un sommet ni franchir une arête vive. Le mobilier y passe par `plaquer_tout`. Le maillage de rendu d'un solide, lui, est fait par Rhino.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
@@ -135,9 +136,12 @@ python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
+python3 -B tools/test_quads.py                   # part de triangles des 121 entrées posées hors de Rhino (40 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
+
+`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon sans ouvrir Rhino (géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages).
 
 Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose les 38 meubles par les vraies fenêtres (30 s), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
