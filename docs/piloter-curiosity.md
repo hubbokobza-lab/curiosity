@@ -155,7 +155,7 @@ ids = curiosity.modifier(ids[0], pied_intermediaires="nombre", pied_nombre=2, pi
 
 `pied_cadre` : `aucun` ou `ceinture` ; `pied_intermediaires` : `auto`, `aucun` ou `nombre` (avec `pied_nombre`,
 entier) ; `pied_traverse` : `auto`, `aucune` ou `une` ; `pied_cadre_hauteur`, `pied_cadre_epaisseur`,
-`pied_cadre_retrait` et `pied_portee` en mètres. `curiosity.reglages("pieds")` les liste avec leur unité. Plateau (0.5.3) : `pied_plateau="aucun"` le retire ; `pied_plateau_epaisseur`, `pied_plateau_debord`, `pied_plateau_chant` (`droit`, `arrondi`, `quart`, `biseau`, `aminci`), `pied_plateau_matiere` ; `pied_hauteur` est alors la hauteur du dessus du plateau.
+`pied_cadre_retrait` et `pied_portee` en mètres. `curiosity.reglages("pieds")` les liste avec leur unité. Plateau (0.5.3) : `pied_plateau="aucun"` le retire ; `pied_plateau_epaisseur`, `pied_plateau_debord`, `pied_plateau_chant` (`droit`, `arrondi`, `quart`, `biseau`, `aminci`), `pied_plateau_matiere` ; `pied_hauteur` est alors la hauteur du dessus du plateau. Sièges (0.5.3) : `pied_assise="gdl:gen:Chaise bistrot"` ou `"bloc:<nom>"` ; `pied_assise_mode` (`auto`, `main`), `pied_assise_place`, `pied_assise_bouts`, `pied_assise_cote1` à `8` (-1 : automatique, 0 : aucun), `pied_assise_nombre` (plateau sans angle), `pied_assise_recul` (négatif : sous le plateau), `pied_assise_alterne`. Avec un siège, une table de moins de 30 cm est portée à 74 cm : donner `pied_hauteur` pour une autre hauteur.
 
 Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Chaise 1 27"`, portes…) ne sont plus proposés, sauf avec `CURIOSITY_ARCHICAD=1` sur un poste qui a la bibliothèque complète.
 

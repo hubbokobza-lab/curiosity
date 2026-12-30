@@ -763,6 +763,162 @@ def maillage_plateau(pl):
     return m
 
 
+# ----------------------------------------------------------------------------
+# Assises autour du plateau (calcul : assises_plan.py ; pose : celle des dispositions de mobilier)
+# ----------------------------------------------------------------------------
+ASSISE = "pied_assise"
+GEN_ = "gdl:gen:"                 # un meuble de Curiosity, comme dans gdl_dispositions (gdl_repartition.GDL + GEN)
+FAMILLES_SIEGES = ("Chaises", "Fauteuils", "Tabourets")
+BANCS = ("Banc de lit",)
+HAUTEUR_TABLE, TABLE_BASSE = 0.74, 0.30   # hauteur donnée à la table quand on choisit un siège et qu'elle est plus basse
+NB_COTES = 8                      # réglages « côté n » proposés (assises_plan.MAX_COTES)
+NOM_OBJET = u"Table"              # phrases de gdl_bloc_source
+MASCULIN = False
+LIBELLES_ROLES = {ASSISE: u"siège"}
+
+
+def sieges():
+    """[(source sans « gdl: », nom)] des sièges du mobilier de Curiosity : chaises, fauteuils, tabourets, bancs."""
+    out = []
+    try:
+        import gdl_mobilier
+        import gdl_mobilier_pieces
+        for famille in FAMILLES_SIEGES:
+            for module in (gdl_mobilier, gdl_mobilier_pieces):
+                for cle in sorted(module.PIECES):
+                    if module.PIECES[cle].get("famille") == famille:
+                        out.append(("gen:" + module.PIECES[cle]["nom"], module.PIECES[cle]["nom"]))
+        noms = set(p["nom"] for module in (gdl_mobilier, gdl_mobilier_pieces) for p in module.PIECES.values())
+        out += [("gen:" + n, n) for n in BANCS if n in noms]
+    except Exception as ex:
+        print("Pieds : mobilier de Curiosity indisponible (%s)" % ex)
+    return out
+
+
+def _vignette_siege(nom):
+    import gdl_dispositions
+    return gdl_dispositions._vignette(nom)
+
+
+_TAILLES = {}
+
+
+def _taille_reelle(nom):
+    """(largeur, profondeur) de la géométrie d'un meuble de Curiosity, en mètres ; None si on ne sait pas la dessiner ici."""
+    if nom not in _TAILLES:
+        try:
+            boites = [g.GetBoundingBox(True) for g, _c, _k in _vignette_siege(nom)]
+            _TAILLES[nom] = (max(b.Max.X for b in boites) - min(b.Min.X for b in boites),
+                             max(b.Max.Y for b in boites) - min(b.Min.Y for b in boites)) if boites else None
+        except Exception:
+            return None
+    return _TAILLES[nom]
+
+
+def taille_siege(source, doc=None):
+    """(largeur, profondeur) en mètres du siège tel qu'il sera posé ; celles d'une chaise courante à défaut."""
+    import assises_plan as AP
+    defaut = (AP.DEFAUTS["largeur"], AP.DEFAUTS["profondeur"])
+    s = source or ""
+    try:
+        if s.startswith(GEN_):
+            reelle = _taille_reelle(s[len("gdl:"):])     # la taille annoncée d'un meuble est nominale
+            if reelle and min(reelle) > 0.05:
+                return reelle
+            import gdl_mobilier_pieces
+            t = gdl_mobilier_pieces.a_la_place(s[len(GEN_):], {})
+            return (t[2][0], t[2][1]) if t else defaut
+        if s[:5].lower() == "bloc:":
+            import scriptcontext as sc
+            import gdl_core as core
+            import gdl_repartition as R
+            doc = doc or sc.doc
+            d = R.definition(doc, s)
+            bb = R.boite(d, core.unit_factor(doc)) if d is not None else None
+            if bb is not None and bb.IsValid and bb.Diagonal.X > 1e-6 and bb.Diagonal.Y > 1e-6:
+                return (bb.Diagonal.X, bb.Diagonal.Y)
+    except Exception:
+        pass
+    return defaut
+
+
+def parametres_assises(prefixe="pied_"):
+    from gdl_core import P, avance
+    import gdl_fenetre as F
+    ps = [F.choix_bloc(prefixe + "assise", u"Siège", sieges(), _vignette_siege, u"Aucun", ""),
+          P(prefixe + "assise_mode", u"Nombre de sièges", "choice", "auto",
+            options=[("auto", u"Automatique (d'après la largeur d'une place)"), ("main", u"Réglé à la main")]),
+          P(prefixe + "assise_place", u"Largeur d'une place", "length", 0.60, 0.35, 1.50),
+          P(prefixe + "assise_bouts", u"Des sièges en bout de table", "bool", 1),
+          P(prefixe + "assise_nombre", u"Nombre de sièges autour du plateau (0 : automatique)", "int", 0, 0, 60)]
+    for i in range(NB_COTES):
+        ps.append(P(prefixe + "assise_cote%d" % (i + 1), u"Sièges du côté %d (-1 : automatique, 0 : aucun)" % (i + 1), "int", -1, -1, 30))
+    ps += [P(prefixe + "assise_recul", u"Recul du siège depuis le bord du plateau (négatif : glissé dessous)", "length", -0.10, -0.60, 1.00),
+           P(prefixe + "assise_alterne", u"Un siège sur deux tiré", "bool", 0),
+           avance(P(prefixe + "assise_tirage", u"Recul d'un siège tiré", "length", 0.30, 0.05, 1.00)),
+           avance(P(prefixe + "assise_depart", u"Position du premier siège autour du plateau (degrés)", "real", 0.0, -360.0, 360.0))]
+    return ps
+
+
+def plan_assises(values, doc=None, prefixe="pied_"):
+    """Les sièges autour de la table, tels qu'ils seront posés : None sans siège choisi, sinon
+    {"places", "par_cote", "mode", "messages", "bord", "pieds", "largeur", "profondeur", "source"} (assises_plan.places)."""
+    import assises_plan as AP
+    src = values.get(prefixe + "assise") or ""
+    if not src or src.startswith("selection:") or not values.get("contour"):
+        return None
+    modele, vals = lire(values, prefixe)
+    v = valeurs(modele, **dict((n, x) for n, x in vals.items() if n in REGLAGES))
+    c = contour(values["contour"])
+    pv = lire_plateau(values, prefixe)
+    bord = {"pts": PL.contour_plateau(c, pv["plateau_debord"], 0.0)[0] if pv else list(c.pts), "forme": c.forme}
+    info = CATALOGUE[modele]
+    pieds = []
+    if info["genre"] in ("ponctuel", "central"):
+        r_axe = v.get("retrait", 0.0) + (v.get("haut", 0.0) / 2.0 if info.get("aligne") else 0.0)
+        ch = choix(modele, vals, ancien=True)
+        rayon = max(v.get("haut", 0.04), v.get("bas", 0.03)) / 2.0
+        pieds = [(q["p"][0], q["p"][1], rayon) for q in
+                 repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), ch["intermediaires"], v.get("nombre"))]
+    w, d = taille_siege(src, doc)
+    lu = lambda n, defaut: values.get(prefixe + "assise_" + n) if values.get(prefixe + "assise_" + n) is not None else defaut
+    r = {"mode": lu("mode", "auto"), "place": lu("place", 0.60), "bouts": bool(lu("bouts", 1)), "nombre": lu("nombre", 0),
+         "cotes": [lu("cote%d" % (i + 1), -1) for i in range(NB_COTES)], "recul": lu("recul", -0.10),
+         "alterne": bool(lu("alterne", 0)), "tirage": lu("tirage", 0.30), "depart": lu("depart", 0.0),
+         "largeur": w, "profondeur": d}
+    out = AP.places(bord, r, pieds)
+    out.update({"bord": bord["pts"], "pieds": pieds, "largeur": w, "profondeur": d, "source": src})
+    return out
+
+
+def blocs_sources(values):
+    """{rôle: "bloc:Nom"} du siège quand c'est un bloc du dessin (gdl_bloc_source)."""
+    s = values.get(ASSISE) or ""
+    return {ASSISE: s} if s[:5].lower() == "bloc:" else {}
+
+
+def refaire_blocs(doc, obj):
+    """Table refaite depuis le bloc actuel de ses sièges, à sa place, réglages gardés. Rend (identifiant, "") ou (None, raison)."""
+    import gdl_core as core
+    import gdl_bloc_source
+    return gdl_bloc_source.reposer(doc, obj, spec(), json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+
+
+def _poser_assises(values, doc, z, messages):
+    """[(géométrie, couleur, "assise")] des sièges, posés au sol (cote z) par la mécanique des dispositions de mobilier."""
+    plan = plan_assises(values, doc)
+    if plan is None:
+        return []
+    messages.extend(plan["messages"])
+    import gdl_dispositions as D
+    pz = D._Pose(doc, {"chaise": plan["source"]}, ("chaise",))
+    for i, pl in enumerate(plan["places"]):
+        pz.poser("chaise", rg.Point3d(pl["p"][0], pl["p"][1], z), rg.Vector3d(pl["avant"][0], pl["avant"][1], 0.0), recul=True, i=i)
+    if plan["places"] and not pz.out:
+        messages.append(u"Siège introuvable : aucun n'est posé.")
+    return [(g, col, "assise") for g, col, _kind in pz.out]
+
+
 def build(values):
     import scriptcontext as sc
     modele, vals = lire(values)
@@ -790,11 +946,16 @@ def build(values):
     elif pv:
         messages.append("Pieds trop courts pour un plateau : il n'est pas posé.")
     pt = pietement(values.get("contour") or {}, modele, vals, doc=sc.doc, z=-h, loi=loi)
+    try:
+        assises = _poser_assises(values, sc.doc, -h, messages)
+    except Exception as ex:
+        assises = []
+        messages.append(u"Sièges non posés (%s)." % ex)
     msg = "\n".join(list(pt.messages) + messages)
     if msg and msg != _dernier_message[0]:
         print("Pieds : " + msg)
     _dernier_message[0] = msg
-    return pt.geometrie + ([plateau] if plateau else [])
+    return pt.geometrie + ([plateau] if plateau else []) + assises
 
 
 def changer_type(avant, apres):
@@ -831,7 +992,8 @@ def spec(modele=None):
             p.label = u"Hauteur totale (jusqu'au dessus du plateau, s'il y en a un)"
     tabs = [("Pieds", [p for p in ps if p.name not in repartition]),
             ("Répartition", [p for p in ps if p.name in repartition]),
-            ("Plateau", parametres_plateau())]
+            ("Plateau", parametres_plateau()),
+            ("Assises", parametres_assises())]
 
     def constrain(values, changed=""):
         if values.get(ETAT) is None:      # objet posé avant le cadre : il garde son aspect à la réouverture
@@ -845,6 +1007,10 @@ def spec(modele=None):
             values["pied_plateau"] = "aucun"
             values[ETAT] = ETAT_ACTUEL
         values = contraindre(values, changed)
+        # on choisit un siège alors que la « table » a la hauteur d'un pied de meuble : elle monte à hauteur de table
+        if changed == ASSISE and values.get(ASSISE) and float(values.get("pied_hauteur") or 0) < TABLE_BASSE:
+            values = contraindre(dict(values, pied_hauteur=HAUTEUR_TABLE), "pied_hauteur")
+            print(u"Pieds : table portée à %d cm de haut pour les sièges." % round(HAUTEUR_TABLE * 100))
         mod = values.get("modulation")
         if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
                 and not mod.get("liens"):
@@ -857,10 +1023,17 @@ def spec(modele=None):
         "constrain": constrain, "build": build, "creer": creer,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
         "modulation": cibles, "changer_type": changer_type,
+        "roles": (ASSISE,), "blocs_sources": blocs_sources, "apres_options": apres_options,
         "habillage": lambda s: outils_habillage.pieds(s, sys.modules[__name__]),
         "meta": {"source": "Générateur de pieds de Curiosity",
                  "comment": "Modèle d'après : " + CATALOGUE[modele]["reference"]},
     }
+
+
+def apres_options(values, doc):
+    """Après OK : un siège « à désigner dans le modèle » devient un bloc."""
+    import gdl_repartition as R
+    return R.resoudre_selections(doc, values, (ASSISE,))
 
 
 def familles():
@@ -916,6 +1089,9 @@ def creer(spec_, cid=None, values=None, demander=True):
     if demander:
         vals = core.ask_options(spec_, vals, doc)
         if vals is None or vals == core.SWAP:
+            return None
+        vals = apres_options(vals, doc)
+        if vals is None:
             return None
     else:
         vals = spec_["constrain"](vals)

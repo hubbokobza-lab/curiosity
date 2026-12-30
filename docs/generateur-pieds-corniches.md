@@ -75,6 +75,18 @@ Les modèles sont des archétypes, décrits par leur forme. Aucun ne reproduit u
 | Patin (cadre en fer plat) | années 70 | cadre de fer plat posé au sol |
 | Plinthe en retrait | Art déco, années 70 | socle plein en retrait du bord |
 
+### Assises autour de la table (0.5.3, à venir)
+
+L'onglet « Assises » pose des sièges autour du plateau. Sans siège choisi (« Aucun », la valeur de départ), rien ne change : une table déjà posée se rouvre comme avant.
+
+- **Siège** : les chaises, fauteuils, tabourets et bancs du mobilier (`gdl_pieds.sieges`), ou un bloc du dessin (`gdl:gen:<nom>`, `bloc:<nom>`). L'avant du siège est son côté -Y, comme dans les dispositions.
+- **Calcul** : `rhino/assises_plan.py`, en Python pur. `places(contour, réglages, pieds)` rend la place de chaque siège. Un contour à angles (8 côtés au plus) est servi côté par côté ; sinon les sièges sont à intervalles égaux le long du bord. Un côté trop court pour les gardes d'angle (le bout d'une table étroite) reçoit un siège au milieu s'il ne touche aucun voisin.
+- **Pose** : `gdl_dispositions._Pose`, le code des dispositions de mobilier. Le siège est mesuré sur sa géométrie, pas sur sa taille annoncée.
+- **Pieds de la table** : un siège qui tomberait sur un pied glisse le long de son côté s'il en a la place, sinon il s'arrête devant le pied ; un message le dit.
+- **Partage avec les dispositions** : `gdl_dispositions` garde pour l'instant son propre calcul (`_table_rect`, `_table_ronde`) ; il peut appeler `assises_plan.places`, qui ne dépend pas de l'outil pieds.
+
+Essais : `tools/test_assises.py` (`--pose` : posé par le vrai RhinoCommon hors de Rhino ; `--rendus` : la planche `travail/revue/pieds-corniches/assises.svg`).
+
 ### Corniches et moulures
 
 | profil | style | forme |

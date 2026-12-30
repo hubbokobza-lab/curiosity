@@ -334,7 +334,64 @@ def pieds(spec, G):
                              [p["p"] for p in pose], d.get("retrait", 0.0)) if info["genre"] != "lineaire" else []
         return GP.dessiner({"bords": [bord], "elements": elements, "cotes": cotes}, W, Ht)
 
+    def assises(v, W, Ht):
+        """Plan de la table et de ses sièges : le bord du plateau, les pieds, chaque siège à sa place."""
+        import assises_plan as AP
+        if not v.get("contour"):
+            return []
+        try:
+            pa = G.plan_assises(v)
+        except Exception:
+            pa = None
+        if pa is None:           # pas de siège : le plateau seul
+            c = PL.contour(v["contour"])
+            return GP.dessiner({"bords": [[tuple(p[:2]) for p in c.pts]], "elements": [], "cotes": []}, W, Ht)
+        bord = [tuple(p[:2]) for p in pa["bord"]]
+        elements = [(GP.cercle(x, y, r_, 10), 0) for x, y, r_ in pa["pieds"]]
+        elements += [(AP.emprise(pl, pa["largeur"], pa["profondeur"]), 2 if pl["tire"] else 1) for pl in pa["places"]]
+        cotes = []
+        if pa["places"]:
+            pl = pa["places"][0]
+            cotes += GP.cote("pied_assise_recul", "J", pl["bord"], pl["p"])
+        if pa["mode"] == "cotes" and (v.get("pied_assise_mode") or "auto") == "main":
+            n = len(bord)
+            for i in range(min(n, G.NB_COTES)):          # le numéro de chaque côté, sur le côté
+                a_, b_ = bord[i], bord[(i + 1) % n]
+                cotes += GP.cote("pied_assise_cote%d" % (i + 1), str(i + 1), (a_[0] * 0.7 + b_[0] * 0.3, a_[1] * 0.7 + b_[1] * 0.3),
+                                 (a_[0] * 0.3 + b_[0] * 0.7, a_[1] * 0.3 + b_[1] * 0.7))
+        elif pa["places"] and (v.get("pied_assise_mode") or "auto") != "main":
+            # la place réservée à un siège : sa largeur, centrée sur lui, le long du bord
+            pl = pa["places"][-1]
+            d_ = float(v.get("pied_assise_place") or 0.60) / 2.0
+            tx, ty = -pl["avant"][1], pl["avant"][0]
+            cotes += GP.cote("pied_assise_place", "I", (pl["bord"][0] - tx * d_, pl["bord"][1] - ty * d_),
+                             (pl["bord"][0] + tx * d_, pl["bord"][1] + ty * d_))
+        return GP.dessiner({"bords": [bord], "elements": elements, "cotes": cotes}, W, Ht)
+
+    def sans_effet_assises(v):
+        import assises_plan as AP
+        tous = [p_.name for p_ in G.parametres_assises() if p_.name != "pied_assise"]
+        if not (v.get("pied_assise") or ""):
+            return set(tous)
+        s_ = set()
+        cotes_ = ["pied_assise_cote%d" % (i + 1) for i in range(G.NB_COTES)]
+        main = (v.get("pied_assise_mode") or "auto") == "main"
+        c = PL.contour(v["contour"]) if v.get("contour") else None
+        if c is not None and AP.a_angles(c):
+            s_.update(("pied_assise_nombre", "pied_assise_depart"))
+            s_.update(cotes_ if not main else cotes_[c.n:])
+            if main or not AP.bouts(c):
+                s_.add("pied_assise_bouts")
+        else:
+            s_.update(cotes_ + ["pied_assise_bouts", "pied_assise_place" if main else "pied_assise_nombre"])
+        if not v.get("pied_assise_alterne"):
+            s_.add("pied_assise_tirage")
+        return s_
+
     def sans_effet(v):
+        return sans_effet_pieds(v) | sans_effet_assises(v)
+
+    def sans_effet_pieds(v):
         m, info, d = lus(v)
         genre = info["genre"]
         s = set("pied_" + n for n in PL.GEOMETRIQUES + ("retrait", "portee") if n not in PL.CATALOGUE[m]["defauts"])
@@ -365,6 +422,9 @@ def pieds(spec, G):
         if pv["plateau_matiere"] != "libre":
             s.add("pied_plateau_teinte")
         return s
+    cotes_assises = ["pied_assise_cote%d" % (i + 1) for i in range(G.NB_COTES)]
+    courts_cotes = dict((n_, u"Côté %d (-1 : automatique, 0 : aucun)" % (i + 1)) for i, n_ in enumerate(cotes_assises))
+    lettres_cotes = dict((n_, str(i + 1)) for i, n_ in enumerate(cotes_assises))
     return {"onglets": onglets(spec, {"Pieds": [("", ["pied_modele", "pied_hauteur", "pied_haut", "pied_bas", "pied_inclinaison", "pied_sabot",
                                                      "pied_bagues"]),
                                                 ("Ceinture", ["pied_cadre", "pied_cadre_hauteur", "pied_cadre_epaisseur",
@@ -372,20 +432,30 @@ def pieds(spec, G):
                                       "Plateau": [("", ["pied_plateau", "pied_plateau_epaisseur", "pied_plateau_debord", "pied_plateau_angles"]),
                                                   ("Chant", ["pied_plateau_chant", "pied_plateau_rayon", "pied_plateau_biseau_cote",
                                                              "pied_plateau_biseau", "pied_plateau_biseau_angle"]),
-                                                  ("Matière", ["pied_plateau_matiere", "pied_plateau_teinte"])]}),
+                                                  ("Matière", ["pied_plateau_matiere", "pied_plateau_teinte"])],
+                                      "Assises": [("", ["pied_assise"]),
+                                                  ("Répartition", ["pied_assise_mode", "pied_assise_place", "pied_assise_bouts", "pied_assise_nombre"] +
+                                                   ["pied_assise_cote%d" % (i + 1) for i in range(G.NB_COTES)] + ["pied_assise_depart"]),
+                                                  ("Recul", ["pied_assise_recul", "pied_assise_alterne", "pied_assise_tirage"])]}),
             "images_dans": {"pied_plateau_chant": [(c_, lab, None, dessin_chant(c_)) for c_, lab in PL.CHANTS]},
-            "courts": {"pied_portee": "Portée maximale", "pied_nombre": "Nombre par grand côté", "pied_cadre_hauteur": "Hauteur",
+            "courts": dict(courts_cotes, **{"pied_portee": "Portée maximale", "pied_nombre": "Nombre par grand côté", "pied_cadre_hauteur": "Hauteur",
                        "pied_cadre_epaisseur": "Épaisseur", "pied_cadre_retrait": "Retrait depuis le bord", "pied_hauteur": "Hauteur totale",
                        "pied_plateau_epaisseur": "Épaisseur", "pied_plateau_debord": "Débord", "pied_plateau_angles": "Rayon des angles, en plan",
                        "pied_plateau_chant": "Profil", "pied_plateau_rayon": "Rayon de l'arrondi", "pied_plateau_biseau": "Taille du biseau",
-                       "pied_plateau_biseau_angle": "Angle du biseau (°)", "pied_plateau_matiere": "Matière", "pied_plateau_teinte": "Teinte"},
-            "lettres": {"pied_hauteur": "A", "pied_haut": "B", "pied_bas": "C", "pied_sabot": "D", "pied_cadre_hauteur": "E", "pied_retrait": "G", "pied_plateau_epaisseur": "F",
-                        "pied_plateau_debord": "H"},
+                       "pied_plateau_biseau_angle": "Angle du biseau (°)", "pied_plateau_matiere": "Matière", "pied_plateau_teinte": "Teinte",
+                       "pied_assise_mode": "Nombre", "pied_assise_place": "Largeur d'une place", "pied_assise_bouts": "Sièges en bout de table",
+                       "pied_assise_nombre": "Nombre de sièges (0 : automatique)", "pied_assise_recul": "Recul depuis le bord (négatif : sous le plateau)",
+                       "pied_assise_alterne": "Un siège sur deux tiré", "pied_assise_tirage": "Recul d'un siège tiré",
+                       "pied_assise_depart": "Position du premier siège (°)"}),
+            "lettres": dict(lettres_cotes, **{"pied_hauteur": "A", "pied_haut": "B", "pied_bas": "C", "pied_sabot": "D", "pied_cadre_hauteur": "E",
+                                              "pied_retrait": "G", "pied_plateau_epaisseur": "F", "pied_plateau_debord": "H",
+                                              "pied_assise_place": "I", "pied_assise_recul": "J"}),
             "vides": {"Répartition": "Un seul pied, au centre : rien à répartir."},
-            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan, "Plateau": coupe}, "haut": HAUT, "sans_effet": sans_effet,
+            "parties": {"pied_retrait": "emprise"}, "schemas": {"Pieds": face, "Répartition": plan, "Plateau": coupe, "Assises": assises}, "haut": HAUT, "sans_effet": sans_effet,
             "volume": dict([("pied_" + n, ("bloc", "pied")) for n in PL.GEOMETRIQUES] + [("pied_" + n, ("cadre",)) for n in
                            ("cadre", "cadre_hauteur", "cadre_epaisseur", "cadre_retrait", "traverse")] +
-                          [("pied_" + n, ("plateau",)) for n in PL.ORDRE_PLATEAU if n not in ("plateau_matiere", "plateau_teinte")])}
+                          [("pied_" + n, ("plateau",)) for n in PL.ORDRE_PLATEAU if n not in ("plateau_matiere", "plateau_teinte")] +
+                          [(p_.name, ("assise",)) for p_ in G.parametres_assises()])}
 
 
 # ----------------------------------------------------------------------------

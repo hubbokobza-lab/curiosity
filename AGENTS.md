@@ -190,6 +190,7 @@ python3 -B tools/test_escalier_construction.py   # volumes fermés de chaque con
 python3 -B tools/test_banquette.py               # chaque pièce balayée est un volume fermé (3 min)
 python3 -B tools/test_banquette_coussins.py      # coussins réguliers : rectangulaires, égaux par portion droite, séparés par un joint
 python3 -B tools/test_pieds.py                   # piètements : positions, pieds intermédiaires, ceinture, traverse
+python3 -B tools/test_assises.py                 # sièges autour d'une table : ni contact ni pied gêné (--pose : par le vrai RhinoCommon)
 python3 -B tools/test_cuisine.py                 # linéaire, puis construction avec un Rhino simulé (sautée sans bibliothèque)
 python3 -B tools/test_vegetation.py              # plafonds de faces, temps de génération, semis (1 min)
 python3 -B tools/test_modulation.py              # modulateurs (code caché, §8)

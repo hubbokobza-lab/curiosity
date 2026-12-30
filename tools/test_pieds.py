@@ -170,6 +170,9 @@ def essai_fenetre():
         return p
 
     rh, geo, core, lib = (types.ModuleType(n) for n in ("Rhino", "Rhino.Geometry", "gdl_core", "gdl_lib"))
+    fen = types.ModuleType("gdl_fenetre")       # le champ « Choisir un bloc… » : ici un réglage ordinaire
+    fen.choix_bloc = lambda nom, libelle, composants, vignette=None, aucun=None, defaut="": P(nom, libelle, "widget", defaut)
+    sys.modules["gdl_fenetre"] = fen
     geo.Curve = type("Curve", (), {})
     rh.Geometry = geo
     core.P, core.avance = P, avance

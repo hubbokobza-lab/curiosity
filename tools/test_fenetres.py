@@ -357,7 +357,7 @@ import types
 # ---- pièce réglée, en bleu dans l'aperçu : champs et pièces qui existent ; rien à l'ouverture, ni une fois l'onglet quitté
 import banquette_plan as BP
 PIECES = {"GARDE-CORPS": set(("poteau", "main_courante", "lisse", "panneau", "barreau")), "BANQUETTE": set(BP.COULEUR_PIECE),
-          "PIEDS": set(("bloc", "pied", "cadre", "plateau")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre", "main"))}
+          "PIEDS": set(("bloc", "pied", "cadre", "plateau", "assise")), "MAIN": set(("marches", "structure", "remplissage", "enduit", "appui", "chaperon", "limon", "echiffre", "main"))}
 for objet, champ, autre in (("GARDE-CORPS:Barreaux", "hauteur", "entraxe"), ("BANQUETTE:Brasserie capitonnée", "hauteur_dossier", "hauteur_assise"),
                             ("MAIN:GDL_Escalier|quart_balance", "h_marche", "ep_enduit"), ("PIEDS:fuseau", "pied_haut", "pied_cadre")):
     s = E[objet]
@@ -629,6 +629,13 @@ essais, n_cotes, outils = {}, 0, {}
 for o, c, s in fiches:
     if o in ("BANQUETTE", "PIEDS", "CADRE", "CORNICHES", "CUISINE"):
         essais["%s %s" % (o, c)] = (s, MEUBLE if o == "PIEDS" else {})
+# pieds de meuble avec des sièges autour du plateau : automatique, côté par côté, table ronde
+SIEGE = "gdl:gen:Chaise bistrot"
+ROND = {"contour": {"pts": [[0.6 * math.cos(math.pi * i / 30), 0.6 * math.sin(math.pi * i / 30)] for i in range(60)], "forme": "ronde"}}
+s_pieds = [s for o, c, s in fiches if o == "PIEDS"][0]
+essais["PIEDS sièges"] = (s_pieds, dict(MEUBLE, pied_assise=SIEGE))
+essais["PIEDS sièges à la main"] = (s_pieds, dict(MEUBLE, pied_assise=SIEGE, pied_assise_mode="main", pied_assise_cote3=0))
+essais["PIEDS sièges, table ronde"] = (s_pieds, dict(ROND, pied_assise=SIEGE, pied_assise_mode="main", pied_assise_nombre=5))
 for n in ("Mur-rideau", "Boiseries"):
     essais[n] = (MR.options_spec(CP, apercu_mur, None, None if n == "Mur-rideau" else n if n in MR.PRESETS else list(MR.PRESETS)[0]), {})
 for nom, (s, v) in sorted(essais.items()):
@@ -659,6 +666,22 @@ for nom, (s, v) in sorted(essais.items()):
     dans(d, d._ouvrir, 0)
     controle("habillage" not in d.messages.getvalue(), "%s : %s" % (nom, d.messages.getvalue()[:200]))
 controle(n_cotes > 100, "schémas des outils : %d cotes seulement" % n_cotes)
+# onglet « Assises » : autant de sièges dessinés que demandé, réglages sans effet repliés
+for nom, combien, replies, montres in (("PIEDS sièges", 6, ("pied_assise_cote1", "pied_assise_nombre", "pied_assise_tirage"), ("pied_assise_place", "pied_assise_bouts")),
+                                       ("PIEDS sièges à la main", 4, ("pied_assise_bouts", "pied_assise_cote5", "pied_assise_nombre"), ("pied_assise_cote1", "pied_assise_cote4")),
+                                       ("PIEDS sièges, table ronde", 5, ("pied_assise_cote1", "pied_assise_bouts", "pied_assise_place"), ("pied_assise_nombre", "pied_assise_depart"))):
+    d = [x for x in outils["PIEDS"] if x.values.get("pied_assise") and (x.values.get("pied_assise_mode"), len(x.values["contour"]["pts"])) ==
+         {"PIEDS sièges": ("auto", 4), "PIEDS sièges à la main": ("main", 4), "PIEDS sièges, table ronde": ("main", 60)}[nom]][0]
+    i = [p[0] for p in d.pages].index("Assises")
+    dans(d, d._ouvrir, i)
+    sieges = [p for p in d.schema.dessin if p[0] == "f" and p[2] in ("el1", "el2")]
+    controle(len(sieges) == combien, "%s : %d sièges dessinés, attendu %d" % (nom, len(sieges), combien))
+    controle(all(n in d.sans for n in replies), "%s : réglages sans effet montrés %s" % (nom, [n for n in replies if n not in d.sans]))
+    controle(not any(n in d.sans for n in montres), "%s : réglages utiles repliés %s" % (nom, [n for n in montres if n in d.sans]))
+    dans(d, d._ouvrir, 0)
+d = [x for x in outils["PIEDS"] if not x.values.get("pied_assise")][0]
+import gdl_pieds as GP_
+controle(all(p.name in d.sans for p in GP_.parametres_assises() if p.name != "pied_assise"), "PIEDS sans siège : réglages des assises montrés")
 
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
