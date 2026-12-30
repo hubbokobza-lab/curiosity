@@ -919,6 +919,66 @@ for guide in ("", "arc 6"):
     d = fenetre(dict(d.values, retourne=True), True)
     controle(d.values["retourne"] is False and d.values["choix"] == avant["choix"], "Retourner deux fois : %s" % d.values["choix"])
 
+# matières, embrasure, encadrement, imposte et allège vitrées
+def cotes_de(d):
+    return dict((p[1], p) for p in d.schema.dessin if p[0] == "c") if d.schema.Visible else {}
+
+
+def rang_onglet(d, titre):
+    return [i for i, p in enumerate(d.pages) if p[0] == titre][0]
+
+
+TOUT = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "imposte": 0.4, "allege_vitree": 0.3, "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "mat_cadre": "chene",
+        "mat_dehors": "libre", "mat_encadrement": "noyer"}
+d = fenetre({})
+i = rang_onglet(d, u"Matières")
+dans(d, d._ouvrir, i)
+vus = set(n for n in d.pages[i][3] if d.rangs[n].Visible)
+controle(set(("mat_cadre", "mat_dehors", "mat_paroi_int", "mat_paroi_ext")) <= vus and not vus & set(("mat_encadrement", "coul_cadre", "coul_parois")), "Fenêtre, matières montrées : %s" % sorted(vus))
+for n in sorted(FC.TEINTES):
+    d = fenetre({"encadrement": "deux"})
+    c = d.ctrl[n]
+    for j, (code, lab, _rgb) in enumerate(FC.MATIERES[n]):
+        x, y = j % c.PAR_LIGNE * (c.LARGE + c.ECART) + 5, j // c.PAR_LIGNE * (c.HAUT + c.ECART) + 5
+        dans(d, c._passe, c, Clic(x, y))
+        dans(d, c._clic, c, Clic(x, y))
+        vals = dans(d, d._apply_constrain)
+        controle(vals[n] == code, "Fenêtre, %s : « %s » cliqué, %r" % (n, lab, vals[n]))
+        dans(d, d._refresh, None, None)
+        controle((FC.TEINTES[n] in d.sans) == (code != "libre"), "Fenêtre, %s : teinte libre montrée à tort, ou cachée" % n)
+for forme, _lab in FC.F.FORMES:
+    for guide in ("", "arc 6"):
+        for tourne in (False, True):
+            nom = "Fenêtre %s %s %s" % (forme, guide, tourne)
+            d = fenetre(dict(TOUT, forme=forme, guide=guide), tourne)
+            controle(d.values["allege_vitree"] == 0.3 and d.values["imposte"] == 0.4, nom + " : imposte ou allège perdue")
+            dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
+            dans(d, d._refresh, None, None)
+            q = cotes_de(d)
+            controle(set(("imposte", "allege_vitree", "allege", "h" if forme not in FC.F.RONDES else "l")) <= set(q), nom + " : cotes %s" % sorted(q))
+            if set(("imposte", "allege")) <= set(q):
+                l = dict((n, math.hypot(p[3] - p[5], p[4] - p[6])) for n, p in q.items())
+                controle(abs(l["imposte"] / l["allege"] - 0.4 / 0.9) < 1e-3 and abs(l["allege_vitree"] / l["allege"] - 0.3 / 0.9) < 1e-3, nom + " : cotes fausses")
+            dans(d, d._ouvrir, rang_onglet(d, u"Autour"))
+            dans(d, d._refresh, None, None)
+            q = cotes_de(d)
+            controle(set(("angle_int", "angle_ext", "enc_largeur", "enc_saillie")) <= set(q), nom + " : cotes autour %s" % sorted(q))
+            if set(("angle_int", "angle_ext")) <= set(q):               # l'intérieur est du côté de la courbe (en haut) quand la fenêtre est retournée
+                controle((q["angle_int"][4] < q["angle_ext"][4]) == tourne, nom + " : embrasures du mauvais côté")
+            controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+d = fenetre({"allege": 0.5})
+regler(d, "allege_vitree", 80.0)
+dans(d, d._refresh, None, None)
+controle(abs(d.values["allege_vitree"] - 0.5) < 1e-6 and d.values["au_sol"] and "bavette" in d.sans, "Fenêtre : l'allège vitrée passe sous le pied du mur, ou la bavette reste")
+regler(d, "imposte", 10.0)
+dans(d, d._refresh, None, None)
+controle(phrase(d, "imposte"), "Fenêtre : imposte trop basse, rien sous son champ")
+CREUX = FC.C.coder(FC.C.orienter(dict(__import__("test_fenetre_courbe").COURBES)[u"contour à creux"]))
+d = fenetre({"forme": "courbe", "contour": CREUX})
+dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
+dans(d, d._refresh, None, None)
+controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -962,6 +1022,13 @@ if "--page" in sys.argv:
     P["fenetre"] = [(fenetre({"forme": "goutte", "l": 1.0, "h": 1.4}), "Goutte"), (fenetre({"forme": "goutte", "l": 1.0, "h": 1.4}, True), "Goutte retournée"),
                     (fenetre({"forme": "cintre", "l": 1.6, "h": 1.7, "guide": "arc 6"}, True), "Mur courbe, châssis plan, retournée"),
                     (fenetre({"forme": "rond", "guide": "arc 4", "chassis": "suit"}), "Mur courbe, châssis cintré")]
+    P["fenetre2"] = []
+    for titre, vals, tourne in ((u"Dimensions", dict(TOUT, forme="goutte"), 0), (u"Autour", TOUT, 0), (u"Autour", dict(TOUT, guide="arc 6"), 1), (u"Matières", TOUT, 0), (u"Autour", {}, 0),
+                                (u"Dimensions", {"forme": "courbe", "contour": CREUX}, 0)):
+        d = fenetre(vals, tourne)
+        dans(d, d._ouvrir, rang_onglet(d, titre))
+        dans(d, d._refresh, None, None)
+        P["fenetre2"].append((d, titre))
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))

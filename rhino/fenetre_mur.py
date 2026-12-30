@@ -436,10 +436,10 @@ def baie(reg, r, pied=None, debords=(0.0, 0.0)):
     return b, a, z
 
 
-def coupe(reg):
+def coupe(reg, r=None):
     """Plan de la fenêtre dans son mur, à mi-hauteur : {"mur": [contours], "pieces": [(rôle, contour)], "courbe": [points]} ; x le long du mur,
-    y vers la face de la courbe, qui est en haut. Lève Refus."""
-    r = calculer(reg)
+    y vers la face de la courbe, qui est en haut. Lève Refus. r : ce que rend calculer, s'il est déjà connu."""
+    r = r or calculer(reg)
     g, e, t = r["guide"], reg["mur"], reg["retrait"]
     b = C.boite(contour(reg))
     y, loin = (b[1] + b[3]) / 2, 0.35 + max([0.0] + [reg["mur"] * math.tan(math.radians(reg[c])) for c in ("angle_int", "angle_ext")]) + (reg["enc_largeur"] if reg["encadrement"] != "aucun" else 0.0)

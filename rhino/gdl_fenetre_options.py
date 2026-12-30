@@ -8,17 +8,23 @@ import Eto.Drawing as ed
 import gdl_core as core
 import gdl_fenetre
 import gdl_habillage as H
+import gdl_finitions as FI
+import gdl_matieres
 import gdl_menuiserie as ancien
+import outils_habillage
 import fenetre_contour as C
 import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_mur as M
+import fenetre_baie as B
 
 VERRE = ed.Color.FromArgb(214, 230, 238)
 BOIS = ed.Color.FromArgb(244, 244, 242)
 MUR = ed.Color.FromArgb(214, 208, 198)
 TOLE = ed.Color.FromArgb(176, 180, 184)
 OUVRANT = ed.Color.FromArgb(60, 130, 220)
+PAROI = ed.Color.FromArgb(190, 160, 120)
+ENCADRE = ed.Color.FromArgb(232, 214, 170)
 
 
 def _tracer(g, plume, pts, X, Y, ferme=True):
@@ -114,6 +120,11 @@ class Compartiments(ef.Drawable):
 
     def actualiser(self, vals):
         import gdl_fenetre_courbe as G
+        non = _impossibles(vals)
+        for n in ("imposte", "allege_vitree"):                   # grisé quand la forme ne le porte pas ; la raison est sous le champ
+            c = getattr(self.dlg, "ctrl", {}).get(n)
+            if c is not None:
+                c.Enabled = n not in non or float(vals.get(n) or 0) > 0
         try:
             self.w, self.refus = G.calcul(G.normaliser(vals))["fenetre"], u""
         except W.Refus as ex:
@@ -189,7 +200,7 @@ class Compartiments(ef.Drawable):
         for p in self.w["pieces"]:
             if p["role"] == "vitrage":
                 _remplir(g, VERRE, _clairseme(C.points(p["contour"]), 150), X, Y)
-            if p["role"] in ("vitrage", "ouvrant", "battement"):
+            if p["role"] in ("vitrage", "ouvrant", "battement") or p["role"] == "dormant" and p["compartiment"] in ("imposte", "allege"):
                 _tracer(g, fin, _clairseme(C.points(p["contour"]), 150), X, Y)
         for p in self.w["pieces"]:
             if p["role"] in ("poignee", "paumelle"):
@@ -221,7 +232,8 @@ class Sens(ef.Drawable):
     def actualiser(self, vals):
         import gdl_fenetre_courbe as G
         try:
-            self.plan = M.coupe(G.normaliser(vals))
+            reg = G.normaliser(vals)
+            self.plan = M.coupe(reg, G.calcul(reg))
         except W.Refus:
             self.plan = None
         self.Invalidate()
@@ -253,7 +265,7 @@ class Sens(ef.Drawable):
                 _remplir(g, MUR, c, X, Y)
                 _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
             for role, c in p["pieces"]:
-                _remplir(g, {"vitrage": VERRE, "bavette": TOLE, "poignee": gdl_fenetre.TRAIT, "paumelle": gdl_fenetre.TRAIT}.get(role, BOIS), c, X, Y)
+                _remplir(g, {"vitrage": VERRE, "bavette": TOLE, "paroi": PAROI, "encadrement": ENCADRE, "poignee": gdl_fenetre.TRAIT, "paumelle": gdl_fenetre.TRAIT}.get(role, BOIS), c, X, Y)
                 _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
             _tracer(g, ed.Pen(gdl_fenetre.ACCENT, 2.0), p["courbe"], X, Y, False)
         x, y, l, h = [float(q) for q in self.BOUTON]
@@ -266,6 +278,79 @@ class Sens(ef.Drawable):
         g.DrawText(police, gdl_fenetre.ACCENT, x + 30, y + 9, u"Retourner")
 
 
+class Nuancier(ef.Drawable):
+    """Longue liste de matières en petites cases ; le nom de celle qu'on survole, sinon de celle qui est choisie, est écrit dessous."""
+    LARGE, HAUT, ECART, NOM, PAR_LIGNE = 48, 24, 5, 20, 8
+
+    def configurer(self, dlg, v, nom, choix):
+        self.dlg, self.courant, self.nom, self.choix, self.signaler, self.survol = dlg, v, nom, list(choix), None, None
+        self.Size = ed.Size(self.PAR_LIGNE * (self.LARGE + self.ECART), self._lignes() * (self.HAUT + self.ECART) + self.NOM)
+        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
+        self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
+        self.MouseMove += gdl_fenetre._sans_plantage(self._passe, True)
+        self.MouseLeave += gdl_fenetre._sans_plantage(self._sort, True)
+        return self
+
+    def _lignes(self):
+        return (len(self.choix) + self.PAR_LIGNE - 1) // self.PAR_LIGNE
+
+    def valeur(self):
+        return self.courant
+
+    def definir(self, v):
+        if v != self.courant:
+            self.courant = v
+            self.Invalidate()
+
+    def sous(self, x, y):
+        c, l = int(x // (self.LARGE + self.ECART)), int(y // (self.HAUT + self.ECART))
+        i = l * self.PAR_LIGNE + c
+        return i if 0 <= c < self.PAR_LIGNE and 0 <= l < self._lignes() and i < len(self.choix) else None
+
+    def _passe(self, sender, e):
+        i = self.sous(e.Location.X, e.Location.Y)
+        if i != self.survol:
+            self.survol = i
+            self.Invalidate()
+
+    def _sort(self, sender, e):
+        self.survol = None
+        self.Invalidate()
+
+    def _clic(self, sender, e):
+        i = self.sous(e.Location.X, e.Location.Y)
+        if i is not None and self.choix[i][0] != self.courant:
+            self.courant = self.choix[i][0]
+            self.Invalidate()
+            if self.signaler is not None:
+                self.signaler(None, None)
+
+    def _paint(self, sender, e):
+        import gdl_fenetre_courbe as G
+        g = e.Graphics
+        g.AntiAlias = True
+        l, h = self.LARGE, self.HAUT
+        for i, (code, lab, _c) in enumerate(self.choix):
+            x, y, choisi = float(i % self.PAR_LIGNE * (l + self.ECART)), float(i // self.PAR_LIGNE * (h + self.ECART)), code == self.courant
+            if code == FI.LIBRE:                    # la teinte réglée dessous
+                rgb = self.dlg.values.get(G.TEINTES[self.nom]) or M.DEFAUTS[G.TEINTES[self.nom]]
+            else:
+                rgb = G.couleur(self.nom, {self.nom: code})
+            if rgb is None:                         # « comme le mur », « comme le cadre » : une case vide, barrée
+                g.FillRectangle(gdl_fenetre.GRIS, x, y, l, h)
+                g.DrawLine(ed.Pen(gdl_fenetre.TRAIT, 0.8), x + 3, y + h - 3, x + l - 3, y + 3)
+            else:
+                g.FillRectangle(ed.Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2])), x, y, l, h)
+                if gdl_matieres.oriente(rgb) and code != FI.LIBRE:
+                    for u in (0.25, 0.5, 0.75):     # le fil du bois
+                        g.DrawLine(ed.Pen(ed.Color.FromArgb(*[int(q * 0.8) for q in rgb]), 1.0), x + 2, y + u * h, x + l - 2, y + u * h)
+                if code == FI.LIBRE:
+                    g.DrawText(ed.Fonts.Sans(12), ed.Color.FromArgb(0, 0, 0) if sum(rgb) > 380 else ed.Color.FromArgb(255, 255, 255), x + l / 2 - 5, y + 3, u"+")
+            g.DrawRectangle(ed.Pen(gdl_fenetre.ACCENT if choisi else ed.Color.FromArgb(205, 205, 205), 2.5 if choisi else 1.0), x + 1, y + 1, l - 2, h - 2)
+        lab = self.choix[self.survol][1] if self.survol is not None and self.survol < len(self.choix) else dict((c[0], c[1]) for c in self.choix).get(self.courant, u"")
+        g.DrawText(ed.Fonts.Sans(9), gdl_fenetre.TRAIT if self.survol is not None else gdl_fenetre.ACCENT, 1.0, float(self._lignes() * (h + self.ECART)), lab)
+
+
 def _widget(nom, libelle, classe):
     p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: classe().configurer(dlg, v))
     p.pleine_ligne = True
@@ -274,7 +359,11 @@ def _widget(nom, libelle, classe):
 
 def _matiere(nom, libelle):
     import gdl_fenetre_courbe as G
-    p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: ancien.Pastilles().configurer(dlg, v, G.MATIERES[nom]))
+    if nom in G.TEINTES:
+        p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: Nuancier().configurer(dlg, v, nom, G.MATIERES[nom]))
+    else:
+        p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: ancien.Pastilles().configurer(dlg, v, G.MATIERES[nom]))
+    p.choix_script = [(c, lab) for c, lab, _rgb in G.MATIERES[nom]]
     p.pleine_ligne = True
     return p
 
@@ -295,17 +384,31 @@ def champs():
         P("l", u"Largeur", "length", D["l"], 0.25, 12.0),
         P("h", u"Hauteur", "length", D["h"], 0.25, 8.0),
         P("allege", u"Allège", "length", 0.9, 0.0, 50.0),
+        P("imposte", u"Imposte vitrée, au-dessus", "length", D["imposte"], 0.0, 4.0),
+        P("allege_vitree", u"Allège vitrée, au-dessous", "length", D["allege_vitree"], 0.0, 4.0),
         P("cadre", u"Largeur du cadre", "length", D["cadre"], 0.03, 0.20),
+        P("retrait", u"Retrait depuis la face dessinée", "length", D["retrait"], 0.0, 1.5),
+    ]
+    autour = [
+        P("angle_int", u"Embrasure intérieure (angle, °)", "real", D["angle_int"], 0.0, B.ANGLE_MAXI),
+        P("angle_ext", u"Embrasure extérieure (angle, °)", "real", D["angle_ext"], 0.0, B.ANGLE_MAXI),
+        P("appui_plat", u"Appui horizontal (le bas ne s'évase pas)", "bool", D["appui_plat"]),
+        P("encadrement", u"Encadrement", "choice", D["encadrement"], options=M.ENCADREMENTS),
+        P("enc_largeur", u"Largeur de l'encadrement", "length", D["enc_largeur"], 0.02, 0.60),
+        P("enc_saillie", u"Saillie sur le mur", "length", D["enc_saillie"], 0.003, 0.20),
         P("bavette", u"Bavette (appui extérieur en tôle)", "bool", D["bavette"]),
         P("debord", u"Débord de la bavette", "length", D["debord"], 0.015, 0.15),
-        P("retrait", u"Retrait depuis la face dessinée", "length", D["retrait"], 0.0, 1.5),
     ]
     courbe = [
         P("chassis", u"Châssis", "choice", D["chassis"], options=M.CHASSIS),
         P("percement", u"Parois de la baie", "choice", D["percement"], options=M.PERCEMENTS),
     ]
-    matieres = [_matiere("mat_vitrage", u"Vitrage"), _matiere("mat_cadre", u"Cadre (dormant et ouvrants)"), _matiere("mat_appui", u"Bavette")]
-    return general, [(u"Ouvrants", ouvrants), (u"Dimensions", dimensions), (u"Mur courbe", courbe), (u"Matières", matieres)]
+    teinte = lambda nom, lab: P(nom, lab, "color", D[nom])
+    matieres = [_matiere("mat_cadre", u"Cadre (dormant et ouvrants)"), teinte("coul_cadre", u"Teinte du cadre"),
+                _matiere("mat_dehors", u"Cadre, côté rue"), teinte("coul_dehors", u"Teinte côté rue"), _matiere("mat_vitrage", u"Vitrage"),
+                _matiere("mat_paroi_int", u"Parois du trou, côté pièce"), _matiere("mat_paroi_ext", u"Parois du trou, côté rue"), teinte("coul_parois", u"Teinte des parois"),
+                _matiere("mat_encadrement", u"Encadrement"), teinte("coul_encadrement", u"Teinte de l'encadrement"), _matiere("mat_appui", u"Bavette")]
+    return general, [(u"Ouvrants", ouvrants), (u"Dimensions", dimensions), (u"Autour", autour), (u"Mur courbe", courbe), (u"Matières", matieres)]
 
 
 def contraindre(vals, changed=""):
@@ -324,8 +427,30 @@ def contraindre(vals, changed=""):
         r["contour"] = vals["contour"]          # pour pouvoir revenir à sa courbe avant de valider
     r["allege"] = max(0.0, float(vals.get("allege", 0.9)))
     if r["forme"] != M.COURBE:
-        r["au_sol"] = r["allege"] < M.SOUS_LE_PIED
+        r["allege_vitree"] = min(r["allege_vitree"], round(r["allege"], 6))      # elle s'arrête au pied du mur
+    if r["forme"] != M.COURBE or vals.get("allege") is not None:
+        r["au_sol"] = r["allege"] - r["allege_vitree"] < M.SOUS_LE_PIED
     return r
+
+
+_POSSIBLES = {}
+
+
+def _impossibles(v):
+    """{réglage: raison} : ce que la forme ne peut pas porter, quelle que soit la hauteur demandée."""
+    import gdl_fenetre_courbe as G
+    r = G.normaliser(v)
+    cle = tuple(r[c] for c in ("forme", "l", "h", "contour", "cadre"))
+    if cle not in _POSSIBLES:
+        if len(_POSSIBLES) > 40:
+            _POSSIBLES.clear()
+        out = _POSSIBLES[cle] = {}
+        for n, h in (("imposte", (1.0, 0.0)), ("allege_vitree", (0.0, 1.0))):
+            try:
+                B.panneaux(M.contour(r), r["cadre"], *h)
+            except W.Refus as ex:
+                out[n] = u"%s" % ex
+    return _POSSIBLES[cle]
 
 
 def _sans_effet(v):
@@ -338,23 +463,38 @@ def _sans_effet(v):
         out |= set(("bavette", "debord", "mat_appui"))
     elif not v["bavette"]:
         out |= set(("debord", "mat_appui"))
+    if v["encadrement"] == "aucun":
+        out |= set(("enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement"))
+    if not v["angle_int"] and not v["angle_ext"]:
+        out.add("appui_plat")
+    if v["retrait"] < B.FAIBLE:                        # le châssis au nu de cette face : pas de paroi de ce côté
+        out.add("mat_paroi_int" if v["retourne"] else "mat_paroi_ext")
+    if v["mur"] - v["retrait"] - W.EP < B.FAIBLE:
+        out.add("mat_paroi_ext" if v["retourne"] else "mat_paroi_int")
+    for teinte, L in (("coul_cadre", ("mat_cadre",)), ("coul_dehors", ("mat_dehors",)), ("coul_parois", ("mat_paroi_int", "mat_paroi_ext")), ("coul_encadrement", ("mat_encadrement",))):
+        if not [n for n in L if v[n] == FI.LIBRE and n not in out]:
+            out.add(teinte)
     if v["forme"] == M.COURBE:
         out |= set(("l", "h", "allege"))
     elif v["forme"] in F.RONDES:
         out.add("h")
     if not v.get("guide"):
         out |= set(("chassis", "percement"))
-    elif v["chassis"] == "suit":
+    elif v["chassis"] == "suit" or B.evasee(M.normaliser(v)):
         out |= set(("percement",))
     return out
 
 
 def _controle(v):
     import gdl_fenetre_courbe as G
-    vide = {"points": [], "jauges": []}
+    reg, non = G.normaliser(v), _impossibles(v)
+    vide = {"points": [{"champ": n, "nature": "faute" if reg[n] else "conseil", "texte": _phrase(t)[:-1], "source": u""} for n, t in sorted(non.items())], "jauges": []}
     try:
-        r = G.calcul(G.normaliser(v))
+        r = G.calcul(reg)
     except W.Refus as ex:
+        for n in _coupables(reg):
+            if n not in non:
+                vide["points"].append({"champ": n, "nature": "faute", "texte": _phrase(u"%s" % ex)[:-1], "source": u""})
         return dict(vide, etat=H.IMPOSSIBLE, titre=u"Fenêtre impossible", texte=_phrase(u"%s" % ex))
     w = r["fenetre"]
     ouvre = [q for q in w["compartiments"] if q["retenu"] != W.FIXE]
@@ -366,6 +506,23 @@ def _controle(v):
             texte.append(u"Fixe : %s." % q["raison"])
     return dict(vide, etat=H.CONSEIL if w["notes"] or r["constats"] else H.OK if ouvre else H.NEUTRE,
                 titre=u"%d ouvrant%s" % (len(ouvre), u"s" if len(ouvre) > 1 else u"") if ouvre else u"Fenêtre fixe", texte=u"\n".join(texte))
+
+
+_NEUTRES = [("imposte", 0.0), ("allege_vitree", 0.0), ("angle_int", 0.0), ("angle_ext", 0.0), ("encadrement", "aucun")]
+
+
+def _coupables(reg):
+    """Réglages autour de la fenêtre dont l'abandon suffirait à la rendre possible."""
+    import gdl_fenetre_courbe as G
+    out = []
+    for n, neutre in _NEUTRES:
+        if reg[n] != neutre:
+            try:
+                G.calcul(dict(reg, **{n: neutre}))
+                out.append(n)
+            except W.Refus:
+                pass
+    return out
 
 
 def _phrase(t):
@@ -392,10 +549,109 @@ def _croquis(d):
 COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "grille": u"Grille", "inscrit_court": u"Rectangle", "inscrit": u"Montants entiers"}
 
 
+# ----------------------------------------------------------------------------
+# Schémas cotés
+# ----------------------------------------------------------------------------
+LETTRES = {"l": "A", "h": "B", "allege": "C", "imposte": "D", "allege_vitree": "E",
+           "angle_int": "A", "angle_ext": "B", "enc_largeur": "C", "enc_saillie": "D", "debord": "E"}
+
+
+def _schema_dimensions(v, L, H_):
+    """Élévation : la fenêtre, son imposte, son allège vitrée, le sol."""
+    import gdl_fenetre_courbe as G
+    reg = G.normaliser(v)
+    b = M.contour(reg)
+    x0, y0, x1, y1 = C.boite(b)
+    try:
+        T, _V, P = B.panneaux(b, reg["cadre"], reg["imposte"], reg["allege_vitree"])
+    except W.Refus:
+        T, P = b, {}
+    formes = [("f", _clairseme(C.points(q)), "verre", {"imposte": "imposte", "allege": "allege_vitree"}[n]) for n, q in sorted(P.items())]
+    formes.append(("f", _clairseme(C.points(b)), "verre", "fenetre"))
+    if reg["forme"] != M.COURBE or v.get("allege") is not None:
+        sol = y0 - float(v.get("allege", 0.9))
+        formes.append(("l", [(x0 - 0.5, sol), (x1 + 0.5, sol)], "sol", None))
+    else:
+        sol = None
+    X0, _Y0, X1, _Y1 = C.boite(T)
+    cotes = [("l", LETTRES["l"], (x0, y1 + reg["imposte"]), (x1, y1 + reg["imposte"]), 0, -12), ("h", LETTRES["h"], (X0, y0), (X0, y1), -16, 0)]
+    if sol is not None:
+        cotes.append(("allege", LETTRES["allege"], (X0, sol), (X0, y0), -16, 0))
+    if reg["imposte"]:
+        cotes.append(("imposte", LETTRES["imposte"], (X1, y1), (X1, y1 + reg["imposte"]), 16, 0))
+    if reg["allege_vitree"]:
+        cotes.append(("allege_vitree", LETTRES["allege_vitree"], (X1, y0 - reg["allege_vitree"]), (X1, y0), 16, 0))
+    return outils_habillage.cadrer(formes, cotes, L, H_, 26.0)
+
+
+def _schema_autour(v, L, H_):
+    """Coupe en plan du côté gauche de la baie, la face dessinée en haut : châssis, embrasure, parois, encadrement, bavette."""
+    import gdl_fenetre_courbe as G
+    reg = G.normaliser(v)
+    try:
+        r = G.calcul(reg)
+        p = M.coupe(reg, r)
+    except W.Refus:
+        return []
+    dorm = [q for role, c in p["pieces"] if role == "dormant" for q in c]
+    if not dorm:
+        return []
+    bord = min(q[0] for q in dorm)                        # le bord du châssis, d'où partent les parois
+    pres = lambda c: min(q[0] for q in c) < bord + 0.05
+    a, z = -reg["retrait"], -reg["retrait"] - W.EP
+    droite_ = bord + 0.6 * max(reg["mur"], 0.25)
+
+    def rogner(c, x0=droite_, s=1):                       # ce qui est à gauche de x0 (s = 1), ou à droite (s = -1)
+        out = []
+        for m, n in zip(c, c[1:] + c[:1]):
+            if s * (x0 - m[0]) >= 0:
+                out.append(m)
+            if (m[0] - x0) * (n[0] - x0) < 0:
+                out.append((x0, m[1] + (n[1] - m[1]) * (x0 - m[0]) / (n[0] - m[0])))
+        return out
+    jambe = min(p["mur"], key=lambda c: min(q[0] for q in c))
+    gauche = min(min(q[0] for role, c in p["pieces"] if role in ("paroi", "encadrement") and pres(c) for q in c) if [1 for role, c in p["pieces"] if role in ("paroi", "encadrement") and pres(c)] else bord,
+                 max(q[0] for q in jambe) - 0.02, min([bord] + [bord - abs(y) * math.tan(math.radians(reg[n])) for n, y in (("angle_int", reg["mur"] + z), ("angle_ext", a))])) - 0.12
+    formes = [("f", rogner(jambe, gauche, -1), "beton", None)]
+    styles = {"vitrage": "verre", "bavette": "metal", "paroi": "bois", "encadrement": "pierre"}
+    for role, c in p["pieces"]:
+        if role not in ("poignee", "paumelle") and min(q[0] for q in c) < droite_ and (role != "encadrement" or pres(c)):
+            formes.append(("f", rogner(c), styles.get(role, "dessus"), role))
+    cotes = []
+    cadres = [q[1] for q in p["pieces"] if q[0] == "encadrement" and pres(q[1])]
+    dehors, dedans = (0.0, a), (-reg["mur"], z)            # (face du mur, face du châssis) du côté de la courbe, puis de l'autre
+    if reg["retourne"]:
+        dehors, dedans = dedans, dehors
+    for n, (y, y0) in (("angle_ext", dehors), ("angle_int", dedans)):
+        if reg[n]:
+            d = abs(y - y0) * math.tan(math.radians(reg[n]))
+            formes.append(("l", [(bord, y0), (bord, y)], "fil", None))
+            haut = y > y0
+            cotes.append((n, LETTRES[n], (bord - d, y), (bord, y), 0, (-1 if haut else 1) * (28 if [1 for c in cadres if (sum(q[1] for q in c) / len(c) > -reg["mur"] / 2) == haut] else 12)))
+    for c in cadres[:1]:
+        x0, x1, y0, y1 = min(q[0] for q in c), max(q[0] for q in c), min(q[1] for q in c), max(q[1] for q in c)
+        haut = y0 + y1 > -reg["mur"]
+        cotes += [("enc_largeur", LETTRES["enc_largeur"], (x0, y1 if haut else y0), (x1, y1 if haut else y0), 0, -12 if haut else 12), ("enc_saillie", LETTRES["enc_saillie"], (x0, y0), (x0, y1), -14, 0)]
+    tole = [q for role, c in p["pieces"] if role == "bavette" for q in rogner(c) if q[0] > droite_ - 1e-6]
+    if tole:
+        y = (max if not reg["retourne"] else min)(q[1] for q in tole)
+        (_x, y0), (_nx, ny) = r["guide"].en(droite_)
+        face = y0 - (reg["mur"] * ny if reg["retourne"] else 0.0)
+        cotes.append(("debord", LETTRES["debord"], (droite_, face), (droite_, y), 14, 0))
+    return outils_habillage.cadrer(formes, cotes, L, H_, 52.0)
+
+
 def habillage(_fiche):
-    return {"images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
+    return {"schemas": {u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
+            "parties": {"l": "fenetre", "h": "fenetre", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
+                        "encadrement": "encadrement", "enc_largeur": "encadrement", "enc_saillie": "encadrement", "bavette": "bavette", "debord": "bavette"},
+            "volume": {"angle_int": ("paroi",), "angle_ext": ("paroi",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": M.CADRES},
+            "images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
             "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
-                        (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"Cadre", ["cadre", "retrait"]), (u"Bavette", ["bavette", "debord"])]),
+                        (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"En plus de la fenêtre (0 : aucune)", ["imposte", "allege_vitree"]), (u"Cadre", ["cadre", "retrait"])]),
+                        (u"Autour", "contour", [(u"Embrasure", ["angle_int", "angle_ext", "appui_plat"]), (u"Encadrement", ["encadrement", "enc_largeur", "enc_saillie"]),
+                                                (u"Bavette", ["bavette", "debord"])]),
                         (u"Mur courbe", "forme", [("", ["chassis", "percement"])]),
-                        (u"Matières", "aspect", [("", ["mat_vitrage", "mat_cadre", "mat_appui"])])],
+                        (u"Matières", "aspect", [(u"Fenêtre", ["mat_cadre", "coul_cadre", "mat_dehors", "coul_dehors", "mat_vitrage"]),
+                                                    (u"Autour", ["mat_paroi_int", "mat_paroi_ext", "coul_parois", "mat_encadrement", "coul_encadrement", "mat_appui"])])],
             "vides": {u"Mur courbe": u"Le mur est droit : rien à régler ici. Sur un mur courbe, on choisit un châssis plan ou cintré."}}

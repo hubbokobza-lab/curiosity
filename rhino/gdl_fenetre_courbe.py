@@ -193,16 +193,16 @@ def barre(rives):
 
 def baie_evasee(anneaux, recul):
     """Volume d'une baie dont les parois s'ouvrent : anneaux de fenetre_baie, reculés de recul."""
-    F, bouts = [], (rg.PolyCurve(), rg.PolyCurve())
+    faces, bouts = [], (rg.PolyCurve(), rg.PolyCurve())
     for cotes in zip(*[L for _y, L in anneaux]):
         N, P = B.spline([[(x, y + recul, z) for x, z in c] for (y, _L), c in zip(anneaux, cotes)])
-        F += [_reglee(N, a, b).ToBrep() for a, b in zip(P, P[1:])]
+        faces += [_reglee(N, a, b).ToBrep() for a, b in zip(P, P[1:])]
         for q, p in zip(bouts, (P[0], P[-1])):
             q.Append(_ligne3(N, p))
     for q, (y, _L) in zip(bouts, (anneaux[0], anneaux[-1])):
         q.MakeClosed(1e-6)
-        F.append(rg.Brep.CreateTrimmedPlane(rg.Plane(rg.Point3d(0, y + recul, 0), rg.Vector3d.YAxis), q))
-    return _fermer(F) if all(q is not None for q in F) else None
+        faces.append(rg.Brep.CreateTrimmedPlane(rg.Plane(rg.Point3d(0, y + recul, 0), rg.Vector3d.YAxis), q))
+    return _fermer(faces) if all(q is not None for q in faces) else None
 
 
 _CALCULS = {}
