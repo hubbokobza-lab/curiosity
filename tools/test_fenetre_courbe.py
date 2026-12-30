@@ -226,6 +226,56 @@ def murs():
     return f
 
 
+def retournees():
+    """« Retourner » : la baie ne bouge pas, la menuiserie reste dans la même tranche du mur, la poignée passe de l'autre côté."""
+    f, n = [], 0
+    cas = [({"forme": x, "l": l, "h": h}, x) for x, (l, h) in sorted(M.TAILLES.items())] + \
+          [({"forme": "courbe", "contour": C.coder(C.orienter(b))}, nom) for nom, b in COURBES]
+    aire = lambda b: sum(C.aire(q) for q in b)
+    for base, nom in cas:
+        for guide, chassis, percement in (("", "plane", "axe"), ("arc 8", "plane", "axe"), ("arc -8", "plane", "normal"), ("arc 8", "suit", "normal")):
+            r = M.normaliser(dict(base, guide=guide, chassis=chassis, percement=percement, mur=0.30, retrait=0.08))
+            nom_ = u"%s, %s %s, retournée" % (nom, guide or "droit", chassis)
+            try:
+                a = M.calculer(r)
+            except W.Refus:
+                continue
+            try:
+                t = M.calculer(dict(r, retourne=True))
+            except W.Refus as ex:
+                f.append(u"%s : refusée (%s)" % (nom_, ex))
+                continue
+            n += 1
+            P, Q = C.points(M.baie(r, a, -0.9)[0]), C.points(M.baie(dict(r, retourne=True), t, -0.9)[0])
+            if max([C.distance(p, Q) for p in P[::5]] + [C.distance(p, P) for p in Q[::5]]) > 1e-5 or M.baie(r, a)[1:] != M.baie(dict(r, retourne=True), t)[1:]:
+                f.append(u"%s : la baie a bougé" % nom_)
+            for x in (a, t):
+                d = x["pieces"][0]
+                if d["role"] != "dormant" or abs(d["z0"]) > 1e-9 or abs(d["z1"] - W.EP) > 1e-9 or max(C.distance(p, P if not guide else C.points(d["contour"])) for p in C.points(d["contour"])[::5]) > 1e-4:
+                    f.append(u"%s : le dormant a bougé" % nom_)
+            for x, dehors in ((a, False), (t, True)):
+                for p in x["pieces"]:
+                    if p["role"] == "poignee" and (p["z1"] <= 0 if not dehors else p["z0"] >= W.EP) or p["role"] == "poignee" and dehors != (p["z0"] < 0):
+                        f.append(u"%s : poignée du mauvais côté" % nom_)
+                    if aire([p["contour"]]) <= 0:
+                        f.append(u"%s : %s à l'envers" % (nom_, p["role"]))
+            sortes = [sorted(q["retenu"].replace("_g", "").replace("_d", "") for q in x["fenetre"]["compartiments"]) for x in (a, t)]
+            if sortes[0] != sortes[1]:
+                f.append(u"%s : autres ouvrants, %s puis %s" % (nom_, sortes[0], sortes[1]))
+            c = M.coupe(dict(r, retourne=True))
+            if len(c["mur"]) < 2 or not c["pieces"]:
+                f.append(u"%s : plan vide" % nom_)
+    # deux battants dont on a choisi le gauche oscillo-battant : après demi-tour, c'est toujours le même, et deux demi-tours ne changent rien
+    r = M.normaliser({"forme": "rectangle", "l": 1.8, "h": 1.4, "decoupage": "grille", "vantaux": 3, "montants_fixes": True, "choix": {"0.0": W.OSCILLO_G, "1.0": W.SOUFFLET}})
+    t = dict(r, retourne=True)
+    t["choix"] = M.retourner_choix(r, t)
+    if t["choix"] != {"2.0": W.OSCILLO_D, "1.0": W.SOUFFLET} or M.retourner_choix(t, r) != r["choix"]:
+        f.append(u"choix des ouvrants perdus en retournant : %s" % t["choix"])
+    if n < 60:
+        f.append(u"seulement %d fenêtres retournées" % n)
+    return f
+
+
 def lancer_rhino():
     """Lance la vérification avec le vrai RhinoCommon, en quatre parts à la fois ; None s'il n'est pas là."""
     if hors_rhino.manque():
@@ -237,6 +287,10 @@ def lancer_rhino():
         for guide, chassis, percement in (("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc 6", "suit", "normal"), (ellipse, "suit", "normal")):
             E.append({"nom": u"%s, mur %s, %s, %s" % (forme, guide[:5] or "droit", chassis, percement),
                       "reglages": {"forme": forme, "l": l, "h": h, "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.25}})
+    for forme, (l, h) in sorted(M.TAILLES.items()):
+        for guide, chassis in (("", "plane"), ("arc 6", "suit")):
+            E.append({"nom": u"%s, mur %s, retournée" % (forme, guide or "droit"),
+                      "reglages": {"forme": forme, "l": l, "h": h, "guide": guide, "chassis": chassis, "percement": "normal" if guide else "axe", "mur": 0.25, "retourne": True}})
     for nom, b in COURBES:
         E.append({"nom": nom, "reglages": {"forme": "courbe", "contour": C.coder(C.deplacer(C.orienter(b), 0, 0)), "mur": 0.3}})
     R = [{"forme": forme, "taille": M.TAILLES[forme], "mur": 0.25, "rayon": r} for forme in ("rectangle", "goutte", "rond", "cintre") for r in (0, 6, -6)]
@@ -289,7 +343,7 @@ def main():
     part = lancer_rhino()                      # tourne pendant le calcul
     p = multiprocessing.Pool(4)
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    fautes = calcul() + raccords() + refus() + M_.get()
+    fautes = calcul() + retournees() + raccords() + refus() + M_.get()
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])

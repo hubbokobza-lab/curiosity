@@ -99,6 +99,11 @@ def boite(boucle):
     return min(p[0] for p in P), min(p[1] for p in P), max(p[0] for p in P), max(p[1] for p in P)
 
 
+def miroir(boucle):
+    """La même, gauche et droite échangées, dans le sens direct."""
+    return orienter([Cote([(-x, y) for x, y in c.pts], [(-a, b) for a, b in c.tan], c.droit, c.src) for c in boucle])
+
+
 def deplacer(boucle, dx, dy):
     return [Cote([(x + dx, y + dy) for x, y in c.pts], list(c.tan), c.droit, c.src) for c in boucle]
 

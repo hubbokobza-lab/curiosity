@@ -130,7 +130,7 @@ def _demi(boucle):
 def pieces(reg):
     """[(volume, couleur, rôle)] en mètres, dans le repère du bloc : x le long du mur, y vers l'extérieur, z vers le haut."""
     r, out, rates = calcul(reg), [], 0
-    for p in r["fenetre"]["pieces"]:
+    for p in r["pieces"]:
         b = solide(p["contour"], p["trous"], -p["z0"], -p["z1"])
         if b is not None and r["suit"]:
             b = cintrer(b, r["guide"], reg["retrait"], _demi(r["fenetre"]["contour"]))
@@ -585,7 +585,7 @@ def commande(choisis=None):
 
 def _forme_prete(doc, murs):
     vals = dict(M.DEFAUTS, allege=ALLEGE)
-    vals.update(sc.sticky.get(DERNIERS) or {})
+    vals.update(sc.sticky.get(DERNIERS) or {}, retourne=False)
     vals = core.ask_options(spec(), dict(vals, contour="", guide=""), doc)
     if not vals or vals == core.SWAP:
         return

@@ -16,6 +16,7 @@ import fenetre_mur as M
 
 VERRE = ed.Color.FromArgb(214, 230, 238)
 BOIS = ed.Color.FromArgb(244, 244, 242)
+MUR = ed.Color.FromArgb(214, 208, 198)
 OUVRANT = ed.Color.FromArgb(60, 130, 220)
 
 
@@ -198,6 +199,72 @@ class Compartiments(ef.Drawable):
         g.DrawText(police, gdl_fenetre.TRAIT, 4.0, float(self.HAUT - 17), u"Vue de l'intérieur. Cliquer un compartiment pour le changer.")
 
 
+class Sens(ef.Drawable):
+    """Coupe en plan à mi-hauteur : le mur, la menuiserie, la face qui porte la courbe, le côté pièce et le côté rue. Un bouton retourne la menuiserie."""
+    LARGE, HAUT, BOUTON = 440, 132, (330, 48, 106, 32)
+
+    def configurer(self, dlg, v):
+        self.dlg, self.retourne, self.signaler, self.plan = dlg, bool(v), None, None
+        self.Size = ed.Size(self.LARGE, self.HAUT)
+        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
+        self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
+        self.actualiser(dlg.values)
+        return self
+
+    def valeur(self):
+        return self.retourne
+
+    def definir(self, v):
+        self.retourne = bool(v)
+
+    def actualiser(self, vals):
+        import gdl_fenetre_courbe as G
+        try:
+            self.plan = M.coupe(G.normaliser(vals))
+        except W.Refus:
+            self.plan = None
+        self.Invalidate()
+
+    def _clic(self, sender, e):
+        x, y, l, h = self.BOUTON
+        if x <= e.Location.X <= x + l and y <= e.Location.Y <= y + h:
+            self.retourne = not self.retourne
+            self.Invalidate()
+            if self.signaler is not None:
+                self.signaler(None, None)
+
+    def _paint(self, sender, e):
+        g = e.Graphics
+        g.AntiAlias = True
+        police, large = ed.Fonts.Sans(9), self.BOUTON[0] - 16
+        poignee = self.plan is not None and any(r == "poignee" for r, _c in self.plan["pieces"])
+        for y, dedans in ((1.0, self.retourne), (float(self.HAUT - 16), not self.retourne)):
+            g.DrawText(police, OUVRANT if dedans else gdl_fenetre.TRAIT, 4.0, y, (u"INTÉRIEUR, côté poignée" if poignee else u"INTÉRIEUR") if dedans else u"EXTÉRIEUR")
+        if self.plan is not None:
+            p = self.plan
+            tous = [q for c in p["mur"] for q in c]
+            x0, x1 = min(q[0] for q in tous), max(q[0] for q in tous)
+            y0, y1 = [f([q[1] for q in tous] + [q[1] for _r, c in p["pieces"] for q in c]) for f in (min, max)]
+            f = min(large / (x1 - x0), (self.HAUT - 44) / (y1 - y0))
+            a, b = 4 + large / 2 - f * (x0 + x1) / 2, self.HAUT / 2 + f * (y0 + y1) / 2
+            X, Y = (lambda x: a + f * x), (lambda y: b - f * y)
+            for c in p["mur"]:
+                _remplir(g, MUR, c, X, Y)
+                _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
+            for role, c in p["pieces"]:
+                _remplir(g, {"vitrage": VERRE, "poignee": gdl_fenetre.TRAIT, "paumelle": gdl_fenetre.TRAIT}.get(role, BOIS), c, X, Y)
+                _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
+            _tracer(g, ed.Pen(gdl_fenetre.ACCENT, 2.0), p["courbe"], X, Y, False)
+        x, y, l, h = [float(q) for q in self.BOUTON]
+        g.FillRectangle(gdl_fenetre.GRIS, x, y, l, h)
+        g.DrawRectangle(ed.Pen(gdl_fenetre.ACCENT, 1.4), x, y, l, h)
+        for u, s in ((x + 13, 1), (x + 20, -1)):                  # deux flèches, l'une vers le haut, l'autre vers le bas
+            haut, bas = y + h / 2 - 8 * s, y + h / 2 + 8 * s
+            for q in ((u, bas), (u - 3, haut + 4 * s), (u + 3, haut + 4 * s)):
+                g.DrawLine(ed.Pen(gdl_fenetre.ACCENT, 1.4), u, haut, q[0], q[1])
+        g.DrawText(police, gdl_fenetre.ACCENT, x + 30, y + 9, u"Retourner")
+
+
 def _widget(nom, libelle, classe):
     p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: classe().configurer(dlg, v))
     p.pleine_ligne = True
@@ -217,6 +284,7 @@ def champs():
     general[0].choix_script = list(F.FORMES)
     ouvrants = [
         _widget("choix", u"Ouvertures", Compartiments),
+        _widget("retourne", u"Sens de la fenêtre, en plan (en bleu : la face où elle est dessinée)", Sens),
         P("decoupage", u"Découpage", "choice", D["decoupage"], options=W.DECOUPAGES),
         P("vantaux", u"Nombre de vantaux", "choice", D["vantaux"], options=[(i, "%d" % i) for i in range(1, 7)]),
         P("montants_fixes", u"Montant fixe entre deux battants", "bool", D["montants_fixes"]),
@@ -227,7 +295,7 @@ def champs():
         P("h", u"Hauteur", "length", D["h"], 0.25, 8.0),
         P("allege", u"Allège", "length", 0.9, 0.0, 50.0),
         P("cadre", u"Largeur du cadre", "length", D["cadre"], 0.03, 0.20),
-        P("retrait", u"Retrait depuis la façade", "length", D["retrait"], 0.0, 1.5),
+        P("retrait", u"Retrait depuis la face dessinée", "length", D["retrait"], 0.0, 1.5),
     ]
     courbe = [
         P("chassis", u"Châssis", "choice", D["chassis"], options=M.CHASSIS),
@@ -247,6 +315,8 @@ def contraindre(vals, changed=""):
     if changed in ("forme", "decoupage", "vantaux", "traverses"):      # d'autres compartiments : les choix faits ne les désignent plus
         vals = dict(vals, choix={})
     r = G.normaliser(vals)
+    if changed == "retourne":
+        r["choix"] = M.retourner_choix(dict(r, retourne=not r["retourne"]), r)
     if r["forme"] != M.COURBE and vals.get("contour"):
         r["contour"] = vals["contour"]          # pour pouvoir revenir à sa courbe avant de valider
     r["allege"] = max(0.0, float(vals.get("allege", 0.9)))
@@ -315,7 +385,7 @@ COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "gr
 
 def habillage(_fiche):
     return {"images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
-            "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
+            "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
                         (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"Cadre", ["cadre", "retrait"])]),
                         (u"Mur courbe", "forme", [("", ["chassis", "percement"])]),
                         (u"Matières", "aspect", [("", ["mat_vitrage", "mat_cadre"])])],

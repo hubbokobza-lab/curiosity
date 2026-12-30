@@ -23,7 +23,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - Vérifié dans Rhino 9 (Mac) par script : 20 fenêtres posées, mur droit et mur de 6 m de rayon, murs percés restés des volumes fermés, courbe
   changée après la pose, verre en mode Rendu. **Pas encore manipulé à la main** : désignation de la courbe, fenêtre d'options ; ni Rhino 7 et 8,
   ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
-- La face du mur qui porte la courbe est prise pour la façade : la poignée est de l'autre côté.
+- La face du mur qui porte la courbe est prise pour la façade. **« Retourner »**, dans les options, échange intérieur et extérieur sans déplacer la
+  fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vérifié hors de Rhino seulement.
 
 ### Fenêtre dans un mur (fenêtres déjà posées)
 

@@ -3,7 +3,8 @@
 Demande d'origine (30/12/2026) : désigner une courbe fermée sur un mur, et qu'elle dessine une fenêtre, quelle qu'elle soit, comme celles des tours
 Nuages ; l'outil repère ce qui peut s'ouvrir, et met des panneaux fixes ailleurs. Mur droit et mur courbe.
 
-**État : étape A. Vérifié par script avec RhinoCommon, sans ouvrir Rhino. Rien n'a encore été vu ni manipulé dans Rhino.**
+**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe. Pas encore manipulé à la main. Le bouton « Retourner »
+n'est vérifié que hors de Rhino.**
 
 ## Emploi
 
@@ -33,6 +34,13 @@ un pivotant est admis et l'outil signale le chant à délarder. Au-delà de 1 m 
 l'embrasure avant 80 degrés est signalé.
 
 Les tailles minimales et maximales, en tête de `rhino/fenetre_plan.py`, sont des ordres de grandeur choisis pour l'outil, pas des données de fabricant ni de norme.
+
+## Intérieur et extérieur
+
+La face du mur qui porte la courbe est prise pour la façade. Si la courbe a été tracée côté pièce, le bouton « Retourner » de l'onglet « Ouvrants » (réglage
+`retourne`) fait faire demi-tour à la menuiserie, sur place : le trou, la position et le retrait ne changent pas ; poignée, paumelles et sens d'ouverture passent de
+l'autre côté, et les ouvertures choisies restent sur les mêmes compartiments. Au-dessus, une coupe en plan montre l'intérieur, l'extérieur et la face dessinée. Le
+retrait se compte toujours depuis cette face.
 
 ## Mur courbe
 
