@@ -72,7 +72,10 @@ PAPIER = (246, 240, 226)                     # abat-jour de papier ou de lin ten
 ACIER_BLANC = (232, 231, 226)
 ACIER_SABLE = (196, 184, 164)
 PEAU = (236, 226, 206)                       # peau de mouton
-MINERAL = (224, 219, 208)                    # abat-jour moulé, minéral clair
+RIVAGE_29 = (224, 216, 208)                  # terrazzo de coquillages des appliques Rivage : une image par modèle,
+RIVAGE_22 = (223, 216, 208)                  # le dégradé partant de l'ampoule, et une pour la bague
+RIVAGE_20X50 = (226, 217, 209)
+RIVAGE_BAGUE = (222, 214, 206)
 PORCELAINE = (249, 247, 243)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
@@ -137,7 +140,10 @@ MATERIAUX = {
     ACIER_BLANC: ("Acier laqué blanc", 0.0, 0.40, 1.0, 0.0),
     ACIER_SABLE: ("Acier laqué sable", 0.0, 0.45, 1.0, 0.0),
     PEAU: ("Peau de mouton", 0.0, 1.0, 1.0, 0.0),
-    MINERAL: ("Minéral moulé", 0.0, 0.75, 1.0, 0.0),
+    RIVAGE_29: ("Terrazzo de coquillages, Rivage 29", 0.0, 0.62, 1.0, 0.0),
+    RIVAGE_22: ("Terrazzo de coquillages, Rivage 22", 0.0, 0.62, 1.0, 0.0),
+    RIVAGE_20X50: ("Terrazzo de coquillages, Rivage 20x50", 0.0, 0.62, 1.0, 0.0),
+    RIVAGE_BAGUE: ("Terrazzo de coquillages, bague", 0.0, 0.62, 1.0, 0.0),
     PORCELAINE: ("Porcelaine", 0.0, 0.30, 1.0, 0.25),
 }
 
@@ -148,6 +154,11 @@ REFLET = {TOILE_SABLE: 0.0, TISSU_ANTHRACITE: 0.0, VELOURS_TAUPE: 0.0, PAILLE: 0
 # "long" : le fil suit la plus grande dimension du morceau ; "droit" : à la verticale, ou en profondeur à plat.
 BOIS = "long"
 TEXTURES = {
+    # coordonnées posées par gdl_mobilier_luminaires.rivage, déjà de 0 à 1 ; images : tools/textures_rivage.py
+    RIVAGE_29: ("rivage_29.jpg", 1.0, None),
+    RIVAGE_22: ("rivage_22.jpg", 1.0, None),
+    RIVAGE_20X50: ("rivage_20x50.jpg", 1.0, None),
+    RIVAGE_BAGUE: ("rivage_bague.jpg", 1.0, None),
     NOYER_FIL: ("noyer_fil.jpg", 1.0, BOIS),
     NOYER_RAMAGES: ("noyer_ramages.jpg", 1.0, BOIS),
     CHENE_CLAIR: ("chene_fil.jpg", 1.0, BOIS),

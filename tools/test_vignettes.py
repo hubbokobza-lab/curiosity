@@ -101,6 +101,34 @@ def taille(chemin):
     return None
 
 
+RIVAGE = ("MOBILIER2:rivage_20x50", "MOBILIER2:rivage_22", "MOBILIER2:rivage_29")
+
+
+def rivage(cat, liste):
+    """Défauts des trois lampes Rivage : l'éditeur les veut toujours au catalogue, elles en étaient sorties sans bruit en 0.5.0."""
+    import gdl_matieres as mt
+    import gdl_mobilier_luminaires as lu
+    out, par = [], dict((e["choix"], e) for e in liste)
+    for c in RIVAGE:
+        e, p = par.get(c), lu.PIECES.get(c.partition(":")[2])
+        if e is None or p is None:
+            out.append("%s : absente du catalogue" % c)
+            continue
+        if not os.path.exists(e["image"]):
+            out.append("%s : sans vignette" % c)
+        if not (e["nom"].startswith("Rivage") and e["dims"] and "Boîte à Part" in e["phrase"]):
+            out.append("%s : fiche incomplète" % c)
+        if not e["selection"] or e["section"] != cat.MENTION or cat.CONTACT not in p["meta"]["comment"] or "Boîte à Part" not in p["meta"]["author"]:
+            out.append("%s : sans la mention ou l'adresse de Boîte à Part" % c)
+        if not os.path.exists(os.path.join(mt.IMAGES, mt.TEXTURES[lu.RIVAGE[c.rpartition("_")[2]][2]][0])):
+            out.append("%s : sans l'image de son terrazzo" % c)
+    if sorted(e["choix"] for e in cat.trouvees(liste, "Rivage")) != sorted(RIVAGE):
+        out.append("la recherche « Rivage » ne donne pas les trois lampes, et elles seules")
+    if sorted([e["choix"] for e in liste if e["categorie"] == u"Luminaires"][:3]) != sorted(RIVAGE):
+        out.append("les lampes Rivage ne sont pas en tête des luminaires")
+    return out
+
+
 if __name__ == "__main__":
     cat, liste = entrees()
     fautes, connues = [], set(c for _t, cs in cat.RANGEMENT for c in cs)
@@ -127,9 +155,7 @@ if __name__ == "__main__":
     for c in connues:                     # une catégorie ne cache jamais un sous-menu à un seul enfant
         if c not in (cat.SELECTION,) and any(t and len(cat.grille(liste, c)) == 1 and t != cat.MENTION for t, _e in cat.grille(liste, c)):
             fautes.append("%s : rubrique unique titrée" % c)
-    lum = [e["choix"] for e in liste if e["categorie"] == u"Luminaires"][:3]
-    if sorted(lum) != ["MOBILIER2:rivage_20x50", "MOBILIER2:rivage_22", "MOBILIER2:rivage_29"]:
-        fautes.append("Luminaires : les trois lampes Rivage ne sont pas en tête (%s)" % ", ".join(lum))
+    fautes += rivage(cat, liste)
     for f in fautes:
         print(f)
     if fautes:
