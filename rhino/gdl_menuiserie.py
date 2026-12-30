@@ -20,6 +20,7 @@ import gdl_core as core
 import gdl_garde
 import gdl_fenetre
 import gdl_lib
+import gdl_matieres
 import gdl_mur
 import gdl_mur_plan
 import gdl_mur_hote
@@ -84,6 +85,29 @@ def message_absente():
 # Géométrie
 # ----------------------------------------------------------------------------
 _CALCULS = {}
+CALQUE_VITRAGE = u"Curiosity vitrage"
+
+
+def teintes(reg):
+    """{couleur que gdl_scene donne à une pièce : couleur de la matière choisie}"""
+    t = dict((tuple(gdl_scene.material_rgb(n)), getattr(gdl_matieres, dict((q[0], q[2]) for q in M.MATIERES[c])[reg[c]]))
+             for n, c in M.ROLES.items())
+    t[tuple(gdl_scene.material_rgb(M.MAT_POIGNEE))] = gdl_matieres.METAL
+    return t
+
+
+def habiller(doc, attributs, rgb):
+    """Matériau de rendu de chaque pièce ; le vitrage a son calque, pour le masquer ou le régler d'un coup."""
+    gdl_matieres.habiller(doc, attributs, rgb)
+    if tuple(rgb) in [getattr(gdl_matieres, q[2]) for q in M.VITRAGES]:
+        i = doc.Layers.FindByFullPath(CALQUE_VITRAGE, -1)
+        if i < 0:
+            c = rdo.Layer()
+            c.Name = CALQUE_VITRAGE
+            i = doc.Layers.Add(c)
+        if i >= 0:
+            attributs.LayerIndex = i
+    return attributs
 
 
 def calcul(reg):
@@ -99,9 +123,9 @@ def calcul(reg):
         xf = gdl_mur.vers_z_haut()
         if M.miroir(reg):
             xf = rg.Transform.Mirror(rg.Plane.WorldYZ) * xf
+        t = teintes(reg)
+        geos = [(g[0], t.get(tuple(g[1]), g[1])) + tuple(g[2:]) for g in geos if g[0] is not None]
         for g in geos:
-            if g[0] is None:
-                continue
             g[0].Transform(xf)
             if isinstance(g[0], rg.Brep) and g[0].SolidOrientation == rg.BrepSolidOrientation.Inward:
                 g[0].Flip()
@@ -183,6 +207,51 @@ class Vignettes(ef.Drawable):
             g.DrawText(police, gdl_fenetre.ACCENT if choisi else gdl_fenetre.TRAIT, x0 + 2, c + 5, lab)
 
 
+class Pastilles(ef.Drawable):
+    """Une matière par pastille, avec son nom ; un clic choisit. Un verre laisse voir un trait derrière lui."""
+    LARGE, HAUT, ECART, NOM, PAR_LIGNE = 100, 34, 8, 20, 4
+
+    def configurer(self, dlg, v, choix=()):
+        self.choix, self.courant, self.signaler = list(choix), v, None
+        lignes = (len(self.choix) + self.PAR_LIGNE - 1) // self.PAR_LIGNE
+        self.Size = ed.Size(self.PAR_LIGNE * (self.LARGE + self.ECART), lignes * (self.HAUT + self.NOM))
+        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
+        self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
+        return self
+
+    def valeur(self):
+        return self.courant
+
+    def definir(self, v):
+        if v != self.courant:
+            self.courant = v
+            self.Invalidate()
+
+    def _clic(self, sender, e):
+        c = int(e.Location.X // (self.LARGE + self.ECART))
+        i = int(e.Location.Y // (self.HAUT + self.NOM)) * self.PAR_LIGNE + c
+        if 0 <= c < self.PAR_LIGNE and 0 <= i < len(self.choix) and self.choix[i][0] != self.courant:
+            self.courant = self.choix[i][0]
+            self.Invalidate()
+            if self.signaler is not None:
+                self.signaler(None, None)
+
+    def _paint(self, sender, e):
+        g = e.Graphics
+        g.AntiAlias = True
+        police = ed.Fonts.Sans(8)
+        for i, (code, lab, nom) in enumerate(self.choix):
+            x, y = i % self.PAR_LIGNE * (self.LARGE + self.ECART), i // self.PAR_LIGNE * (self.HAUT + self.NOM)
+            l, h, choisi = self.LARGE, self.HAUT, code == self.courant
+            rgb = getattr(gdl_matieres, nom)
+            opaque = gdl_matieres.MATERIAUX[rgb][3]
+            if opaque < 1.0:
+                g.DrawLine(ed.Pen(gdl_fenetre.TRAIT, 3.0), x + 4, y + h - 4, x + l - 4, y + 4)
+            g.FillRectangle(ed.Color.FromArgb(rgb[0], rgb[1], rgb[2], 255 if opaque == 1.0 else 150 + int(100 * opaque)), x, y, l, h)
+            g.DrawRectangle(ed.Pen(gdl_fenetre.ACCENT if choisi else ed.Color.FromArgb(205, 205, 205), 2.5 if choisi else 1.0), x + 1, y + 1, l - 2, h - 2)
+            g.DrawText(police, gdl_fenetre.ACCENT if choisi else gdl_fenetre.TRAIT, x + 1, y + h + 2, lab)
+
+
 class Ouverture(ef.DropDown):
     """Sens d'ouverture : la liste dépend de la forme et du nombre de vantaux."""
 
@@ -222,6 +291,12 @@ def _widget(nom, libelle, classe, pleine_ligne=False):
     return p
 
 
+def _matiere(nom, libelle):
+    p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: Pastilles().configurer(dlg, v, M.MATIERES[nom]))
+    p.pleine_ligne = True
+    return p
+
+
 def _champs():
     D, P = M.DEFAUTS, core.P
     general = [_widget("forme", u"Forme", Vignettes, True)]
@@ -244,7 +319,8 @@ def _champs():
         P("appui", u"Appui extérieur", "bool", D["appui"]),
         P("angle", u"Vantaux dessinés ouverts (degrés)", "real", D["angle"], 0.0, 170.0),
     ]
-    return general, [(u"Dimensions et ouverture", champs), (u"Avancé", avance)]
+    matieres = [_matiere("mat_vitrage", u"Vitrage"), _matiere("mat_cadre", u"Cadre (dormant et ouvrants)"), _matiere("mat_appui", u"Appui extérieur")]
+    return general, [(u"Dimensions et ouverture", champs), (u"Matières", matieres), (u"Avancé", avance)]
 
 
 def _contraindre(vals, changed=""):
@@ -258,7 +334,7 @@ def spec(_nom=""):
     lib = bibliotheque()
     meta = gdl_lib.meta_of(lib.find(M.OBJETS["rect"])) if lib is not None else {}
     return {"id": ID, "name": u"Fenêtre", "dialog_title": u"Fenêtre", "general": general, "tabs": tabs,
-            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "version": gdl_lib.version_moteur() + M.VERSION,
+            "constrain": _contraindre, "build": lambda v: calcul(v)[0], "habiller": habiller, "version": gdl_lib.version_moteur() + M.VERSION,
             "meta": meta, "creer": lambda _s: commande()}
 
 

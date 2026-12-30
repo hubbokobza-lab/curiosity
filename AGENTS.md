@@ -179,6 +179,7 @@ python3 -B tools/test_quads.py                   # part de triangles des entrée
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 -B tools/test_apercu_fenetre.py          # outil Fenêtre : l'aperçu de chaque forme de baie est l'objet posé (bibliothèque FRA-SUI ; Rhino 9 pour les traits)
 python3 -B tools/test_baie.py                    # outil Fenêtre : volumes du trou nets (plans, arcs vrais, toute l'épaisseur), mur droit et courbe
+python3 -B tools/test_matieres_fenetre.py        # outil Fenêtre : matière de chaque pièce, vitrage fermé, transparent et sur son calque
 python3 -B tools/test_emprise.py                 # disposition dans une emprise : ni chevauchement ni débord, refus expliqués (30 s)
 python3 -B tools/test_garde_corps.py             # répartition le long d'une courbe, pièces allégées (vrais composants si la bibliothèque est là)
 python3 -B tools/test_garde_corps_hauteur.py     # ce qui est refait quand la hauteur change

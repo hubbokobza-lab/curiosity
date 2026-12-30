@@ -26,6 +26,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Baie nette.** Le trou est coupé par un seul volume sur toute l'épaisseur, plus la place de l'appui, avec une face par côté :
   tableaux, linteau et appui plans, arcs vrais. Avant, ses côtés formaient une seule face pliée, ombrée en arrondi aux angles.
 - Dans un mur courbe, le trou va jusqu'au bout de l'épaisseur au droit des tableaux.
+- **Matières.** Nouvel onglet : vitrage (clair, extra-clair, fumé, dépoli, miroir), cadre et appui extérieur (laqués, acier, aluminium
+  anodisé, PVC). Le vitrage est un vrai verre au rendu, transparent, et il est rangé sur le calque « Curiosity vitrage ». Avant, la
+  fenêtre n'avait que des couleurs, et une vitre opaque. Le bois n'y est pas encore. Une fenêtre déjà posée ne change pas tant
+  qu'on ne valide pas ses options.
 - Vérifié par script sur 146 réglages, 72 baies et 12 murs courbes (`tools/test_baie.py`), sans Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)

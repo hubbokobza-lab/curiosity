@@ -17,7 +17,19 @@ import math
 
 DEFAUTS = {"forme": "rect", "l": 1.2, "h": 1.25, "petit": 0.8, "vantaux": 1, "ouverture": "gauche",
            "meneau": 0, "oscillo": 0, "imposte": 0, "h_imposte": 0.4, "retrait": 0.10, "cadre": 0.06,
-           "appui": 1, "angle": 0.0, "pente": "gauche", "mur": 0.20}
+           "appui": 1, "angle": 0.0, "pente": "gauche", "mur": 0.20,
+           "mat_cadre": "clair", "mat_vitrage": "clair", "mat_appui": "metal"}
+# Matières : code, libellé, nom de la couleur dans gdl_matieres. La première est celle d'une fenêtre posée avant qu'on les choisisse.
+CADRES = [("clair", u"Laqué clair", "LAQUE_CLAIRE"), ("blanc", u"Laqué blanc", "LAQUE_BLANCHE"), ("anthracite", u"Laqué anthracite", "LAQUE_ANTHRACITE"),
+          ("noir", u"Acier noir", "ACIER_NOIR"), ("alu", u"Alu anodisé", "ALU"), ("bronze", u"Alu bronze", "ALU_BRONZE"), ("pvc", u"PVC blanc", "PVC_BLANC")]
+VITRAGES = [("clair", u"Clair", "VITRAGE"), ("extra", u"Extra-clair", "VITRAGE_EXTRA"), ("fume", u"Fumé", "VITRAGE_FUME"),
+            ("depoli", u"Dépoli", "VITRAGE_DEPOLI"), ("miroir", u"Miroir", "MIROIR")]
+APPUIS = [("metal", u"Métal mat", "METAL")] + CADRES
+MATIERES = {"mat_cadre": CADRES, "mat_vitrage": VITRAGES, "mat_appui": APPUIS}
+# Numéros de matériau de l'objet -> réglage. 18 et 24 : ceux de FRA-SUI pour le cadre et le vitrage. L'appui en reçoit un à lui :
+# il partageait celui de la poignée. Dormant et ouvrants ont le même paramètre dans l'objet.
+MAT_APPUI, MAT_POIGNEE = 201, 11
+ROLES = {18: "mat_cadre", 24: "mat_vitrage", MAT_APPUI: "mat_appui"}
 FORMES = [("rect", u"Rectangulaire"), ("anse", u"Anse de panier"), ("trapeze", u"Tête en pente")]
 OBJETS = {"rect": u"Fenêtre personnalisable 27", "anse": u"Fenêtre anse de panier 27",
           "trapeze": u"Fenêtre trapézoïdale 27"}
@@ -26,7 +38,7 @@ CADRE_ANSE = {"typFrame0": "C", "typFrame2": "C", "typFrame20": "C", "typJamb": 
               "lm": 0.005, "lt": 0.005, "gs_sash_width": 0.07,
               "ispoig": 1, "poigtypin": "Rd01"}      # et pas de poignée
 MENEAU = 0.07       # largeur des montants intermédiaires
-VERSION = "3"         # entre dans le nom des blocs : la changer quand vers_gdl() change, sinon un objet rouvert garde l'ancien
+VERSION = "4"         # entre dans le nom des blocs : la changer quand vers_gdl() change, sinon un objet rouvert garde l'ancien
 CORDE = 0.001         # écart admis entre les arcs et les facettes de l'objet posé
 # en anse, l'objet FRA-SUI pose fixe et sans poignée un vantail trop petit : largeur minimale, puis largeur + hauteur du côté
 CLAIR_ANSE, SOMME_ANSE = 0.22, 0.64
@@ -105,6 +117,9 @@ def normaliser(reg):
     r["angle"] = _borne(float(r["angle"]), 0.0, 170.0)
     for c in ("meneau", "oscillo", "imposte", "appui"):
         r[c] = 1 if r[c] else 0
+    for c, choix in MATIERES.items():
+        if r[c] not in [q[0] for q in choix]:
+            r[c] = DEFAUTS[c]
     if r["pente"] not in ("gauche", "droite"):
         r["pente"] = "gauche"
     return dict((c, round(v, 6) if isinstance(v, float) else v) for c, v in r.items())
@@ -145,7 +160,8 @@ def vers_gdl(reg):
          "opangvantail2": [[ang, ang, 0.0]] * 9,   # second battant de la croisée (op06)
          "typvitr0": "vit02", "typvitrs": [["0", "0", "vit02"]] * 9,   # sans petits-bois (l'anse en a par défaut)
          "wido_sill": r["retrait"], "wall_thickness": r["mur"],
-         "wall_start_thickness": r["mur"], "wall_end_thickness": r["mur"]}
+         "wall_start_thickness": r["mur"], "wall_end_thickness": r["mur"],
+         "ecadrMat": MAT_APPUI, "ecadrMatMetal": MAT_APPUI}
     if colonnes > 1:
         d.update(mg=clair, md=clair, mm=clair)
     if r["forme"] == "anse":
