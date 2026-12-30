@@ -87,6 +87,15 @@ L'onglet « Assises » pose des sièges autour du plateau. Sans siège choisi (�
 
 Essais : `tools/test_assises.py` (`--pose` : posé par le vrai RhinoCommon hors de Rhino ; `--rendus` : la planche `travail/revue/pieds-corniches/assises.svg`).
 
+### Vu dans Rhino 9 le 30/12/2026 (plateau, ceinture, assises)
+
+Par script, en IronPython et en Python 3, images regardées : `tools/rhino_revue_tables.py` et `tools/rhino_revue_pieds_cadre.py` (0 défaut). Les fenêtres d'options n'ont pas été manipulées à la main ; ni Rhino 7, ni Rhino 8, ni Windows.
+
+Deux défauts trouvés à cette occasion et corrigés :
+
+- six fauteuils de 70 cm se chevauchaient autour d'une table ronde de 1,20 m : le nombre tient maintenant compte de la place sous le plateau, où les sièges se rapprochent (cinq) ;
+- pieds et plateau sortaient en blanc au rendu : ils ont une matière unie de leur couleur (`gdl_pieds.habiller`), sans veinage.
+
 ### Corniches et moulures
 
 | profil | style | forme |

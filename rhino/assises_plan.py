@@ -165,6 +165,15 @@ def _au_long(c, s, cumul):
     return (x, y), (nx / l, ny / l), i
 
 
+def _se_genent(l, r):
+    """Vrai si deux sièges de la liste se recouvrent, à leur recul définitif."""
+    q = []
+    for j, pl in enumerate(l):
+        d = pl["recul"] + (r["tirage"] if r["alterne"] and j % 2 == 1 else 0.0)
+        q.append(emprise(dict(pl, p=(pl["bord"][0] - pl["avant"][0] * d, pl["bord"][1] - pl["avant"][1] * d)), r["largeur"], r["profondeur"]))
+    return any(recouvre(q[i], q[j]) for i in range(len(q)) for j in range(i + 1, len(q)))
+
+
 def places(c, r=None, pieds=None):
     """Voir l'en-tête du module."""
     c = PL.contour(c)
@@ -221,29 +230,37 @@ def places(c, r=None, pieds=None):
             genes += sum(1 for q in l if q["gene"])
     else:
         cumul, P = _long(c)
-        if r["mode"] == "main" and int(r["nombre"] or 0) > 0:
-            n = int(r["nombre"])
-            maxi = int(math.floor(P / (w + JEU)))
-            if n > maxi:
-                out["messages"].append(u"%d siège(s) au plus autour de ce plateau, au lieu de %d." % (maxi, n))
-                n = maxi
-        else:
-            n = int(math.floor(P / r["place"]))
+        main = r["mode"] == "main" and int(r["nombre"] or 0) > 0
+        voulu = int(r["nombre"]) if main else int(math.floor(P / max(r["place"], w + JEU)))
         ctr = c.centre()
         # départ : le point du bord dans la direction donnée depuis le centre
         a0 = math.radians(float(r["depart"] or 0.0))
         s0 = max(range(c.n), key=lambda k: (c.pts[k][0] - ctr[0]) * math.cos(a0) + (c.pts[k][1] - ctr[1]) * math.sin(a0))
-        for j in range(n):
-            bord, nrm, i = _au_long(c, cumul[s0] + P * j / n, cumul)
-            rec, gene = recul, False
-            for p in pieds or []:
-                ray = p[2] if len(p) > 2 else 0.03
-                u = (p[0] - bord[0]) * (-nrm[1]) + (p[1] - bord[1]) * nrm[0]
-                v = (p[0] - bord[0]) * nrm[0] + (p[1] - bord[1]) * nrm[1]
-                if abs(u) < w / 2.0 + ray and v - ray < -rec:
-                    rec, gene = max(rec, -(v - ray) + 0.01), True
-            out["places"].append({"bord": bord, "avant": nrm, "cote": 0, "recul": rec, "gene": gene})
-            genes += 1 if gene else 0
+
+        def tour(n):
+            l = []
+            for j in range(n):
+                bord, nrm, i = _au_long(c, cumul[s0] + P * j / n, cumul)
+                rec, gene = recul, False
+                for p in pieds or []:
+                    ray = p[2] if len(p) > 2 else 0.03
+                    u = (p[0] - bord[0]) * (-nrm[1]) + (p[1] - bord[1]) * nrm[0]
+                    v = (p[0] - bord[0]) * nrm[0] + (p[1] - bord[1]) * nrm[1]
+                    if abs(u) < w / 2.0 + ray and v - ray < -rec:
+                        rec, gene = max(rec, -(v - ray) + 0.01), True
+                l.append({"bord": bord, "avant": nrm, "cote": 0, "recul": rec, "gene": gene})
+            return l
+
+        # sous le plateau, les sièges se rapprochent : le tour du bord ne suffit pas à dire combien il en tient
+        n = min(voulu, int(math.floor(P / (w + JEU))))
+        l = tour(n)
+        while n > 1 and _se_genent(l, r):
+            n -= 1
+            l = tour(n)
+        if main and n < voulu:
+            out["messages"].append(u"%d siège(s) au plus autour de ce plateau, au lieu de %d." % (n, voulu))
+        out["places"] = l
+        genes = sum(1 for q in l if q["gene"])
         out["par_cote"] = [n]
     for j, pl in enumerate(out["places"]):
         pl["tire"] = bool(r["alterne"]) and j % 2 == 1

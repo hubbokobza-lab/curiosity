@@ -139,6 +139,16 @@ def essais():
     controle("ronde de 120, automatique", rond(0.60, 0.60), {}, [], [6], 6)
     controle("ronde de 120, pied central", rond(0.60, 0.60), {}, [(0.0, 0.0, 0.20)], [6], 6)
     controle("ovale 220 x 110", rond(1.10, 0.55), {}, [], total=None)
+    # fauteuils larges : ils se rejoignent sous le plateau avant que le bord soit plein
+    controle("ronde de 120, fauteuils de 70", rond(0.60, 0.60), {"largeur": 0.70, "profondeur": 0.60}, [], total=None)
+    o = controle("ronde de 120, 6 fauteuils de 70 demandés", rond(0.60, 0.60), {"largeur": 0.70, "profondeur": 0.60, "mode": "main", "nombre": 6}, [])
+    verifier(0 < len(o["places"]) < 6 and o["messages"], "6 fauteuils de 70 autour d'une ronde de 120 : acceptés sans rien dire")
+    for k in range(150):
+        rx = random.uniform(0.35, 1.4)
+        ry = rx * random.uniform(0.5, 1.0)
+        controle("ovale au hasard %d (%.2f x %.2f)" % (k, rx, ry), rond(rx, ry),
+                 {"largeur": random.uniform(0.35, 0.9), "profondeur": random.uniform(0.35, 0.9), "recul": random.uniform(-0.3, 0.3),
+                  "alterne": random.random() < 0.3}, [(rx * 0.8 * math.cos(t), ry * 0.8 * math.sin(t), 0.02) for t in (0.8, 2.3, 3.9, 5.5)][:random.choice((0, 4))])
     o = AP.places(rond(0.45, 0.45), {"mode": "main", "nombre": 12})
     verifier(len(o["places"]) < 12 and o["messages"], "ronde de 90 : 12 sièges acceptés sans rien dire")
     o = AP.places(rond(0.60, 0.60), {"mode": "main", "nombre": 4, "depart": 90.0})

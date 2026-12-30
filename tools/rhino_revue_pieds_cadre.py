@@ -15,7 +15,7 @@ for d in (os.path.join(RACINE, "rhino"), RACINE):
         sys.path.remove(d)
     sys.path.insert(0, d)
 for nom in list(sys.modules):
-    if nom.startswith("gdl") or nom == "pieds_plan":
+    if nom.startswith("gdl") or nom in ("pieds_plan", "assises_plan", "outils_habillage"):
         del sys.modules[nom]
 SORTIE = os.path.join(os.path.dirname(os.path.dirname(RACINE)), "travail", "revue", "pieds-corniches")
 if not os.path.isdir(SORTIE):
@@ -62,6 +62,7 @@ def principal():
     va = doc.Views.ActiveView
     CREES["vue"] = (doc.RuntimeSerialNumber, va.ActiveViewport.Name, va.ActiveViewport.CameraLocation,
                     va.ActiveViewport.CameraTarget)
+    CREES["mats_avant"] = set(m.Id for m in doc.Materials if m is not None and not m.IsDeleted)
     CREES["defs_avant"] = set(d.Id for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted)
     X0, Y0 = -300.0, 0.0
     calque = doc.Layers.FindByFullPath(CALQUE, -1)
@@ -260,6 +261,10 @@ def nettoyer():
     for did in CREES["defs"]:
         d = doc.InstanceDefinitions.FindId(did)
         restes.append(d.Name if d is not None else str(did))
+    avant = CREES.get("mats_avant")          # matières créées par la revue
+    if avant is not None and not restes:    # tous les blocs de la revue sont partis : plus rien ne les emploie
+        for m in [m for m in doc.Materials if m is not None and not m.IsDeleted and m.Id not in avant and (m.Name or "").startswith("Curiosity - ")]:
+            doc.Materials.DeleteAt(m.Index)
     if CREES["calque"] is not None:
         try:
             lay = doc.Layers.FindId(CREES["calque"])

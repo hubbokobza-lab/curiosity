@@ -21,7 +21,7 @@ ID = "PIEDS"
 PREFIX = ID + ":"
 CATEGORIE = "Pieds et corniches"
 # À monter à chaque correction de la géométrie (le nom des blocs change).
-VERSION = "2"
+VERSION = "3"          # 3 : matière de rendu des pieds et du plateau
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
@@ -492,6 +492,38 @@ def _cle(modele, vals, local, longueur):
     return hashlib.md5(txt.encode("utf-8")).hexdigest()[:10]
 
 
+METAUX = {PL.CHROME: (0.95, 0.15), PL.LAITON: (0.95, 0.28), PL.ACIER: (0.60, 0.45)}      # métal, rugosité
+RUGOSITES = {PL.LAQUE: 0.22, PL.BLANC: 0.25, PL.MARBRE: 0.20, PL.PIERRE: 0.45}           # le reste : bois, 0.50
+INSTANCE = (200, 200, 200)                 # couleur donnée aux blocs imbriqués : ils ont leurs propres matières
+
+
+def habiller(doc, attributs, rgb):
+    """Matière de rendu d'une pièce, de la couleur de l'objet : sans elle, Rhino rend tout en blanc. Un matériau par
+    couleur dans le document, repris s'il y est déjà."""
+    import Rhino
+    import Rhino.DocObjects as rdo
+    c = tuple(int(q) for q in rgb)
+    if c == INSTANCE:
+        return attributs
+    nom = u"Curiosity - Meuble %d %d %d" % c
+    i = next((m.Index for m in doc.Materials if not m.IsDeleted and m.Name == nom), -1)
+    if i < 0:
+        from System.Drawing import Color
+        metal, rugosite = METAUX.get(c, (0.0, RUGOSITES.get(c, 0.50)))
+        m = rdo.Material()
+        m.Name = nom
+        m.DiffuseColor = Color.FromArgb(*c)
+        m.ToPhysicallyBased()
+        m.PhysicallyBased.BaseColor = Rhino.Display.Color4f(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, 1.0)
+        m.PhysicallyBased.Metallic = metal
+        m.PhysicallyBased.Roughness = rugosite
+        i = doc.Materials.Add(m)
+    if i >= 0:
+        attributs.MaterialIndex = i
+        attributs.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
+    return attributs
+
+
 def definition(doc, modele, vals, local=0.0, longueur=None):
     """Bloc d'un pied (une définition par modèle et jeu de réglages), ou None."""
     from System.Drawing import Color
@@ -510,6 +542,7 @@ def definition(doc, modele, vals, local=0.0, longueur=None):
         a = rdo.ObjectAttributes()
         a.ObjectColor = Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
         a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+        habiller(doc, a, rgb)
         geoms.append(g)
         attrs.append(a)
     if not geoms:
@@ -1020,7 +1053,7 @@ def spec(modele=None):
 
     return {
         "id": ID, "name": "Pieds", "dialog_title": "Options des pieds", "general": [], "tabs": tabs,
-        "constrain": constrain, "build": build, "creer": creer,
+        "constrain": constrain, "build": build, "creer": creer, "habiller": habiller,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
         "modulation": cibles, "changer_type": changer_type,
         "roles": (ASSISE,), "blocs_sources": blocs_sources, "apres_options": apres_options,

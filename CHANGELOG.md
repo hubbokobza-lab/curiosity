@@ -10,7 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-Vérifié hors de Rhino seulement (fenêtres ouvertes et manipulées par script) ; pas encore vu dans Rhino.
+Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
 
 ### Pieds de meuble
 
@@ -18,6 +18,7 @@ Vérifié hors de Rhino seulement (fenêtres ouvertes et manipulées par script)
 - **Profil du chant, choisi en images** : droit, arrondi (rayon réglable, jusqu'au demi-rond), quart-de-rond, biseauté (dessus, dessous ou les deux ; taille et angle réglables), aminci par dessous (le plateau paraît fin).
 - **La hauteur réglée est celle du dessus du plateau** : les pieds sont raccourcis de son épaisseur, le sol ne bouge pas. Il reste toujours au moins 3 cm de pied.
 - **Des sièges autour de la table.** Un nouvel onglet « Assises », sur « Aucun » au départ : une chaise, un fauteuil, un tabouret ou un banc de Curiosity, ou n'importe quel bloc du dessin, réparti autour du plateau et tourné vers la table. Plateau à angles : côté par côté, le nombre calculé d'après une place de 60 cm (réglable) ou fixé pour chaque côté, 0 laissant un côté vide contre un mur ; sièges en bout ou non. Plateau rond, ovale ou libre : à intervalles égaux, nombre automatique ou choisi. Recul du siège (glissé dessous ou tiré), un siège sur deux tiré. Un siège qui tomberait sur un pied de la table est glissé ou reculé, et c'est dit. Le plan coté de l'onglet montre la table et ses sièges ; « Mettre à jour depuis le bloc » suit un siège dessiné par vous. Choisir un siège porte à 74 cm une table restée à la hauteur d'un pied de meuble.
+- **Matière au rendu** : pieds, ceinture et plateau sont rendus de leur couleur ; ils sortaient en blanc.
 - **Matière du plateau à part de celle des pieds** : chêne, noyer, orme, laque noire ou blanche, marbre clair, pierre sombre, ou une teinte au choix.
 - Le schéma de la fenêtre cote l'épaisseur et le débord ; le plateau passe en bleu dans l'aperçu quand on le règle. Le plateau est un maillage en quadrilatères.
 - Un piètement déjà posé reste sans plateau ; rouvrir ses options permet de l'ajouter.
