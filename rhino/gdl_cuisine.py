@@ -578,8 +578,16 @@ def _construire(values):
     plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
     for lot, o, d in lots:
         pose.lot(lot, o, d, z)
-    for haut, bas, rayons in plans:
-        for g in (_dalle_biaise(haut, bas, trous, z + H, ep, rayons) if rayons or bas != haut else _dalle(haut, trous, z + H, ep)):
+    if r["plan_bois"]:                     # une pièce par mur, coupée d'onglet aux angles : le fil suit chaque mur
+        contours = [[(p.X, p.Y) for p in t.TryGetPolyline()[1]][:-1] for t in trous]
+        plans = [q for p in plans for q in CF.branches_plan(pts, p, contours)]
+    else:
+        plans = [p + (range(len(trous)), None) for p in plans]
+    for haut, bas, rayons, rangs, branche in plans:
+        ici = [trous[q] for q in rangs]
+        for g in (_dalle_biaise(haut, bas, ici, z + H, ep, rayons) if rayons or bas != haut else _dalle(haut, ici, z + H, ep)):
+            if branche is not None:
+                g.SetUserString(T_BRANCHE, str(branche))
             out.append((g, coul_plan, "plan"))
     if values.get("credence", 1):
         hc = float(values.get("hauteur_credence") or 0.0) or r["ecart"]
@@ -1227,7 +1235,7 @@ def pieces(values):
 
 
 def _definition_piece(doc, nom, cadre, items, k, plan=None):
-    """plan : (repère de l'image du plan de travail dans la pièce, altitude du dessus)."""
+    """plan : (repères de l'image du plan de travail dans la pièce, altitude du dessus) ; voir _image_du_plan."""
     inv = cadre.TryGetInverse()[1]
     ech = rg.Transform.Scale(rg.Point3d.Origin, k)
     geoms, attrs = [], []
@@ -1258,7 +1266,9 @@ def _definition_piece(doc, nom, cadre, items, k, plan=None):
                 if plan is None:
                     gdl_matieres.coordonner_solide(h, rgb, k)
                 else:
-                    gdl_matieres.coordonner_plan(h, rgb, k, lambda p, n, courbe: CF.fil_du_plan(p, n, plan[0], plan[1], courbe))
+                    repere = plan[0][int(h.GetUserString(T_BRANCHE) or -1)]
+                    h.DeleteUserString(T_BRANCHE)
+                    gdl_matieres.coordonner_plan(h, rgb, k, lambda p, n, courbe: CF.fil_du_plan(p, n, repere, plan[1], courbe))
             except Exception as ex:
                 print(u"Cuisine : fil du bois du plan non posé : %s" % ex)
     while doc.InstanceDefinitions.Find(nom) is not None:
@@ -1266,13 +1276,17 @@ def _definition_piece(doc, nom, cadre, items, k, plan=None):
     return doc.InstanceDefinitions.Add(nom, u"Cuisine Curiosity", rg.Point3d.Origin, geoms, attrs)
 
 
+T_BRANCHE = "curiosity_branche"      # sur un morceau de plan en bois, le temps de la pose : le mur que suit son fil
+
+
 def _image_du_plan(values):
-    """Repère de l'image du plan de travail, dans celui de sa pièce (premier sommet du tracé, premier segment en X)."""
+    """Repères de l'image du plan de travail, dans celui de sa pièce (premier sommet du tracé, premier segment en X) : un
+    par mur, puis celui d'un plan d'un seul morceau."""
     pts, _z = trace(values)
     d = C.segments(pts)[0][3]
-    _o, (x, y) = CF.repere_plan(pts)
+    axes = [CF.repere_plan(pts, i)[1] for i in list(range(len(pts) - 1)) + [None]]
     r = _reglages(values)
-    return ((0.0, 0.0), (x * d[0] + y * d[1], y * d[0] - x * d[1])), r["H"] + r["ep"]
+    return [((0.0, 0.0), (x * d[0] + y * d[1], y * d[0] - x * d[1])) for x, y in axes], r["H"] + r["ep"]
 
 
 def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):

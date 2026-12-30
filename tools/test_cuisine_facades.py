@@ -279,6 +279,41 @@ for d in ((1, 0), (0.6, 0.8)):
         if math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-9 or abs(math.hypot(c[0] - b[0], c[1] - b[1]) - 0.04) > 1e-9 or abs(c[1] - b[1]) > 1e-9:
             fautes.append(("chant", d, s))
 verifie(not fautes, "image du plan de travail : échelle vraie, continue sur les chants et dans la retombée %s" % fautes[:3])
+# plan en bois à angles : une pièce par mur, coupée d'onglet, le fil dans le sens du mur
+fautes, n = [], 0
+aire = lambda c: abs(sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(c, c[1:] + c[:1]))) / 2.0
+for angle in (-135, -110, -90, -60, -30, 30, 60, 90, 110, 135):
+    for sortant in ("vif", "pan", "arrondi"):
+        for angles in ("transition", "meuble"):
+            for u in (0, 1):
+                a = math.radians(angle)
+                pts = [(0.0, 0.0), (3.0, 0.0), (3.0 + 3.2 * math.cos(a), 3.2 * math.sin(a))]
+                if u and abs(angle) in (60, 90):
+                    pts.append((pts[-1][0] + 3.0 * math.cos(2 * a), pts[-1][1] + 3.0 * math.sin(2 * a)))
+                r = F.reglages({"facades": "lisse", "angles": angles, "angle_sortant": sortant, "teinte_plan": "noyer", "joues": "deux", "angles_arrondis": 1,
+                                "jambage": "fin" if u else "aucun", "teinte_facades": "blanc", "rayon_plan": 0.1}, {"deb": 0.02})
+                for plan in F.plan_de_travail(C, pts, C.accorder(None, pts, 0.6, r["angle"]), r)[0]:
+                    n += 1
+                    q = F.branches_plan(pts, plan)
+                    tout = aire(F.arrondir(plan[0], plan[2], 48))
+                    parts = [aire(F.arrondir(h, R, 24)) for h, _b, R, _t, _s in q]
+                    if abs(sum(parts) - tout) > 2e-4 or min(parts) < 0.05:
+                        fautes.append((angle, sortant, angles, u, "aire", tout, parts))
+                    if any(len(h) != len(b) for h, b, _R, _t, _s in q) or len(set(x[4] for x in q)) != len(q) or None in [x[4] for x in q]:
+                        fautes.append((angle, sortant, angles, u, "branches", [x[4] for x in q]))
+                    murs = sum(1 for v in pts[1:-1] if any(math.hypot(v[0] - p[0], v[1] - p[1]) < 1e-6 for p in plan[0]))
+                    if len(q) != murs + 1:
+                        fautes.append((angle, sortant, angles, u, "coupes", len(q), murs))
+verifie(n > 100 and not fautes, "plan en bois : une pièce par mur, sans perte de matière, sur %d plans (%d fautes) %s" % (n, len(fautes), fautes[:3]))
+pts = [(0, 0), (3, 0), (3, -3)]
+r = F.reglages({"facades": "lisse", "teinte_plan": "noyer", "angles": "transition"})
+plan = F.plan_de_travail(C, pts, C.accorder(None, pts, 0.6, r["angle"]), r)[0][0]
+carre = lambda x, y, c: [(x - c, y - c), (x + c, y - c), (x + c, y + c), (x - c, y + c)]
+verifie([x[3] for x in F.branches_plan(pts, plan, [carre(1, -0.3, 0.2), carre(2.7, -2, 0.2)])] in ([[0], [1]], [[1], [0]])
+        and len(F.branches_plan(pts, plan, [carre(2.7, -0.3, 0.2)])) == 1, "plan en bois : chaque découpe va à sa pièce, et l'onglet n'en traverse aucune")
+verifie(not F.reglages({"facades": "lisse", "teinte_plan": "travertin"})["plan_bois"] and not F.reglages({"teinte_plan": "noyer"})["plan_bois"],
+        "plan de pierre et cuisine d'origine : un seul morceau, comme avant")
+
 r = F.reglages({"facades": "lisse"})
 verifie(all(any(p == "joue" and m == "facade" for _S, _F, m, p in lot.morceaux) for lot in (F.module_colonne(0.6, r), F.module_haut(0.6, r))),
         "côtés des colonnes et des meubles hauts dans la teinte des façades")

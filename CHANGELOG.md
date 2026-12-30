@@ -34,6 +34,7 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
 - **Table de cuisson** en verre noir, dessinée par Curiosity, posée sur le plan avec sa découpe. Celle de la bibliothèque, noyée dans le plan, ne montrait que ses foyers et dépassait dessous.
 - **Joues** : une cuisine nouvelle a une joue jusqu'au sol à chaque bout, dans la façade des meubles ; « Sans joue, contre un mur » les retire. Elles s'ajoutent à la longueur du tracé (2 cm par bout). Les côtés des colonnes et des meubles hauts prennent aussi la teinte des façades.
 - **Image du plan de travail** à l'échelle vraie sur toutes les faces, continue sur les chants et dans la retombée, pour les pierres comme pour le bois : elle était étirée sur chaque face.
+- **Plan de travail en bois à angles** : une pièce par mur, coupée d'onglet à l'angle, le fil dans la longueur de chaque mur. Les plans de pierre restent d'un seul morceau.
 - La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.

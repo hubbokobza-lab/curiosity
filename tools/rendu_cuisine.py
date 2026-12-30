@@ -69,6 +69,10 @@ CUISINES = {
     # angles de transition : L rentrant, L sortant, angle obtus, U
     "angle_l": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.6)], "angles": "transition", "facades": "lisse", "prise": "gorge", "decoupe": "casseroliers",
                 "teinte_facades": "chene", "teinte_hauts": "blanc", "teinte_plan": "quartz", "epaisseur": 0.02},
+    "angle_bois": {"courbe": [(0, 0), (3.6, 0), (3.6, -2.6)], "angles": "transition", "facades": "lisse", "prise": "gorge", "decoupe": "casseroliers",
+                   "teinte_facades": "blanc", "teinte_plan": "noyer", "hauts": 0, "evier_pose": "sous_plan", "jambage": "fin", "hauteur_credence": 0.1},
+    "angle_bois_sortant": {"courbe": [(0, 0), (2.4, 0), (2.4, 2.4)], "angles": "transition", "angle_sortant": "arrondi", "rayon_meubles": 0.35, "facades": "lisse",
+                           "prise": "aucune", "teinte_facades": "blanc", "teinte_plan": "chene", "hauts": 0, "evier_pose": "sous_plan", "hauteur_credence": 0.1},
     "angle_sortant": {"courbe": [(0, 0), (2.4, 0), (2.4, 2.4)], "angles": "transition", "angle_sortant": "arrondi", "rayon_meubles": 0.35, "facades": "lisse",
                       "prise": "gorge", "teinte_facades": "sauge", "teinte_plan": "marbre", "epaisseur": 0.02, "hauts": 0, "hauteur_credence": 0.3},
     "angle_obtus": {"courbe": [(0, 0), (2.8, 0), (2.8 + 2.4 * 0.7071, -2.4 * 0.7071)], "angles": "transition", "facades": "montants", "prise": "levre",
@@ -138,11 +142,11 @@ def composer(v):
             j = len(trou) - 1 - j
         return contour[:i + 1] + trou[j:] + trou[:j + 1] + contour[i:]
 
-    def dalle(contour, z0, z1, rgb, bas=None):
+    def dalle(contour, z0, z1, rgb, bas=None, branche=None):
         n = len(contour)
         P = [(x, y, z0) for x, y in (bas or contour)] + [(x, y, z1) for x, y in contour]
         F = [list(range(n - 1, -1, -1)), list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
-        P, F, uv = CF.plaquer_plan(P, F, CF.repere_plan(pts), z1, rgb in CF.TEXTURES)
+        P, F, uv = CF.plaquer_plan(P, F, CF.repere_plan(pts, branche), z1, rgb in CF.TEXTURES)
         F = [list(q) for q in F]
         out.append({"v": P, "f": F, "rgb": rgb, "uv": uv})
     H, ep = r["H"], r["ep"]
@@ -196,11 +200,12 @@ def composer(v):
     plans, lots, credences = CF.plan_de_travail(C, pts, disp, r)
     for lot, o, d in lots:
         pose(lot, o, d, 0.0)
-    for haut, bas, rayons in plans:
+    plans = [q for p in plans for q in CF.branches_plan(pts, p, trous)] if r["plan_bois"] else [p + (range(len(trous)), None) for p in plans]
+    for haut, bas, rayons, rangs, branche in plans:
         haut, bas = CF.arrondir(haut, rayons), CF.arrondir(bas, rayons)
-        for t in trous if haut == bas else []:
+        for t in [trous[q] for q in rangs] if haut == bas else []:
             haut = bas = percer(haut, t, H, haut_plan, None)
-        dalle(haut, H, haut_plan, coul["plan"], bas)
+        dalle(haut, H, haut_plan, coul["plan"], bas, branche)
     if v.get("credence", 1):
         hc = f("hauteur_credence", 0.0) or r["ecart"]
         for contour, arrondis in credences:

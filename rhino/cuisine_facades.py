@@ -188,6 +188,7 @@ def reglages(v, r=None):
                             if (v.get("facades_" + g) or COMME) not in (COMME, ORIGINE))
     r["sous_plan"] = facade != ORIGINE and v.get("evier_pose") == "sous_plan"
     r["fil"] = v.get("fil_facades") or "vertical"
+    r["plan_bois"] = facade != ORIGINE and couleurs(v)["plan"] in TEXTURES
     r.update({"decoupe": v.get("decoupe") or "portes",
               "hp": max(0.0, f("hauteur_plinthe", 0.1)), "rp": 0.05, "hh": f("hauteur_hauts", 0.7),
               "ph": f("profondeur_hauts", 0.35), "godet": (v.get("teinte_prises") or COMME) != COMME})
@@ -1466,9 +1467,10 @@ def jambage(r, bout, y0, y1):
     return lot
 
 
-def repere_plan(pts):
-    """Repère de l'image du plan de travail : (origine du tracé, direction de son plus long segment)."""
-    a, b = max(zip(pts, pts[1:]), key=lambda q: round(math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), 6))
+def repere_plan(pts, branche=None):
+    """Repère de l'image du plan de travail : (origine du tracé, direction de son plus long segment, ou de la branche
+    donnée)."""
+    a, b = pts[branche:branche + 2] if branche is not None else max(zip(pts, pts[1:]), key=lambda q: round(math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), 6))
     l = math.hypot(b[0] - a[0], b[1] - a[1])
     return (pts[0][0], pts[0][1]), ((b[0] - a[0]) / l, (b[1] - a[1]) / l)
 
@@ -1517,6 +1519,133 @@ def plaquer_plan(S, F, repere, dessus, bois, retombee=None):
     return S2, F2, UV
 
 
+JOINT_MINI = math.radians(5.0)     # sous cet angle, un plan en bois passe d'un mur à l'autre sans joint
+
+
+def _joint(pts, i, haut, rayons):
+    """Coupe d'onglet d'un contour de plan au sommet i du tracé : (rang côté mur, rang côté pièce, point côté pièce,
+    sommet coupé), ou None. Un arrondi ou un pan coupé est partagé en son milieu."""
+    v = pts[i]
+    w = [k for k, p in enumerate(haut) if math.hypot(p[0] - v[0], p[1] - v[1]) < 1e-6]
+    da, db = [((q[0] - p[0]), (q[1] - p[1])) for p, q in ((pts[i - 1], v), (v, pts[i + 1]))]
+    da, db = [(x / math.hypot(x, y), y / math.hypot(x, y)) for x, y in (da, db)]
+    if not w or math.acos(max(-1.0, min(1.0, da[0] * db[0] + da[1] * db[1]))) < JOINT_MINI:
+        return None
+    w = w[0]
+    bx, by = da[1] + db[1], -da[0] - db[0]          # bissectrice, côté pièce
+    l = math.hypot(bx, by)
+    if l < 1e-3:
+        return None
+    bx, by = bx / l, by / l
+    N, best = len(haut), None
+    for k in range(N):
+        a, b = haut[k], haut[(k + 1) % N]
+        if w in (k, (k + 1) % N):
+            continue
+        ea, eb = [(p[0] - v[0]) * by - (p[1] - v[1]) * bx for p in (a, b)]
+        ta, tb = [(p[0] - v[0]) * bx + (p[1] - v[1]) * by for p in (a, b)]
+        if abs(ea) < 1e-6:
+            c = (ta, k, True)
+        elif abs(eb) < 1e-6 or ea * eb > 0:
+            continue
+        else:
+            c = (ta + (tb - ta) * ea / (ea - eb), k, False)
+        if c[0] > 1e-6 and (best is None or c[0] < best[0]):
+            best = c
+    if best is None:
+        return None
+    t, k, sommet = best
+    m = (v[0] + bx * t, v[1] + by * t)
+    if sommet:
+        c = arrondi_au_sommet(haut[k - 1], haut[k], haut[(k + 1) % N], rayons.get(k, 0.0))
+        if c:
+            p, q, o, R = c
+            x, y = (p[0] + q[0]) / 2.0 - o[0], (p[1] + q[1]) / 2.0 - o[1]
+            l = math.hypot(x, y)
+            m = (o[0] + x / l * R, o[1] + y / l * R)
+    return w, k, m, sommet
+
+
+def _demi_arrondi(voisin, sommet, m, arc):
+    """Sommet et rayon qui donnent la moitié d'un arrondi, du côté du voisin."""
+    p, q, o, R = arc
+    e = p if (p[0] - voisin[0]) ** 2 + (p[1] - voisin[1]) ** 2 < (q[0] - voisin[0]) ** 2 + (q[1] - voisin[1]) ** 2 else q
+    a = math.acos(max(-1.0, min(1.0, ((e[0] - o[0]) * (m[0] - o[0]) + (e[1] - o[1]) * (m[1] - o[1])) / R / R)))
+    l = math.hypot(sommet[0] - e[0], sommet[1] - e[1])
+    k = R * math.tan(a / 2.0) / l
+    return (e[0] + (sommet[0] - e[0]) * k, e[1] + (sommet[1] - e[1]) * k), R
+
+
+def _coupe_trou(v, m, trou):
+    """La coupe d'onglet v-m traverse-t-elle ce trou ?"""
+    cote = lambda a, b, p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    return any(cote(v, m, a) * cote(v, m, b) <= 0 and cote(a, b, v) * cote(a, b, m) <= 0 for a, b in zip(trou, trou[1:] + trou[:1]))
+
+
+def dans(p, contour):
+    """Point dans un contour fermé."""
+    ok = False
+    for a, b in zip(contour, contour[1:] + contour[:1]):
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]):
+            ok = not ok
+    return ok
+
+
+def branches_plan(pts, plan, trous=()):
+    """Plan de travail en bois coupé d'onglet à chaque angle du tracé, pour que le fil suive chaque mur. plan : (dessus,
+    dessous, rayons) de plan_de_travail ; trous : contours des découpes. Rend [(dessus, dessous, rayons, rangs des trous,
+    rang du segment suivi)]. Une coupe qui traverserait une découpe n'est pas faite."""
+    morceaux = [plan]
+    for i in range(1, len(pts) - 1):
+        suite = []
+        for haut, bas, rayons in morceaux:
+            j = _joint(pts, i, haut, rayons)
+            if j is None or any(_coupe_trou(pts[i], j[2], list(t)) for t in trous):
+                suite.append((haut, bas, rayons))
+                continue
+            w, k, m, sommet = j
+            N = len(haut)
+            arc = arrondi_au_sommet(haut[k - 1], haut[k], haut[(k + 1) % N], rayons.get(k, 0.0)) if sommet else None
+            for debut, fin, apres in ((w, k, True), (k, w, False)):     # du mur à la pièce, puis de la pièce au mur
+                rangs = [debut]
+                while rangs[-1] != fin:
+                    rangs.append((rangs[-1] + 1) % N)
+                if not apres and not sommet:
+                    rangs = rangs[1:]                       # le milieu d'un pan coupé remplace le sommet d'avant
+                elif sommet:
+                    rangs.remove(k)
+                h, b = [haut[q] for q in rangs], [bas[q] for q in rangs]
+                R = dict((x, rayons[q]) for x, q in enumerate(rangs) if q in rayons)
+                ajout = [(m, 0.0)]
+                if arc:
+                    ajout.append(_demi_arrondi(h[-1] if apres else h[0], haut[k], m, arc))
+                if apres:
+                    ajout.reverse()
+                    R.update((len(h) + x, q[1]) for x, q in enumerate(ajout) if q[1])
+                    h, b = h + [q[0] for q in ajout], b + [q[0] for q in ajout]
+                else:
+                    R = dict((x + len(ajout), q) for x, q in R.items())
+                    R.update((x, q[1]) for x, q in enumerate(ajout) if q[1])
+                    h, b = [q[0] for q in ajout] + h, [q[0] for q in ajout] + b
+                suite.append((h, b, R))
+        morceaux = suite
+    out = []
+    for haut, bas, rayons in morceaux:
+        long = []
+        for s, (a, b) in enumerate(zip(pts, pts[1:])):
+            l = math.hypot(b[0] - a[0], b[1] - a[1])
+            dx, dy = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+            for p, q in zip(haut, haut[1:] + haut[:1]):     # le côté du contour qui longe ce mur
+                u0, u1 = [(x[0] - a[0]) * dx + (x[1] - a[1]) * dy for x in (p, q)]
+                if all(abs((x[0] - a[0]) * dy - (x[1] - a[1]) * dx) < 1e-6 for x in (p, q)) and min(u1, l) - max(u0, 0.0) > 1e-6:
+                    long.append((min(u1, l) - max(u0, 0.0), -s))
+        contour = arrondir(haut, rayons)
+        rangs = [n for n, t in enumerate(trous)
+                 if len(morceaux) == 1 or dans((sum(p[0] for p in t) / len(t), sum(p[1] for p in t) / len(t)), contour)]
+        out.append((haut, bas, rayons, rangs, -max(long)[1] if long else None))
+    return out
+
+
 def _decale(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k)
 
@@ -1554,7 +1683,8 @@ def plan_de_travail(C, pts, disp, r):
             lots.append((teinter(lot, "colonnes") if haute[b] else lot, o, d))
         elif retombe[b]:
             lot = jambage(r, b, -(r["prof"] + r["deb"]), yb)
-            (ox, oy), (dx, dy) = repere_plan(pts)          # l'image du plan, dans le repère de la retombée
+            branche = (0 if b == "debut" else len(pts) - 2) if r["plan_bois"] else None
+            (ox, oy), (dx, dy) = repere_plan(pts, branche)          # l'image du plan, dans le repère de la retombée
             sens = -1.0 if b == "debut" else 1.0
             x, y = ox - pt[0], oy - pt[1]
             o = (x * d[0] + y * d[1], y * d[0] - x * d[1])

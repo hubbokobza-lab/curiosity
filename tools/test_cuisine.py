@@ -187,7 +187,18 @@ R.reference = lambda defn, xf, k: (defn, xf, "bloc")
 rg.Transform.Multiply = staticmethod(lambda a, b: a if isinstance(a, tuple) and a[0] == "repere" and b[0] == "translation" and False else (a, b))
 rg.Transform.Translation = staticmethod(lambda x, y, z: ("translation", (x, y, z)))
 K._dalle = lambda contour, trous, z0, h: [("dalle", len(contour), len(list(trous)), round(z0, 3), round(h, 3))]
-K._rect = lambda c, d, n, w, p: ("trou", c, w, p)
+
+
+class _Trou(object):
+    def __init__(self, c, d, n, w, p):
+        self.pts = [V(c[0] + d[0] * x * w / 2.0 + n[0] * y * p / 2.0, c[1] + d[1] * x * w / 2.0 + n[1] * y * p / 2.0, 0.0)
+                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+
+    def TryGetPolyline(self):
+        return True, self.pts
+
+
+K._rect = _Trou
 
 sp = K.spec()
 v = {}
@@ -381,6 +392,19 @@ verifie([g for g in geo10 if g[2] == "credence" and isinstance(g[0], _M)] and [g
 v12 = K.constrain(dict(v_code, evier_pose="sous_plan"))
 verifie([g for g in K.build(v12) if g[2] == "evier" and isinstance(g[0], _M)] and not [g for g in K.build(K.constrain(dict(v_code))) if g[2] == "evier" and isinstance(g[0], _M)],
         "évier sous plan dessiné en code, seulement quand on le demande")
+class _Dalle(tuple):
+    def SetUserString(self, cle, valeur):
+        self.branche = valeur
+
+
+simples, biaises = K._dalle, K._dalle_biaise
+K._dalle = lambda *a: [_Dalle(q) for q in simples(*a)]
+K._dalle_biaise = lambda *a: [_Dalle(q) for q in biaises(*a)]
+v13 = K.constrain(dict(v_code, teinte_plan="noyer"))
+plans13 = [g[0] for g in K.build(v13) if g[2] == "plan"]
+verifie(sorted(getattr(g, "branche", None) for g in plans13) == ["0", "1"] and sorted(g[2] for g in plans13) == [1, 1] and len(K._image_du_plan(v13)[0]) == 3,
+        "plan en noyer, tracé en L : deux pièces en onglet, l'évier dans l'une, les plaques dans l'autre")
+K._dalle, K._dalle_biaise = simples, biaises
 v11 = K.constrain(dict(v_code, teinte_facades="noyer", teinte_hauts="blanc", teinte_colonnes="sauge"))
 t11 = set(g[1] for g in K.build(v11) if g[2] == "facade")
 verifie(set(CF.couleur(CF.TEINTES, t) for t in ("noyer", "blanc")) <= t11, "meubles bas et hauts chacun dans sa teinte (%d teintes)" % len(t11))

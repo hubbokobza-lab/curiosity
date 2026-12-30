@@ -65,7 +65,8 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 
 - `cuisine_facades.table_cuisson` : verre de 4 mm posé sur le plan, corps dans la découpe (`decoupe_plaque`), rien dessous. Elle remplace le premier composant du rôle `plaques` ; un bloc du dessin ou l'autre modèle de la bibliothèque est posé tel quel, avec une découpe.
 - `joues` vaut `deux` dans une cuisine nouvelle. L'outil ne sait pas si un bout touche un mur : `aucune` est là pour cela. Pas de joue à un bout arrondi ou à une retombée.
-- `cuisine_facades.fil_du_plan` donne la place d'un point du plan sur son image : le fil suit le plus long mur, se plie sur les chants et descend dans la retombée. Posé sur les solides par `gdl_matieres.coordonner_plan`, sur la retombée par `plaquer_plan`. Sur un plan en L, l'image garde un seul sens : en bois, le petit côté du L a le fil en travers.
+- `cuisine_facades.fil_du_plan` donne la place d'un point du plan sur son image : le fil suit le plus long mur, se plie sur les chants et descend dans la retombée. Posé sur les solides par `gdl_matieres.coordonner_plan`, sur la retombée par `plaquer_plan`. 
+- `cuisine_facades.branches_plan` coupe un plan en bois d'onglet à chaque angle de plus de 5°, sur la bissectrice, pan coupé et arrondi partagés en leur milieu ; chaque morceau suit le fil de son mur. Une coupe qui traverserait une découpe n'est pas faite. Un plan de pierre reste d'un seul morceau.
 
 Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_plan`, qui demande le maillage de Rhino, n'a pas encore tourné.
 

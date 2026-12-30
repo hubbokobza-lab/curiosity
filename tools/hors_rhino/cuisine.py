@@ -81,6 +81,15 @@ for ilot, arrondis in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)):
         out["fautes"].append("plan à retombées (îlot %d) : %d solide(s) %s" % (ilot, len(breps), [(b.Faces.Count, b.IsValid, b.IsSolid, sum(1 for e in b.Edges if str(e.Valence) == "Naked")) for b in breps]))
     else:
         out["faces"] += breps[0].Faces.Count
+for sortant in ("vif", "pan", "arrondi"):           # plan en bois coupé d'onglet : chaque morceau est un solide fermé
+    for y in (-2.6, 2.6):
+        pts = [(0.0, 0.0), (3.0, 0.0), (3.0, y)]
+        r = CF.reglages({"facades": "lisse", "angles": "transition", "angle_sortant": sortant, "teinte_plan": "noyer", "jambage": "fin"})
+        for p in CF.plan_de_travail(C, pts, C.accorder(None, pts, 0.6, r["angle"]), r)[0]:
+            for haut, bas, rayons, _t, _b in CF.branches_plan(pts, p):
+                breps = dalle_biaise(haut, bas, [], 0.9, 0.04, rayons)
+                if len(breps) != 1 or not breps[0].IsValid or not breps[0].IsSolid:
+                    out["fautes"].append("plan en bois, angle %s (%g) : %d solide(s)" % (sortant, y, len(breps)))
 with io.open(SORTIE, "w", encoding="utf-8") as f:
     f.write(json.dumps(out, ensure_ascii=False))
 print("cuisine : %d morceaux, %d faces, %d faute(s)" % (out["morceaux"], out["faces"], len(out["fautes"])))
