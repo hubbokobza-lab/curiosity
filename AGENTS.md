@@ -188,6 +188,7 @@ python3 -B tools/test_escalier_regles.py         # un usage choisi donne un esca
 python3 -B tools/test_escalier_courts.py         # escaliers de 1 à 6 hauteurs : rien ne plante, la forme impossible est remplacée et dite (1 min)
 python3 -B tools/test_escalier_schema.py         # schéma de l'onglet « Marches » : contour de l'élévation fermé, sans croisement, sur les nez du moteur (10 s)
 python3 -B tools/test_escalier_mains.py          # mains courantes et garde-corps remesurés par usage : hauteur, prolongements, vides, passage (15 s)
+python3 -B tools/test_escalier_palier.py         # paliers : largeur et profondeur égales à celle de l'escalier, bords alignés, sur toutes les formes et en trémie (30 s)
 python3 -B tools/test_escalier_rampe.py          # le bas des rampes maçonnées et des limons prolonge la sous-face, ou descend plus bas du débord demandé (5 min, six calculs à la fois ; accepte un nom de construction)
 python3 -B tools/test_escalier_construction.py   # volumes fermés de chaque construction et de chaque forme (13 min, en arrière-plan)
 python3 -B tools/test_banquette.py               # chaque pièce balayée est un volume fermé (3 min)

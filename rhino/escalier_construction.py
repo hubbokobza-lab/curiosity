@@ -47,6 +47,7 @@ SUIVI, TENDU = "suivi", "droit"      # bas d'une rampe : parallèle à la sous-f
 LISSAGE = 0.25          # demi-longueur sur laquelle les cassures des courbes développées sont adoucies
 PENTE_MAXI = 1.2        # au collet très étroit, l'épaisseur verticale ne suit plus la pente : le livre corrige en la faisant varier (p. 263)
 COLLET_VOUTE, COLLET_PLEIN = 0.10, 0.04      # arrondi quand plusieurs marches partent du même angle
+COLLET_PALIER = 0.005     # au pivot d'un palier de quart tournant : juste assez pour une face, les rampes restent dans l'alignement des volées
 PRISE_LIMON = 0.04      # les marches entrent de 3 à 5 cm dans le limon (p. 352)
 CONTACT = 0.005         # ce qui porte les marches n'entre que de 5 mm dans la rampe ou le limon ; leurs dessous sont la même surface
 PAS, PAS_FIN = 0.15, 0.03      # points de contrôle le long d'un tronçon ; serrés dès qu'une rampe doit suivre la même sous-face
@@ -182,7 +183,8 @@ class Bande(object):
         for c in ("gauche", "droite"):
             b = re.get(c, 0.0)
             piv = [pivot and self.cotes[c][k][1][-1] < 0.02 and (paliers or self.m[k]["type"] == "balancee") for k in range(self.N)]
-            au = [max(b, pivot) if (k < self.N and piv[k]) or (k > 0 and piv[k - 1]) else b for k in range(self.N + 1)]
+            piv = [(COLLET_PALIER if self.m[k]["type"] == "palier" else pivot) if piv[k] else 0.0 for k in range(self.N)]
+            au = [max(b, piv[k] if k < self.N else 0.0, piv[k - 1] if k else 0.0) if any(piv[max(0, k - 1):k + 1]) else b for k in range(self.N + 1)]
             self.ret[c] = au                          # retrait à chaque nez ; il varie en ligne droite dans une marche
         self._angles, self.obliques = {}, {}
         self._rangs = {}                              # les volumes voisins redemandent les mêmes rangs
@@ -1385,7 +1387,7 @@ def _polygone(L):
 
 def _plans_perron(v, n, d):
     """(demi-plans du contour du perron à la distance d du palier, rangs des côtés où l'on monte)."""
-    W, P, g = v["largeur"], v["long_palier"], v["giron"]
+    W, P, g = v["largeur"], ep.long_palier(v), v["giron"]
     x0 = (n - 1) * g
     t = v.get("montees", UNE)
     if t == PANS:

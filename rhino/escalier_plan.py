@@ -79,6 +79,13 @@ def balancees(pivot, larg, nb, niveau0):
     return out
 
 
+def long_palier(v):
+    """Profondeur d'un palier droit, d'un demi-tour ou d'un perron : la largeur de l'escalier, rampes et limons compris des deux
+    côtés, sauf si une autre est demandée. Le palier d'un quart tournant est toujours carré."""
+    W = float(v["largeur"])
+    return W if v.get("palier_auto") else max(float(v.get("long_palier") or W), 0.1)
+
+
 def nombre_hauteurs(H, h_cible):
     return max(2, int(round(H / max(h_cible, 0.05))))
 
@@ -91,7 +98,7 @@ def calcul(v):
     forme = v.get("forme", DROIT)
     if forme == PERRON:                 # la volée de face, puis le palier, qui est la dernière hauteur
         m = volee((0.0, 0.0), (1.0, 0.0), n - 1, 1, W, g)
-        x, P = (n - 1) * g, max(v.get("long_palier", W), 0.1)
+        x, P = (n - 1) * g, long_palier(v)
         m.append(_marche(n, "palier", (x, 0.0), (x, -W), (x + P, 0.0), (x + P, -W)))
         arrivee = ((x + P, 0.0), (x + P, -W))
         return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m, "perron": True,
@@ -123,7 +130,7 @@ def calcul(v):
     x1 = avant * g
     i = avant + 1   # niveau du palier ou de la première balancée
     if forme == PALIER:
-        P = max(v.get("long_palier", W), 0.1)
+        P = long_palier(v)
         m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1 + P, 0.0), (x1 + P, -W)))
         m += volee((x1 + P, 0.0), (1.0, 0.0), apres, i + 1, W, g)
     elif forme == QUART:
@@ -134,7 +141,7 @@ def calcul(v):
         m = (_quart_balance(avant, n - 1, W, g, limite_au_mur(v, W)) if v.get("trace_quart") == BALANCE else None) or \
             m + balancees((x1, 0.0), W, nb_bal, i) + volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
     elif forme == DEMI:
-        P = max(v.get("long_palier", W), 0.1)
+        P = long_palier(v)
         j = max(v.get("jour", 0.1), 0.0)
         m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, j), (x1, j + W),
                          [(x1, 0.0), (x1, j)],
@@ -477,7 +484,7 @@ def adapter(v, courbe=False):
     import escalier_mains as em
     em.proposer(v)
     v["largeur"] = max(float(v["largeur"]), round(em.largeur_proposee(v) + 4e-5, 4))
-    if v.get("forme") in (PALIER, DEMI) and v.get("long_palier", v["largeur"]) < v["largeur"]:
+    if v.get("forme") in (PALIER, DEMI) and long_palier(v) < v["largeur"]:
         v["long_palier"] = v["largeur"]
     if r["nez"] is not None and "nez" in v:
         v["nez"] = min(v["nez"], r["nez"])
@@ -512,9 +519,7 @@ def palier_propose(v, n):
     if v["forme"] == DROIT:
         if n - 1 <= vmax:
             return None
-        W = float(v["largeur"])
-        v["forme"], v["nb_avant"] = PALIER, 0
-        v["long_palier"] = max(float(v.get("long_palier") or W), W, PALIER_MEME_SENS + 0.05)     # plus de 1 m entre volées de même sens
+        v["forme"], v["nb_avant"] = PALIER, 0              # aussi long que l'escalier est large ; 1 m ou moins est signalé, pas agrandi
         return "Palier intermédiaire ajouté : %d marches de suite, %d au plus par volée (%s)." % (n - 1, vmax, src)
     reste, k = n - 2, int(v.get("nb_avant") or 0)          # marches hors palier ; 0 : par moitié
     avant = max(0, min(k, reste)) if k > 0 else (reste + 1) // 2
@@ -661,7 +666,8 @@ def alertes(v, res=None):
         L, droit = mesure_palier(mc)
         if droit and L <= PALIER_MEME_SENS + 1e-9:
             dire("palier", r["palier"], src["palier"], L, PALIER_MEME_SENS,
-                 "palier trop court entre deux volées de même sens : %s, plus de 1 m" % _cm(L))
+                 "palier trop court entre deux volées de même sens : %s, plus de 1 m%s"
+                 % (_cm(L), " ; élargir l'escalier ou fixer la longueur du palier" if v.get("palier_auto") else ""))
         elif not droit and L < W - TOL:
             dire("palier", r["palier"], src["palier"], L, W,
                  "palier moins large que l'escalier : %s pour %s" % (_cm(L), _cm(W)))

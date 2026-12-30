@@ -116,11 +116,11 @@ def sans_effet(v):
     if not perron:
         sans.append("montees")
     else:
-        sans += ["structure", "nb_avant", "jour", "cote_jour"] + (["long_palier"] if v.get("montees") in (ec.PANS, ec.COURBE) else [])
+        sans += ["structure", "nb_avant", "jour", "cote_jour"] + (["long_palier", "palier_auto"] if v.get("montees") in (ec.PANS, ec.COURBE) else [])
     if v.get("forme") in (ep.DROIT, ep.PERRON):
         sans += ["nb_avant", "sens"]
     if v.get("forme") not in (ep.PALIER, ep.DEMI, ep.PERRON):
-        sans.append("long_palier")
+        sans += ["long_palier", "palier_auto"]
     if v.get("forme") != ep.DEMI:
         sans.append("jour")
     if v.get("forme") != ep.QUART_BALANCE:
@@ -188,6 +188,7 @@ TABS = [
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
         P("trace_quart", "Quart tournant", "choice", ep.BALANCE, options=ep.TRACES),
+        P("palier_auto", "Palier : comme la largeur de l'escalier", "bool", 1),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
         P("jour", "Jour (demi-tournant)", "length", 0.10, 0.0, 2.0),
         P("nb_balancees", "Marches rayonnantes (quart tournant)", "int", 3, 2, 8),
@@ -279,8 +280,10 @@ def constrain(v, changed=""):
     if courbe:
         L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
         v["longueur_foulee"] = round(L, 4)
+    _suivre_palier(v, changed)
     if changed == "reglement":
         ep.adapter(v, courbe)
+        _suivre_palier(v, "")
     if changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
@@ -337,6 +340,17 @@ def constrain(v, changed=""):
     v["verif"] = _resultat(v, res, ecarts, plus)
     v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
+
+
+def _suivre_palier(v, changed):
+    """Le palier a la largeur de l'escalier et la suit, sauf si l'utilisateur a fixé sa longueur."""
+    propose = v.get("_propose_long_palier")               # posée au dernier calcul : autre chose vient de l'utilisateur
+    if changed == "long_palier" or (changed not in ("palier_auto", "forme") and v.get("palier_auto") and propose is not None
+                                    and abs(v["long_palier"] - propose) > 6e-4):
+        v["palier_auto"] = 0
+    if v.get("palier_auto"):
+        v["long_palier"] = round(ep.long_palier(v), 4)
+    v["_propose_long_palier"] = v["long_palier"] if v.get("palier_auto") else None
 
 
 def _resultat(v, res, ecarts, plus=()):
@@ -768,7 +782,10 @@ META = {
 
 def reprise(v):
     """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante."""
-    return dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE), **v)
+    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE), **v)
+    if "palier_auto" not in v:           # avant la 0.5.3 : 1,20 m tant qu'on n'y touchait pas ; une autre longueur a été voulue
+        v["palier_auto"] = int(min(abs(v.get("long_palier", 1.20) - x) for x in (1.20, v.get("largeur", 1.20))) < 6e-4)
+    return v
 
 
 def changer_type(avant, apres):

@@ -19,7 +19,7 @@ ONGLETS = [
         ("", ["bilan"])]),
     (TOURNANT, "tournant", [
         ("Tournant et palier", ["sens", "trace_quart", "balancement", "nb_avant", "nb_balancees", "giron_min", "nb_balancement",
-                                "long_palier", "jour", "montees"]),
+                                "palier_auto", "long_palier", "jour", "montees"]),
         ("Mur d'échiffre", ["mur_jour", "ep_mur_jour"]),
         ("Contrôle", ["mesure_giron", "t_limites"])]),
     (CONSTRUCTION, "construction", [
@@ -42,7 +42,7 @@ ONGLETS = [
 COURTS = {
     "hauteur": "Hauteur à franchir", "largeur": "Largeur entre murs", "nb_hauteurs": "Nombre de hauteurs", "h_marche": "Hauteur de marche",
     "blondel": "Giron selon Blondel (63 cm)", "sens": "Sens, en montant", "trace_quart": "Marches du tournant",
-    "nb_avant": "Marches avant (0 = moitié)", "nb_balancees": "Marches rayonnantes", "jour": "Jour", "montees": "Montées",
+    "nb_avant": "Marches avant (0 = moitié)", "nb_balancees": "Marches rayonnantes", "jour": "Jour", "montees": "Montées", "palier_auto": "Palier : comme la largeur de l'escalier",
     "mesure_giron": "Giron mesuré", "structure": "Construction", "note_construction": "La construction choisie",
     "enduit": "Sous-face de la voûte", "dalle": "Plancher d'arrivée : épaisseur", "ep_paillasse": "Épaisseur de la paillasse",
     "ep_voute": "Épaisseur de la voûte", "ep_enduit": "Épaisseur de l'enduit", "nez": "Débord du nez",
@@ -62,7 +62,7 @@ COURT_CONSTRUCTION = {ec.BETON: "Paillasse", ec.CREMAILLERE: "Crémaillère", ec
                       ec.SARRASINE: "Sarrasine", ec.ALGERIENNE: "Algérienne", ec.CATALANE: "Catalane", ec.BERCEAU: "Berceau"}
 LETTRES = {"hauteur": "A", "largeur": "B", "h_marche": "C", "giron": "D", "long_palier": "E", "jour": "F", "ep_paillasse": "G", "dalle": "H",
            "h_rampe": "I", "debord": "J", "retombee": "K"}
-PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "nb_balancees": "balancee",
+PARTIES = {"h_marche": "marche", "giron": "marche", "nb_hauteurs": "marche", "long_palier": "palier", "palier_auto": "palier", "nb_balancees": "balancee",
            "trace_quart": "balancee", "balancement": "balancee", "nb_avant": "marche", "ep_paillasse": "paillasse", "dalle": "dalle",
            "h_rampe": "rampe", "debord": "rampe", "forme_debord": "rampe", "rampe": "rampe", "echiffre": "rampe", "chaperon": "chaperon",
            "limon": "rampe", "retombee": "rampe", "d_limon": "rampe"}
@@ -231,7 +231,7 @@ def schema_tournant(v, W, Ht, sans):
     if v.get("forme") == ep.DROIT:
         return []
     coter = [n for n in ("long_palier", "jour") if n not in sans(v)]
-    return _plan(v, W * 0.24, 12.0, W * 0.5, Ht - 24.0, coter)
+    return _plan(v, W * 0.24, 12.0, W * 0.5, Ht - 24.0, ["largeur"] + coter)
 
 
 COUPE = (66.0, 48.0)
