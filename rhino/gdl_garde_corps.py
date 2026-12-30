@@ -50,7 +50,8 @@ CATEGORIE = "Garde-corps"
 # 6 : ronds en vrais cylindres et sphères, petits ornements simplifiés (garde_corps_pieces), maillage de rendu
 #     propre aux pièces (maillage_leger).
 # 7 : main courante et lisses rondes sur une ligne brisée : un cylindre par tronçon, coupé d'onglet.
-VERSION = "7"
+# 8 : dernier poteau toujours au bout du tracé (gdl_repartition.le_long) ; un objet refermé est refait quand on le valide.
+VERSION = "8"
 
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.

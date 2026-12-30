@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+- Corrigé — **garde-corps en facettes droites qui se refermait sur une courbe ouverte.** Pour certaines longueurs de tracé, le dernier poteau se posait au départ au lieu de l'arrivée, et un panneau (ou une file de barreaux) traversait d'un bout à l'autre ; le type Lisses y perdait seulement son poteau d'arrivée. Cela touchait environ un tracé sur vingt, des quatre types. Un garde-corps qui suit une vraie courbe n'était pas concerné. Pour réparer un garde-corps déjà posé, rouvrir ses options et valider. Vérifié par script hors de Rhino, pas encore vu dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.

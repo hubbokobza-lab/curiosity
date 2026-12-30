@@ -139,6 +139,7 @@ def main():
             subprocess.check_call(["cp", "-cR", source, donnees])
         else:
             os.makedirs(donnees)
+        hors_rhino.indexer(donnees)
         apres, avant = passer(RACINE, liste, donnees), {}
         if "--avant" in arg:
             vieux = os.path.join(tmp, "avant")

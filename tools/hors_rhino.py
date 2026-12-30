@@ -39,7 +39,8 @@ def construire():
     """Compile le lanceur s'il n'est pas à jour."""
     source = os.path.join(ICI, "hors_rhino")
     dll = os.path.join(SORTIE, "bin", "hors_rhino.dll")
-    fichiers = [os.path.join(source, f) for f in os.listdir(source)]
+    # les bancs (.py) sont lus à l'exécution : les modifier ne périme pas le lanceur
+    fichiers = [os.path.join(source, f) for f in os.listdir(source) if f.endswith((".cs", ".csproj"))]
     if os.path.exists(dll) and os.path.getmtime(dll) > max(os.path.getmtime(f) for f in fichiers):
         return dll
     r = subprocess.run([DOTNET, "build", source, "-c", "Release", "-v", "q", "-o", os.path.join(SORTIE, "bin"), "-p:RhinoApp=" + DLL,
@@ -48,6 +49,23 @@ def construire():
     if r.returncode:
         raise RuntimeError(r.stdout.decode("utf-8", "replace"))
     return dll
+
+
+def indexer(donnees, code=RACINE):
+    """Index des pièces d'Archicad refait dans une copie des données : il note des chemins absolus. Sans cela, chaque banc
+    reparcourt 4000 dossiers. Dans un autre Python : le code testé ne se mélange pas à celui de l'appelant."""
+    subprocess.check_call([sys.executable, "-B", "-c", """
+import os, sys
+sys.path[:0] = [sys.argv[1], os.path.join(sys.argv[1], "rhino")]      # la racine d'abord : rhino/gdl.py masquerait le paquet gdl
+import gdl_sync
+from gdl.library import Library
+v = gdl_sync.installe()
+if v:
+    f = os.path.join(v, "index.json")
+    if os.path.exists(f):
+        os.remove(f)
+    Library(gdl_sync.racines(v), cache_file=f)
+""", code], env=dict(os.environ, CURIOSITY_DATA=donnees))
 
 
 def lancer(script, *arguments, **options):

@@ -179,6 +179,7 @@ python3 -B tools/test_quads.py                   # part de triangles des entrée
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 -B tools/test_emprise.py                 # disposition dans une emprise : ni chevauchement ni débord, refus expliqués (30 s)
 python3 -B tools/test_garde_corps.py             # répartition le long d'une courbe, pièces allégées (vrais composants si la bibliothèque est là)
+python3 -B tools/test_courbes_ouvertes.py        # aucune pièce ne relie les deux bouts d'une courbe ouverte, une courbe fermée fait le tour (4 min, Mac avec Rhino 9)
 python3 -B tools/test_garde_corps_hauteur.py     # ce qui est refait quand la hauteur change
 python3 -B tools/test_garde_corps_normes.py      # chaque type par défaut conforme, cas hors norme signalés avec leur raison
 python3 -B tools/test_mur_rideau_surface.py      # cadres balayés et panneaux sur des surfaces d'équation connue
