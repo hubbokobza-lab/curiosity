@@ -27,6 +27,7 @@ import gdl_core as core
 import gdl_garde
 from gdl_core import P
 import gdl_lib
+import gdl_maillage_leger
 import gdl_scene
 import gdl_repartition as R
 import gdl_cuisine_plan as C
@@ -1071,6 +1072,7 @@ def _definition_piece(doc, nom, cadre, items, k):
         attrs.append(a)
     if not geoms:
         return -1
+    gdl_maillage_leger.finir(doc, geoms, attrs)
     while doc.InstanceDefinitions.Find(nom) is not None:
         nom += "+"
     return doc.InstanceDefinitions.Add(nom, u"Cuisine Curiosity", rg.Point3d.Origin, geoms, attrs)

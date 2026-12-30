@@ -30,6 +30,7 @@ from System.Drawing import Color
 import gdl_core as core
 import gdl_cadre_images as IMG
 import outils_habillage
+import gdl_maillage_leger
 import gdl_quads
 
 ID = "CADRE"
@@ -834,6 +835,7 @@ def definition(doc, values, journal=None):
         a.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
         geoms.append(geo)
         attrs.append(a)
+    gdl_maillage_leger.finir(doc, geoms, attrs)
     return doc.InstanceDefinitions.Add(nom, "Cadre", rg.Point3d.Origin, geoms, attrs), nom
 
 
