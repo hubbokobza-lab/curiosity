@@ -185,7 +185,25 @@ def toutes():
                 if s not in (ec.BETON, ec.LIMONS):
                     dire(L, qui + " : rien")
                 vol[qui] = sum(controle(x, qui) for x in L)
+                for x in L:
+                    if "faces" in x:
+                        facettes(x, qui)
     return vol
+
+
+def facettes(V, qui):
+    """Le maillage de l'aperçu est fermé, à l'endroit, et suit le volume."""
+    pts, Q = ec.maillage(V["faces"])
+    A, vol = {}, 0.0
+    for q in Q:
+        q = [x for i, x in enumerate(q) if x != q[i - 1]]
+        for x, y in zip(q, q[1:] + q[:1]):
+            A[(x, y)] = A.get((x, y), 0) + 1
+        for i in range(1, len(q) - 1):
+            a, b, c = pts[q[0]], pts[q[i]], pts[q[i + 1]]
+            vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+    dire(not [e for e, n in A.items() if A.get((e[1], e[0]), 0) != n], "%s : %s, aperçu ouvert" % (qui, V["role"]))
+    dire(vol > 1e-7, "%s : %s, aperçu à l'envers (%.6f)" % (qui, V["role"], vol))
 
 
 def perrons():
@@ -281,7 +299,7 @@ def enduits():
             qui = "%s, %s" % (nom, s)
             L = ec.volumes(r, v)
             E = [x for x in L if x["role"] == "enduit"]
-            dire(len(E) == 2, "%s : %d pièces d'enduit au lieu de la sous-face et de la rive" % (qui, len(E)))
+            dire(len(E) == 3, "%s : %d pièces d'enduit au lieu de la sous-face et des deux rives" % (qui, len(E)))
             T = dict((role, cases([t for x in L if x["role"] == role for t in maille(x, True)])) for role in ("enduit", "structure", "remplissage", "marches"))
             jour, mini, maxi, nu, total = ec.cote_jour(r, v), 9.0, 0.0, 0, 0
             for m in r["marches"]:
@@ -325,6 +343,121 @@ def enduits():
             dire(not [x for x in ec.volumes(r, v) if x["role"] == "enduit"] and not ec.ep_enduit(v), s + " : enduit sans brique")
 
 
+DIRECTIONS = [(x, y, z) for x in (-1, 0.13, 1) for y in (-1, 0.17, 1) for z in (-1, 0.11, 1)]
+
+
+def brique_nue(L):
+    """Brique visible, d'où qu'on regarde : pour chaque morceau de face d'un volume en brique, le point situé 0,3 mm devant doit être dans
+    un autre volume (enduit, marche, rampe, brique voisine), ou dans un vide fermé (1 à 2 cm entre la voûte et son remplissage) d'où
+    aucun rayon ne sort. Rend (aire nue en m2, un point nu)."""
+    M, P, tout = [maille(x, True) for x in L], {}, {}
+    for j, m in enumerate(M):
+        for k, T in cases(m).items():
+            P.setdefault(k, []).append((j, T))
+            for t in T:                                   # rangés aussi en hauteur, pour les rayons
+                z = [p[2] for p in t]
+                for q in range(int(math.floor(min(z) / PAS - 1e-6)), int(math.floor(max(z) / PAS + 1e-6)) + 1):
+                    tout.setdefault(k + (q,), []).append(t)
+    nu, ou, vus = 0.0, None, {}
+    for i, x in enumerate(L):
+        if x["role"] not in ("structure", "remplissage"):
+            continue
+        for a, b, c in M[i]:
+            u, w = [b[q] - a[q] for q in range(3)], [c[q] - a[q] for q in range(3)]
+            n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+            l = math.sqrt(sum(q * q for q in n))
+            if l < 2e-5:                                  # moins de 10 mm2
+                continue
+            # un point quelconque du triangle, hors des lignes du maillage
+            o = [0.413 * a[q] + 0.291 * b[q] + 0.296 * c[q] + 0.0003 * n[q] / l for q in range(3)]
+            if o[2] < 0.004:                              # posé au sol
+                continue
+            case = (int(math.floor(o[0] / PAS)), int(math.floor(o[1] / PAS)))
+            if any(j != i and traversees(T, o) % 2 for j, T in P.get(case, ())):
+                continue
+            cle = tuple(int(q / 0.03) for q in o) + tuple(int(round(q / l)) for q in n)         # un point tous les 3 cm
+            if cle not in vus:
+                vus[cle] = any(d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > 0 and sort(tout, o, d)
+                               and not any(touche(m, o, d) for m in M) for d in DIRECTIONS)    # une case a pu être sautée dans un coin
+            if vus[cle]:
+                nu += l / 2.0
+                ou = ou or tuple(round(q, 3) for q in o)
+    return nu, ou
+
+
+def sort(C, o, d):
+    """Vrai si le rayon parti de o ne rencontre rien sur 2 m, ou touche d'abord le sol."""
+    l, fait = math.sqrt(sum(q * q for q in d)), set()
+    sol = -o[2] / d[2] if d[2] < 0 else 9e9
+    for i in range(int(2.0 / PAS * 8)):
+        t = i * PAS / 8.0 / l
+        k = tuple(int(math.floor((o[q] + d[q] * t) / PAS)) for q in range(3))
+        if t > sol:
+            return True
+        if k not in fait:
+            fait.add(k)
+            if touche(C.get(k, ()), o, d):
+                return False
+    return True
+
+
+def touche(T, o, d):
+    """Vrai si le rayon parti de o rencontre un triangle de T : perce(), sans la distance, écrit pour aller vite."""
+    (ox, oy, oz), (dx, dy, dz) = o, d
+    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in T:
+        wx, wy, wz = cx - ax, cy - ay, cz - az
+        px, py, pz = dy * wz - dz * wy, dz * wx - dx * wz, dx * wy - dy * wx
+        ux, uy, uz = bx - ax, by - ay, bz - az
+        det = ux * px + uy * py + uz * pz
+        if -1e-14 < det < 1e-14:
+            continue
+        sx, sy, sz = ox - ax, oy - ay, oz - az
+        x = (sx * px + sy * py + sz * pz) / det
+        if x < -1e-9 or x > 1 + 1e-9:
+            continue
+        qx, qy, qz = sy * uz - sz * uy, sz * ux - sx * uz, sx * uy - sy * ux
+        y = (dx * qx + dy * qy + dz * qz) / det
+        if y >= -1e-9 and x + y <= 1 + 1e-9 and (wx * qx + wy * qy + wz * qz) / det > 1e-6:
+            return True
+    return False
+
+
+def traversees(T, o):
+    """Nombre de triangles de T au-dessus du point o."""
+    n = 0
+    for a, b, c in T:
+        d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if abs(d) < 1e-14:
+            continue
+        x = ((o[0] - a[0]) * (c[1] - a[1]) - (o[1] - a[1]) * (c[0] - a[0])) / d
+        y = ((b[0] - a[0]) * (o[1] - a[1]) - (b[1] - a[1]) * (o[0] - a[0])) / d
+        n += x >= 0 and y >= 0 and x + y < 1 and a[2] + x * (b[2] - a[2]) + y * (c[2] - a[2]) > o[2]
+    return n
+
+
+ARC = [(2.5 - 2.502 * math.cos(math.radians(a)), 2.502 * math.sin(math.radians(a))) for a in range(0, 181, 3)]
+
+
+def couvertes(formes=None):
+    """Enduites, les voûtes ne montrent leur brique de nulle part : dessous, deux côtés, bout de l'arrivée, face des marches."""
+    F = FORMES + [("arc, 22 hauteurs", dict(forme=ep.COURBE, _foulee=ARC, foulee_g=0.0, balancement=ep.CONTINU, largeur=1.20, nb_hauteurs=22, giron=0.365)),
+                  ("droit, 3 hauteurs", dict(forme=ep.DROIT, nb_hauteurs=3, hauteur=0.5))]
+    for nom, k in F:
+        if formes and nom not in formes:
+            continue
+        for s in ec.VOUTES:
+            for plus in ({}, dict(contremarches=0), dict(rampe=ec.JOUR), dict(limon=ec.DEUX)) if nom in ("palier", "quart balancé") else ({},):
+                v, r = cas(nom, k, structure=s, **plus)
+                if ec.retenue(v, r) != s:
+                    continue
+                L = ec.volumes(r, v)
+                aire, ou = brique_nue(L)
+                dire(aire < 1e-3, "%s, %s %s : %.4f m2 de brique visible, ex. %s" % (nom, s, plus, aire, ou))
+                vu, cache = ec.volumes(r, v, ec.VU), ec.volumes(r, v, ec.CACHE)
+                dire(len(vu) + len(cache) == len(L) and all(x in L for x in vu + cache), "%s, %s : l'aperçu et le reste ne font pas l'escalier" % (nom, s))
+                dire(not [x for x in vu if x["role"] in ("structure", "remplissage")] and cache, "%s, %s : brique calculée pour l'aperçu" % (nom, s))
+
+
 def replis():
     v, r = cas("quart balancé", dict(FORMES)["quart balancé"], structure=ec.CATALANE)
     dire(ec.retenue(v, r) == ec.SARRASINE and "271" in ec.raison(ec.CATALANE, r), "catalane sur marches tournantes : pas refusée")
@@ -345,6 +478,7 @@ if __name__ == "__main__":
     perrons()
     profondeurs()
     enduits()
+    couvertes()
     replis()
     print("%s en %.0f s" % ("%d ÉCHEC(S)" % len(fautes) if fautes else "TOUT EST BON", time.time() - t))
     sys.exit(1 if fautes else 0)
