@@ -17,7 +17,7 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 
 Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; **pas encore vu dans Rhino**.
 
-**Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier, plaques, hotte, réfrigérateur posé.
+**Pourquoi les caissons aussi.** Les meubles de la bibliothèque portent leur façade : on ne la retire pas sans leur script de paramètres, leur hauteur reste à 90 cm et leur plinthe est la leur. Un caisson fermé est une boîte : le redessiner coûte moins que de masquer la façade d'origine, rend la hauteur et la plinthe réglables, supprime les 14 s de lecture à la première cuisine et donne des quadrilatères dès le départ. Restent tirés de la bibliothèque : évier posé, hotte, réfrigérateur posé.
 
 - **Calcul** : `rhino/cuisine_facades.py`, sans Rhino. Un meuble est un `Lot` de morceaux fermés en quadrilatères `(sommets, faces, matière, pièce)`, dans le repère des meubles de la bibliothèque (origine au pied du mur à gauche, X le long du mur, la pièce vers -Y). `module_bas`, `module_haut`, `module_colonne`, `fileuse`, `coin_bas`, `coin_haut`, `etagere`, `joue`.
 - **Pose** : `gdl_cuisine._Pose.lot` en fait des maillages (`_maillage`, arêtes vives), `_definition_piece` leur donne le matériau de rendu et l'image du bois (`gdl_matieres`). Un élément est dessiné en code quand la cuisine a un modèle de façade et que sa source est un meuble de la bibliothèque ; un bloc du dessin ou un appareil choisi est posé comme avant.
@@ -42,7 +42,7 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py
 
 Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 3 mm, gorge de 30 mm, jour de 20 mm au-dessus d'un chant profilé, poignée incrustée ronde de 48 mm ou oblongue de 102 × 30 mm, creuse de 12 mm, montant de 25 mm, lèvre de 24 mm.
 
-**Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier, les plaques et la hotte y sont des volumes simples.
+**Rendus de contrôle sans Rhino** : `python3 -B tools/rendu_cuisine.py` (Blender en arrière-plan) écrit dans `travail/rendus/` huit cuisines d'essai, un détail de chacune et une planche de tous les couples façade et prise de main. L'évier posé et la hotte y sont des volumes simples.
 
 **Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble.
 
@@ -60,6 +60,14 @@ Réglage `angles` : `transition` (cuisines nouvelles) ou `meuble` (meuble d'angl
 - Une courbe lisse est toujours refusée par l'outil : rien de changé.
 
 Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150°, L, U, Z ; ni jour, ni chevauchement, ni choc à l'ouverture. **Pas encore vu dans Rhino.**
+
+## Table de cuisson, joues, image du plan (0.5.3, à venir)
+
+- `cuisine_facades.table_cuisson` : verre de 4 mm posé sur le plan, corps dans la découpe (`decoupe_plaque`), rien dessous. Elle remplace le premier composant du rôle `plaques` ; un bloc du dessin ou l'autre modèle de la bibliothèque est posé tel quel, avec une découpe.
+- `joues` vaut `deux` dans une cuisine nouvelle. L'outil ne sait pas si un bout touche un mur : `aucune` est là pour cela. Pas de joue à un bout arrondi ou à une retombée.
+- `cuisine_facades.fil_du_plan` donne la place d'un point du plan sur son image : le fil suit le plus long mur, se plie sur les chants et descend dans la retombée. Posé sur les solides par `gdl_matieres.coordonner_plan`, sur la retombée par `plaquer_plan`. Sur un plan en L, l'image garde un seul sens : en bois, le petit côté du L a le fil en travers.
+
+Calcul vérifié hors de Rhino ; **pas encore vu dans Rhino**, et `coordonner_plan`, qui demande le maillage de Rhino, n'a pas encore tourné.
 
 ## Comment ça marche
 

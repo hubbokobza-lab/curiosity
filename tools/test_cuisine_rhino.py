@@ -4,6 +4,11 @@
 # Testé le 04/12/2026 dans Rhino 9 (Python 3) : 3 cuisines posées, premier calcul 235 s (chargement de la bibliothèque).
 from __future__ import print_function
 import sys, os, json, traceback, time
+try:
+    import Rhino  # noqa: F401
+except ImportError:
+    print("Se lance dans Rhino : rien n'a été vérifié.")
+    sys.exit(2)
 # Lancer dans un document neuf : -RunPythonScript, puis le chemin de ce fichier. Rapport à côté du fichier.
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAPPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cache", "rapport_cuisine.txt")

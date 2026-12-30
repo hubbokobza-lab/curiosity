@@ -93,6 +93,7 @@ METAUX = [
 ]
 CAISSON = (226, 223, 215)
 VERRE_NOIR = (21, 22, 24)
+SERIGRAPHIE = (104, 106, 109)      # foyers dessinés sur le verre
 # Matériaux de rendu propres à la cuisine : (nom, métal, rugosité, opacité, lumière). Les marbres et les
 # métaux sont ceux du mobilier.
 MATERIAUX = {
@@ -115,6 +116,7 @@ MATERIAUX = {
     (33, 33, 35): (u"Stratifié noir", 0.0, 0.5, 1.0, 0.0),
     CAISSON: (u"Caisson de cuisine", 0.0, 0.7, 1.0, 0.0),
     VERRE_NOIR: (u"Verre noir", 0.0, 0.08, 1.0, 0.0),
+    SERIGRAPHIE: (u"Sérigraphie", 0.0, 0.4, 1.0, 0.0),
 }
 
 
@@ -169,7 +171,7 @@ def couleurs(v):
         out["prise_" + g] = out["facade_" + g] if (v.get("teinte_prises") or COMME) == COMME else prise
         out["gorge_" + g] = out["prise_" + g]
     return dict(out, **{"facade": facade, "plan": plan, "prise": prise, "gorge": prise, "plinthe": plinthe, "credence": credence,
-            "caisson": CAISSON, "verre": VERRE_NOIR, "inox": couleur(METAUX, "inox")})
+            "caisson": CAISSON, "verre": VERRE_NOIR, "foyer": SERIGRAPHIE, "inox": couleur(METAUX, "inox")})
 
 
 def reglages(v, r=None):
@@ -442,7 +444,8 @@ def barre(cu, cv, longueur, debout):
 # Lot de morceaux
 # ----------------------------------------------------------------------------
 class Lot(object):
-    """Morceaux d'un meuble : [(sommets, faces, matière, pièce)]."""
+    """Morceaux d'un meuble : [(sommets, faces, matière, pièce)]. fil : image d'une retombée, suite de celle du plan."""
+    fil = None
 
     def __init__(self):
         self.morceaux = []
@@ -495,7 +498,9 @@ class Lot(object):
         out, rang = [], {}
         for q, (S, F, mat, piece) in enumerate(self.morceaux):
             UV = None
-            if mat in bois:
+            if piece == "jambage" and self.fil:
+                S, F, UV = plaquer_plan(S, F, self.fil[0], self.fil[1], mat in bois, self.fil[2])
+            elif mat in bois:
                 sens, cadre = sens_du_fil(r, mat, piece)
                 S, F, UV = gdl_fil.poser(S, F, sens, decal, 0.0 if sens else 0.137 * q, cadre)
             k = (mat, piece)
@@ -681,6 +686,51 @@ def evier_sous_plan(l, r):
     return lot
 
 
+VERRE_POSE = 0.004  # ce qu'une table de cuisson dépasse du plan
+
+
+def plaque(l, r):
+    """Emprise d'une table de cuisson dans un meuble de largeur l : (x0, x1, y0, y1), comme cuve()."""
+    w = min(l - 0.02, 0.58 if l < 0.75 else (0.78 if l < 1.0 else 0.88))
+    p = min(0.51, r["prof"] - 0.09)
+    y0 = -r["prof"] + 0.045
+    return (l - w) / 2.0, (l + w) / 2.0, y0, y0 + p
+
+
+def decoupe_plaque(l, r):
+    """Trou du plan sous la table de cuisson, caché par le verre."""
+    x0, x1, y0, y1 = plaque(l, r)
+    return x0 + 0.015, x1 - 0.015, y0 + 0.015, y1 - 0.015
+
+
+def _anneau(cx, cy, r0, r1, z0, z1, n=32):
+    S, F = [], []
+    for i in range(n):
+        a = 2.0 * math.pi * i / n
+        c, s = math.cos(a), math.sin(a)
+        S += [(cx + q * c, cy + q * s, z) for q, z in ((r0, z0), (r1, z0), (r1, z1), (r0, z1))]
+        j = (i + 1) % n
+        F += [(4 * i + k, 4 * j + k, 4 * j + (k + 1) % 4, 4 * i + (k + 1) % 4) for k in range(4)]
+    return S, F
+
+
+def table_cuisson(l, r):
+    """Plaque de verre noir posée sur le plan, son corps dans la découpe (rien ne dépasse dessous), quatre foyers ; z = 0
+    au sol."""
+    lot = Lot()
+    x0, x1, y0, y1 = plaque(l, r)
+    a, b, c, f = decoupe_plaque(l, r)
+    zp = r["H"] + r["ep"]
+    zv = zp + VERRE_POSE
+    lot.boite(a + 0.003, b - 0.003, c + 0.003, f - 0.003, r["H"] + 0.001, zp - 0.001, "verre", "plaques")
+    lot.boite(x0, x1, y0, y1, zp, zv, "verre", "plaques")
+    w, p = x1 - x0, y1 - y0
+    for u, v, R in ((0.27, 0.34, 0.105), (0.27, 0.77, 0.080), (0.73, 0.34, 0.080), (0.73, 0.77, 0.105)):
+        R *= min(1.0, w / 0.58, p / 0.51)
+        lot.ajoute(_anneau(x0 + u * w, y0 + v * p, R - 0.0025, R, zv, zv + 0.0004), "foyer", "plaques")
+    return lot
+
+
 def module_bas(l, r, decoupe=None, cote=None, evier=False):
     """Meuble bas de largeur l. decoupe : une des DECOUPES, celle de la cuisine à défaut ; evier : le caisson
     s'arrête sous la cuve d'un évier sous plan."""
@@ -734,6 +784,16 @@ def _niche(lot, x0, x1, z0, z1, yf, r, tablettes=1, ep=0.018):
         lot.boite(x0 + ep, x1 - ep, yf + 0.02, -ep, z - ep / 2.0, z + ep / 2.0, "facade", "niche")
 
 
+FLANC = 0.018       # côtés d'une colonne et d'un meuble haut, dans la teinte des façades : ils se voient
+
+
+def _corps(lot, l, y0, z0, z1):
+    """Caisson d'un meuble dont les côtés peuvent se voir."""
+    lot.boite(FLANC, l - FLANC, y0, 0.0, z0, z1, "caisson", "caisson")
+    lot.boite(0.0, FLANC, y0, 0.0, z0, z1, "facade", "joue")
+    lot.boite(l - FLANC, l, y0, 0.0, z0, z1, "facade", "joue")
+
+
 def module_haut(l, r, decoupe=None):
     """Meuble haut de largeur l ; z = 0 au-dessous du caisson."""
     lot = Lot()
@@ -744,7 +804,7 @@ def module_haut(l, r, decoupe=None):
     r = _en_haut(r)
     sous = SOUS if r["prise"] == "aucune" else 0.0
     xa, xb, yf = _montants(lot, l, -sous, hh, yf, r)
-    lot.boite(0.0, l, yf + E + VIDE, 0.0, 0.0, hh, "caisson", "caisson")
+    _corps(lot, l, yf + E + VIDE, 0.0, hh)
     _portes(lot, xa, xb, -sous, hh, yf, r, "bas")
     return lot
 
@@ -767,7 +827,7 @@ def module_colonne(l, r, four=False):
     _plinthe(lot, 0.0, l, r)
     xa, xb, yf = _montants(lot, l, hp, Hc, yf, r)
     yc = yf + E + VIDE
-    lot.boite(0.0, l, yc, 0.0, hp, Hc, "caisson", "caisson")
+    _corps(lot, l, yc, hp, Hc)
     haut = _en_haut(r)
     g = _dessus(r)
     gorge = r["prise"] == "gorge"
@@ -1087,7 +1147,7 @@ def chemin_angle(r, a, r_in, r_out, p, forme=None):
                 return [A(r_in, q)] + m + [B(r_out, q)]
             return m
     else:
-        n = max(4, 2 * int(math.ceil(a / math.radians(15.0))))
+        n = max(4, 2 * int(math.ceil(a / math.radians(8.0))))
         d0 = math.atan2(ni[1], ni[0])
 
         def points(q):
@@ -1406,6 +1466,57 @@ def jambage(r, bout, y0, y1):
     return lot
 
 
+def repere_plan(pts):
+    """Repère de l'image du plan de travail : (origine du tracé, direction de son plus long segment)."""
+    a, b = max(zip(pts, pts[1:]), key=lambda q: round(math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), 6))
+    l = math.hypot(b[0] - a[0], b[1] - a[1])
+    return (pts[0][0], pts[0][1]), ((b[0] - a[0]) / l, (b[1] - a[1]) / l)
+
+
+def fil_du_plan(p, n, repere, dessus, courbe=False, retombee=None):
+    """Place d'un point du plan de travail sur son image, en mètres : (en travers du fil, le long du fil). Le fil suit le
+    plus long mur ; l'image se plie sur les chants, où le fil suit l'arête, et descend dans une retombée. n : normale
+    sortante de la face ; dessus : altitude du dessus ; courbe : chant arrondi ; retombee : (direction sortante, abscisse
+    de sa face vue sur cette direction)."""
+    (ox, oy), (dx, dy) = repere
+    x, y = p[0] - ox, p[1] - oy
+    chute = dessus - p[2]
+    if retombee:
+        (sx, sy), bord = retombee
+        e = bord - (x * sx + y * sy)
+        x, y = x + sx * (e + chute), y + sy * (e + chute)
+        if abs(n[2]) < 0.7 and abs(n[0] * sx + n[1] * sy) < 0.7:       # chant de la retombée
+            x, y = x + n[0] * e, y + n[1] * e
+    elif abs(n[2]) < 0.7:
+        l = math.hypot(n[0], n[1])
+        nx, ny = n[0] / l, n[1] / l
+        tx, ty = -ny, nx
+        if courbe:                          # chant qui tourne : l'axe le plus proche, sans rupture d'une facette à l'autre
+            tx, ty = (dx, dy) if abs(tx * dx + ty * dy) > 0.7 else (-dy, dx)
+        c = tx * dx + ty * dy
+        if c < -1e-6 or (abs(c) <= 1e-6 and tx * -dy + ty * dx < 0):
+            tx, ty = -tx, -ty
+        sens = 1.0 if nx * -ty + ny * tx > 0 else -1.0
+        return -x * ty + y * tx + sens * chute, x * tx + y * ty
+    return -x * dy + y * dx, x * dx + y * dy
+
+
+def plaquer_plan(S, F, repere, dessus, bois, retombee=None):
+    """Morceau du plan de travail, sommets séparés face par face, avec ses coordonnées d'image. bois : le fil de l'image est
+    vertical ; les bandes du travertin y sont horizontales."""
+    S2, F2, UV = [], [], []
+    for f in F:
+        P = [S[i] for i in f]
+        n = gdl_fil._normale(P)
+        large = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(P, P[1:] + P[:1]))
+        F2.append(tuple(range(len(S2), len(S2) + len(P))))
+        S2 += P
+        for p in P:
+            t, l = fil_du_plan(p, n, repere, dessus, large < 0.08, retombee)
+            UV.append((t, l) if bois else (l, t))
+    return S2, F2, UV
+
+
 def _decale(p, d, k):
     return (p[0] + d[0] * k, p[1] + d[1] * k)
 
@@ -1442,7 +1553,13 @@ def plan_de_travail(C, pts, disp, r):
             lot = flanc(r, haute[b]) if ilot else joue(r, haute[b])
             lots.append((teinter(lot, "colonnes") if haute[b] else lot, o, d))
         elif retombe[b]:
-            lots.append((jambage(r, b, -(r["prof"] + r["deb"]), yb), pt, d))
+            lot = jambage(r, b, -(r["prof"] + r["deb"]), yb)
+            (ox, oy), (dx, dy) = repere_plan(pts)          # l'image du plan, dans le repère de la retombée
+            sens = -1.0 if b == "debut" else 1.0
+            x, y = ox - pt[0], oy - pt[1]
+            o = (x * d[0] + y * d[1], y * d[0] - x * d[1])
+            lot.fil = ((o, (dx * d[0] + dy * d[1], dy * d[0] - dx * d[1])), r["H"] + r["ep"], ((sens, 0.0), r["ep"] - sens * o[0]))
+            lots.append((lot, pt, d))
     plans, credences = [], []
     for s0, s1 in intervalles:
         haut = C.bande(pts, s0, s1, r["prof"] + r["deb"])

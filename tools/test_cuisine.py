@@ -318,8 +318,11 @@ geo = K.build(v_code)
 noms5 = [g[0][1] for g in geo if g[2] == "bloc"]
 verifie(not [n for n in noms5 if K._meuble(n)] and "Lave-vaisselle encastrable 27" not in noms5,
         "façades dessinées : plus aucun meuble de la bibliothèque, lave-vaisselle derrière une façade")
-verifie(noms5.count(u"Evier à double bacs 27") == 1 and noms5.count("Table de cuisson encastrable 27") == 1
-        and noms5.count("Hotte encastrable 27") == 1, "évier, plaques et hotte restent ceux de la bibliothèque")
+verifie(noms5.count(u"Evier à double bacs 27") == 1 and noms5.count("Table de cuisson encastrable 27") == 0
+        and noms5.count("Hotte encastrable 27") == 1, "évier et hotte de la bibliothèque, table de cuisson dessinée en code")
+verifie([g for g in geo if g[2] == "plaques"] and any(isinstance(g[0], tuple) and g[0][0] in ("dalle", "dalle en biais") and g[0][2] == 2 for g in geo if g[2] == "plan"),
+        "table de cuisson en verre, avec sa découpe dans le plan, à côté de celle de l'évier")
+verifie(v_code["joues"] == "deux" and len([g for g in geo if g[2] == "joue"]) >= 2, "cuisine neuve : une joue à chaque bout")
 verifie(v_code["modules"]["coins"][0]["type"] == "transition" and any(isinstance(g[0], _M) and g[0].xf is not None for g in geo),
         "cuisine neuve : angle de transition au lieu du meuble d'angle")
 biais = K.constrain(dict(v_code, courbe=[[0, 0, 0], [3.0, 0, 0], [4.8, -1.8, 0]], modules=None))

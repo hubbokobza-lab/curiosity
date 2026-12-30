@@ -10,7 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.3 (à venir)
 
-Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois et évier sous plan ont été vus dans Rhino 9 sur Mac (30/12/2026) ; l'angle de transition **pas encore**. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
+Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlot, retombée, arrondis, teintes, fil du bois et évier sous plan ont été vus dans Rhino 9 sur Mac (30/12/2026) ; l'angle de transition, la table de cuisson, les joues par défaut et la nouvelle image du plan **pas encore**. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
 
 ### Cuisine
 
@@ -31,7 +31,10 @@ Vérifié par calcul et par script hors de Rhino. Façades, prises de main, îlo
   - angle rentrant : deux fileurs assez larges pour qu'une porte ou un tiroir voisin s'ouvre sans heurter l'autre côté, poignée comprise ; largeur minimale réglable ;
   - angle sortant, resté ouvert jusqu'ici : un panneau ferme le coin, à arête vive, en pan coupé ou arrondi ; le plan de travail suit ;
   - façade, teinte, plinthe, gorge et lèvre filent d'un linéaire à l'autre. Un segment trop court pour un meuble est fermé par un fileur, et la fenêtre le dit.
-- La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier, plaques, hotte et réfrigérateur posé restent ceux de la bibliothèque.
+- **Table de cuisson** en verre noir, dessinée par Curiosity, posée sur le plan avec sa découpe. Celle de la bibliothèque, noyée dans le plan, ne montrait que ses foyers et dépassait dessous.
+- **Joues** : une cuisine nouvelle a une joue jusqu'au sol à chaque bout, dans la façade des meubles ; « Sans joue, contre un mur » les retire. Elles s'ajoutent à la longueur du tracé (2 cm par bout). Les côtés des colonnes et des meubles hauts prennent aussi la teinte des façades.
+- **Image du plan de travail** à l'échelle vraie sur toutes les faces, continue sur les chants et dans la retombée, pour les pierres comme pour le bois : elle était étirée sur chaque face.
+- La première cuisine d'une séance n'attend plus la lecture des meubles d'Archicad ; évier posé, hotte et réfrigérateur posé restent ceux de la bibliothèque.
 - **Une cuisine déjà posée garde ses meubles et ses coins d'origine**, y compris quand on remplace un de ses modules. Dans ses réglages, « Façades » est sur « De la bibliothèque » : choisir un autre modèle la redessine.
 - Les deux vignettes du sélecteur montrent encore l'ancienne cuisine : à refaire dans Rhino.
 

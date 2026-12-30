@@ -223,6 +223,66 @@ verifie(not messages[0] and not messages[1] and messages[3] and messages[4], "se
 verifie(C.coins_du_trace([(0, 0), (3, 0), (3, -3)]) == [("angle", 1.0, 1.0)] and "mini" not in dir(F.reglages({})["angle"]),
         "sans le réglage (cuisine déjà posée) : les meubles d'angle d'avant")
 
+# table de cuisson : dans son meuble, rien sous le plan ni devant la façade
+fautes = []
+for l in (0.6, 0.8, 0.9):
+    for reg in ({}, {"profondeur": 0.5, "epaisseur": 0.02}, {"epaisseur": 0.08}):
+        r = F.reglages(dict(reg, facades="lisse"))
+        lot = F.table_cuisson(l, r)
+        a, b = lot.boite_hors_tout()
+        x0, x1, y0, y1 = F.plaque(l, r)
+        t = F.decoupe_plaque(l, r)
+        if (a[0] < 0 or b[0] > l or a[1] < -r["prof"] + 0.03 or b[1] > -0.02 or a[2] < r["H"] or b[2] > r["H"] + r["ep"] + 0.006
+                or not (x0 < t[0] < t[1] < x1 and y0 < t[2] < t[3] < y1)
+                or any(F.ouvertures(S, Fa) or F.volume(S, Fa) <= 0 or any(len(q) != 4 for q in Fa) for S, Fa, _m, _p in lot.morceaux)):
+            fautes.append((l, reg, a, b))
+verifie(not fautes, "table de cuisson : posée sur le plan, son corps dans l'épaisseur, le verre couvre la découpe %s" % fautes[:2])
+
+# image du plan : à l'échelle, sans rupture au pli du chant ni de la retombée, et le fil descend dans la retombée
+fautes = []
+for nom, pts in (("droit", [(0, 0), (2.4, 0)]), ("tourné", [(1, 1), (1 + 1.8, 1 + 2.4)]), ("L", [(0, 0), (3.6, 0), (3.6, -2.4)])):
+    r = F.reglages({"facades": "lisse", "jambage": "deux", "ilot": 0})
+    disp = C.accorder(None, pts, 0.6, r["angle"], "plaques")
+    rep, haut = F.repere_plan(pts), r["H"] + r["ep"]
+    _plans, lots, _c = F.plan_de_travail(C, pts, disp, r)
+    n = 0
+    for lot, o, d in lots:
+        for S, Fa, mat, piece in lot.morceaux:
+            if piece != "jambage":
+                continue
+            n += 1
+            S2, F2, UV = F.plaquer_plan(S, Fa, lot.fil[0], lot.fil[1], True, lot.fil[2])
+            for f in F2:
+                for i in range(4):
+                    p, q = f[i], f[(i + 1) % 4]
+                    vrai = math.sqrt(sum((S2[p][k] - S2[q][k]) ** 2 for k in range(3)))
+                    if abs(math.hypot(UV[p][0] - UV[q][0], UV[p][1] - UV[q][1]) - vrai) > 1e-6 and abs(F.gdl_fil._normale([S2[j] for j in f])[2]) < 1e-6:
+                        fautes.append((nom, "échelle", vrai))
+                for j in f:                     # arête commune avec le dessus : la même image
+                    x, y, z = S2[j]
+                    if abs(z - haut) < 1e-9 and abs(F.gdl_fil._normale([S2[m] for m in f])[2]) < 0.1:
+                        w = (o[0] + d[0] * x - d[1] * y, o[1] + d[1] * x + d[0] * y, z)
+                        sens = lot.fil[2][0][0]
+                        if abs(x * sens - r["ep"]) < 1e-9:
+                            t = F.fil_du_plan(w, (0, 0, 1), rep, haut)
+                            if math.hypot(t[0] - UV[j][0], t[1] - UV[j][1]) > 1e-6:
+                                fautes.append((nom, "rupture", t, UV[j]))
+    if not n:
+        fautes.append((nom, "pas de retombée"))
+for d in ((1, 0), (0.6, 0.8)):
+    rep = ((0.0, 0.0), d)
+    for s in (1, -1):                           # chant avant, chant arrière
+        m = (d[1] * s, -d[0] * s, 0.0)
+        p = (d[0] * 0.7 + m[0] * 0.3, d[1] * 0.7 + m[1] * 0.3)
+        a, b = F.fil_du_plan(p + (0.94,), (0, 0, 1), rep, 0.94), F.fil_du_plan(p + (0.94,), m, rep, 0.94)
+        c = F.fil_du_plan(p + (0.90,), m, rep, 0.94)
+        if math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-9 or abs(math.hypot(c[0] - b[0], c[1] - b[1]) - 0.04) > 1e-9 or abs(c[1] - b[1]) > 1e-9:
+            fautes.append(("chant", d, s))
+verifie(not fautes, "image du plan de travail : échelle vraie, continue sur les chants et dans la retombée %s" % fautes[:3])
+r = F.reglages({"facades": "lisse"})
+verifie(all(any(p == "joue" and m == "facade" for _S, _F, m, p in lot.morceaux) for lot in (F.module_colonne(0.6, r), F.module_haut(0.6, r))),
+        "côtés des colonnes et des meubles hauts dans la teinte des façades")
+
 # fil du bois : chaque morceau le long de son plus grand côté, échelle vraie, façades réglables et continues
 import gdl_fil
 

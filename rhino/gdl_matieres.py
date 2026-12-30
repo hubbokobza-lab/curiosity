@@ -259,6 +259,29 @@ def coordonner(m, UV):
     return m
 
 
+def coordonner_plan(b, rgb, k, place):
+    """Coordonnées d'image d'un plan de travail déjà maillé. place(point en mètres, normale sortante, chant arrondi) rend
+    (en travers du fil, le long du fil). Vaut pour toute matière à image : sans cela, Rhino étire l'image sur chaque face."""
+    image = TEXTURES.get(tuple(int(q) for q in rgb))
+    if image is None:
+        return
+    _nom, cote, sens = image
+    for f in b.Faces:
+        m = f.GetMesh(rg.MeshType.Render)
+        if m is None:
+            continue
+        plane = f.IsPlanar(1e-4 * k)
+        n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
+        s = -1.0 if f.OrientationIsReversed else 1.0
+        n = (n.X * s, n.Y * s, n.Z * s)
+        UV = []
+        for p in m.Vertices.ToPoint3dArray():
+            t, l = place((p.X / k, p.Y / k, p.Z / k), n, not plane)
+            UV.append((t / cote, l / cote) if sens == BOIS else (l / cote, t / cote))
+        coordonner(m, UV)
+        f.SetMesh(rg.MeshType.Render, m)
+
+
 def coordonner_solide(b, rgb, k):
     """Même règle pour un solide déjà maillé (gdl_maillage_leger.finir) : le fil suit son plus grand côté. k : unités du
     document par mètre."""

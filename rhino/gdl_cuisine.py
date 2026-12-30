@@ -516,10 +516,15 @@ def _construire(values):
             x0, x1, y0, y1 = CF.cuve(l, r)
             xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
             trous.append(_rect((o[0] + d[0] * xm + n[0] * -ym, o[1] + d[1] * xm + n[1] * -ym), d, n, x1 - x0, y1 - y0))
+        elif role_plan == "plaques" and pose.code and pose.source(role_plan, m.get("src_plan")) == DEFAUT[role_plan]:
+            pose.lot(CF.table_cuisson(l, r), o, d, z)
+            x0, x1, y0, y1 = CF.decoupe_plaque(l, r)
+            xm, ym = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            trous.append(_rect((o[0] + d[0] * xm + n[0] * -ym, o[1] + d[1] * xm + n[1] * -ym), d, n, x1 - x0, y1 - y0))
         elif role_plan:
             src = pose.source(role_plan, m.get("src_plan"))
             defn = pose.module(src, o, d, l, haut_plan, sommet=True)
-            if defn is not None and role_plan == "evier":
+            if defn is not None and (role_plan == "evier" or pose.code):
                 bb = _boite_xf(defn, pose.k)
                 if bb is not None:
                     w = min(bb.Max.X - bb.Min.X, l) - 0.03
@@ -1036,8 +1041,8 @@ def _tabs():
               options=comme(u"Comme le plan de travail") + choix(CF.PLANS)),
             P("evier_pose", u"Évier", "choice", "pose", options=list(CF.EVIERS)),
             P("jambage", u"Retombée du plan jusqu'au sol", "choice", "aucun", options=list(CF.BOUTS)),
-            P("joues", u"Joues en bout de linéaire", "choice", "aucune",
-              options=[("aucune", u"Aucune"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
+            P("joues", u"Joues en bout de linéaire", "choice", "deux",
+              options=[("aucune", u"Sans joue, contre un mur"), ("debut", u"Au début du tracé"), ("fin", u"À la fin du tracé"),
                        ("deux", u"Aux deux bouts")]),
         ]),
         (u"Angles et bouts", [
@@ -1221,7 +1226,8 @@ def pieces(values):
     return res
 
 
-def _definition_piece(doc, nom, cadre, items, k):
+def _definition_piece(doc, nom, cadre, items, k, plan=None):
+    """plan : (repère de l'image du plan de travail dans la pièce, altitude du dessus)."""
     inv = cadre.TryGetInverse()[1]
     ech = rg.Transform.Scale(rg.Point3d.Origin, k)
     geoms, attrs = [], []
@@ -1248,12 +1254,25 @@ def _definition_piece(doc, nom, cadre, items, k):
     for h, a in zip(geoms, attrs):             # plan de travail en bois
         if isinstance(h, rg.Brep):
             try:
-                gdl_matieres.coordonner_solide(h, (a.ObjectColor.R, a.ObjectColor.G, a.ObjectColor.B), k)
+                rgb = (a.ObjectColor.R, a.ObjectColor.G, a.ObjectColor.B)
+                if plan is None:
+                    gdl_matieres.coordonner_solide(h, rgb, k)
+                else:
+                    gdl_matieres.coordonner_plan(h, rgb, k, lambda p, n, courbe: CF.fil_du_plan(p, n, plan[0], plan[1], courbe))
             except Exception as ex:
                 print(u"Cuisine : fil du bois du plan non posé : %s" % ex)
     while doc.InstanceDefinitions.Find(nom) is not None:
         nom += "+"
     return doc.InstanceDefinitions.Add(nom, u"Cuisine Curiosity", rg.Point3d.Origin, geoms, attrs)
+
+
+def _image_du_plan(values):
+    """Repère de l'image du plan de travail, dans celui de sa pièce (premier sommet du tracé, premier segment en X)."""
+    pts, _z = trace(values)
+    d = C.segments(pts)[0][3]
+    _o, (x, y) = CF.repere_plan(pts)
+    r = _reglages(values)
+    return ((0.0, 0.0), (x * d[0] + y * d[1], y * d[0] - x * d[1])), r["H"] + r["ep"]
 
 
 def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):
@@ -1265,7 +1284,7 @@ def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1):
     vtxt = json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON)
     for cle, cadre, items in pieces(values):
         nom = u"CUISINE %s %s" % (str(cuisine_id)[:8], _cle_txt(cle))
-        idx = _definition_piece(doc, nom, cadre, items, k)
+        idx = _definition_piece(doc, nom, cadre, items, k, _image_du_plan(values) if cle == ("plan",) else None)
         if idx < 0:
             continue
         cadre_doc = rg.Transform.Multiply(rg.Transform.Scale(rg.Point3d.Origin, k),
