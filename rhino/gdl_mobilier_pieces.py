@@ -35,7 +35,7 @@ from gdl_matieres import (CHROME, CUIR_NOIR, CAOUTCHOUC, LAINE, PLISSE, CORDON, 
 
 ID = "MOBILIER2"
 PREFIX = ID + ":"
-VERSION = "mobp23"
+VERSION = "mobp25"
 
 FEUILLES = 0.464                             # largeur de l'image du noyer ramageux : 2 feuilles, 29 lamelles
 
@@ -3209,7 +3209,7 @@ def spec(cle):
         "general": gen, "tabs": [], "constrain": None, "version": VERSION,
         "build": lambda values: construire(cle, values), "habiller": habiller,
         "apercu": lambda values: gdl_mobilier.apercu(lambda v: construire(cle, v), values),
-        "meta": {"source": "Modelé d'après photo" if p.get("params") is None else "Modelé d'après plan coté", "licence": "Curiosity"},
+        "meta": p.get("meta") or {"source": "Modelé d'après photo" if p.get("params") is None else "Modelé d'après plan coté", "licence": "Curiosity"},
     }
 
 

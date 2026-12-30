@@ -5,6 +5,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <NoWarn>MSB3277</NoWarn>
+    <UseAppHost>false</UseAppHost>   <!-- lancé par la .dll ; sur un partage réseau, macOS refuse de signer l'exécutable -->
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(RhinoApp)/IronPython.dll"><Private>false</Private></Reference>

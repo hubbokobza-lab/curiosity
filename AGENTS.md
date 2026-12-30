@@ -4,7 +4,7 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
-Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** (208 pièces) et un **import IFC**. Tout se lance par la commande `Curiosity` ou par une **palette** ancrable, un bouton par outil. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
+Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** (211 pièces) et un **import IFC**. Tout se lance par la commande `Curiosity` ou par une **palette** ancrable, un bouton par outil. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
 
@@ -78,7 +78,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 | Disposition dans une emprise | `gdl_disposer.py`, `gdl_emprise.py`, `gdl_coches.py` | courbe fermée | `docs/disposition-interface.md` |
 | Dispositions de mobilier | `gdl_dispositions.py` | point | `docs/generateur-dispositions.md` |
 | Végétation | `gdl_vegetation.py`, `_formes`, `_pose` | points, courbes, surfaces | `docs/generateur-vegetation.md` |
-| Mobilier (208 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` ; d'après plans cotés : `gdl_mobilier_tables.py`, `_assises`, `_canapes`, `_fauteuils`, `_luminaires`, `_rangements`, sur l'établi `gdl_mobilier_outils.py` ; matières et images dans `gdl_matieres.py` et `rhino/textures_mobilier/` | point | 205 pièces sont la sélection de Boîte à Part (170 d'après plans cotés, 35 d'après photo dans `gdl_mobilier_pieces.py`) : mention et adresse affichées par le sélecteur. Les 3 autres sont dans `gdl_mobilier.py`. Pièce nouvelle : une fonction `f(e)` et une ligne `fiche(...)` dans `PIECES`, les tailles d'un même meuble étant un réglage « Format » |
+| Mobilier (211 pièces, rangées par catégories) | `gdl_mobilier.py`, `gdl_mobilier_pieces.py` ; d'après plans cotés : `gdl_mobilier_tables.py`, `_assises`, `_canapes`, `_fauteuils`, `_luminaires`, `_rangements`, sur l'établi `gdl_mobilier_outils.py` ; matières et images dans `gdl_matieres.py` et `rhino/textures_mobilier/` | point | 208 pièces sont la sélection de Boîte à Part (3 lampes Rivage, 170 d'après plans cotés, 35 d'après photo dans `gdl_mobilier_pieces.py`) : mention et adresse affichées par le sélecteur. Les 3 autres sont dans `gdl_mobilier.py`. Pièce nouvelle : une fonction `f(e)` et une ligne `fiche(...)` dans `PIECES`, les tailles d'un même meuble étant un réglage « Format » |
 | Cadres | `gdl_cadre.py`, `gdl_cadres.py` | rectangle ou point | `docs/generateur-cadres.md` |
 | Import IFC (Rhino 8 et 9) | `gdl_ifc.py`, `ifc_lecture.py` | fichier `.ifc` | `docs/ifc.md` |
 
@@ -150,7 +150,7 @@ Il se branche dans `rhino/gdl.py` à **quatre endroits** : l'import, `_spec_du_c
 - **Rien de lent au chargement du plugin** : ni Python, ni réseau, ni lecture du dossier de code dans `OnLoad` (§3.2).
 - **Mètres en interne**, conversion vers l'unité du document à la pose (`gdl_core.unit_factor`).
 - **Noms de paramètres GDL conservés** quand on porte un objet Archicad.
-- **Aucun nom de marque, d'éditeur ni de créateur** dans le code et les libellés du mobilier. Seule exception, voulue par l'éditeur : la mention « Une sélection de Boîte à Part » et son adresse. La source « Modelé d'après photo » reste affichée.
+- **Aucun nom de marque, d'éditeur ni de créateur** dans le code et les libellés du mobilier. Exceptions, voulues par l'éditeur : la mention « Une sélection de Boîte à Part » et son adresse ; les lampes Rivage, éditées par Boîte à Part et dessinées par Bouchaud Architectes, en tête des luminaires (cotes : `editeurs/Boîte à Part/build_rivage.py` ; terrazzo : `tools/textures_rivage.py` ; adresse de prescription dans chaque objet ; `tools/test_vignettes.py` échoue si l'une d'elles manque). La source « Modelé d'après photo » reste affichée.
 - **Escalier** : chaque valeur réglementaire porte sa source (arrêté, code du travail, règlement ERP) en commentaire ; ce qui est exigé par un texte et ce qui est un usage professionnel ne sortent pas au même niveau. Aucune donnée de catalogue de fabricant dans le dépôt.
 - **Ne jamais versionner** `hsf/`, `gsm/` (bibliothèques Graphisoft), `travail/`, `cache/`, `maillages/` : voir `.gitignore`.
 - Lancer Python avec `-B` pour ne pas créer de `__pycache__`.
@@ -201,7 +201,7 @@ python3 -B tools/test_ifc.py                     # lecture IFC : demande IfcOpen
 
 Trois fichiers nommés `test_` se lancent **dans Rhino** : `tools/test_cuisine_rhino.py`, `test_cuisine_fenetre.py`, `test_cuisine_module.py`.
 
-Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose tous les meubles (208) par les vraies fenêtres (`curiosity_pose_combien` pour en limiter le nombre), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
+Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose tous les meubles (211) par les vraies fenêtres (`curiosity_pose_combien` pour en limiter le nombre), `tools/rhino_vignettes.py` produit les vignettes manquantes. `tools/rhino_type.py` change des objets de type par les vraies fenêtres ; il accepte un document non vide. Un essai par `spec()` ou `curiosity.poser` ne passe pas par les fenêtres : il n'aurait pas vu le plantage de la 0.5.0.
 
 **Vitesse** : `tools/rhino_mesure_garde_corps_poids.py` pour le garde-corps (faces de rendu, fenêtre, aperçu) ; `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent. `CuriosityDev` remédie à cela de deux façons : le plugin lance une copie locale du code, remise à jour quand le serveur change (`plugin/Miroir.cs`, au plus une vérification toutes les 30 s) ; et quand `hsf/` est sur un partage réseau, `gdl_lib.mode_dev()` lui préfère les pièces installées sur le poste (`CURIOSITY_MODE=dev` pour forcer `hsf/`).
 
