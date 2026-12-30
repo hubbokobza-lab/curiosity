@@ -204,3 +204,35 @@ Vérifié hors Rhino seulement : `python3 tools/test_banquette_coussins.py` (dro
 portion droite) et `tools/test_banquette.py` (1 680 cas, inchangé). **Rien n'est vu dans Rhino** :
 ni la pose, ni la fenêtre, ni la régénération d'une ancienne banquette. Les sept vignettes
 `rhino/vignettes/banquette_*.jpg` montrent encore l'ancien dessin (elles se font dans Rhino).
+
+## Blocs sources : empreinte et mise à jour (30/12/2026)
+
+Question d'Hubert : « si je dessine une banquette à partir d'un bloc, si je modifie le bloc, est-ce
+que la banquette se met à jour ? ». Jusqu'ici (d'après le code, pas essayé dans Rhino) :
+
+| Après un BlockEdit du bloc source | Bloc posé tel quel (droite, « seulement orienté », angle, bouts) | Bloc déformé le long d'une courbe |
+|---|---|---|
+| Sans rien faire | la forme suit (ce sont des instances du bloc), mais le nombre, le pas, l'étirement et la place laissée à l'angle restent ceux de l'ancienne boîte : trous ou chevauchements si la longueur a changé | rien ne bouge : ce sont des copies déformées |
+| Rouvrir les options et valider | refaite juste | refaite juste |
+| `CuriosityRegenerer` | rien (il ne traitait que l'escalier et le garde-corps liés à leur courbe) | rien |
+
+Maintenant : la banquette écrit dans son texte utilisateur « Curiosity blocs » l'empreinte de chaque
+bloc qu'elle utilise vraiment (nombre d'objets, boîte, somme de contrôle des points, des couleurs et
+des blocs imbriqués). `rhino/gdl_bloc_source.py` (nouveau, commun) compare et refait :
+
+- `gdl_bloc_source.mettre_a_jour(doc, ids=None, bavard=True)` : refait, tous réglages gardés, les
+  objets dont un bloc n'a plus l'empreinte de la pose ; dit « rien n'a changé » sinon ; si un bloc a
+  disparu du fichier, ne touche à rien et le dit. Rend `refaits`, `a_jour`, `disparus`, `refus`,
+  `phrases`, `phrase`.
+- Fenêtre d'options : `gdl_banquette.mettre_a_jour_blocs(objet=None, doc=None)` (même résultat) et
+  `gdl_banquette.etat_blocs(objet, doc=None)` → `{rôle: inchangé | modifié | disparu | inconnu}`.
+- `CuriosityRegenerer` : `rhino/gdl_lien_maj.py` appelle `mettre_a_jour(doc)` après les courbes.
+- Script : `curiosity.mettre_a_jour(objet=None)`.
+
+Une banquette posée avant ce suivi n'a pas d'empreinte : elle est refaite une fois « par précaution ».
+Pour brancher un autre générateur : une ligne dans `GENERATEURS`, `ROLES_BLOCS`,
+`refaire_blocs(doc, obj)` et l'écriture de l'empreinte dans son `texte_utilisateur`.
+
+Vérifié hors Rhino : `python3 tools/test_bloc_source.py` (empreinte, « rien n'a changé », bloc
+retouché sans changer de boîte, bloc disparu). **Pas vu dans Rhino** : la lecture d'un vrai bloc,
+l'écriture de l'empreinte à la pose, la régénération, `CuriosityRegenerer`.
