@@ -169,3 +169,38 @@ ces deux dernières en filaire avant correction du script).
 | `tools/rhino_revue_banquette.py`, `_ipy.py` | revue dans Rhino (Python 3, IronPython) |
 
 Fichiers communs : aucun modifié le 28/12 (`rhino/gdl.py` porte l'entrée « Banquettes » depuis le 06/12).
+
+## Coussins réguliers (30/12/2026)
+
+Retour d'Hubert : « tu as tendance à dessiner des coussins d'assise uniques, avec cette forme
+balancée comme un escalier, il vaut mieux privilégier les coussins réguliers rectangulaires ».
+
+Réglage « Coussins d'assise et de dossier » (onglet Garnissage, avancé) : **Coussins rectangulaires
+réguliers, séparés par un joint** (défaut de tous les modèles) ou **Garnissage continu le long de la
+courbe** (l'ancien dessin). Avec lui : « Longueur visée d'un coussin » et « Joint entre deux
+coussins » (1 cm). Le socle et la caisse restent continus ; l'assise, le dossier et leurs passepoils
+sont découpés aux mêmes endroits.
+
+| Endroit | Choix | Pourquoi |
+|---|---|---|
+| Portion droite | coussins rectangulaires, tous de la même longueur : la plus proche de la longueur visée qui tombe juste | demandé |
+| Angle vif de 60° ou plus | un coussin d'angle (carré à 90°), les coussins voisins restent rectangulaires | une coupe d'onglet ferait deux coussins en pointe de part et d'autre de l'angle |
+| Angle plus ouvert (pan coupé) | joint coupé d'onglet, sans coussin d'angle | un coussin d'angle n'y serait qu'un coin de quelques centimètres |
+| Angle arrondi (arc plus serré que la profondeur) | un seul coussin d'angle sur tout l'arc | c'est le découpage de l'arc en parts qui donnait l'éventail |
+| Arc ample, courbe libre | coussins égaux à joints rayonnants, donc légèrement trapézoïdaux et suivant la courbe | des rectangles posés en facettes ouvriraient un joint en coin et décolleraient du mur |
+
+Dans chaque coussin, le motif (cannelures, capitonnage) tombe sur un nombre entier ; le motif
+« coussins séparés par des coutures » devient lisse, le joint remplaçant la couture.
+
+Ce qui change par modèle, pour une banquette neuve (longueur visée) : Brasserie capitonnée 0,64 m,
+Art déco cannelée 0,66 m, Japandi 0,75 m, Fer à cheval 0,72 m, Fosse de conversation 0,85 m, Dossier
+haut 0,60 m, Vague 0,60 m. Angles des modèles inchangés.
+
+Une banquette déjà posée n'a pas ce réglage enregistré : elle se régénère en garnissage continu, et
+sa fenêtre s'ouvre sur « continu ».
+
+Vérifié hors Rhino seulement : `python3 tools/test_banquette_coussins.py` (droite, L, U, arc, droite
++ arc, carré fermé ; 720 cas : volumes fermés, coussins droits rectangulaires et de même longueur par
+portion droite) et `tools/test_banquette.py` (1 680 cas, inchangé). **Rien n'est vu dans Rhino** :
+ni la pose, ni la fenêtre, ni la régénération d'une ancienne banquette. Les sept vignettes
+`rhino/vignettes/banquette_*.jpg` montrent encore l'ancien dessin (elles se font dans Rhino).

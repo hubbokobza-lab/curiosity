@@ -59,6 +59,10 @@ BOUTS = [("droite", "Net"), ("quart", "Quart de tour (revient mourir contre le m
          ("joue", "Joue pleine (motif prédéfini)"), ("accoudoir", "Accoudoir (motif prédéfini)"),
          ("retour", "Retour arrondi : le dossier ferme le bout (motif prédéfini)"),
          ("sifflet", "Dossier qui descend en sifflet (motif prédéfini)")]
+DECOUPES = [("reguliers", "Coussins rectangulaires réguliers, séparés par un joint"),
+            ("continu", "Garnissage continu le long de la courbe")]
+LONGUEUR_COUSSIN = {"Brasserie capitonnée": 0.64, "Art déco cannelée": 0.66, "Fer à cheval années 70": 0.72,
+                    "Dossier haut de restaurant": 0.60, "Vague (modulée)": 0.60}   # les autres modèles : la longueur de leur motif
 POSES = [("deformer", "Déformé le long de la courbe (comme Flow)"), ("orienter", "Seulement orienté, sans déformation")]
 ROLES_BLOCS = ("bloc_courant", "bloc_angle", "bloc_debut", "bloc_fin")
 CONVENTION = ("Origine du bloc au fond, côté mur ; X le long de la courbe, Y vers la salle, Z vers le haut. "
@@ -201,6 +205,9 @@ def _tabs():
         ("Garnissage", [
             P("motif_dossier", "Dossier", "choice", "lisse", options=MOTIFS_DOSSIER),
             P("motif_assise", "Assise", "choice", "lisse", options=MOTIFS_ASSISE),
+            P("coussins_decoupe", "Coussins d'assise et de dossier", "choice", "continu", options=DECOUPES),
+            P("coussin_longueur", "Longueur visée d'un coussin (ajustée pour tomber juste)", "length", 0.65, 0.25, 2.0),
+            P("coussin_joint", "Joint entre deux coussins", "length", 0.01, 0.0, 0.05),
             P("relief", "Relief des cannelures, du capitonnage ou des coutures", "length", 0.025, *_b("relief")),
             P("boutons", "Boutons du capitonnage", "bool", 1),
             P("passepoil", "Passepoil (nez de l'assise, tête du dossier)", "bool", 1),
@@ -573,6 +580,8 @@ def resume(values, res=None):
     t = "Longueur %s m, profondeur %s m" % (_nombre(i["longueur"]), _nombre(i["profondeur"]))
     if i.get("bloc"):
         t += ", %d fois le bloc « %s »" % (i.get("motifs") or 0, i["bloc"])
+    elif i.get("coussins_assise"):
+        t += ", %d coussins d'assise" % i["coussins_assise"]
     elif i.get("motifs"):
         t += ", %d motifs" % i["motifs"]
     if i.get("coussins"):
@@ -616,6 +625,10 @@ def constrain(values, changed=""):
 def spec(preset=None):
     tabs = _tabs()
     base = PRESETS.get(preset or "", {})
+    if preset in PRESETS:     # une banquette neuve : coussins réguliers. Sans modèle (banquette déjà posée
+        base = dict(base)     # dont on relit les réglages), le défaut reste le garnissage continu d'avant.
+        base.setdefault("coussins_decoupe", "reguliers")
+        base.setdefault("coussin_longueur", LONGUEUR_COUSSIN.get(preset, base.get("largeur_motif", 0.65)))
     for p in [q for _t, ps in tabs for q in ps]:
         if p.name in base:
             p.default = base[p.name]
