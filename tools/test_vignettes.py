@@ -127,6 +127,9 @@ if __name__ == "__main__":
     for c in connues:                     # une catégorie ne cache jamais un sous-menu à un seul enfant
         if c not in (cat.SELECTION,) and any(t and len(cat.grille(liste, c)) == 1 and t != cat.MENTION for t, _e in cat.grille(liste, c)):
             fautes.append("%s : rubrique unique titrée" % c)
+    lum = [e["choix"] for e in liste if e["categorie"] == u"Luminaires"][:3]
+    if sorted(lum) != ["MOBILIER2:rivage_20x50", "MOBILIER2:rivage_22", "MOBILIER2:rivage_29"]:
+        fautes.append("Luminaires : les trois lampes Rivage ne sont pas en tête (%s)" % ", ".join(lum))
     for f in fautes:
         print(f)
     if fautes:

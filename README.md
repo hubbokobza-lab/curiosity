@@ -17,7 +17,7 @@ Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son 
 ## Ce que fait Curiosity
 
 - **Des outils de dessin** : on trace une courbe, une surface ou un volume, et l'outil pose l'objet dessus. Ils remplacent les outils d'Archicad absents de Rhino.
-- **208 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
+- **211 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
 - **Quelques pièces d'Archicad** (46) pour la cuisine, le garde-corps et le mur-rideau. Un objet Archicad (GDL) est un petit programme qui dessine l'objet selon ses paramètres ; Curiosity le lit avec son propre interpréteur, écrit en Python.
 - **Un import IFC** et un **pilotage par script**, sans fenêtre.
 
@@ -173,8 +173,8 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 ### Mobilier
 
 - **On part d'** un point.
-- **Il pose** l'une des 208 pièces modélisées en code, rangées par catégories : tables et bureaux (43), luminaires (40), chaises et tabourets (37), rangements (23), fauteuils (22), canapés (22), extérieur (18), lits et chevets (3).
-- 205 de ces pièces sont signalées au catalogue comme « Une sélection de Boîte à Part » : 170 dessinées d'après plans cotés, 35 modelées d'après photo. Les 3 autres sont dessinées par Curiosity.
+- **Il pose** l'une des 211 pièces modélisées en code, rangées par catégories : tables et bureaux (43), luminaires (43), chaises et tabourets (37), rangements (23), fauteuils (22), canapés (22), extérieur (18), lits et chevets (3).
+- 208 de ces pièces sont signalées au catalogue comme « Une sélection de Boîte à Part » : les 3 appliques Rivage, éditées par Boîte à Part et dessinées par Bouchaud Architectes, à leurs cotes de fabrication ; 170 pièces dessinées d'après plans cotés ; 35 modelées d'après photo. Les 3 autres sont dessinées par Curiosity.
 - Les tailles d'un même meuble sont un réglage « Format », pas des entrées séparées. Les maillages sont en quadrilatères.
 - **Après coup** : les dimensions se règlent en rouvrant l'objet. « Changer de type… » remplace un meuble par un autre à la même place.
 - Ces pièces servent aussi aux dispositions (tables, salons, assises le long des murs).
@@ -208,17 +208,17 @@ Le détail, version par version, est dans le [CHANGELOG.md](CHANGELOG.md).
 3. **Trois versions de Rhino, un seul code.** Un lanceur C# commun déclare les commandes ; le code Python tourne en IronPython 2.7 (Rhino 7) comme en Python 3 (Rhino 8 et 9). Un contrôle de compatibilité est fait avant chaque construction du paquet.
 4. **D'autres sources que la bibliothèque d'Archicad.** Les lampes Rivage sont là dès la première version ; la 0.2 change de nom pour accueillir d'autres bibliothèques, et la 0.3 ajoute 189 modèles 3D de Poly Haven.
 5. **Les outils de dessin** (0.4, 28 décembre 2026) : garde-corps, mur-rideau, escalier, fenêtre dans un mur, moulure, banquette, pieds de meuble, cuisine, dispositions, végétation, cadres, import IFC. Chaque outil sépare le calcul, en Python pur et testable sans Rhino, de la pose dans Rhino. Le pilotage par script suit en 0.4.1.
-6. **La version légère** (0.5.0). Curiosity n'est plus une copie de la bibliothèque d'Archicad : elle garde ses outils de dessin et reçoit son propre mobilier, 38 pièces modélisées en code à cette date (208 aujourd'hui). Le téléchargement du premier lancement (52 Mo) disparaît ; il reste une archive de 2,5 Mo pour les 46 pièces d'Archicad qu'emploient la cuisine, le garde-corps et le mur-rideau.
+6. **La version légère** (0.5.0). Curiosity n'est plus une copie de la bibliothèque d'Archicad : elle garde ses outils de dessin et reçoit son propre mobilier, 38 pièces modélisées en code à cette date (211 aujourd'hui). Le téléchargement du premier lancement (52 Mo) disparaît ; il reste une archive de 2,5 Mo pour les 46 pièces d'Archicad qu'emploient la cuisine, le garde-corps et le mur-rideau.
 7. **Un nouveau catalogue** (0.5.1) : une vignette par entrée (128), tirée de la géométrie que l'outil pose vraiment, un aperçu en volume dans les fenêtres d'options, et une protection qui empêche une erreur de fenêtre de fermer Rhino. Les règles de l'escalier sont revues sur les textes, et l'escalier se pose dans une trémie.
-8. **En cours** (0.5.2) : 170 pièces de mobilier de plus, d'après plans cotés (208 en tout), le mur-rideau sur une surface ondulée, le garde-corps qui suit sa courbe avec des pièces plus légères, neuf constructions d'escalier, le cadre sous le plateau des pieds de meuble, « Changer de type… » pour tous les objets posés, les dispositions sur la face d'un volume.
+8. **En cours** (0.5.2) : 170 pièces de mobilier de plus, d'après plans cotés, et le retour des lampes Rivage (211 pièces en tout), le mur-rideau sur une surface ondulée, le garde-corps qui suit sa courbe avec des pièces plus légères, neuf constructions d'escalier, le cadre sous le plateau des pieds de meuble, « Changer de type… » pour tous les objets posés, les dispositions sur la face d'un volume.
 
 ## État
 
 - **Versions.** La version publique du paquet est la 0.3.0 : elle propose la bibliothèque d'Archicad et les modèles Poly Haven, pas les outils décrits ici. La 0.5.1 (29 décembre 2026) est sur le serveur de test du Gestionnaire de paquets. La 0.5.2 est en préparation.
-- **Vérifié par script, hors Rhino.** Le calcul de chaque outil a ses essais dans `tools/test_*.py` : escalier et ses constructions, garde-corps, mur-rideau sur surface, banquette, cuisine, emprise des dispositions, végétation, pieds, import IFC, « Changer de type… », cotes et maillages des 170 pièces de mobilier d'après plans, présence d'une vignette par entrée.
+- **Vérifié par script, hors Rhino.** Le calcul de chaque outil a ses essais dans `tools/test_*.py` : escalier et ses constructions, garde-corps, mur-rideau sur surface, banquette, cuisine, emprise des dispositions, végétation, pieds, import IFC, « Changer de type… », cotes et maillages des 170 pièces de mobilier d'après plans et des lampes Rivage, présence d'une vignette par entrée.
 - **Vérifié par script dans Rhino 9 sur Mac**, en Python 3 et en IronPython : la pose des outils et des 38 premiers meubles, ceux-ci par les vraies fenêtres, boutons actionnés par script.
 - **Essayé à la main** : très peu. Une commode posée par le catalogue dans Rhino 9 ; la plupart des fenêtres d'options ne l'ont pas été.
-- **Pas encore vu dans Rhino** : une partie de la 0.5.2, dont les 170 pièces de mobilier ajoutées. Le journal le dit entrée par entrée (mur-rideau sur surface ondulée, constructions d'escalier, plusieurs corrections des dispositions et de la végétation).
+- **Pas encore vu dans Rhino** : une partie de la 0.5.2, dont les 170 pièces de mobilier ajoutées et les lampes Rivage. Le journal le dit entrée par entrée (mur-rideau sur surface ondulée, constructions d'escalier, plusieurs corrections des dispositions et de la végétation).
 - **Rhino 7** : les versions 0.1 à 0.3 y ont été essayées sur macOS, et les outils de la 0.4.1 par script dans Rhino 7.38. La 0.5 n'y a pas été essayée. L'import IFC n'y fonctionne pas.
 - **Rhino 8 et Windows** : non essayés.
 

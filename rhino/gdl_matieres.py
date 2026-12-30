@@ -72,6 +72,8 @@ PAPIER = (246, 240, 226)                     # abat-jour de papier ou de lin ten
 ACIER_BLANC = (232, 231, 226)
 ACIER_SABLE = (196, 184, 164)
 PEAU = (236, 226, 206)                       # peau de mouton
+MINERAL = (224, 219, 208)                    # abat-jour moulé, minéral clair
+PORCELAINE = (249, 247, 243)
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -135,6 +137,8 @@ MATERIAUX = {
     ACIER_BLANC: ("Acier laqué blanc", 0.0, 0.40, 1.0, 0.0),
     ACIER_SABLE: ("Acier laqué sable", 0.0, 0.45, 1.0, 0.0),
     PEAU: ("Peau de mouton", 0.0, 1.0, 1.0, 0.0),
+    MINERAL: ("Minéral moulé", 0.0, 0.75, 1.0, 0.0),
+    PORCELAINE: ("Porcelaine", 0.0, 0.30, 1.0, 0.25),
 }
 
 # Part de reflet, quand elle n'est pas celle de Rhino (0,5) : étoffes mates, cuir satiné.

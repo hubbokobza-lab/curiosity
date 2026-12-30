@@ -10,7 +10,7 @@ import Rhino.Geometry as rg
 from gdl_mobilier_outils import PI, ellipse, grille_fermee, fiche, choix, longueur, _lisse
 from gdl_mobilier_assises import BOIS, METAUX, TRESSES, ESSENCE, TRESSE
 from gdl_matieres import (OPALE, PAPIER, CORDON, LAITON_SATINE as LAITON, MARBRE, MARBRE_NOIR, TRAVERTIN, ACIER_NOIR, METAL, VERRE_FUME,
-                          TOILE_ECRUE, LAQUE_CREME)
+                          TOILE_ECRUE, LAQUE_CREME, MINERAL, PORCELAINE)
 
 METAUX = dict(METAUX, laiton=LAITON)
 METAL_L = choix("acier", "Métal", ("noir", "Noir"), ("laiton", "Laiton"), ("blanc", "Blanc"), ("sable", "Sable"), ("chrome", "Chromé"))
@@ -831,6 +831,78 @@ def lanterne_tressee(e):
     e.tube([(-0.135 * math.cos(PI * i / n), 0, 0.54 + 0.136 * math.sin(PI * i / n)) for i in range(n + 1)], 0.0055, m, 10)
 
 
+# ----------------------------------------------------------------------------
+# Rivage : trois appliques éditées par Boîte à Part, dessinées par Bouchaud Architectes. Cotes de fabrication, reprises
+# de editeurs/Boîte à Part/build_rivage.py ; aucune mise à l'échelle.
+# ----------------------------------------------------------------------------
+RIVAGE = {"29": (0.145, 0.29), "22": (0.11, 0.22), "20x50": (0.10, 0.50)}      # rayon ou demi-largeur, longueur
+R_TROU, R_SERRE, R_GLOBE, R_BAGUE = 0.0511 / 2, 0.0511 / 2 - 0.0025, 0.095 / 2, 0.136 / 2
+S_BAGUE, S_PLAQUE = 0.050, 0.010                 # saillie de la bague, épaisseur de l'abat-jour
+X_GLOBE = S_BAGUE + S_PLAQUE + math.sqrt(R_GLOBE ** 2 - R_SERRE ** 2)      # le globe repose dans la bague de serrage
+SAILLIE = X_GLOBE + R_GLOBE
+
+
+def _portee(modele, deg):
+    """Du centre de la lampe à celui du demi-cercle bas de la plaque, dans le plan du mur."""
+    r, l = RIVAGE[modele]
+    a = math.radians(deg)
+    return (l - 2 * r) * math.sin(a), -(l - 2 * r) * math.cos(a)
+
+
+def _taille_rivage(modele):
+    def f(v):
+        r, (u, h) = RIVAGE[modele][0], _portee(modele, float(v.get("rotation") or 0.0))
+        return abs(u) + 2 * r, SAILLIE, abs(h) + 2 * r
+    return f
+
+
+def rivage(modele):
+    r, l = RIVAGE[modele]
+
+    def dessin(e):
+        deg = float(e.v.get("rotation") or 0.0)
+        # à plat, z = saillie hors du mur, axe de la lampe à l'origine ; le mur est mis debout à la fin
+        e.anneau(0, 0, [(R_BAGUE, 0), (R_BAGUE, S_BAGUE), (R_BAGUE - 0.010, S_BAGUE), (R_BAGUE - 0.010, 0)], MINERAL, 60)
+        z0, z1, z2 = S_BAGUE, S_BAGUE + 0.003, S_BAGUE + S_PLAQUE           # 3 mm droits, puis chanfrein de 7 x 10 mm
+        if l <= 2 * r:
+            e.anneau(0, 0, [(R_TROU, z0), (r, z0), (r, z1), (r - 0.010, z2), (R_TROU, z2)], MINERAL, 96)
+        else:
+            n, k, d = e.pair(24, 8), e.nb(8, 3), l - 2 * r
+
+            def contour(q):
+                haut = [(q * math.cos(PI * i / n), q * math.sin(PI * i / n)) for i in range(n + 1)]
+                bas = [(q * math.cos(PI + PI * i / n), -d + q * math.sin(PI + PI * i / n)) for i in range(n + 1)]
+                return haut + [(-q, -d * (i / float(k)) ** 1.5) for i in range(1, k)] + bas + [(q, -d * (1 - i / float(k)) ** 1.5) for i in range(1, k)]
+
+            def anneau(P, z):
+                return [rg.Point3d(x, y, z) for x, y in P]
+            grand, petit = contour(r), contour(r - 0.010)
+            trou = [(R_TROU * x / math.sqrt(x * x + y * y), R_TROU * y / math.sqrt(x * x + y * y)) for x, y in petit]    # un point par rayon : la face reste en quadrilatères
+            m = grille_fermee([anneau(trou, z0), anneau(grand, z0), anneau(grand, z1), anneau(petit, z2), anneau(trou, z2)])
+            m.Unweld(math.radians(30), True)
+            e.pose(m, MINERAL)
+        e.anneau(0, 0, [(R_SERRE, z2 - 0.0025), (R_TROU, z2 - 0.0025), (R_TROU, z2), (R_SERRE, z2)], LAITON, 48)
+        e.globe(0, 0, X_GLOBE, R_GLOBE, PORCELAINE, 32)
+        u, h = _portee(modele, deg)
+        for m, _c, _k in e.out:
+            if deg:
+                tourne(m, deg, (0, 0, 1), (0, 0, 0))
+            tourne(m, 90, (1, 0, 0), (0, 0, 0))
+            m.Translate(r - min(0.0, u), SAILLIE, r - min(0.0, h))
+    return dessin
+
+
+def _rivage(modele, params=()):
+    f = _taille_rivage(modele)
+    p = fiche("Rivage " + modele, "Luminaires", rivage(modele), f({}), params, f)
+    p["tete"] = True                             # avant les autres luminaires de la sélection
+    p["phrase"] = "Applique murale éditée par Boîte à Part, dessinée par Bouchaud Architectes. Le mur est au fond."
+    p["meta"] = {"source": "Cotes de fabrication", "author": "Bouchaud Architectes, édition Boîte à Part",
+                 "licence": "Libre d'usage pour décrire, représenter et prescrire",
+                 "comment": "Prescription, devis, échantillons : manon@boiteapart.com"}
+    return p
+
+
 PIERRE = choix("pierre", "Pierre", ("blanc", "Marbre blanc"), ("noir", "Marbre noir"), ("travertin", "Travertin"))
 PIERRE_T = choix("pierre", "Pierre", ("travertin", "Travertin"), ("blanc", "Marbre blanc"), ("noir", "Marbre noir"))
 
@@ -849,6 +921,9 @@ def _p(*a, **k):
 
 
 PIECES = {
+    "rivage_29": _rivage("29"),
+    "rivage_22": _rivage("22"),
+    "rivage_20x50": _rivage("20x50", [("rotation", "Rotation de la plaque (degrés)", "real", 0.0, 0.0, 359.0, None)]),
     "suspension_disque": _p("Suspension disque", suspension_disque, (0.55, 0.55, 1.20), [METAL_L, cable()]),
     "suspension_coupe": _p("Suspension en coupe opale", suspension_coupe, (0.35, 0.35, 1.20), [METAL_J, cable()]),
     "suspension_fonte": _p("Petite suspension de fonte", suspension_fonte, (0.12, 0.12, 0.70), [choix("format", "Forme", ("cone", "Cône"), ("cloche", "Cloche"), ("fut", "Fût"), ("balance", "Balance, deux abat-jour")), METAL_L, cable(0.70)], dims=_haut(FONTE)),
