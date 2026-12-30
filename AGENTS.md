@@ -139,9 +139,9 @@ python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
-python3 -B tools/test_mobilier.py                # chaque pièce relevée sur plan coté : emprise, hauteur, maillages fermés, 8 000 faces au plus (1 min)
+python3 -B tools/test_mobilier.py                # chaque pièce relevée sur plan coté : emprise, hauteur, maillages fermés, 8 000 faces au plus ; puis, avec le vrai RhinoCommon, maillages acceptés par Rhino et 8 % de triangles au plus à tous les réglages (45 s)
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
-python3 -B tools/test_quads.py                   # part de triangles des 121 entrées posées hors de Rhino (40 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
+python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino (40 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_regles, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change

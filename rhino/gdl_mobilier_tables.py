@@ -97,7 +97,7 @@ def panneaux_croises(e):
     for s in (-1, 1):
         _panneau_oblong(e, k[2], h, lu, m, h - m, ep, lambda x, z, y, s=s: rg.Point3d(cx + s * k[0] + y, cy + x, z), acier)
         r = lu / 2.0
-        bord = [(0.0, 0.0), (0.0, m)] + [(r * math.sin(PI / 2 * i / n), m + r * (1 - math.cos(PI / 2 * i / n))) for i in range(n + 1)]
+        bord = [(0.0, 0.0)] + [(r * math.sin(PI / 2 * i / n), m + r * (1 - math.cos(PI / 2 * i / n))) for i in range(n + 1)]
         bord += [(q, h - z) for q, z in bord[::-1]]
         e.pose(bande(bord, [(k[1] - k[0], z) for _q, z in bord], -ep / 2.0, ep / 2.0,
                      lambda q, z, y, s=s: rg.Point3d(cx + s * (k[0] + q), cy + y, z)), acier)
@@ -672,7 +672,9 @@ def _pied(e, x, y, sorte, h, mat, gros):
         def an(z, d=0.0):
             return [rg.Point3d(x + (r - d - 0.016 + 0.016 * abs(math.sin(PI * i / par))) * math.cos(2 * PI * i / n),
                                y + (r - d - 0.016 + 0.016 * abs(math.sin(PI * i / par))) * math.sin(2 * PI * i / n), z) for i in range(n)]
-        m = grille_fermee([an(0), an(h)], rg.Point3d(x, y, 0), rg.Point3d(x, y, h))
+        def rond(z):                         # cercle dans le bouchon : il n'y reste que des quadrilatères
+            return [rg.Point3d(x + 0.7 * r * math.cos(2 * PI * i / n), y + 0.7 * r * math.sin(2 * PI * i / n), z) for i in range(n)]
+        m = grille_fermee([rond(0), an(0), an(h), rond(h)], rg.Point3d(x, y, 0), rg.Point3d(x, y, h))
         m.Unweld(math.radians(50), True)
         e.pose(m, mat)
     else:                                    # fût ovale de lames droites

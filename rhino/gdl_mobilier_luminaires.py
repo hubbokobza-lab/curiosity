@@ -447,7 +447,7 @@ def lustre_arbre(e):
         X = [("a", (0.275, 1.08)), ("b", (-0.505, 0.505)), ("c", (0.405, 0.755)), ("d", (-0.185, 0.070)), ("d", (0.505, 0.035))]
     for a, b in T:
         e.tube([(N[a][0], 0, N[a][1]), (N[b][0], 0, N[b][1])], 0.006, m)
-    for x, z in N.values():
+    for x, z in [N[c] for c in sorted(N)]:     # toujours dans le même ordre
         e.globe(x, 0, z, 0.017, m, 10)
     for a, (x, z) in X:
         x0, z0 = N[a]
