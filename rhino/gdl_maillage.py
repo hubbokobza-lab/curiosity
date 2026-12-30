@@ -12,6 +12,7 @@ import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
+import gdl_core as core
 import gdl_sync
 
 PREFIX = "MAILLAGE:"
@@ -115,15 +116,12 @@ def remplacer(oid, d, root_dev=None):
     if obj is None or idx < 0:
         return None
     attr = obj.Attributes.Duplicate()
+    ident = attr.GetUserString(USER_ID)
     attr.DeleteAllUserStrings()
     old_def = obj.InstanceDefinition
     new_id = doc.Objects.AddInstanceObject(idx, obj.InstanceXform, _attributs(meta, attr))
     doc.Objects.Delete(obj, True)
-    try:
-        if old_def is not None and not old_def.InUse(0):
-            doc.InstanceDefinitions.Delete(old_def.Index, True, True)
-    except Exception:
-        pass
+    core.effacer_bloc(doc, old_def, ident)
     rs.SelectObject(new_id)
     doc.Views.Redraw()
     return new_id

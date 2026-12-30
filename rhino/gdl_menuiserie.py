@@ -339,8 +339,8 @@ def remplacer(doc, obj, reg):
     if nom != ancien.Name:
         doc.Objects.ReplaceInstanceObject(oid, idx)
     doc.Objects.ModifyAttributes(oid, _attributs(doc.Objects.FindId(oid).Attributes.Duplicate(), s, reg), True)
-    if nom != ancien.Name and not ancien.InUse(0):
-        doc.InstanceDefinitions.Delete(ancien.Index, True, True)
+    if nom != ancien.Name:
+        core.effacer_bloc(doc, ancien, ID)
     return doc.Objects.FindId(oid)
 
 

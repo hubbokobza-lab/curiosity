@@ -760,6 +760,47 @@ def _ecart(pts):
     return max(abs(((p.X - c.X) * nx + (p.Y - c.Y) * ny + (p.Z - c.Z) * nz) / L) for p in pts)
 
 
+def _plan_moyen(pts, vers):
+    """(centre, normale unitaire tournée comme vers) du plan moyen des sommets : celui de _ecart."""
+    n = len(pts)
+    c = rg.Point3d(sum(p.X for p in pts) / n, sum(p.Y for p in pts) / n, sum(p.Z for p in pts) / n)
+    v = rg.Vector3d(0, 0, 0)
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        v = v + rg.Vector3d.CrossProduct(a - c, b - c)
+    if v.Length < 1e-12 or abs(v * vers) < 1e-9 * v.Length:
+        return c, vers
+    v.Unitize()
+    if v * vers < 0:
+        v.Reverse()
+    return c, v
+
+
+def _triangles(Q):
+    """Les deux triangles d'une maille coupée selon sa plus petite diagonale."""
+    return [(0, 1, 2), (0, 2, 3)] if Q[0].DistanceTo(Q[2]) <= Q[1].DistanceTo(Q[3]) else [(0, 1, 3), (1, 2, 3)]
+
+
+def _sortie(p3, maille, coupee, n=8):
+    """Plus grande distance entre la surface et le panneau plan de la maille (ou ses deux triangles), sur toute la maille et
+    pas seulement à ses coins : c'est ce dont le panneau sort du mur, ou s'y enfonce."""
+    Q = [p3(q) for q in maille]
+    if len(Q) != 4:
+        return _ecart(Q)
+    vers = rg.Vector3d.CrossProduct(Q[2] - Q[0], Q[3] - Q[1])
+    tris = _triangles(Q) if coupee else [(0, 1, 2, 3)]
+    plans = [_plan_moyen([Q[q] for q in t], vers) for t in tris]
+    pire = 0.0
+    for i in range(n + 1):
+        for j in range(n + 1):
+            s, t = i / float(n), j / float(n)
+            w = (1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t
+            p = p3(tuple(sum(w[q] * maille[q][a] for q in range(4)) for a in (0, 1)))
+            cote = 0 if not coupee or (t <= s if tris[0] == (0, 1, 2) else s + t <= 1.0) else 1
+            c, v = plans[cote]
+            pire = max(pire, abs((p - c) * v))
+    return pire
+
+
 def _seg_inter(p, q, a, b):
     """(t, s) du croisement des segments pq et ab (bornes comprises), ou None."""
     rx, ry = q[0] - p[0], q[1] - p[1]
@@ -1090,7 +1131,8 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
     opt["surcharges"] = {"role|i|j": source} remplace la source de pièces données.
     Rend aussi les panneaux pour l'analyse de planéité : [(sommets 3D, écart)]."""
     opt = sources(dict(opt))
-    if srf.IsPlanar(1e-4 * k):          # rien à suivre : composants d'origine, posés droits
+    plane = srf.IsPlanar(1e-4 * k)
+    if plane:                           # rien à suivre : composants d'origine, posés droits
         if opt.get("mode") == MODE_SUIVRE:
             opt["mode"] = MODE_FACETTE
             if opt.get("forme") == FORME_CINTRES:
@@ -1390,8 +1432,9 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                 ajoute_volume(v, cat, role, i, j)
                 return
             cintre = False                        # maille plus petite que ses cadres
+        coupee = triangulable and genre != "bloc" and forme == FORME_TRIANGLES and dev > admis and _convexe(poly)
         if not (cintre and suivre):
-            analyses.append((Q, dev, "%s|%d|%d" % (role, i, j)))
+            analyses.append((Q, dev, "%s|%d|%d" % (role, i, j), _sortie(lambda q: pt3(*q), poly, coupee)))
         n_ = len(poly)
         cx, cy = sum(p[0] for p in poly) / n_, sum(p[1] for p in poly) / n_
         s, t = cx / Lh, cy / Lv
@@ -1402,15 +1445,11 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
             ajoute(_panneau(nom, pts, Z, opt, k, cat, det), role, i, j, s, t, True, pre, extra)
             return
         nc = nrm(cx, cy)
-        if suivre and genre == "bloc":            # plan moyen de la maille, pas celui de son premier coin
-            c0 = rg.Point3d(sum(q.X for q in Q) / n_, sum(q.Y for q in Q) / n_, sum(q.Z for q in Q) / n_)
+        if not coupee and not plane:              # une seule facette : plan moyen de la maille. Celui de son premier coin,
+            c0, nc = _plan_moyen(Q, nc)           # avec la normale de la surface, sortait du mur de plus du double de l'écart
             Q = [q - nc * ((q - c0) * nc) for q in Q]
-        if triangulable and genre != "bloc" and forme == FORME_TRIANGLES and dev > admis and _convexe(poly):
-            if n_ == 4:
-                tris = [(0, 1, 2), (0, 2, 3)] if Q[0].DistanceTo(Q[2]) <= Q[1].DistanceTo(Q[3]) \
-                    else [(0, 1, 3), (1, 2, 3)]
-            else:
-                tris = [(0, q, q + 1) for q in range(1, n_ - 1)]
+        if coupee:
+            tris = _triangles(Q) if n_ == 4 else [(0, q, q + 1) for q in range(1, n_ - 1)]
             for tri in tris:
                 pts = [Q[q] for q in tri]
                 nt = rg.Vector3d.CrossProduct(pts[1] - pts[0], pts[2] - pts[0])
@@ -1777,11 +1816,14 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     return mur_id, compte, ids
 
 
-def _phrase_ecart(devs, admis, k, forme):
-    """Planéité des facettes, et quoi faire quand elles sont gauches."""
+def _phrase_ecart(devs, admis, k, forme, sortie=0.0):
+    """Planéité des facettes, et quoi faire quand elles sont gauches. sortie : plus grande distance entre un panneau et la
+    surface, courbure comprise."""
     hors = sum(1 for d in devs if d > admis)
     t = "écart de planéité des panneaux : %.1f mm au plus, %d sur %d au-delà de %.1f mm" % (
         max(devs) / k * 1000.0, hors, len(devs), admis / k * 1000.0)
+    if sortie > max(admis, 1.02 * max(devs)):
+        t += " ; entre un panneau et la surface courbe, jusqu'à %.0f mm" % (sortie / k * 1000.0)
     if not hors:
         return t + "."
     if forme == FORME_PLANS:
@@ -1793,15 +1835,15 @@ def _analyse(doc, analyses, opt, k, mur_id, source):
     """Écart de planéité : un maillage coloré par panneau (calque « Écart de planéité », à masquer
     à volonté), posé juste devant le vitrage, avec l'écart en attribut. Rend les ids."""
     admis = max((opt.get("ecart") or 0.0) * k, doc.ModelAbsoluteTolerance)
-    devs = [d for _q, d, _r in analyses]
+    devs = [d for _q, d, _r, _s in analyses]
     hors = sum(1 for d in devs if d > admis)
-    print("Mur-rideau : " + _phrase_ecart(devs, admis, k, opt.get("forme")))
+    print("Mur-rideau : " + _phrase_ecart(devs, admis, k, opt.get("forme"), max(s for _q, _d, _r, s in analyses)))
     if not opt.get("analyse", 1) or not hors:
         return []     # tous les panneaux sont plans (à l'écart admis près) : rien à colorer
     lay = _calque(doc, "Écart de planéité")
     decal = (opt["epaisseur"] / 2.0 + 0.003) * k
     ids = []
-    for Q, dev, role in analyses:
+    for Q, dev, role, _s in analyses:
         if len(Q) < 3:
             continue
         c = rg.Point3d(sum(q.X for q in Q) / len(Q), sum(q.Y for q in Q) / len(Q), sum(q.Z for q in Q) / len(Q))
@@ -1833,18 +1875,15 @@ def pieces_du_mur(doc, mur_id):
 
 
 def supprimer(doc, mur_id):
+    """Retire les pièces du mur et les blocs de composants devenus inutiles. Un bloc du dessin employé comme panneau, montant
+    ou traverse reste dans le fichier, même si plus rien ne s'en sert (core.effacer_bloc)."""
     defs = set()
     for o in pieces_du_mur(doc, mur_id):
         if isinstance(o, rdo.InstanceObject):
-            defs.add(o.InstanceDefinition.Index)
+            defs.add((o.InstanceDefinition.Index, o.Attributes.GetUserString(core.USER_ID)))
         doc.Objects.Delete(o, True)
-    for i in defs:
-        try:
-            d = doc.InstanceDefinitions[i]
-            if d is not None and not d.InUse(0):
-                doc.InstanceDefinitions.Delete(i, True, True)
-        except Exception:
-            pass
+    for i, ident in defs:
+        core.effacer_bloc(doc, doc.InstanceDefinitions[i], ident)
 
 
 def face_source(doc, source):
@@ -1937,8 +1976,13 @@ def _apercu(srf, k):
         if opt.get("forme") == FORME_CINTRES:
             return "Panneaux cintrés sur la surface : en verre, chacun se fabrique sur mesure."
         G = trame(opt)
+        admis = max((opt.get("ecart") or 0.0) * k, 1e-6)
         devs = [_ecart([p3(G, q) for q in cell]) for _i, _j, cell in G["cellules"]]
-        t = _phrase_ecart(devs or [0.0], max((opt.get("ecart") or 0.0) * k, 1e-6), k, opt.get("forme"))
+        blocs = R.nature(sources(dict(opt)).get("panneau"))[0] == "bloc"      # un bloc n'est jamais coupé en triangles
+        n = 8 if len(devs) < 300 else 2
+        sortie = max([_sortie(lambda q: p3(G, q), c, opt.get("forme") == FORME_TRIANGLES and d > admis and not blocs, n)
+                      for d, (_i, _j, c) in zip(devs, G["cellules"])] or [0.0])
+        t = _phrase_ecart(devs or [0.0], admis, k, opt.get("forme"), sortie)
         return t[0].upper() + t[1:]
 
     def allege(opt):

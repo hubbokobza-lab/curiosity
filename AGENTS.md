@@ -134,6 +134,7 @@ python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
 python3 tools/verif_py27.py                      # compatibilité Rhino 7
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
+python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 tools/test_emprise.py                    # et test_garde_corps, test_vegetation, test_modulation, test_escalier, test_escalier_construction (13 min, à lancer en arrière-plan), test_cuisine, test_banquette (160 s), test_mur_rideau_surface, test_mur_rideau_pieces, test_garde_corps_hauteur, test_garde_corps_normes
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
@@ -156,6 +157,7 @@ Les scripts `tools/rhino_revue_*.py` posent des cas d'essai et écrivent un rapp
 - **Portes et fenêtres** : leur repère GDL a x le long du mur, y vers le haut, z dans l'épaisseur ; `gdl_mur.py` fait la pose et le perçage. Pour une porte ou une fenêtre de la bibliothèque, le trou n'est pas recalculé quand on change la largeur d'un objet posé ; l'outil « Fenêtre dans un mur » (§3.3), lui, le refait.
 - **Luminaires suspendus** : leur origine est au plafond (`gdl_plafond.py`).
 - **Vue d'un `ViewportControl`** : ne jamais la fermer par `Viewport.ParentView.Close()`. Rhino la détruit une seconde fois en libérant la fenêtre et se ferme (29/12/2026, Rhino 9, Mac). Un seul aperçu en volume par fenêtre, dans une zone toujours visible ; ailleurs, `PreviewView`.
+- **Effacer un bloc** : uniquement par `gdl_core.effacer_bloc`, qui refuse un bloc dessiné par l'utilisateur et un bloc encore employé ailleurs. `tools/test_blocs.py` signale tout autre appel.
 - **Annulation** : ne jamais lancer `_Undo` par script dans le document d'un utilisateur.
 
 ## 9. Essais dans le Rhino de quelqu'un d'autre
