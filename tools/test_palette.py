@@ -110,8 +110,16 @@ def outils(G):
     d = {"outil": "escalier"}
     verifier([P.choix_direct(d, c, {}) for c in (None, "ouverte", "fermee")] ==
              [P.OUTILS["escalier"][0], P.ESCALIER_COURBE, P.ESCALIER_TREMIE], "escalier : la sélection ne décide pas du type")
-    verifier(P.choix_direct({"outil": "vegetation"}, None, {"vegetation": "VEGETATION:lavande"}) == "VEGETATION:lavande", "dernier type non repris")
-    verifier(P.choix_direct({"outil": "vegetation"}, None, {"vegetation": "VEGETATION:disparu"}, lambda: liste) == P.OUTILS["vegetation"][0], "type retiré du catalogue encore posé")
+    verifier(P.choix_direct({"outil": "pieds"}, None, {"pieds": "PIEDS:boule"}) == "PIEDS:boule", "dernier type non repris")
+    verifier(P.choix_direct({"outil": "pieds"}, None, {"pieds": "PIEDS:disparu"}, lambda: liste) == P.OUTILS["pieds"][0], "type retiré du catalogue encore posé")
+    # tout le végétal au bouton Végétation, dispositions comprises ; rien de végétal au bouton Dispositions
+    vegetal = set(P._u(e["choix"]) for e in liste if P._u(e["categorie"]) == u"Végétation")
+    montre = [set(P._u(e["choix"]) for e in P.reduites({"outil": b}, liste)) for b in ("vegetation", "dispositions")]
+    verifier(P.choix_direct({"outil": "vegetation"}, None, {"vegetation": "VEGETATION:lavande"}) is None, "Végétation pose un type sans montrer les autres")
+    verifier(montre[0] == vegetal, "bouton Végétation : %s en trop, %s en moins" % (sorted(montre[0] - vegetal), sorted(vegetal - montre[0])))
+    verifier(u"EMPRISE:vegetation" in montre[0] and u"VEGETATION:pelouse" in montre[0], "bouton Végétation : semis ou pelouse absents")
+    verifier(not (montre[1] & vegetal) and montre[1], "bouton Dispositions : du végétal (%s) ou plus rien" % sorted(montre[1] & vegetal))
+    verifier(all(e["image"] for e in liste if P._u(e["choix"]) in vegetal), "une entrée végétale n'a pas de vignette")
     verifier(P.choix_direct(d, None, {"escalier": P.ESCALIER_TREMIE}) == P.OUTILS["escalier"][0], "escalier en trémie lancé sans rectangle")
     verifier(P.choix_direct({}, "ouverte", {}) is None and P.choix_direct({"catalogue": "Escaliers"}, None, {}) is None, "sélecteur sauté sans bouton d'outil")
     verifier(P.concerne({}, "PIEDS") and P.concerne({"outil": "pieds"}, "PIEDS") and not P.concerne({"outil": "pieds"}, "CADRE")
@@ -168,8 +176,10 @@ def macros(bs):
     verifier((P.macro("ma_cimaise_ete") or {}).get("reglages") == {"echelle": 2, "x": u"é|b"}, "macro de l'utilisateur mal relue")
     with io.open(P.fichier_macros(), encoding="utf-8") as f:
         verifier(f.read().startswith(P.ENTETE), "commentaires du fichier de macros perdus")
+    P.retenir("PIEDS:boule")
+    verifier(P.lire_derniers() == {"pieds": "PIEDS:boule"}, "dernier type non retenu")
     P.retenir("VEGETATION:lavande")
-    verifier(P.lire_derniers() == {"vegetation": "VEGETATION:lavande"}, "dernier type non retenu")
+    verifier(P.lire_derniers() == {"pieds": "PIEDS:boule"}, "un type de plante retenu alors que le bouton ouvre le catalogue")
     os.remove(P._fichier("palette.json"))
     verifier(P.reglages_utiles({"a": 1, "b": 2, "_c": 3, "d": [1], "e": None}, {"a": 1, "b": 1}) == {"b": 2}, "réglages d'une macro mal triés")
 

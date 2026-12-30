@@ -17,7 +17,7 @@ Un panneau ancrable, un bouton par outil. Il s'installe et se désinstalle avec 
 Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un type par défaut. Trois cas à part :
 
 - **Escalier** : la sélection décide. Rectangle ou courbe fermée, il va dans la trémie ; courbe ouverte, il suit la ligne de foulée ; rien, il se pose en un point.
-- **Mobilier et Dispositions** : leurs types sont trop différents pour en supposer un. Le catalogue s'ouvre, réduit à ces types.
+- **Mobilier, Dispositions et Végétation** : leurs types sont trop différents pour en supposer un. Le catalogue s'ouvre, réduit à ces types. Végétation montre tout le végétal : les essences une à une et la disposition « Semis de plantes », qui n'est plus au bouton Dispositions (30/12).
 - **Fenêtre, mur-rideau, import IFC** : ce sont les commandes directes qui existaient déjà.
 
 ### Les boutons
@@ -145,8 +145,8 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 17 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
-4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau, Végétation.
-5. **Clic sans sélection.** Chaque outil demande son entrée ; Échap annule sans message d'erreur. Mobilier et Dispositions ouvrent un catalogue réduit.
+4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.
+5. **Clic sans sélection.** Chaque outil demande son entrée ; Échap annule sans message d'erreur. Mobilier, Dispositions et Végétation ouvrent un catalogue réduit ; « Semis de plantes » est dans celui de Végétation et pas dans celui de Dispositions.
 6. **Clic pendant une commande.** Lancer `_Line`, puis cliquer un bouton : la ligne est abandonnée, l'outil part.
 7. **Objet sélectionné.** Garde-corps posé et sélectionné : le bouton Garde-corps rouvre ses options, le bouton Pieds non ; « Modifier l'objet sélectionné » les rouvre aussi.
 8. **Clic droit.** Le catalogue s'ouvre sur la bonne catégorie. Y choisir un autre type, puis cliquer le bouton : c'est ce type qui est posé.

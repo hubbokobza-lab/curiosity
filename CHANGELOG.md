@@ -29,6 +29,7 @@ Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont ét
 - **Début et fin séparés** : un motif différent à chaque bout, ou à un seul. Le motif de fin est posé tel que dessiné, celui de début en miroir.
 - **« Aucun » motif principal** : les motifs d'angle et de bout seuls.
 - Une moulure déjà posée garde son aspect ; son motif de bout devient son motif de début et son motif de fin.
+- **Palette : tout le végétal est au bouton Végétation.** Le bouton ouvre le catalogue réduit aux plantes : les 21 essences, de l'arbre à la pelouse, et la disposition « Semis de plantes ». Avant, il posait un chêne (ou la dernière essence choisie) sans montrer les autres, et le semis de plantes était au bouton « Dispositions de mobilier », qui ne montre plus que du mobilier. Un semis déjà posé se modifie et change de type comme avant. Vérifié par script hors de Rhino ; pas encore vu dans Rhino.
 
 ## Plugin 0.5.2 (2026-12-30)
 
