@@ -30,6 +30,8 @@ MODULABLES = [
 ]
 BORNES = dict((n, (lo, hi, pas)) for n, _l, lo, hi, pas in MODULABLES)
 
+TOUR_MIN = math.radians(0.1)      # en dessous, un sommet de la polyligne ne compte pas comme un changement de direction
+SEUIL_ANGLE = math.radians(60.0)  # coussins réguliers : à partir de là, un coussin d'angle ; en dessous, joint d'onglet
 COUTURE = 0.022                   # demi-largeur d'une couture entre deux coussins (m)
 SEUIL_COIN = math.radians(10.0)   # au-delà : vrai angle (sinon sommet d'une courbe découpée)
 SIFFLET_MIN = 0.04                # part de dossier qui reste au bout d'un sifflet
@@ -672,6 +674,9 @@ def plan(v, valeurs, fin=True):
     o = {"motif_dossier": md, "motif_assise": ma, "nd": nd, "rangs": rangs,
          "appui": v.get("appui", "socle"), "passepoil": bool(v.get("passepoil"))}
     o_lisse = dict(o, motif_dossier="lisse", motif_assise="lisse", rangs=[0.88, 1.0])
+    o_reg = dict(o, motif_dossier="lisse" if md == "coussins" else md,     # le joint remplace la couture
+                 motif_assise="lisse" if ma == "coussins" else ma)
+    formes = res["coussins"] = []     # coussins réguliers : genre (droit, onglet, arc, angle), abscisses, bouts
     nb_motifs_total = [0]
     dos_poses = []
 
@@ -721,7 +726,9 @@ def plan(v, valeurs, fin=True):
                 kw.update(t_fin=tb, arc_fin=math.pi / 2.0 * R)
         return Troncon(pts, tr.cote, sa, L, False, boucle=tr.ferme, **kw)
 
-    def construire(T, noms, opts):
+    def construire(T, noms, opts, va=None, vb=None):
+        """va, vb : vecteur de la première et de la dernière section (joint coupé d'onglet), sinon
+        la perpendiculaire à la courbe."""
         motifs = [opts["motif_dossier"] if "dossier" in noms else "lisse",
                   opts["motif_assise"] if "coussin" in noms else "lisse"]
         motif = 8 if ("cannelures" in motifs or "capitonne" in motifs) else 0
@@ -736,14 +743,172 @@ def plan(v, valeurs, fin=True):
             sec, der = profil(par, phi, sifflet(T.globale(s)) if not T.ferme else 1.0, opts, pente)
             stations.append((p, m))
             sections.append(sec)
+        if va is not None:
+            stations[0] = (stations[0][0], va)
+        if vb is not None:
+            stations[-1] = (stations[-1][0], vb)
         for nom in noms:
             if nom in sections[0]:
                 P.balayer(nom, COULEUR_PIECE[nom], stations, [sec[nom] for sec in sections], T.ferme)
         if "dossier" in noms:
             dos_poses.append((T, ab, nbm))
 
+    # -- coussins réguliers : le garnissage (assise, dossier) est découpé en coussins séparés par un joint.
+    #    Portion droite : coussins rectangulaires tous de la même longueur, la plus proche de la longueur
+    #    visée qui tombe juste. Angle vif de 60° ou plus : un coussin d'angle (carré à 90°). Angle plus
+    #    ouvert (pan coupé) : joint coupé d'onglet. Arc serré (angle arrondi) : un seul coussin d'angle.
+    #    Arc ample : coussins égaux à joints rayonnants.
+    decoupe = v.get("coussins_decoupe") == "reguliers"
+    lc = max(0.25, v.get("coussin_longueur", 0.65))
+    jt = _borne(v.get("coussin_joint", 0.01), 0.0, 0.05)
+    nb_coussins_assise = [0]
+    dos_larges = []
+
+    def decouper(sa, sb):
+        """Coussins de la portion [sa, sb] : ("coussin", xa, xb, va, vb, genre) et ("angle", s, i, demi)."""
+        n = len(tr.pts)
+        som = []
+        for k in ((0, 1, 2) if tr.ferme else (0,)):
+            for i in range(n):
+                si = tr.s[i] + k * L
+                if i in tr.coins or abs(tr.tour[i]) > TOUR_MIN:
+                    som.append((si, i))
+        boucle = tr.ferme and sb - sa > L - 1e-6
+        if boucle and som:            # tour complet : on part du sommet qui suit la plus longue ligne droite
+            un = [x for x in som if x[0] < L - 1e-9]
+            k = max(range(len(un)), key=lambda q: (un[(q + 1) % len(un)][0] - un[q][0]) % L or L)
+            sa = un[(k + 1) % len(un)][0]
+            sb = sa + L
+            som = [x for x in som if sa - 1e-6 <= x[0] < sb - 1e-6]
+        else:
+            som = [x for x in som if sa + 1e-6 < x[0] < sb - 1e-6]
+        groupes = []
+        for x in som:
+            if (groupes and x[1] not in tr.coins and groupes[-1][-1][1] not in tr.coins
+                    and x[0] - groupes[-1][-1][0] < 0.75):
+                groupes[-1].append(x)
+            else:
+                groupes.append([x])
+        # ce que chaque groupe occupe : (début, fin, vecteur du joint, élément)
+        occ = []
+        for g in groupes:
+            if len(g) > 1:
+                occ.append((g[0][0], g[-1][0], None, ("arc", g)))
+                continue
+            sc, i = g[0]
+            if abs(tr.tour[i]) >= SEUIL_ANGLE:
+                e = D_de(sc % L if tr.ferme else sc) * tr.tq[i] if tr.tour[i] > 0 else 0.0
+                demi = max(e - jt / 2.0, 0.0005)
+                occ.append((sc - demi - jt / 2.0, sc + demi + jt / 2.0, None, ("angle", sc, i, demi)))
+            else:
+                occ.append((sc, sc, tr.m[i], None))
+        out = []
+        # un arc absorbe le bout de droite trop court pour un coussin qui le sépare d'un bout ou d'un autre arc
+        for q in range(len(occ)):
+            ga, gb, vec, el = occ[q]
+            if el is None or el[0] != "arc":
+                continue
+            if not (tr.ferme and sb - sa > L - 1e-6):
+                if q == 0 and ga - sa < 0.30:
+                    ga = sa
+                if q == len(occ) - 1 and sb - gb < 0.30:
+                    gb = sb
+            if q + 1 < len(occ) and occ[q + 1][3] is not None and occ[q + 1][3][0] == "arc" and occ[q + 1][0] - gb < 0.30:
+                gb = occ[q + 1][0]
+            occ[q] = (ga, gb, vec, el)
+        bornes = [(sa, sa, None, None)] + occ + [(sb, sb, None, None)]
+        if boucle and occ:
+            g0 = occ[0]
+            bornes = occ + [(g0[0] + L, g0[1] + L, g0[2], None)]
+        for q in range(len(bornes)):
+            ga, gb, _vec, el = bornes[q]
+            if el is not None and el[0] == "angle":
+                out.append(el)
+            elif el is not None:                       # arc
+                g = el[1]
+                theta = sum(tr.tour[i] for _s, i in g)
+                lz = gb - ga
+                R = lz / max(1e-9, sum(abs(tr.tour[i]) for _s, i in g))
+                Dz = D_de(((ga + gb) / 2.0) % L if tr.ferme else (ga + gb) / 2.0)
+                serre = R - Dz if theta > 0 else R
+                xa = ga + (0.0 if ga - sa < 1e-9 and not (boucle and occ) else jt / 2.0)
+                xb = gb - (0.0 if sb - gb < 1e-9 and not (boucle and occ) else jt / 2.0)
+                nb = 1
+                if serre >= Dz:
+                    lm = lz * max(0.3, 1.0 - (Dz / (2.0 * R) if theta > 0 else -Dz / (2.0 * R)))
+                    nb = max(1, int(round((lm + jt) / (lc + jt))))
+                un = (xb - xa - (nb - 1) * jt) / nb
+                if un > 0.03:
+                    for k in range(nb):
+                        out.append(("coussin", xa + k * (un + jt), xa + k * (un + jt) + un, None, None, "arc"))
+            if q + 1 < len(bornes):                    # ligne droite jusqu'au groupe suivant
+                nga, _ngb, nvec, _nel = bornes[q + 1]
+                libre_a = q == 0 and not (boucle and occ)
+                libre_b = q + 1 == len(bornes) - 1 and not (boucle and occ)
+                xa = gb + (0.0 if libre_a else jt / 2.0)
+                xb = nga - (0.0 if libre_b else jt / 2.0)
+                if xb - xa > 0.03:
+                    nb = max(1, int(round((xb - xa + jt) / (lc + jt))))
+                    un = (xb - xa - (nb - 1) * jt) / nb
+                    for k in range(nb):
+                        out.append(("coussin", xa + k * (un + jt), xa + k * (un + jt) + un,
+                                    _vec if k == 0 and not libre_a else None,
+                                    nvec if k == nb - 1 and not libre_b else None, "droit"))
+        return out
+
+    def garnir(sa, sb, noms):
+        """Garnissage de la portion [sa, sb] en coussins séparés."""
+        if debut == "retour" and abs(sa - a0) < 1e-6:          # l'arc de retour : un coussin à lui seul
+            construire(troncon(sa, sa + 0.004), noms, o_reg)
+            sa += 0.004 + jt
+        fin_arc = None
+        if fin_ == "retour" and abs(sb - a1) < 1e-6:
+            fin_arc = (sb - 0.004, sb)
+            sb -= 0.004 + jt
+        for el in decouper(sa, sb):
+            if el[0] == "angle":
+                _g, sc, i, demi = el
+                a, b = tr.segments_de(i)
+                C = tr.pts[i]
+                st = [(_sub(C, _mul(tr.seg_d[a], demi)), tr.normale(tr.seg_d[a])), (C, tr.m[i]),
+                      (_add(C, _mul(tr.seg_d[b], demi)), tr.normale(tr.seg_d[b]))]
+                sg = sc % L if tr.ferme else sc
+                sec, _c = profil(valeurs(sg / L, 0, C), 0.0, sifflet(sg) if not tr.ferme else 1.0, o_lisse)
+                for nom in noms:
+                    if nom in sec:
+                        P.balayer(nom, COULEUR_PIECE[nom], st, [sec[nom]] * 3)
+                formes.append({"genre": "angle", "de": sc, "a": sc, "assise": "coussin" in noms})
+            else:
+                _g, xa, xb, va, vb, genre = el
+                construire(troncon(xa, xb), noms, o_reg, va, vb)
+                pa, _m, da = tr.en(xa + 1e-7)
+                pb, _m, db = tr.en(xb - 1e-7)
+                formes.append({"genre": genre if va is None and vb is None else "onglet", "de": xa, "a": xb,
+                               "assise": "coussin" in noms, "pa": pa, "pb": pb, "da": da, "db": db})
+            if "coussin" in noms:
+                nb_coussins_assise[0] += 1
+        if fin_arc:
+            construire(troncon(fin_arc[0], fin_arc[1]), noms, o_reg)
+
     tous = SIEGE + DOS
-    if angle == "dossier" and coupes_dos:
+    STRUCT, GARNI = ("socle", "caisse"), ("coussin", "passepoil_assise")
+    if decoupe and angle == "dossier" and coupes_dos:
+        for sa, sb in portions([]):
+            T = troncon(sa, sb)
+            construire(T, STRUCT, o)
+            _pieds(res, T, valeurs, v)
+            garnir(sa, sb, GARNI)
+        for sa, sb in portions(coupes_dos):
+            dos_larges.append((troncon(sa, sb), None, 0))
+            garnir(sa, sb, DOS)
+    elif decoupe:
+        for sa, sb in portions(coupes_tout):
+            T = troncon(sa, sb)
+            construire(T, STRUCT, o)
+            _pieds(res, T, valeurs, v)
+            dos_larges.append((T, None, 0))
+            garnir(sa, sb, GARNI + DOS)
+    elif angle == "dossier" and coupes_dos:
         for sa, sb in portions([]):
             T = troncon(sa, sb)
             construire(T, SIEGE, o)
@@ -793,10 +958,11 @@ def plan(v, valeurs, fin=True):
     # -- coussins posés sur l'assise, contre le dossier, répartis le long de la courbe
     nb_coussins = 0
     if v.get("coussins_poses"):
-        nb_coussins = _coussins_poses(P, dos_poses, valeurs, v, sifflet, fin)
+        nb_coussins = _coussins_poses(P, dos_larges if decoupe else dos_poses, valeurs, v, sifflet, fin)
 
     res["pieces"] = P.liste()
     res["infos"] = {"longueur": L, "motifs": nb_motifs_total[0], "coussins": nb_coussins,
+                    "coussins_assise": nb_coussins_assise[0],
                     "sommets": sum(len(p[2]) for p in res["pieces"]),
                     "profondeur": max(D_de(L * k / 20.0) for k in range(21))}
     return res

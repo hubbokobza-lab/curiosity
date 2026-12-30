@@ -8,16 +8,18 @@ Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau
 
 - Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 7, 8 et 9
 - Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
+- Version publique, version de test et ce qui a été vérifié : voir [État](#état)
 
-Curiosity s'est appelée gdl-rhino (0.1), puis Curiosity (0.2).
+Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son nom actuel depuis la 0.3.
 
 **Contact** pour toute anomalie, question ou demande d'objet : [h.bokobza@bouchaudarchitectes.com](mailto:h.bokobza@bouchaudarchitectes.com)
 
 ## Ce que fait Curiosity
 
-- **Des outils de dessin** : on trace une courbe, une surface ou un volume, et l'outil pose l'objet dessus (voir plus bas).
+- **Des outils de dessin** : on trace une courbe, une surface ou un volume, et l'outil pose l'objet dessus. Ils remplacent les outils d'Archicad absents de Rhino.
 - **38 pièces de mobilier** modélisées en code : sièges, canapés, tables, rangements, lit, luminaires, extérieur. Leurs dimensions se règlent après la pose.
 - **Quelques pièces d'Archicad** (46) pour la cuisine, le garde-corps et le mur-rideau. Un objet Archicad (GDL) est un petit programme qui dessine l'objet selon ses paramètres ; Curiosity le lit avec son propre interpréteur, écrit en Python.
+- **Un import IFC** et un **pilotage par script**, sans fenêtre.
 
 Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. Elle n'est plus ni téléchargée ni montrée ; le code reste, et la variable d'environnement `CURIOSITY_ARCHICAD=1` la remontre sur un poste où elle est installée.
 
@@ -26,40 +28,199 @@ Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. 
 1. Dans Rhino 7, 8 ou 9 : commande `PackageManager`, rechercher **curiosity**, installer, puis redémarrer Rhino.
 2. Lancer la commande `Curiosity` (ou son raccourci `GDL`). La cuisine, le garde-corps et le mur-rideau téléchargent quelques pièces (2,5 Mo) depuis ce dépôt à leur première utilisation ; le reste fonctionne sans connexion.
 
-Rhino 7 doit être à jour (Service Release 38 ou plus). Le plugin a été essayé sur macOS dans Rhino 7 et Rhino 9.
+Rhino 7 doit être à jour (Service Release 38 ou plus). Les outils décrits ici sont ceux de la version 0.5 ; la version publique du paquet est plus ancienne (voir [État](#état)).
 
 ## Utilisation
 
-- **`Curiosity`, sans sélection** : ouvre le catalogue : catégories à gauche, vignettes, fiche de l'objet à droite, recherche dans tout le catalogue. Choisir un objet, régler ses options, le placer.
-- **`Curiosity`, avec un objet posé sélectionné** : rouvre ses options et le met à jour sur place. Le bouton **Changer de type…** remplace l'objet par un autre en gardant sa position.
+- **`Curiosity`, sans sélection** : ouvre le catalogue. Catégories à gauche, vignettes au centre, fiche de l'objet à droite, recherche dans tout le catalogue. Choisir un objet, régler ses options, le placer.
+- **`Curiosity`, avec une courbe, une surface ou des points sélectionnés** : ouvre le catalogue, et l'outil choisi reprend la sélection.
+- **`Curiosity`, avec un objet posé sélectionné** : rouvre ses options et le met à jour sur place. Le bouton **Changer de type…** remplace l'objet par un autre qui se pose sur la même géométrie (un garde-corps en moulure ou en banquette sur sa courbe, un escalier droit en quart tournant), en gardant sa place et son calque.
+- **`CuriosityRegenerer`** : vérifie tout le document et refait les objets dont la courbe a changé (escalier, garde-corps).
 - **`CuriosityMiseAJour`** : vérifie tout de suite s'il existe une version plus récente des pièces d'Archicad (le plugin le fait seul, une fois par heure au plus).
 
 Ces pièces sont rangées dans `~/Library/Application Support/Curiosity/` (macOS) ou `%APPDATA%\Curiosity\` (Windows). Hors ligne, la dernière version téléchargée reste utilisée.
 
-## Outils de dessin (en essai)
+## Les outils
 
-Ces outils remplacent ceux d'Archicad absents de Rhino. Le principe est toujours le même : on dessine une courbe, une surface ou un volume, on le sélectionne, on lance `Curiosity` et on choisit l'outil ; l'objet posé garde ses réglages et se modifie en le resélectionnant.
+Le principe est toujours le même : on dessine une courbe, une surface ou un volume, on le sélectionne, on lance `Curiosity` et on choisit l'outil. L'outil pose sa proposition avec des réglages par défaut ; l'objet garde ses réglages et se modifie en le resélectionnant.
 
 | Outil | On part de | Ce qu'il pose |
 |---|---|---|
-| Garde-corps | une courbe | poteaux, barreaux ou panneaux, main courante, lisses ; suit les pentes |
-| Mur-rideau, boiseries | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux ; décalages en quinconce, suites de tailles ; panneaux cintrés ou en facettes |
-| Escalier | une ligne de foulée (`CuriosityEscalier`) ou un point | marches selon Blondel, balancées dans les tournants |
-| Fenêtre dans un mur | un mur en volume fermé (`CuriosityFenetre`) | fenêtre rectangulaire, en anse de panier ou à tête en pente ; le trou suit quand on la déplace, la modifie ou la supprime |
-| Moulure | une courbe | corniche, plinthe ou cimaise, comme un pinceau de motif |
-| Banquette | une courbe | banquette continue : motif courant, angle arrondi, biseauté ou vif, bouts nets ou en quart de tour |
-| Pieds de meuble | un contour fermé | un jeu de pieds sous le meuble |
-| Cuisine | une courbe | linéaire de meubles bas et hauts |
-| Dispositions, rangées avec ce qu'elles posent | une courbe fermée ou une surface plane | tables et chaises, salons, bibliothèques, luminaires, cadres, plantes |
-| Végétation | des points, des courbes ou une surface | arbres, arbustes, haies, massifs |
-| Cadres | un rectangle ou un point | cadres et accrochages |
-| Import IFC | un fichier `.ifc` (`CuriosityIFC`, Rhino 8 et 9) | un maillage par élément, rangé par classe, avec ses propriétés |
+| [Garde-corps](#garde-corps) | une courbe | poteaux, barreaux ou panneaux, main courante, lisses |
+| [Mur-rideau et boiseries](#mur-rideau-et-boiseries) | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux |
+| [Escalier](#escalier) | un point, une ligne de foulée ou un rectangle (trémie) | marches, paliers et ce qui les porte |
+| [Fenêtre dans un mur](#fenêtre-dans-un-mur) | un mur en volume fermé, puis un point | une fenêtre et son trou |
+| [Moulure](#moulure) | une courbe | corniche, plinthe ou cimaise |
+| [Banquette](#banquette) | une courbe | une banquette continue |
+| [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
+| [Cuisine](#cuisine) | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
+| [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume | des objets répartis dans l'emprise |
+| [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
+| [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
+| [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
+| [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
+| [Pilotage par script](#pilotage-par-script) | un script Python | les mêmes objets, sans fenêtre |
 
 **N'importe quel bloc du dessin** peut servir d'élément dans le mur-rideau, le garde-corps et la banquette : onglet « Éléments », choisir un bloc du fichier ou « Bloc du dessin… » pour désigner des objets. Rien n'est obligatoire : sans bloc, l'outil utilise son composant par défaut.
 
-**Fenêtres** : l'outil lit la bibliothèque FRA-SUI d'Archicad, qui n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND). Sans elle, l'outil l'indique et dit où l'installer.
+### Garde-corps
 
-**État** : ces outils ont été vérifiés par des scripts dans Rhino 9 sur Mac ; la plupart n'ont pas encore été essayés à la main, ni dans Rhino 7 ou sous Windows. Le détail, outil par outil, est dans [diag.html](diag.html).
+- **On part d'** une courbe : droite, polyligne, arc ou courbe libre, à plat ou en pente.
+- **Il pose** des poteaux, puis selon le type des panneaux, des lisses ou des barreaux, et une main courante. Quatre types au catalogue : à panneaux, à lisses, à barreaux, en fonte ornée.
+- **Réglages principaux** : hauteur (1,00 m par défaut), écart maximal entre poteaux, un poteau à chaque angle, nombre de lisses, écart entre barreaux (11 cm par défaut), garde au sol des panneaux.
+- **Sur une courbe** : panneaux, main courante et lisses suivent la courbe (cintrés), ou restent en facettes droites entre poteaux. Poteaux et barreaux restent verticaux. Sur une pente, les panneaux suivent la pente de leur travée.
+- **Après coup** : tous les réglages ; le garde-corps suit sa courbe quand on la modifie.
+- L'outil ne contrôle aucune règle de hauteur ni d'écartement : les valeurs sont à régler selon le projet.
+- Note : [docs/revue-garde-corps.md](docs/revue-garde-corps.md). Le lien avec la courbe : [docs/socle-courbe.md](docs/socle-courbe.md).
+
+### Mur-rideau et boiseries
+
+- **On part d'** une surface, plane ou ondulée dans un sens ou dans les deux, ou de la face d'un volume (cliquée, ou prise avant par Ctrl+Maj+clic). Commande directe : `CuriosityMurRideau`.
+- **Il pose** une trame de montants, de traverses, de cadres de bord et de panneaux. Les boiseries sont le même outil, réglé pour un lambris à cadres et panneaux pleins.
+- **Trame** : largeurs des travées et hauteurs des rangs, données comme des suites qui se répètent (par exemple 120, 60, 60) ; décalage d'un rang à l'autre (quinconce, un tiers…) ; montants verticaux ou horizontaux ; marge au bord.
+- **Sur une surface courbe** : les cadres suivent la surface ou vont droit d'un nœud à l'autre ; les panneaux sont cintrés, en facettes planes triangulées si besoin, ou en une facette plane par maille. Le pas se règle en longueur réelle le long de la surface.
+- **Écart de planéité** : avec des facettes, la fenêtre donne l'écart maximal et le nombre de panneaux concernés, compare à un écart admis réglable (5 mm par défaut) et peut colorer les panneaux selon leur écart.
+- **Après coup** : tous les réglages, la largeur et la profondeur des cadres, l'épaisseur des panneaux ; une porte au rang du bas et un rang de fenêtres sont en réglages avancés.
+- Note : [docs/revue-mur-rideau.md](docs/revue-mur-rideau.md).
+
+### Escalier
+
+- **Trois façons de poser** : en un point, par sa forme (droit, droit à palier, quart tournant à palier ou balancé, demi-tournant à palier) ; sur une ligne de foulée tracée du bas vers le haut (`CuriosityEscalier`) ; dans une trémie, un rectangle à plat.
+- **Calcul** : le nombre de marches suit la hauteur à monter ; le giron peut suivre la règle de Blondel (2 h + g entre 60 et 64 cm). Dans les tournants et aux angles vifs d'une ligne de foulée, les marches sont balancées.
+- **Dans une trémie** : on donne la hauteur et l'usage. L'outil pose le type le plus simple qui tient, parmi dix (droits, tournants à paliers, balancés, hélicoïdaux) ; pour les autres, il dit quelle règle bloque et la cage qu'il faudrait.
+- **Contrôle** : choisir un programme (habitation individuelle, parties communes, lieux de travail, ERP) met les réglages en accord avec lui. Le résultat nomme la règle en cause et sa source, et sépare ce qu'un texte exige (« À revoir ») de ce qui est un usage (« Conseil »). Sont contrôlés : hauteur, giron, passage, longueur des volées, paliers, giron contre le mur, échappée.
+- **Construction**, pour toutes les formes : paillasse béton, béton sur crémaillères, limons, marches massives en pierre, massif plein, voûtes en brique (sarrasine, algérienne, catalane), vis sur voûte rampante. La sous-face des voûtes en brique est enduite au plâtre par défaut (1,5 cm, compté dans l'échappée) ; la brique apparente est au choix. S'y ajoutent un limon en pierre ou en béton, une rampe d'appui maçonnée, un mur d'échiffre, et le perron (six dispositions de montées).
+- **Après coup** : tous les réglages ; l'escalier suit sa ligne de foulée ou son rectangle.
+- Le contrôle aide à dessiner ; il ne remplace pas la vérification du projet. Pas de calcul de structure.
+- Note, avec le tableau des règles et leurs sources : [docs/generateur-escalier.md](docs/generateur-escalier.md).
+
+### Fenêtre dans un mur
+
+- **On part d'** un mur en volume fermé, puis d'un point par fenêtre (`CuriosityFenetre`, ou « Fenêtre dans un mur » au catalogue).
+- **Il pose** une fenêtre et perce le mur. Trois formes : rectangulaire, en anse de panier, à tête en pente.
+- **Réglages** : largeur, hauteur, allège, vantaux, ouverture ; meneau, imposte et appui en réglages avancés.
+- **Après coup** : le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime. Une copie du mur d'origine est gardée dans l'objet ; le mur visible est recalculé.
+- L'outil lit la bibliothèque FRA-SUI d'Archicad, qui n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND). Sans elle, l'outil l'indique et dit où l'installer.
+- Note : [docs/etude-fra-sui.md](docs/etude-fra-sui.md).
+
+### Moulure
+
+- **On part d'** une courbe, ouverte ou fermée.
+- **Il pose** une corniche, une plinthe ou une cimaise : c'est le même outil, qui fonctionne comme un pinceau de motif.
+- **Motif courant** : un profil balayé en continu, ou un élément 3D répété et déformé le long de la courbe. Trois sources : 12 formes prédéfinies (6 corniches, 3 plinthes, 3 cimaises), un profil dessiné dans Rhino, un élément 3D désigné.
+- **Angles et bouts** : coupe d'onglet aux angles pour un profil ; motif d'angle et motifs de bout facultatifs.
+- **Réglages** : forme, échelle, pas et ajustement de l'élément répété (étirer pour tomber juste, espacer, couper le dernier) ; retours aux bouts et inversion du côté en réglages avancés.
+- **Après coup** : tous les réglages.
+- Note : [docs/moulure.md](docs/moulure.md).
+
+### Banquette
+
+- **On part d'** une courbe horizontale : le fond de la banquette, côté mur.
+- **Il pose** une banquette continue, faite de quatre motifs : courant, angle, début, fin. Chacun est prédéfini ou pris dans un bloc du dessin. Sept modèles au catalogue.
+- **Angle** : arrondi, biseauté (pan coupé) ou vif (coupe d'onglet). **Bouts** : nets, ou en quart de tour qui revient contre le mur.
+- **Réglages** : longueur du motif, ajustement du bloc ; rayon, largeur du pan coupé, joues, accoudoirs et coussins posés en réglages avancés ; cotes et garnissage dans leurs onglets.
+- **Refus expliqués** : courbe non plane, en pente, trop courte, qui se recoupe, ou rayon plus serré que la profondeur.
+- **Après coup** : tous les réglages ; rouvrir la banquette relit sa courbe.
+- Note : [docs/generateur-banquette.md](docs/generateur-banquette.md).
+
+### Pieds de meuble
+
+- **On part d'** un contour fermé tracé à plat : le dessous du meuble.
+- **Il pose** un jeu de pieds sous le contour, aux angles, en retrait du bord. 14 modèles.
+- **Cadre sous le plateau** (0.5.2) : une ceinture relie les pieds, coupée d'onglet aux angles ; elle suit la courbe sous un plateau rond ou ovale. Hauteur, épaisseur et retrait en réglages avancés.
+- **Pieds intermédiaires** (0.5.2) : automatiques quand l'écart entre deux pieds dépasse la portée, aucun, ou un nombre imposé par grand côté. Une traverse centrale peut relier les deux longs côtés d'une grande table.
+- **Après coup** : tous les réglages ; un jeu déjà posé garde son aspect tant qu'on ne les rouvre pas.
+- Note : [docs/generateur-pieds-corniches.md](docs/generateur-pieds-corniches.md).
+
+### Cuisine
+
+- **On part d'** une ligne ou une polyligne tracée au pied des murs, la pièce à droite du sens de tracé. Une cuisine suit des murs droits : un arc est refusé, avec l'explication.
+- **Il pose**, sans question, un linéaire composé : colonne frigo en bout, évier, lave-vaisselle contre l'évier, plaques avec leur hotte, meubles bas et hauts, meubles d'angle, plan de travail d'un seul tenant avec la crédence, fileuse pour boucher le jeu. Deux entrées au catalogue : cuisine complète, cuisine sans meubles hauts.
+- **Après coup** : on sélectionne un module et on relance `Curiosity` ; une liste propose les remplaçants de même largeur, deux meubles qui tiennent dans la même place, ou ce qu'il y a au-dessus. Les voisins, le plan de travail et la crédence sont recalculés. « Réglages de toute la cuisine… » rouvre la fenêtre d'ensemble.
+- Les meubles sont des pièces d'Archicad, lues par l'interpréteur ; la première cuisine d'une séance est plus longue à calculer que les suivantes.
+- Notes : [docs/generateur-cuisine.md](docs/generateur-cuisine.md), et l'étude de départ [docs/cuisine.md](docs/cuisine.md).
+
+### Dispositions
+
+- **On part d'** une emprise : une courbe fermée plane, une surface plane, ou la face d'un volume (le dessus d'une dalle, la face d'un mur). Le plan peut être un sol, un plafond ou un mur.
+- **Il pose** plusieurs objets d'un coup, en un seul objet Curiosity. Sept dispositions, chacune rangée au catalogue avec ce qu'elle pose : accrochage de cadres, bibliothèques en rangées, luminaires sur trame, semis de plantes, tables avec leurs chaises, salons, assises le long des murs.
+- **Deux modes** : serré (rangées, grille, accrochage centré sur un axe, aléatoire tassé), ou semis (aléatoire, trame droite ou en quinconce, avec variation de taille et de rotation). Un numéro de tirage donne une autre variante.
+- **Réglages** : écart, marge au bord, passages entre groupes, nombre maximal d'éléments.
+- Chaque refus est expliqué (courbe ouverte, non plane, qui se recoupe). Rien n'est posé dans les trous d'une surface découpée. Quand rien ne tient, l'outil le dit, avec les passages en cause.
+- **Après coup** : tous les réglages ; l'objet retient son emprise et la relit quand on rouvre ses options.
+- Note : [docs/generateur-dispositions.md](docs/generateur-dispositions.md).
+
+### Végétation
+
+- **On part de** points (un sujet par point), d'une courbe ouverte (alignement), d'une courbe fermée ou d'une surface (massif), ou d'une seule face d'un volume.
+- **Il pose** des arbres, des arbustes et des touffes générés, tous un peu différents : 21 essences, du chêne à la pelouse.
+- **Poids** : des maillages légers. Chaque essence est générée en quelques variantes, et chaque sujet est une instance de l'une d'elles ; la plantation entière est un seul objet. Trois niveaux de détail, de la silhouette au feuillage complet.
+- **Réglages** : essence, hauteur, entraxe d'un alignement, retrait depuis le bord.
+- Dans une courbe fermée, un rang de plants suit le contour et l'intérieur est rempli régulièrement. Sur une surface, les touffes ne dépassent pas du bord.
+- **Après coup** : tous les réglages ; rouvrir une plantation la replante.
+- Note : [docs/generateur-vegetation.md](docs/generateur-vegetation.md).
+
+### Cadres
+
+- **On part d'** un rectangle déjà tracé, debout sur un mur ou à plat, qui donne le format et la position ; ou d'un point au mur, puis d'un point côté pièce.
+- **Il pose** un cadre à baguette avec passe-partout et image, un sous-verre à pinces, une toile sans cadre ou un miroir. 11 modèles au catalogue.
+- **Réglages** : 13 formats courants ou sur mesure, portrait ou paysage ; forme rectangulaire, ronde ou ovale ; largeur, profondeur et profil de la baguette (six profils).
+- **Après coup** : tous les réglages ; un cadre posé sur un rectangle peut être remis sur son rectangle modifié.
+- Pour un mur entier, voir la disposition « Accrochage de cadres ».
+- Note : [docs/generateur-cadres.md](docs/generateur-cadres.md).
+
+### Mobilier
+
+- **On part d'** un point.
+- **Il pose** l'une des 38 pièces modélisées en code, rangées par catégories : chaises et tabourets, fauteuils, canapés, tables et bureaux, rangements, lits et chevets, luminaires, extérieur.
+- 35 de ces pièces, modelées d'après photo, sont signalées au catalogue comme « Une sélection de Boîte à Part » ; les 3 autres sont dessinées par Curiosity.
+- **Après coup** : les dimensions se règlent en rouvrant l'objet. « Changer de type… » remplace un meuble par un autre à la même place.
+- Ces pièces servent aussi aux dispositions (tables, salons, assises le long des murs).
+- Note : [docs/liste-mobilier.md](docs/liste-mobilier.md), la liste d'archétypes qui a servi de point de départ.
+
+### Import IFC
+
+- **On part d'** un fichier `.ifc` (`CuriosityIFC`, Rhino 8 et 9 seulement).
+- **Il pose** un maillage par élément IFC, à sa place et à l'échelle du document, baies percées. Les calques sont rangés par classe (`IfcWall`, `IfcSlab`…), ou par étage puis par classe.
+- **Propriétés** : identifiant, classe, étage, type et jeux de propriétés sont écrits dans le texte utilisateur de chaque objet.
+- **Deux réglages** dans la ligne de commande : `ParEtage` et `Ignorer` (classes laissées de côté).
+- **Ce qu'il ne fait pas** : pas d'export, pas d'objets paramétriques (un mur importé est un maillage), pas de plans, pas de lien avec le fichier.
+- La lecture passe par IfcOpenShell, téléchargé au premier usage après accord de l'utilisateur.
+- Note : [docs/ifc.md](docs/ifc.md).
+
+### Pilotage par script
+
+- Le module `rhino/curiosity.py` permet de poser, lire et modifier tout objet Curiosity sans fenêtre ni clic, depuis un script Python lancé dans Rhino ou depuis un agent.
+- **Cinq fonctions** : `outils()` (les outils et leurs variantes), `reglages(outil)`, `poser(outil, entree, **reglages)`, `lire(objet)`, `modifier(objet, **reglages)`.
+- Un outil s'écrit `"garde-corps"` ou, avec sa variante, `"garde-corps:Barreaux"` ; une pièce de mobilier, `"mobilier:commode"`.
+- Les réglages sont toujours en mètres ; la géométrie est dans l'unité du document. Une valeur hors d'échelle est refusée, avec la valeur à écrire.
+- Un objet posé par script se rouvre normalement avec la commande `Curiosity`.
+- Note, avec un exemple par outil : [docs/piloter-curiosity.md](docs/piloter-curiosity.md).
+
+## Le travail réalisé
+
+Le détail, version par version, est dans le [CHANGELOG.md](CHANGELOG.md).
+
+1. **Un interpréteur GDL en Python pur** (0.1, 4 décembre 2026). Les objets d'Archicad sont des programmes GDL. Curiosity les exécute avec son propre interpréteur, qui produit une scène neutre et n'importe rien de Rhino : il se teste en ligne de commande. Première bibliothèque publiée : 684 objets d'Archicad 27, dont 401 classés essentiels et 233 avancés.
+2. **Des objets modifiables après la pose.** Chaque objet est un bloc ; ses réglages sont rangés dans son texte utilisateur. Le resélectionner rouvre ses options et le refait à la même place. « Changer de type… » arrive en 0.1.1.
+3. **Trois versions de Rhino, un seul code.** Un lanceur C# commun déclare les commandes ; le code Python tourne en IronPython 2.7 (Rhino 7) comme en Python 3 (Rhino 8 et 9). Un contrôle de compatibilité est fait avant chaque construction du paquet.
+4. **D'autres sources que la bibliothèque d'Archicad.** Les lampes Rivage sont là dès la première version ; la 0.2 change de nom pour accueillir d'autres bibliothèques, et la 0.3 ajoute 189 modèles 3D de Poly Haven.
+5. **Les outils de dessin** (0.4, 28 décembre 2026) : garde-corps, mur-rideau, escalier, fenêtre dans un mur, moulure, banquette, pieds de meuble, cuisine, dispositions, végétation, cadres, import IFC. Chaque outil sépare le calcul, en Python pur et testable sans Rhino, de la pose dans Rhino. Le pilotage par script suit en 0.4.1.
+6. **La version légère** (0.5.0). Curiosity n'est plus une copie de la bibliothèque d'Archicad : elle garde ses outils de dessin et reçoit son propre mobilier, 38 pièces modélisées en code. Le téléchargement du premier lancement (52 Mo) disparaît ; il reste une archive de 2,5 Mo pour les 46 pièces d'Archicad qu'emploient la cuisine, le garde-corps et le mur-rideau.
+7. **Un nouveau catalogue** (0.5.1) : une vignette par entrée (128), tirée de la géométrie que l'outil pose vraiment, un aperçu en volume dans les fenêtres d'options, et une protection qui empêche une erreur de fenêtre de fermer Rhino. Les règles de l'escalier sont revues sur les textes, et l'escalier se pose dans une trémie.
+8. **En cours** (0.5.2) : le mur-rideau sur une surface ondulée, le garde-corps qui suit sa courbe avec des pièces plus légères, neuf constructions d'escalier, le cadre sous le plateau des pieds de meuble, « Changer de type… » pour tous les objets posés, les dispositions sur la face d'un volume.
+
+## État
+
+- **Versions.** La version publique du paquet est la 0.3.0 : elle propose la bibliothèque d'Archicad et les modèles Poly Haven, pas les outils décrits ici. La 0.5.1 (29 décembre 2026) est sur le serveur de test du Gestionnaire de paquets. La 0.5.2 est en préparation.
+- **Vérifié par script, hors Rhino.** Le calcul de chaque outil a ses essais dans `tools/test_*.py` : escalier et ses constructions, garde-corps, mur-rideau sur surface, banquette, cuisine, emprise des dispositions, végétation, pieds, import IFC, « Changer de type… », présence d'une vignette par entrée.
+- **Vérifié par script dans Rhino 9 sur Mac**, en Python 3 et en IronPython : la pose des outils et des 38 meubles, ceux-ci par les vraies fenêtres, boutons actionnés par script.
+- **Essayé à la main** : très peu. Une commode posée par le catalogue dans Rhino 9 ; la plupart des fenêtres d'options ne l'ont pas été.
+- **Pas encore vu dans Rhino** : une partie de la 0.5.2. Le journal le dit entrée par entrée (mur-rideau sur surface ondulée, constructions d'escalier, plusieurs corrections des dispositions et de la végétation).
+- **Rhino 7** : les versions 0.1 à 0.3 y ont été essayées sur macOS, et les outils de la 0.4.1 par script dans Rhino 7.38. La 0.5 n'y a pas été essayée. L'import IFC n'y fonctionne pas.
+- **Rhino 8 et Windows** : non essayés.
+
+Le détail, outil par outil, est dans [diag.html](diag.html).
 
 ## Mise à jour
 
@@ -72,10 +233,12 @@ La procédure de publication est décrite dans [PUBLIER.md](PUBLIER.md).
 
 ## Limites
 
+Les outils de dessin aident à dessiner : aucun ne fait de calcul de structure, et le contrôle de l'escalier ne remplace pas la vérification du projet. Les limites propres à chaque outil sont dans sa note.
+
 L'interpréteur couvre l'essentiel du langage GDL utilisé par la bibliothèque, mais pas tout :
 
 - seule la géométrie 3D est produite : pas de symbole 2D, de quantités ni de listes ;
-- quelques commandes rares ne sont pas encore lues (`MASS`, `BINARY`) ;
+- quelques commandes rares ne sont lues qu'en partie (`BINARY` : seulement le maillage enregistré dans l'objet, mode 0) ;
 - les booléens (découpes, groupes) sont calculés par Rhino. Quand l'un d'eux échoue, la pièce est gardée entière.
 
 L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [diag.html](diag.html), produit par `tools/diag.py`. Un objet faux peut être signalé par courriel ou dans les [tickets](https://github.com/hubbokobza-lab/curiosity/issues).
@@ -83,8 +246,10 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 ## Contenu du dépôt
 
 - `gdl/` : l'interpréteur GDL en Python pur (lexer, expressions, transformations, primitives 3D, bibliothèque, classement des objets). Il produit une scène neutre et n'importe rien de Rhino.
-- `rhino/` : la couche Rhino (catalogue, fenêtre d'options à onglets, blocs, synchronisation des objets `gdl_sync.py`). Compatible Python 3 (Rhino 8 et 9) et IronPython 2.7 (Rhino 7).
-- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`), et le manifeste du paquet.
+- `rhino/` : la couche Rhino (catalogue, fenêtres d'options à onglets, blocs, outils de dessin, mobilier, synchronisation des pièces `gdl_sync.py`). Compatible Python 3 (Rhino 8 et 9) et IronPython 2.7 (Rhino 7). Le calcul de chaque outil est dans un module sans Rhino (`*_plan.py`, `gdl_emprise.py`, `mur_rideau_surface.py`), sa pose dans le module `gdl_*.py` correspondant.
+- `rhino/vignettes/` : une vignette par entrée du catalogue.
+- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`), et le manifeste du paquet.
+- `docs/` : une note par outil et par interface commune.
 - `rhino/gdl_maillage.py` : les modèles figés (fiche, téléchargement, pose, remplacement).
 - `sources/Poly Haven/selection.json` : les modèles Poly Haven retenus, avec leur nom français et leur catégorie. `tools/polyhaven.py` les télécharge et produit les fiches, `tools/rhino_maillages.py` (dans Rhino 8 ou 9) les convertit au format Rhino 7.
 - `editeurs/` : les objets d'éditeurs, hors bibliothèque Archicad. `editeurs/Boîte à Part/build_rivage.py` produit les lampes Rivage (sources HSF et .gsm).
@@ -92,6 +257,8 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
   - `run_part.py "<objet>"` : essai d'un objet ;
   - `batch.py` : passe toute la bibliothèque ;
   - `diag.py` : produit `diag.html` ;
+  - `test_*.py` : les essais des outils, hors Rhino ;
+  - `rhino_*.py` : les essais et les revues à lancer dans Rhino ;
   - `pieces.py` : inventaire des pièces d'Archicad par outil et archive réduite (ne publie rien) ;
   - `release.py --publier` : publie une version de la bibliothèque complète (plugin 0.4) ;
   - `paquet.sh` : construit le paquet Rhino (`--test`, `--public` pour le publier) ;
@@ -101,8 +268,6 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 - `tri_manuel.csv` : classement manuel des objets (essentiel, avancé, écarté).
 
 Lancer Python avec `-B` pour ne pas créer de `__pycache__`.
-
-Pour poser et modifier les objets par script, sans fenêtre : [docs/piloter-curiosity.md](docs/piloter-curiosity.md).
 
 Pour contribuer, ou pour qu'un agent (IA) s'y retrouve : [AGENTS.md](AGENTS.md) décrit les branches, l'architecture, les règles de code et les vérifications.
 
