@@ -276,6 +276,44 @@ def retournees():
     return f
 
 
+def bavettes():
+    """Posée sur un bas horizontal seulement, du côté de la rue, pente vers le dehors, sans toucher au mur ni monter devant l'ouvrant."""
+    f = []
+    attendu = {"rectangle": 1, "cintre": 1, "anse": 1, "rond": 0, "carre_arrondi": 0, "goutte": 0, "feuille": 0}
+    for forme, (l, h) in sorted(M.TAILLES.items()):
+        for guide, chassis, percement in (("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc -6", "suit", "normal"), ("arc -8", "plane", "axe")):
+            for retourne in (False, True):
+                reg = M.normaliser({"forme": forme, "l": l, "h": h, "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.30, "retrait": 0.10, "retourne": retourne})
+                nom = u"bavette, %s, mur %s, %s, %s%s" % (forme, guide or "droit", chassis, percement, u", retournée" if retourne else u"")
+                try:
+                    r = M.calculer(reg)
+                except W.Refus:
+                    continue
+                B = r["bavette"]
+                if bool(B) != bool(attendu[forme]):
+                    f.append(u"%s : %d pièce(s)" % (nom, len(B)))
+                if not B:
+                    continue
+                if min(C.aire(c) for c, _a, _b in B) <= 0:
+                    f.append(u"%s : pièce à l'envers" % nom)
+                x0, y0, x1, y1 = C.boite(B[0][0])
+                rue, piece = (y0, y1) if retourne else (y1, y0)
+                facade = reg["retrait"] - reg["mur"] if retourne else reg["retrait"]
+                if not guide and (abs(abs(rue - facade) - reg["debord"]) > 1e-6 or abs((x1 - x0) - (l if forme != "anse" else x1 - x0)) > 1e-6):
+                    f.append(u"%s : débord ou longueur faux" % nom)
+                if r["pente"](rue) >= r["pente"](piece) or r["pente"](piece) + M.TOLE > reg["cadre"]:
+                    f.append(u"%s : pente vers la pièce, ou tôle devant l'ouvrant" % nom)
+                if not guide and r["pente"](facade) < -1e-9:
+                    f.append(u"%s : entre dans le mur" % nom)
+    sans = [M.normaliser({"forme": "rectangle", "bavette": False}), M.normaliser({"forme": "rectangle", "au_sol": True})]
+    if any(M.calculer(r)["bavette"] for r in sans):
+        f.append(u"bavette : posée malgré « non », ou sur une porte")
+    libre = C.polygone([(0, 0), (1.2, 0), (1.5, 1), (0.4, 1.4)]) if hasattr(C, "polygone") else [C.segment(a, b) for a, b in (((0, 0), (1.2, 0)), ((1.2, 0), (1.5, 1)), ((1.5, 1), (.4, 1.4)), ((.4, 1.4), (0, 0)))]
+    if not M.calculer(M.normaliser({"forme": "courbe", "contour": C.coder(C.orienter(libre)), "mur": 0.3}))["bavette"]:
+        f.append(u"bavette : absente d'un contour libre à base plate")
+    return f
+
+
 def lancer_rhino():
     """Lance la vérification avec le vrai RhinoCommon, en quatre parts à la fois ; None s'il n'est pas là."""
     if hors_rhino.manque():
@@ -343,7 +381,7 @@ def main():
     part = lancer_rhino()                      # tourne pendant le calcul
     p = multiprocessing.Pool(4)
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    fautes = calcul() + retournees() + raccords() + refus() + M_.get()
+    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get()
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])

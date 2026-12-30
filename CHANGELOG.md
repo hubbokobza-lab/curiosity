@@ -13,7 +13,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ### Fenêtre d'après une courbe (nouvel outil, étape A)
 
 - **N'importe quelle courbe fermée posée sur un mur devient une fenêtre** : rond, goutte, galet, contour à creux. Le mur, droit ou
-  courbe, est percé sur toute son épaisseur ; si la courbe change, `CuriosityRegenerer` refait la fenêtre. Sans courbe, sept formes prêtes.
+  courbe, est percé sur toute son épaisseur ; si la courbe change, la fenêtre est refaite. Sans courbe, sept formes prêtes.
 - **L'outil cherche ce qui peut s'ouvrir** : battant s'il y a un côté droit vertical, soufflet s'il est en bas, sinon pivotant ou basculant, sinon un
   rectangle ouvrant inscrit avec des fixes autour, sinon fixe. Un ouvrant qui toucherait son dormant en tournant est refusé.
 - Découpage en images : « Fixe » (un seul vitrage) s'obtient d'un clic ; le rectangle ouvrant est tenu par le moins de barres possible.
@@ -25,6 +25,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
   ni Windows. Le bois, l'embrasure, l'encadrement, l'imposte et l'allège restent à faire.
 - La face du mur qui porte la courbe est prise pour la façade. **« Retourner »**, dans les options, échange intérieur et extérieur sans déplacer la
   fenêtre ni le trou ; une coupe en plan montre les deux côtés. Vérifié hors de Rhino seulement.
+- **Bavette** sur tout bas horizontal (rectangle, cintre, anse, contour libre à base plate), avec son débord et sa matière. Vérifié hors de Rhino seulement.
+- **La courbe suit la fenêtre** : déplacée, elle emmène sa courbe ; copiée, elle reçoit la sienne. **Un seul Ctrl+Z** défait un geste et le trou refait
+  derrière lui, un seul Ctrl+Y les remet ; cela vaut aussi pour les fenêtres déjà posées. Dans un fichier rouvert, le trou suit dès le premier
+  mouvement, sans relancer l'outil. Vérifié hors de Rhino avec sa vraie annulation, **pas au clavier**.
 
 ### Fenêtre dans un mur (fenêtres déjà posées)
 

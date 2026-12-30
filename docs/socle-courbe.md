@@ -25,7 +25,8 @@ générateurs (escalier, garde-corps, cuisine, banquette, mur-rideau…).
 - `etat(doc, obj, lien)` — « ok », « modifiée », « supprimée » ou « inconnu » (générateur non branché).
 - `regenerer(doc, obj, crv)` — `(True, id)` ou `(False, message)`.
 - `mettre_a_jour(doc, curve_ids=None)` — régénère ce qui a changé ; renvoie les comptes (régénérés, refus, orphelins).
-- Pour brancher un générateur, il suffit d'une ligne dans `GENERATEURS` (id de spec → module). Le module fournit `relire_courbe(doc, crv, values) -> (values, origine)`, qui lève `Refus(message)` si l'objet est impossible, et `spec_lien(values)`. Branchés : `escalier`, `gdl_garde_corps`.
+- Pour brancher un générateur, il suffit d'une ligne dans `GENERATEURS` (id de spec → module). Le module fournit `relire_courbe(doc, crv, values) -> (values, origine)`, qui lève `Refus(message)` si l'objet est impossible, et `spec_lien(values)`. Branchés : `escalier`, `gdl_garde_corps`, `gdl_fenetre_courbe`.
+- Un module qui a `prendre_lien(doc, curve_ids)` traite lui-même tous ses objets : la fenêtre s'en sert pour que la courbe la suive et que Ctrl+Z ne compte qu'un pas.
 - Plugin (`plugin/Curiosity.cs`) :
   - `LienCourbes` écoute `RhinoDoc.ReplaceRhinoObject`. Si l'objet est dans l'index, il est noté, puis `gdl_lien_maj.py` tourne au premier moment libre, enregistrement d'annulation coupé.
   - La commande `CuriosityRegenerer` vérifie tout le document.

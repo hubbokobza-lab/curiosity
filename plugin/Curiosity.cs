@@ -33,6 +33,7 @@ namespace Curiosity
             var montre = System.Diagnostics.Stopwatch.StartNew();
             Rhino.DocObjects.Custom.CustomObjectGrips.RegisterGripsEnabler(CuriosityGrips.Enabler, typeof(CuriosityGrips));
             LienCourbes.Brancher();
+            VeilleFenetres.Brancher();
             Palette.Brancher(this);
             Palette.Chargement = montre.Elapsed.TotalMilliseconds;
             return LoadReturnCode.Success;
@@ -145,7 +146,7 @@ namespace Curiosity
     public class FenetreCommand : Command
     {
         public override string EnglishName => "CuriosityFenetre";
-        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("fenetre.py");
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("fenetre.py", true);
     }
 
     /// CuriosityIFC : importe un fichier IFC en maillages rangés par classe, avec leurs propriétés (Rhino 8 et 9).

@@ -3,8 +3,8 @@
 Demande d'origine (30/12/2026) : désigner une courbe fermée sur un mur, et qu'elle dessine une fenêtre, quelle qu'elle soit, comme celles des tours
 Nuages ; l'outil repère ce qui peut s'ouvrir, et met des panneaux fixes ailleurs. Mur droit et mur courbe.
 
-**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe. Pas encore manipulé à la main. Le bouton « Retourner »
-n'est vérifié que hors de Rhino.**
+**État : étape A. Vérifié dans Rhino 9 (Mac) par script : pose, percement, suivi de la courbe. Vérifiés hors de Rhino seulement : « Retourner », la
+bavette, la courbe qui suit la fenêtre, le Ctrl+Z unique et la reprise du suivi dans un fichier rouvert. Pas encore manipulé à la main.**
 
 ## Emploi
 
@@ -12,7 +12,7 @@ n'est vérifié que hors de Rhino.**
 2. Sans courbe, Entrée : une forme prête (rectangle, cintre, anse, rond, carré arrondi, goutte, feuille), puis un clic sur le mur.
 3. Rouvrir la fenêtre pour changer les ouvrants, les dimensions, la pose dans un mur courbe, les matières.
 
-Si la courbe est modifiée, `CuriosityRegenerer` refait la fenêtre et reperce le mur. Par script : `curiosity.poser("fenetre", courbe)`.
+Une fois posée, tout se suit seul, à la fin de la commande (voir « Ce qui suit quoi »). Par script : `curiosity.poser("fenetre", courbe)`.
 
 ## Ce que l'outil propose
 
@@ -41,6 +41,29 @@ La face du mur qui porte la courbe est prise pour la façade. Si la courbe a ét
 `retourne`) fait faire demi-tour à la menuiserie, sur place : le trou, la position et le retrait ne changent pas ; poignée, paumelles et sens d'ouverture passent de
 l'autre côté, et les ouvertures choisies restent sur les mêmes compartiments. Au-dessus, une coupe en plan montre l'intérieur, l'extérieur et la face dessinée. Le
 retrait se compte toujours depuis cette face.
+
+## Bavette
+
+Une tôle posée sur le bas de la baie, du dormant jusqu'au-delà de la façade : pente vers la rue, retombée au nez, relevé contre chaque tableau. Elle est mise
+d'office quand le bas du contour a un côté droit et horizontal d'au moins 20 cm (rectangle, cintre, anse, contour libre à base plate), sur la longueur de ce
+côté. Un rond, une goutte, une feuille ou un bas courbe n'en ont pas, une porte ou une baie qui descend au pied du mur non plus. Avec « Retourner » elle passe de l'autre côté ;
+sur un mur courbe, son nez suit la façade. Réglages : « Bavette », son débord (4 cm) et sa matière. Une fenêtre posée avant la reçoit quand elle est refaite.
+
+## Ce qui suit quoi
+
+| Geste | Ce qui se passe |
+|---|---|
+| la courbe est déformée ou déplacée | la fenêtre est refaite, le mur est repercé ; si la forme est impossible, la fenêtre reste et un message dit pourquoi |
+| la fenêtre est déplacée | le trou la suit, **et sa courbe vient avec elle** : une mise à jour ne la ramène jamais à son ancienne place |
+| la fenêtre est copiée | la copie perce le mur et reçoit sa propre courbe |
+| la fenêtre est supprimée | le mur est rebouché, la courbe reste |
+| la courbe est verrouillée et la fenêtre déplacée | le lien est rompu, un message le dit |
+
+Un seul Ctrl+Z défait le geste et ce qui a suivi, un seul Ctrl+Y les refait. Le rattrapage est un second pas d'annulation, que la veille
+(`gdl_menuiserie.Veille`) enchaîne sur le premier. Dans un fichier rouvert, le plugin lance cette veille au premier mouvement d'une fenêtre ou d'un mur percé
+(`plugin/Fenetres.cs`) ; si le premier geste est de déformer une courbe, il peut demander deux Ctrl+Z, cette fois-là seulement.
+
+**À essayer dans Rhino, au clavier** : après chaque geste du tableau, un Ctrl+Z puis un Ctrl+Y.
 
 ## Mur courbe
 

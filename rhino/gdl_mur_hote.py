@@ -220,7 +220,7 @@ def mettre_a_jour(doc, outil, dire=None):
     """Remet chaque trou en face de sa fenêtre. outil : module qui connaît les fenêtres,
         fenetres(doc)                       objets blocs posés
         hauteur(obj)                        hauteur de matière à traverser (m)
-        ajuster(doc, obj, epaisseur, retrait) -> objet, reconstruit si le mur n'a plus la même épaisseur
+        ajuster(doc, obj, epaisseur, retrait, pied) -> objet, reconstruit si le mur n'a plus la même épaisseur ; pied : celui du mur, sous le bloc (m)
         demi_largeur(obj)                   de l'axe de la baie à ses tableaux (m)
         volumes(obj, k, pied, debords)      trous dans le repère du bloc (Brep), allongés dans un mur courbe
     Renvoie {"refaits", "orphelines", "echecs", "retouches"}."""
@@ -282,7 +282,8 @@ def mettre_a_jour(doc, outil, dire=None):
         if hote is None:
             bilan["orphelines"].append(f.Id)
             continue
-        f = outil.ajuster(doc, f, r[0] + r[1], r[0])
+        pied = _brep(murs[hote]["origine"]).GetBoundingBox(True).Min.Z
+        f = outil.ajuster(doc, f, r[0] + r[1], r[0], (pied - xf.M23) / k)
         murs[hote]["f"].append(f)
 
     for mid, m in murs.items():

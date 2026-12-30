@@ -17,6 +17,7 @@ import fenetre_mur as M
 VERRE = ed.Color.FromArgb(214, 230, 238)
 BOIS = ed.Color.FromArgb(244, 244, 242)
 MUR = ed.Color.FromArgb(214, 208, 198)
+TOLE = ed.Color.FromArgb(176, 180, 184)
 OUVRANT = ed.Color.FromArgb(60, 130, 220)
 
 
@@ -252,7 +253,7 @@ class Sens(ef.Drawable):
                 _remplir(g, MUR, c, X, Y)
                 _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
             for role, c in p["pieces"]:
-                _remplir(g, {"vitrage": VERRE, "poignee": gdl_fenetre.TRAIT, "paumelle": gdl_fenetre.TRAIT}.get(role, BOIS), c, X, Y)
+                _remplir(g, {"vitrage": VERRE, "bavette": TOLE, "poignee": gdl_fenetre.TRAIT, "paumelle": gdl_fenetre.TRAIT}.get(role, BOIS), c, X, Y)
                 _tracer(g, ed.Pen(gdl_fenetre.TRAIT, 0.7), c, X, Y)
             _tracer(g, ed.Pen(gdl_fenetre.ACCENT, 2.0), p["courbe"], X, Y, False)
         x, y, l, h = [float(q) for q in self.BOUTON]
@@ -295,13 +296,15 @@ def champs():
         P("h", u"Hauteur", "length", D["h"], 0.25, 8.0),
         P("allege", u"Allège", "length", 0.9, 0.0, 50.0),
         P("cadre", u"Largeur du cadre", "length", D["cadre"], 0.03, 0.20),
+        P("bavette", u"Bavette (appui extérieur en tôle)", "bool", D["bavette"]),
+        P("debord", u"Débord de la bavette", "length", D["debord"], 0.015, 0.15),
         P("retrait", u"Retrait depuis la face dessinée", "length", D["retrait"], 0.0, 1.5),
     ]
     courbe = [
         P("chassis", u"Châssis", "choice", D["chassis"], options=M.CHASSIS),
         P("percement", u"Parois de la baie", "choice", D["percement"], options=M.PERCEMENTS),
     ]
-    matieres = [_matiere("mat_vitrage", u"Vitrage"), _matiere("mat_cadre", u"Cadre (dormant et ouvrants)")]
+    matieres = [_matiere("mat_vitrage", u"Vitrage"), _matiere("mat_cadre", u"Cadre (dormant et ouvrants)"), _matiere("mat_appui", u"Bavette")]
     return general, [(u"Ouvrants", ouvrants), (u"Dimensions", dimensions), (u"Mur courbe", courbe), (u"Matières", matieres)]
 
 
@@ -320,6 +323,8 @@ def contraindre(vals, changed=""):
     if r["forme"] != M.COURBE and vals.get("contour"):
         r["contour"] = vals["contour"]          # pour pouvoir revenir à sa courbe avant de valider
     r["allege"] = max(0.0, float(vals.get("allege", 0.9)))
+    if r["forme"] != M.COURBE:
+        r["au_sol"] = r["allege"] < M.SOUS_LE_PIED
     return r
 
 
@@ -329,6 +334,10 @@ def _sans_effet(v):
         out |= set(("vantaux", "montants_fixes", "traverses"))
     elif int(v["vantaux"]) < 2:
         out.add("montants_fixes")
+    if not M.a_bavette(M.normaliser(v)):
+        out |= set(("bavette", "debord", "mat_appui"))
+    elif not v["bavette"]:
+        out |= set(("debord", "mat_appui"))
     if v["forme"] == M.COURBE:
         out |= set(("l", "h", "allege"))
     elif v["forme"] in F.RONDES:
@@ -386,7 +395,7 @@ COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "gr
 def habillage(_fiche):
     return {"images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
             "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
-                        (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"Cadre", ["cadre", "retrait"])]),
+                        (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"Cadre", ["cadre", "retrait"]), (u"Bavette", ["bavette", "debord"])]),
                         (u"Mur courbe", "forme", [("", ["chassis", "percement"])]),
-                        (u"Matières", "aspect", [("", ["mat_vitrage", "mat_cadre"])])],
+                        (u"Matières", "aspect", [("", ["mat_vitrage", "mat_cadre", "mat_appui"])])],
             "vides": {u"Mur courbe": u"Le mur est droit : rien à régler ici. Sur un mur courbe, on choisit un châssis plan ou cintré."}}

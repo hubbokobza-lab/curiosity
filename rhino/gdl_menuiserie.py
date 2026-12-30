@@ -427,7 +427,7 @@ def remplacer(doc, obj, reg):
     return doc.Objects.FindId(oid)
 
 
-def ajuster(doc, obj, epaisseur, retrait):
+def ajuster(doc, obj, epaisseur, retrait, _pied=None):
     """La fenêtre a changé de mur, ou a été enfoncée dans le sien : épaisseur et retrait relus."""
     reg = reglages(obj)
     if abs(reg["mur"] - epaisseur) < 1e-3 and abs(reg["retrait"] - retrait) < 1e-3:
@@ -445,14 +445,20 @@ _DEDANS = [False]
 
 
 def actualiser(doc, titre=u"Trous des fenêtres"):
-    """Remet les trous en face des fenêtres, en un seul pas d'annulation."""
+    """Remet d'accord les courbes, les fenêtres et les trous, en un seul pas d'annulation. Rend le bilan de gdl_mur_hote, plus
+    « courbes » (bilan de gdl_fenetre_courbe.suivre) et « pas » (numéro du pas, 0 si un autre était ouvert)."""
+    import gdl_fenetre_courbe
     if _DEDANS[0]:
         return None
     _DEDANS[0], avant = True, sc.doc
     rec = doc.BeginUndoRecord(titre)
     try:
         sc.doc = doc
-        return gdl_mur_hote.mettre_a_jour(doc, _MOI, Rhino.RhinoApp.WriteLine)
+        courbes = gdl_fenetre_courbe.suivre(doc)
+        bilan = gdl_mur_hote.mettre_a_jour(doc, _MOI, Rhino.RhinoApp.WriteLine)
+        if gdl_fenetre_courbe.a_suivre(doc):         # un mur déplacé a emmené ses fenêtres : leurs courbes aussi
+            gdl_fenetre_courbe.suivre(doc)
+        return dict(bilan, courbes=courbes, pas=rec)
     finally:
         _DEDANS[0] = False
         sc.doc = avant
@@ -502,8 +508,8 @@ class _Moi(object):
     def demi_largeur(self, obj):
         return _moteur(obj).demi_largeur(obj)
 
-    def ajuster(self, doc, obj, epaisseur, retrait):
-        return _moteur(obj).ajuster(doc, obj, epaisseur, retrait)
+    def ajuster(self, doc, obj, epaisseur, retrait, pied=None):
+        return _moteur(obj).ajuster(doc, obj, epaisseur, retrait, pied)
 
     def volumes(self, obj, k, pied, debords=(0.0, 0.0)):
         return _moteur(obj).volumes(obj, k, pied, debords)
@@ -513,12 +519,19 @@ _MOI = _Moi()
 
 
 class Veille(object):
-    """Note les fenêtres et les murs percés qui changent ; le mur est refait à la fin de la commande.
-    Rien n'est fait pendant une annulation : Rhino remet lui-même le mur et la fenêtre."""
+    """Note les fenêtres, les murs percés et les courbes de fenêtre qui changent ; tout est remis d'accord à la fin de la commande.
 
-    def __init__(self):
-        self.a_faire = None
+    Annulation. Ce rattrapage est un second pas, posé sur celui de l'utilisateur (sa cause). Ctrl+Z défait le second : la veille défait
+    aussitôt le premier, et Ctrl+Y les refait de même. L'historique de Rhino reste complet. (Travailler sans enregistrement laisserait deux
+    objets superposés après une annulation : vu le 30/12/2026.) Rhino renumérote un pas annulé ou refait : self.noms garde le premier numéro.
+    Pendant une annulation rien n'est noté : Rhino remet lui-même le mur, la fenêtre et la courbe."""
+    TYPES = (rdo.ObjectType.InstanceReference, rdo.ObjectType.Brep, rdo.ObjectType.Extrusion, rdo.ObjectType.Curve)
+
+    def __init__(self, avant=None):
+        self.a_faire = self.cause = self.debut = self.fini = self.purge = None
         self.annulation = False    # Ctrl+Z ou Ctrl+Y en cours (RhinoDoc.UndoActive reste vrai hors annulation)
+        self.paires = dict(getattr(avant, "paires", {}))     # {(document, notre pas): pas de l'utilisateur}
+        self.noms = dict(getattr(avant, "noms", {}))         # {(document, numéro): premier numéro}
         self.relais = []
         d = Rhino.RhinoDoc
         self._brancher(d, "AddRhinoObject", lambda s, e: self.noter(e.TheObject))
@@ -566,27 +579,89 @@ class Veille(object):
         self.relais = []
 
     def annuler(self, e):
-        if e.IsBeginUndo or e.IsBeginRedo:
+        n = int(e.UndoSerialNumber)
+        if e.IsBeginRecording:
+            self.debut = n
+        elif e.IsPurgeRecord:
+            self.purge = n
+        elif e.IsBeginUndo or e.IsBeginRedo:
             self.annulation = True
         elif e.IsEndUndo or e.IsEndRedo:
             self.annulation = False
+            doc = self._document()
+            if doc is not None:          # le pas n devient le pas self.debut, à refaire ou à annuler de nouveau
+                nom = self.noms.pop((doc, n), n)
+                self.noms[doc, self.debut] = nom
+                self.fini = (bool(e.IsEndUndo), doc, nom)
+
+    def _document(self):
+        """Numéro du document où l'annulation a lieu (l'événement ne le dit pas), parmi ceux où un de nos pas est posé."""
+        for n in set(d for d, _p in self.paires):
+            doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
+            if doc is not None and int(doc.CurrentUndoRecordSerialNumber) == self.debut:
+                return n
+        return None
+
+    def _suite(self):
+        """(annuler ?, document, pas) à enchaîner sur ce que l'utilisateur vient d'annuler ou de refaire, ou None."""
+        annule, doc, nom = self.fini
+        if annule:
+            pas = self.paires.get((doc, nom))
+        else:
+            pas = next((p for (d, p), c in self.paires.items() if d == doc and c == nom), None)
+        return None if pas is None else (annule, doc, pas)
+
+    def _pas(self, doc, annule):
+        ok = doc.Undo() if annule else doc.Redo()
+        n = doc.CurrentUndoRecordSerialNumber        # hors d'une commande, Rhino laisse le pas ouvert
+        if n:
+            doc.EndUndoRecord(n)
+        return ok
+
+    def enchainer(self):
+        suite, self.fini = self._suite(), None
+        doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(suite[1]) if suite else None
+        if doc is None:
+            return
+        if self._pas(doc, suite[0]) and self.fini is not None and self.fini[2] != suite[2]:
+            self._pas(doc, not suite[0])             # un autre pas s'était glissé entre les deux : on le remet
+        self.fini = None
+        doc.Views.Redraw()
 
     def noter(self, obj, doc=None):
-        if _DEDANS[0] or self.annulation or self.a_faire is not None or obj is None:
+        if _DEDANS[0] or self.annulation or obj is None or obj.ObjectType not in self.TYPES:
             return
         doc = doc or obj.Document
         if doc is None or doc.IsOpening:
             return
-        if une_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE):
-            self.a_faire = doc.RuntimeSerialNumber
+        pas = int(doc.CurrentUndoRecordSerialNumber) or None
+        if self.a_faire == doc.RuntimeSerialNumber and pas == self.cause:
+            return
+        if obj.ObjectType == rdo.ObjectType.Curve:
+            suivie = str(obj.Id).lower() in (doc.Strings.GetValue("Curiosity", "courbes_liees") or "").lower()
+        else:
+            suivie = une_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE)
+        if suivie:
+            self.signaler(doc, pas)
+
+    def signaler(self, doc, pas=None):
+        self.a_faire, self.cause = doc.RuntimeSerialNumber, pas
 
     def faire(self):
-        if self.a_faire is None or _DEDANS[0] or Rhino.Commands.Command.InCommand():
+        if _DEDANS[0] or (self.a_faire is None and self.fini is None) or Rhino.Commands.Command.InCommand():
             return
-        n, self.a_faire = self.a_faire, None
+        if self.fini is not None:
+            self.enchainer()
+        if self.a_faire is None:
+            return
+        n, cause = self.a_faire, self.cause
+        self.a_faire = self.cause = None
         doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
-        if doc is not None:
-            actualiser(doc)
+        if doc is None:
+            return
+        pas = (actualiser(doc) or {}).get("pas")
+        if pas and cause and self.purge != pas:      # un pas vide est jeté par Rhino
+            self.paires[n, pas] = self.noms.get((n, cause), cause)
 
 
 def veiller():
@@ -594,7 +669,14 @@ def veiller():
     v = sc.sticky.get(VEILLE)
     if v is not None:
         v.arreter()
-    sc.sticky[VEILLE] = Veille()
+    sc.sticky[VEILLE] = Veille(v)
+
+
+def signaler(doc, pas=None):
+    """Demande une remise d'accord au prochain repos ; lance le suivi s'il ne l'est pas encore."""
+    if not hasattr(sc.sticky.get(VEILLE), "signaler"):
+        veiller()
+    sc.sticky[VEILLE].signaler(doc, pas or sc.sticky[VEILLE].cause)
 
 
 def reprendre(doc):

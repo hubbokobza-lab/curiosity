@@ -185,7 +185,7 @@ for e in E["fenetres"]:
         P = G.pieces(reg)
         r = G.calcul(reg)
         s["pieces"] = [{"role": q[2], "couleur": list(q[1]), "bon": bool(q[0].IsValid and q[0].IsSolid), "faces": q[0].Faces.Count} for q in P]
-        s["attendues"] = len(r["fenetre"]["pieces"])
+        s["attendues"] = len(r["fenetre"]["pieces"]) + len(r["bavette"])
         s["cadre"] = ecart_cadre(reg)
         t = G.trou(reg, 1.0, -0.9)
         s["trou"] = [bool(b.IsValid and b.IsSolid) for b in t]
