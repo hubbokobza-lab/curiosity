@@ -389,6 +389,7 @@ class _Moi(object):
     """gdl_mur_hote appelle ces fonctions (IronPython ne garde pas le module sous la main partout)."""
     fenetres = staticmethod(fenetres)
     hauteur = staticmethod(hauteur)
+    demi_largeur = staticmethod(demi_largeur)
     ajuster = staticmethod(ajuster)
     volumes = staticmethod(volumes)
 

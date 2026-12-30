@@ -13,6 +13,7 @@ import io
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -135,6 +136,15 @@ def rhino(entrees):
         return json.loads(f.read())
 
 
+def interface():
+    """Ce que gdl_mur_hote demande à l'outil, et que gdl_menuiserie._Moi ne lui donne pas : le percement échouerait dans Rhino."""
+    def lire(nom):
+        with io.open(os.path.join(ROOT, "rhino", nom), encoding="utf-8") as f:
+            return f.read()
+    moi = lire("gdl_menuiserie.py").split("class _Moi(object):")[1].split("_MOI = ")[0]
+    return sorted(set(re.findall(r"\boutil\.(\w+)\(", lire("gdl_mur_hote.py"))) - set(re.findall(r"(\w+) = staticmethod", moi)))
+
+
 def main():
     hsf = os.path.join(ROOT, "hsf")
     dossiers = [os.path.join(hsf, d) for d in (os.listdir(hsf) if os.path.isdir(hsf) else []) if "FRA-SUI" in d]
@@ -170,6 +180,9 @@ def main():
         mauvais += bool(f)
         if f:
             print("NON mur courbe de rayon %s, baie de %s : %s" % (c[0], 2 * c[3], " ; ".join(f)))
+    for nom in interface():
+        mauvais += 1
+        print("NON gdl_menuiserie._Moi n'a pas « %s », que gdl_mur_hote appelle" % nom)
     # un retour de mur derrière un tableau n'est pas coupé
     if P.debords((0.1, 0.2), [(0.1, 3.0), (0.1, 0.2)]) != (0.0, 0.0):
         mauvais += 1
