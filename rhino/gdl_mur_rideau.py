@@ -36,6 +36,7 @@ import gdl_lib
 import gdl_repartition as R
 import gdl_type
 import mur_rideau_surface as MS
+import garde_corps_normes as GN
 from gdl_maillage_leger import maillage_leger
 
 IRONPYTHON = sys.platform == "cli"
@@ -230,7 +231,8 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
           options=[(FORME_CINTRES, "Suivent la surface (cintrés)"),
                    (FORME_TRIANGLES, "Facettes planes, triangulées si besoin"),
                    (FORME_PLANS, "Facettes planes, une par maille")]),
-    ] + ([F.constat("constat", "Planéité des panneaux", apercu.constat)] if hasattr(apercu, "constat") else []) + [
+    ] + ([F.constat("constat", "Planéité des panneaux", apercu.constat),
+          F.constat("constat_allege", "Allège des fenêtres", apercu.allege)] if hasattr(apercu, "constat") else []) + [
         A(P("trame", "Découpage", "choice", TRAME_ISO,
             options=[(TRAME_ISO, "Isocourbes, pas en longueur réelle"),
                      (TRAME_ARC, "Longueurs égales sur chaque ligne (les lignes dévient)"),
@@ -1908,7 +1910,18 @@ def _apercu(srf, k):
         devs = [_ecart([p3(G, q) for q in cell]) for _i, _j, cell in G["cellules"]]
         t = _phrase_ecart(devs or [0.0], max((opt.get("ecart") or 0.0) * k, 1e-6), k, opt.get("forme"))
         return t[0].upper() + t[1:]
-    build.constat = constat
+
+    def allege(opt):
+        """Hauteur des fenêtres au-dessus du bas du mur, et ce que la norme demande."""
+        if not opt.get("fenetre"):
+            return "Aucune fenêtre. Un vitrage fixe devant un vide sert de garde-corps : sa résistance est à justifier."
+        G, rang = trame(opt), (opt.get("fenetreRang") or 1) - 1
+        z = [min(p3(G, q).Z for q in cell) for _i, j, cell in G["cellules"] if j == rang]
+        if not z:
+            return "Fenêtres : ce rang n'existe pas dans la trame."
+        bas = min(srf.PointAt(u, v).Z for u in (du.Min, du.Max) for v in (dv.Min, dv.Max))     # marge comprise
+        return GN.allege((min(z) - bas) / k)
+    build.constat, build.allege = constat, allege
     return build
 
 
@@ -2043,7 +2056,8 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
                 continue
             if vals is None:
                 return
-            vals.pop("constat", None)      # mesure affichée, pas un réglage
+            for c in ("constat", "constat_allege"):
+                vals.pop(c, None)      # mesures affichées, pas des réglages
             sources(vals)
             for role in SOURCES:
                 if (vals.get(role) or "").startswith(R.SELECTION):

@@ -286,11 +286,11 @@ def graphe_loi(nom, libelle, lois_de):
 
 class Constat(ef.Label):
     """Texte recalculé à chaque réglage (mesure, conseil). N'est pas un réglage."""
-    def configurer(self, texte_de):
+    def configurer(self, texte_de, largeur=300):
         self.texte_de = texte_de
         self.Font = ed.Fonts.Sans(10)
         self.Wrap = ef.WrapMode.Word
-        self.Width = 300
+        self.Width = largeur
         return self
 
     def valeur(self):
@@ -303,8 +303,8 @@ class Constat(ef.Label):
         self.Text = self.texte_de(vals)
 
 
-def constat(nom, libelle, texte_de):
-    return _p(nom, libelle, lambda dlg, p, v: Constat().configurer(texte_de), None, pleine_ligne=True)
+def constat(nom, libelle, texte_de, largeur=300):
+    return _p(nom, libelle, lambda dlg, p, v: Constat().configurer(texte_de, largeur), None, pleine_ligne=True)
 
 
 # ----------------------------------------------------------------------------

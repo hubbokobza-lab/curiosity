@@ -37,7 +37,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
 
-CALCULES = ("verif", "convention", "bilan")   # champs d'affichage, sans effet
+CALCULES = ("verif", "convention", "bilan", "constat", "constat_allege")   # champs d'affichage, sans effet
 VIDE = "00000000-0000-0000-0000-000000000000"
 
 
