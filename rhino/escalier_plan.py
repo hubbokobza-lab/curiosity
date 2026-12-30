@@ -79,6 +79,13 @@ def balancees(pivot, larg, nb, niveau0):
     return out
 
 
+def long_palier(v):
+    """Profondeur d'un palier droit, d'un demi-tour ou d'un perron : la largeur de l'escalier, rampes et limons compris des deux
+    côtés, sauf si une autre est demandée. Le palier d'un quart tournant est toujours carré."""
+    W = float(v["largeur"])
+    return W if v.get("palier_auto") else max(float(v.get("long_palier") or W), 0.1)
+
+
 def nombre_hauteurs(H, h_cible):
     return max(2, int(round(H / max(h_cible, 0.05))))
 
@@ -91,12 +98,22 @@ def calcul(v):
     forme = v.get("forme", DROIT)
     if forme == PERRON:                 # la volée de face, puis le palier, qui est la dernière hauteur
         m = volee((0.0, 0.0), (1.0, 0.0), n - 1, 1, W, g)
-        x, P = (n - 1) * g, max(v.get("long_palier", W), 0.1)
+        x, P = (n - 1) * g, long_palier(v)
         m.append(_marche(n, "palier", (x, 0.0), (x, -W), (x + P, 0.0), (x + P, -W)))
         arrivee = ((x + P, 0.0), (x + P, -W))
         return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m, "perron": True,
                 "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
     nb_bal = max(2, int(v.get("nb_balancees", 3)))
+    remplace = None
+    if forme == QUART_BALANCE and n - 1 < nb_bal:       # plus de marches rayonnantes que de marches : la forme la plus proche
+        if n - 1 >= 2:
+            remplace = ("%d marches rayonnantes impossibles avec %d hauteurs. Dessiné : quart tournant balancé à %d marches rayonnantes."
+                        % (nb_bal, n, n - 1))
+            nb_bal = n - 1
+        else:
+            remplace = ("Quart tournant balancé impossible avec %d hauteurs : il lui faut 2 marches rayonnantes. Dessiné : quart tournant "
+                        "avec palier." % n)
+            forme = QUART
     tournant = forme in (PALIER, QUART, DEMI, QUART_BALANCE)
     # marches avant le palier ou le tournant
     reste = n - 1 - (nb_bal if forme == QUART_BALANCE else 1)
@@ -111,25 +128,30 @@ def calcul(v):
 
     m = volee((0.0, 0.0), (1.0, 0.0), avant, 1, W, g)
     x1 = avant * g
+    decale = 0.0
+    if forme in (QUART, DEMI) and v.get("retour"):
+        import escalier_retour as er
+        decale = er.decalage(v, h, g, max(v.get("jour", 0.1), 0.0) if forme == DEMI else None)
     i = avant + 1   # niveau du palier ou de la première balancée
     if forme == PALIER:
-        P = max(v.get("long_palier", W), 0.1)
+        P = long_palier(v)
         m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1 + P, 0.0), (x1 + P, -W)))
         m += volee((x1 + P, 0.0), (1.0, 0.0), apres, i + 1, W, g)
     elif forme == QUART:
-        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, 0.0), (x1 + W, 0.0),
-                         [(x1, 0.0)], [(x1, -W), (x1 + W, -W), (x1 + W, 0.0)]))
-        m += volee((x1, 0.0), (0.0, 1.0), apres, i + 1, W, g)
+        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, decale), (x1 + W, decale),
+                         [(x1, 0.0)] + ([(x1, decale)] if decale else []), [(x1, -W), (x1 + W, -W), (x1 + W, decale)]))
+        m += volee((x1, decale), (0.0, 1.0), apres, i + 1, W, g)
     elif forme == QUART_BALANCE:
         m = (_quart_balance(avant, n - 1, W, g, limite_au_mur(v, W)) if v.get("trace_quart") == BALANCE else None) or \
             m + balancees((x1, 0.0), W, nb_bal, i) + volee((x1, 0.0), (0.0, 1.0), apres, i + nb_bal, W, g)
     elif forme == DEMI:
-        P = max(v.get("long_palier", W), 0.1)
+        P = long_palier(v)
         j = max(v.get("jour", 0.1), 0.0)
-        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x1, j), (x1, j + W),
-                         [(x1, 0.0), (x1, j)],
-                         [(x1, -W), (x1 + P, -W), (x1 + P, j + W), (x1, j + W)]))
-        m += volee((x1, j), (-1.0, 0.0), apres, i + 1, W, g)
+        x2 = x1 - decale                # la seconde volée part plus loin : les deux lignes de rampe se rejoignent à la même hauteur
+        m.append(_marche(i, "palier", (x1, 0.0), (x1, -W), (x2, j), (x2, j + W),
+                         [(x1, 0.0), (x1, j)] + ([(x2, j)] if decale else []),
+                         [(x1, -W), (x1 + P, -W), (x1 + P, j + W), (x2, j + W)]))
+        m += volee((x2, j), (-1.0, 0.0), apres, i + 1, W, g)
     if m:
         arrivee = (m[-1]["ar_g"], m[-1]["ar_d"])
     else:
@@ -139,8 +161,11 @@ def calcul(v):
         m = [_miroir(x, W) for x in m]
         arrivee = (_sym(arrivee[1], W), _sym(arrivee[0], W))
 
-    return {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
-            "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+    out = {"n": n, "h": h, "giron": g, "largeur": W, "hauteur": H, "marches": m,
+           "arrivee": arrivee, "foulee": foulee(m, arrivee, h, n)}
+    if remplace:
+        out["forme_dessinee"] = remplace
+    return out
 
 
 def limite_au_mur(v, W):
@@ -464,7 +489,7 @@ def adapter(v, courbe=False):
     import escalier_mains as em
     em.proposer(v)
     v["largeur"] = max(float(v["largeur"]), round(em.largeur_proposee(v) + 4e-5, 4))
-    if v.get("forme") in (PALIER, DEMI) and v.get("long_palier", v["largeur"]) < v["largeur"]:
+    if v.get("forme") in (PALIER, DEMI) and long_palier(v) < v["largeur"]:
         v["long_palier"] = v["largeur"]
     if r["nez"] is not None and "nez" in v:
         v["nez"] = min(v["nez"], r["nez"])
@@ -485,6 +510,28 @@ def adapter(v, courbe=False):
     g = max(g, r["gmin"])
     v["nb_hauteurs"], v["h_marche"], v["giron"] = n, h, round(min(g, r["gmax"]) if r["gmax"] else g, 4)
     return v
+
+
+def palier_propose(v, n):
+    """Quand l'usage limite la volée (25 marches en ERP et au travail) et que n hauteurs la dépassent : un escalier droit reçoit un
+    palier intermédiaire, un escalier à palier voit ses marches réparties de part et d'autre. Renvoie la phrase à montrer, ou None
+    si rien ne change. Un seul palier : au-delà de deux volées pleines, l'écart reste signalé. La forme choisie ensuite à la main
+    est gardée (constrain n'appelle ceci que si la hauteur, le nombre de marches ou l'usage vient de changer)."""
+    r = regle(v.get("reglement", "libre"))
+    if not r or not r["vmax"] or v.get("forme") not in (DROIT, PALIER, QUART, DEMI):
+        return None
+    vmax, src = r["vmax"], r["src"]["vmax"][1]
+    if v["forme"] == DROIT:
+        if n - 1 <= vmax:
+            return None
+        v["forme"], v["nb_avant"] = PALIER, 0              # aussi long que l'escalier est large ; 1 m ou moins est signalé, pas agrandi
+        return "Palier intermédiaire ajouté : %d marches de suite, %d au plus par volée (%s)." % (n - 1, vmax, src)
+    reste, k = n - 2, int(v.get("nb_avant") or 0)          # marches hors palier ; 0 : par moitié
+    avant = max(0, min(k, reste)) if k > 0 else (reste + 1) // 2
+    if max(avant, reste - avant) <= vmax or (reste + 1) // 2 > vmax:
+        return None
+    v["nb_avant"] = 0
+    return "Marches réparties de part et d'autre du palier : %d au plus par volée (%s)." % (vmax, src)
 
 
 def _courte(k, mini):
@@ -517,6 +564,8 @@ def alertes(v, res=None):
         if mesure_palier(P)[0] < 1.0 - TOL:
             dire("palier", CONSEIL, ART, mesure_palier(P)[0], 1.0, "palier de %s : il faut pouvoir s'y tenir en ouvrant la porte" % _m(mesure_palier(P)[0]))
         marches = marches[:-1]                           # le palier est l'arrivée, il ne commence pas une volée
+    if res.get("palier_arrivee"):                        # au niveau de l'étage : il ne commence pas une volée non plus
+        marches = marches[:-1]
     if s in (ec.BETON, ec.CREMAILLERE) and v.get("ep_paillasse", 0.18) < 0.10 - TOL:
         dire("paillasse", CONSEIL, ec.LIVRE + ", p. 262", v["ep_paillasse"], 0.10, "paillasse de %s : 10 cm au moins, 12 usuels" % _cm(v["ep_paillasse"]))
     if ec.a_rampe(v, s) and v.get("h_rampe", H_GARDE_CORPS) < H_GARDE_CORPS - TOL:
@@ -624,7 +673,8 @@ def alertes(v, res=None):
         L, droit = mesure_palier(mc)
         if droit and L <= PALIER_MEME_SENS + 1e-9:
             dire("palier", r["palier"], src["palier"], L, PALIER_MEME_SENS,
-                 "palier trop court entre deux volées de même sens : %s, plus de 1 m" % _cm(L))
+                 "palier trop court entre deux volées de même sens : %s, plus de 1 m%s"
+                 % (_cm(L), " ; élargir l'escalier ou fixer la longueur du palier" if v.get("palier_auto") else ""))
         elif not droit and L < W - TOL:
             dire("palier", r["palier"], src["palier"], L, W,
                  "palier moins large que l'escalier : %s pour %s" % (_cm(L), _cm(W)))
@@ -871,6 +921,14 @@ def nombre_blondel(H, L, hmax, cible=0.63, gmin=0.0, gmax=1.0):
     return best[1] if best else 2
 
 
+def _ligne(v):
+    """La foulée de l'escalier : v["_foulee"], ou la partie où il s'arrête (escalier_arret)."""
+    if v.get("_arret"):
+        import escalier_arret
+        return escalier_arret.ligne(v)
+    return _nettoie(v["_foulee"])
+
+
 def _bord_foulee(v):
     W = float(v["largeur"])
     return max(0.05, min(W - 0.05, v.get("foulee_g", 0.0) or W / 2.0))
@@ -882,14 +940,14 @@ def _ligne_brisee(v, N):
         return None
     import escalier_tremie as et
     try:
-        return et.sur_ligne(_nettoie(v["_foulee"]), float(v["largeur"]), _bord_foulee(v), N, limite_au_mur(v, float(v["largeur"])))
+        return et.sur_ligne(_ligne(v), float(v["largeur"]), _bord_foulee(v), N, limite_au_mur(v, float(v["largeur"])))
     except et.Impossible:
         return None
 
 
 def longueur_utile(v):
     """Longueur de la foulée réellement parcourue : la ligne dessinée, moins ce que coupent les arrondis aux angles."""
-    P = _nettoie(v["_foulee"])
+    P = _ligne(v)
     L = _cumul(P)[-1]
     if len(P) > 2 and v.get("balancement", VOISINES) == CONTINU:
         x = _ligne_brisee(v, max(2, int(round(L / 0.29))))
@@ -901,7 +959,7 @@ def longueur_utile(v):
 def remede_ligne(v):
     """Ce qu'il faut changer à la ligne pour que l'escalier devienne conforme."""
     r = regle(v.get("reglement", "libre"))
-    P, W = _nettoie(v["_foulee"]), v["largeur"]
+    P, W = _ligne(v), v["largeur"]
     if r is None:
         return ""
     import escalier_mains as em
@@ -913,13 +971,13 @@ def remede_ligne(v):
         for k, j, part in ((0, 1, x / 2), (-1, -2, x / 2)):       # moitié à chaque bout
             d = _dist(Q[j], Q[k])
             Q[k] = (Q[k][0] + (Q[k][0] - Q[j][0]) * part / d, Q[k][1] + (Q[k][1] - Q[j][1]) * part / d)
-        w = dict(v, _foulee=Q, largeur=larg)
+        w = dict(v, _foulee=Q, _arret=None, largeur=larg)
         if v.get("nb_auto", 1):
             w["nb_hauteurs"] = nombre_blondel(v["hauteur"], longueur_utile(w), r["hmax"], gmin=r["gmin"], gmax=r["gmax"] or 1.0)
         if bloquants(w) or controle(w):
             continue
         if x:
-            phrase += (" et " if phrase else "") + "allonger la ligne de %s environ" % _m(x)
+            phrase += (" et " if phrase else "") + "allonger %s de %s environ" % ("l'escalier" if v.get("_arret") else "la ligne", _m(x))
         return "Pour être conforme : %s." % phrase if phrase else ""
     if any(m["type"] == "balancee" for m in plan(v)["marches"]):
         return "Pour être conforme : élargir ou supprimer les tournants, ou choisir un escalier avec palier (en un point ou dans une trémie)."
@@ -928,8 +986,11 @@ def remede_ligne(v):
 
 def calcul_courbe(v):
     """Comme calcul(), mais le long de la ligne de foulée v["_foulee"] [(x, y)] (repère du bloc)."""
+    if v.get("_arret") and v["_arret"][2] != "libre":                    # le reste de la courbe est un palier
+        import escalier_arret
+        return escalier_arret.avec_palier(v)
     H, W = v["hauteur"], v["largeur"]
-    pts = _nettoie(v["_foulee"])
+    pts = _ligne(v)
     if len(pts) < 2:
         pts = [(0.0, 0.0), (1.0, 0.0)]
     cum = _cumul(pts)
@@ -1065,7 +1126,7 @@ def bloquants(v):
     """Causes qui empêchent de construire l'escalier sur la ligne de foulée v["_foulee"] (liste vide : possible)."""
     cm = lambda x: ("%.0f cm" % (x * 100))
     m = lambda x: ("%.2f m" % x).replace(".", ",")
-    pts = _nettoie(v.get("_foulee") or [])
+    pts = _ligne(v) if v.get("_foulee") else []
     L = _cumul(pts)[-1] if len(pts) > 1 else 0.0
     if L < 0.5:
         return ["ligne de foulée trop courte (%s en plan, 50 cm au moins)" % cm(L)]

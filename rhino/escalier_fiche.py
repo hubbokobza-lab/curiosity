@@ -34,7 +34,7 @@ def respecte(v, res, ecarts):
         return []
     faux = set(x["regle"] for x in ecarts if x["nature"] in ep.BLOQUANTES)
     s, src, h, g = ec.retenue(v, res), r["src"], res["h"], res["giron"]
-    marches = res["marches"][:-1] if res.get("perron") else res["marches"]
+    marches = res["marches"][:-1] if res.get("perron") or res.get("palier_arrivee") else res["marches"]
     W, vol, out = res["largeur"] - ec.emprise(v), ep.volees_de(marches), []
 
     def dit(cles, phrase, source):
@@ -62,7 +62,7 @@ def respecte(v, res, ecarts):
     if r.get("recouvre") and ec.sans_contremarche(v, s):
         dit(("recouvrement",), "marches qui se recouvrent de 5 cm", src["recouvre"][1])
     if ec.a_rampe(v, s):
-        dit(("garde-corps",), "rampe de %s au-dessus des nez, 90 cm au moins" % ep._cm(v.get("h_rampe", 0.9)), ep.GARDE_CORPS)
+        dit(("garde-corps",), "rampe %s au-dessus des nez, 90 cm au moins" % em.hauteur_rampe(v, res), ep.GARDE_CORPS)
     return out + em.respecte(v, res, faux)
 
 

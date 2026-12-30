@@ -38,6 +38,19 @@ Les marches des voûtes et des crémaillères sont rapportées (marche, contrema
 
 **Limon et rampe** (onglet « Rampe »). Limon en pierre ou en béton, côté jour ou des deux côtés, avec retombée facultative. Rampe d'appui maçonnée de 90 cm au-dessus des nez et 1 m sur palier, chaperon rampant, arrondi ou à redans, pilier de départ, mur d'échiffre jusqu'au sol en option. Les deux se prennent **sur** l'emmarchement : le passage contrôlé est réduit d'autant.
 
+**Dessous de la rampe et du limon.** Une seule sous-face est calculée (`escalier_construction.SousFace`) et lue par l'escalier, l'enduit, la rampe et le limon : la rampe descend jusqu'à elle et la prolonge, sur la volée, le palier, le tournant et les raccords arrondis. Le limon fait de même, plus bas de sa retombée. Deux réglages pour la rampe :
+
+- « Débord sous l'escalier » : 0 par défaut, jusqu'à 60 cm ; il compte dans l'échappée ;
+- « Forme du dessous » : « En prolongement » (parallèle à la sous-face, plus bas du débord) ou « Droit » (une seule ligne par côté, mesurée le long de la rampe, qui passe sous la sous-face d'au moins le débord, sans suivre arrondis ni cassures).
+
+Cas particuliers : marches en pierre à ressauts et dalles n'ont pas de sous-face lisse, la rampe passe au ras de leurs arêtes les plus basses ; un mur d'échiffre et un massif vont au sol, sans débord ; sous une crémaillère, la nervure est au milieu et ne touche pas la rampe. Un escalier en béton à palier qui porte une rampe ou un limon a une sous-face arrondie au raccord, comme le tournant ; sans eux, il garde sa dalle à arêtes vives. Essai : `tools/test_escalier_rampe.py`.
+
+**Paliers.** Un palier a la largeur de l'escalier dans les deux sens, mesurée comme elle de bord à bord, rampes et limons compris : carré dans un quart tournant, aussi profond qu'une volée dans un demi-tour (il couvre les deux volées et le jour), aussi long que large entre deux volées droites, sur un perron et quand il est proposé au-delà de 25 marches. Il suit quand la largeur change : c'est le réglage « Palier : comme la largeur de l'escalier », coché par défaut. Saisir une longueur le décoche.
+
+- **Dans une trémie**, les paliers sont carrés aussi. L'outil allonge d'abord les girons, puis le passage (15 cm au plus), pour aller jusqu'aux bords ; s'il reste plus de 2 cm de vide, l'escalier est dessiné compact et la fenêtre donne la largeur du vide à fermer. Avant, le dernier palier prenait tout le reste.
+- **Escalier déjà posé** : inchangé tant qu'on ne le rouvre pas. À la réouverture, un palier de 1,20 m (l'ancienne valeur par défaut) ou égal à la largeur suit la largeur ; toute autre longueur est gardée.
+- Essai : `tools/test_escalier_palier.py`.
+
 **Perron** (une forme) : une montée, deux opposées, retour d'équerre, trois côtés, demi-hexagone, demi-cercle ; blocs qui se recouvrent sur un massif, le palier est la dernière marche.
 
 **Quand ce n'est pas possible**, la fenêtre dit pourquoi et dessine la construction la plus proche : la catalane demande des volées droites et des paliers (sinon sarrasine) ; le massif ne peut pas passer au-dessus de lui-même (sinon marches en pierre). Les réglages sans effet ne sont pas montrés.
@@ -54,7 +67,41 @@ Onglet « Mains courantes », un réglage par côté : **sur garde-corps à barr
 - **Prise en main** : 4 cm de diamètre, 5 cm derrière. Les textes disent « préhensible » sans donner de chiffre. Le dégagement vient du NF DTU 36.3 P3 (6.9), écrit pour les escaliers en bois : 3 cm en maison, 5 cm ailleurs. Il ne sort qu'en conseil.
 - **Vides** : barreaux verticaux, 10 cm au plus entre eux, posés sur les marches ou dans le limon. Il n'y a donc de vide ni en pied, ni entre la rive des marches et le garde-corps. Pas de lisse basse : posée sur les nez, elle laisserait passer 12 cm dans l'angle d'une marche ordinaire, contre 11 cm admis. En trémie, un jeu de plus de 5 cm avec le mur est signalé.
 - **Rampe maçonnée** : la main courante s'y fixe, par-dessus le débord du chaperon. **Noyau** : aucune main courante de ce côté.
-- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Il faudrait décaler les volées d'une marche ; la fiche le rappelle.
+- **Limite** : côté jour, au tournant d'un palier, elle passe d'une volée à l'autre sans prolongement d'un giron. Décaler la seconde volée d'une marche (« Décalage de la seconde volée ») le permet ; la fiche le rappelle.
+
+## Ligne du garde-corps
+
+Réglage « Ligne du garde-corps », en tête de l'onglet « Mains courantes » ; il vaut pour le dessus d'une rampe maçonnée, pour le garde-corps à barreaux et pour la main courante. Calcul : `rhino/escalier_ligne.py`, sans Rhino.
+
+- **Tendue** (d'office pour un nouvel escalier) : les nez de marche ne donnent plus la hauteur, seulement un couloir. On y cherche la ligne qui change le moins souvent de pente, puis on arrondit les angles autant que le couloir le permet. Une seule pente quand elle tient.
+- **Suit chaque marche** : l'ancien tracé, à hauteur constante au-dessus de chaque nez. Un escalier déjà posé le garde tant qu'on n'y touche pas.
+
+Le couloir, au-dessus des nez :
+
+| | Au moins | Au plus |
+|---|---|---|
+| Main courante au mur | 80 cm | 1 m (arrêtés du 24 décembre 2015, art. 6.1, et du 20 avril 2017, art. 7-1) |
+| Garde-corps à barreaux | la hauteur demandée (90 cm : NF P01-012, 5.2) ; 1 m sur un palier (5.1.4) | 1 m, parce que sa lisse sert de main courante |
+| Rampe maçonnée | la hauteur demandée, mêmes minimums | **aucun texte lu ne donne de maximum pour un mur plein** : 20 cm de plus que le minimum, soit la largeur du couloir de la main courante |
+
+Le minimum tient en tout point, entre les nez aussi. Avec un palier, le minimum de 1 m règle aussi les volées : le garde-corps ne fait plus de ressaut à l'entrée du palier. Le long d'une rampe maçonnée, la main courante la suit au plus près de la parallèle et reste au moins 5 cm sous son dessus.
+
+Le dépassement : quand les marches sont trop serrées au pivot, aucune ligne calme ne tient dans le couloir. La ligne monte alors plus haut, jamais plus bas, et la fenêtre dit de combien et à quelle marche. La pente y est limitée à 1,7 (choix de dessin, pas une règle). La fenêtre affiche la fourchette réelle, « 0,92 à 0,98 m », de chaque côté.
+
+Non concernés : le chaperon à redans, qui suit les marches par définition, le dessus des limons, et le dessous de la rampe, réglé par « Forme du dessous ». Limite : un garde-corps à barreaux avec palier n'a aucun jeu (1 m au moins, 1 m au plus) ; l'angle y reste vif au bord du palier.
+
+### Retournement côté jour
+
+Au demi-tour, le côté jour n'a presque pas de longueur, et la rampe doit pourtant passer de la hauteur d'une volée à celle de l'autre : elle se tordait en éventail. Il faut choisir une forme. Réglage « Retournement côté jour », en images, sous la ligne du garde-corps. Calcul : `rhino/escalier_retour.py`, sans Rhino.
+
+- **À plat** : la rampe tourne de niveau. La seconde volée part un peu plus loin que la première (« Décalage de la seconde volée », 0 = au plus juste), pour que les deux lignes arrivent à la même hauteur dans la fourchette.
+- **En hélice** : la rampe monte régulièrement dans le tournant. Au demi-tour, il faut 20 cm de jour (choix de dessin) ; en dessous, elle se vrillerait et l'outil met un noyau.
+- **Noyau** : un pilier au retournement, du sol à la rampe haute. Chaque rampe y arrive à sa hauteur, la différence de niveau se voit.
+- **Automatique** (d'office pour un nouvel escalier) : à plat quand un petit décalage suffit, soit jusqu'à 21 cm de jour environ avec les réglages courants ; en hélice au-delà et dans les quarts tournants ; un noyau si rien d'autre ne tient.
+
+En plan, la rampe, le chaperon et la main courante sont parallèles à un même contour de droites et d'arcs : demi-cercle jusqu'à 40 cm de jour, deux quarts de cercle de 15 cm de rayon au-delà. Le dessus est horizontal en travers. Sous 10 cm de jour, les deux volées partagent un seul mur, à nez rond. Avec un garde-corps à barreaux, un noyau n'a pas de sens : la lisse monte en hélice.
+
+La fenêtre dit la forme retenue, le décalage appliqué et, quand la forme demandée est impossible, pourquoi. Un escalier déjà posé garde son ancien tournant (« Comme avant la 0.5.3 »). Limites : le décalage ne joue pas dans une trémie, dont les marches occupent toute la place ; le côté mur n'est pas concerné ; une hélice avec marches balancées reste pentue au pivot.
 
 ## Dans une trémie
 
@@ -69,6 +116,19 @@ Réglages de l'onglet « Trémie » : sens du tournant, départ à l'opposé, c�
 ## Sur une ligne de foulée
 
 Aux angles vifs, l'escalier est balancé en continu : la foulée s'arrondit autour du jour, ses girons sont égaux, les collets se resserrent peu à peu (10 cm si possible). La foulée réelle est donc plus courte que la ligne dessinée, et le nombre de marches en tient compte. Vaut pour un L, un U, un Z et des angles autres que droits. Si un tournant n'a pas la place, ou si la ligne est une courbe lisse, l'ancien tracé (report sur les marches voisines) est repris. Quand l'escalier n'est pas conforme, le résultat dit quoi changer : la largeur à prendre, la longueur à ajouter à la ligne.
+
+### Longueur : l'escalier s'arrête quand il est arrivé
+
+Une courbe dessinée a rarement la longueur qu'il faut. Le réglage « Longueur de l'escalier » a deux valeurs :
+
+- **S'arrête quand il est arrivé** (nouvel escalier) : marches de 16,5 cm environ, giron déduit du pas visé (63 cm), le tout dans les bornes de l'usage choisi (`escalier_plan.REGLES`) ; le reste de la courbe est laissé libre, en pointillé dans l'aperçu avec sa longueur. Quand la courbe entière reste dans Blondel avec ce nombre de marches, elle est occupée entière.
+- **Occupe toute la courbe** : le nombre de marches et le giron s'adaptent à la courbe. Un escalier déjà posé garde ce comportement.
+
+On garde le départ, l'arrivée, ou on centre. Le reste peut aussi devenir un palier : palier d'arrivée au niveau de l'étage, ou palier de départ, une marche plus haut que le sol (cette marche isolée est signalée en conseil). Il lui faut au moins la largeur de l'escalier. Le pas visé et le giron visé se règlent ; un nombre de marches saisi est gardé.
+
+La contremarche du bout est perpendiculaire à la courbe, même arrêtée en plein tournant. Quand la coupe tombe dans un angle vif, ou trop près pour y balancer les marches, les angles du tracé s'arrondissent, avec un rayon de 15 cm côté jour. Marches, limons, rampe, main courante, garde-corps, échappée et règlement partent tous de la courbe coupée (`escalier_arret.py`) ; seuls les prolongements de main courante dépassent.
+
+Courbe trop courte : l'escalier ne la dépasse pas. La fenêtre dit combien il manque, puis si des marches plus hautes y tiennent, ou la longueur la plus courte admise par l'usage.
 
 **Cage minimale**, avec *p* le passage, du mur au noyau :
 
@@ -96,10 +156,12 @@ Chaque programme suit sa colonne de la plaquette de la Fédération de l'industr
 | Lieux de travail | 13 à 17 cm (conseil : 16 sans ascenseur) | 28 à 36 cm | 140 cm (deux unités de passage) ; le code en admet une, 90 cm, à petit effectif | 3 à 25 marches | code du travail, R. 4216-5 et R. 4216-12 ; chiffres : plaquette FIB |
 
 - **Passage** : les arrêtés le donnent *entre mains courantes* (1,20 m, 1,00 m, ou 0,80 m admis dans les parties communes existantes). Il est mesuré ainsi : largeur moins ce que prennent le garde-corps et la main courante dessinés, ou 10 cm pour une main courante exigée mais retirée. En logement, il se compte entre murs, sauf main courante de plus de 10 cm (art. 12). La largeur proposée garde 10 cm par main courante.
+- **Mains courantes dans les lieux de travail** : l'outil en demande une de chaque côté dès 1,40 m de passage (deux unités de passage). C'est un choix de l'éditeur, plus sévère que la plaquette FIB, qui ne les demande des deux côtés qu'à partir de 1,50 m de large ou en l'absence d'ascenseur. La présence d'un ascenseur n'est pas prise en compte.
 - **Giron d'un tournant** : à 60 cm du jour ou du noyau en ERP et au travail (CO 56, R. 4216-12), avec **moins de 42 cm** au mur. En logement, à 35 à 50 cm du mur selon la largeur. Dans les parties communes, l'arrêté ne dit pas où mesurer : 50 cm du mur par défaut (circulaire du 30/11/2007, annexe 8, et plaquette FIB) ; 60 cm ou 50 cm du jour en réglage avancé. La cage type de la plaquette (2,80 × 2,80 m, noyau de 30 cm) sert d'essai.
 - **2h + g entre 60 et 64 cm** : règle de l'art ; bloquante au travail, où le code renvoie aux règles de l'art ; conseil ailleurs.
 - **Volée** : jamais moins de 3 marches de suite, y compris entre deux paliers. Un texte l'exige en ERP (CO 35) et au travail (R. 4216-12) ; ailleurs la plaquette admet 1 ou 2 marches, mais l'éditeur ne le veut pas : même règle partout. Sans règlement choisi, c'est un conseil, sauf en trémie où l'outil ne le propose pas. On compte les marches seulement ; ni le palier ni le plancher d'arrivée ne comptent.
-- **Palier** : aussi large que l'escalier ; plus de 1 m entre deux volées de même sens (CO 55, R. 4216-12). Texte en ERP et au travail, conseil en habitation.
+- **Volée trop longue** : 25 marches au plus avant un palier en ERP (CO 55, sauf les circulations qui desservent des gradins, que l'outil ne traite pas) et au travail (R. 4216-12) : « À revoir », avec le nombre de marches de la volée en cause. Aucun texte lu ne limite la volée en habitation, ni le nombre total de marches d'un escalier, pour aucun usage : en habitation, au-delà de 25 marches de suite, un conseil (NF DTU 36.3 P3). **Un palier est proposé de lui-même** quand la hauteur, le nombre de marches ou l'usage choisi fait passer une volée au-delà de 25 marches : l'escalier droit devient « droit avec palier intermédiaire », marches réparties par moitié, palier de la largeur de l'escalier et de plus de 1 m ; un escalier qui a déjà un palier voit ses marches réparties de part et d'autre. La fenêtre le dit une fois. Revenir ensuite à l'escalier droit reste possible : il est gardé et signalé. Au-delà de deux volées pleines (plus de 51 marches), il faudrait deux paliers, que les formes proposées n'ont pas : l'écart reste signalé ; une trémie ou une ligne de foulée permet alors de le traiter.
+- **Palier** : aussi large que l'escalier ; plus de 1 m entre deux volées de même sens (CO 55, R. 4216-12). Un palier trop court est signalé, jamais agrandi sans le dire. Texte en ERP et au travail, conseil en habitation.
 - **Échappée** : 2,00 m au moins, 2,20 m conseillés (plaquette FIB). Aucun texte trouvé ne la fixe pour un escalier. Contrôlée sous l'escalier lui-même, et sous le même escalier à l'étage du dessus en trémie. Pour les autres poses, le résultat donne la trémie à prévoir et le nombre de marches qui passent sous le plancher.
 - **Nez** : débord de 1 cm au plus par rapport à la contremarche, sauf au travail et en ERP existant, dont les textes ne le limitent pas.
 - **Sans contremarche** (marches ouvertes, dalles en porte-à-faux) : recouvrement de 5 cm en ERP (CO 51) et au travail (R. 4216-12, 2°). En ERP et dans les parties communes, la première et la dernière marche doivent en avoir une de 10 cm : l'outil ne sait pas dessiner ces deux-là seules, il le signale, et choisir un de ces usages remet toutes les contremarches.
@@ -132,7 +194,7 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 
 - Quart tournant « rayonnant » : toutes les marches tournantes partent du même angle, donc jamais conforme en ERP ni au travail (42 cm au mur) ; le résultat le dit.
 - Trémie rectangulaire seulement ; hélice ronde seulement ; noyau rond de 40 cm de diamètre au plus dans l'outil.
-- Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés.
+- Pas de palier au milieu d'une ligne de foulée : les tournants y sont balancés. L'excédent de longueur ne peut donc devenir qu'un palier de départ ou d'arrivée.
 - Le plancher d'arrivée n'est pas dessiné ; il doit venir jusqu'à la dernière marche.
 - Sur une ligne de foulée dessinée, la foulée passe par défaut au milieu, même au-delà de 1 m de large, où l'usage la place à 50 cm du jour ; la distance se règle.
 - Pierre et voûtes : pas d'appareil dessiné (joints, claveaux), ni astragale, ni larmier sous le chaperon, ni feuillure sous les marches portantes. Pas d'arcs ni de trompes sous l'escalier, ni de noyau à colonnettes.
@@ -146,5 +208,11 @@ Textes lus le 30/12/2026 dans leur version consolidée (base LEGI).
 Le 29/12/2026. Hors Rhino : règles à leurs limites, trémies au hasard avec mesures refaites à part, cages minimales. Rhino 9.2 sur Mac, par script (`tools/rhino_revue_tremie.py`) : six trémies, solides fermés, dans l'emprise ; le lien avec le rectangle et avec la ligne de foulée ; fenêtres construites et leurs champs changés par script. **Non essayé** : la fenêtre à la main, Rhino 7 et 8, Windows.
 
 Constructions (0.5.2), hors Rhino seulement : volumes fermés et à l'endroit pour chaque construction dans chaque forme et chaque type de trémie, rien au-dessus des marches ni sous le sol, échappée comptée au point le plus bas. **Pas encore vues dans Rhino** : `tools/rhino_revue_construction.py` est prêt (57 cas, captures de dessus et de dessous).
+
+Ligne tendue (0.5.3), hors Rhino seulement : `tools/test_escalier_ligne.py` contrôle, sur toutes les formes, le minimum en tout point, la fourchette ou son dépassement signalé, l'absence de saut, et compare à l'ancien tracé (deux fois moins de variations de pente, quatre fois moins d'inflexions) ; volumes fermés. Pas encore vue dans Rhino.
+
+Retournement (0.5.3), hors Rhino seulement : `tools/test_escalier_retour.py` contrôle, sur les demi-tours de 0 à 80 cm de jour, les quarts, les lignes brisées et les trémies, le dessus horizontal en travers et sans éventail, la main courante à distance et à hauteur constantes du mur, l'absence d'ondulation, la fourchette et les volumes fermés. Sans le réglage, la géométrie est identique à l'ancienne. Pas encore vu dans Rhino.
+
+Arrêt avant la fin de la courbe (0.5.3), hors Rhino seulement : `tools/test_escalier_arret.py` coupe une droite, un arc, un S, des L et un Z à quarante longueurs, de chaque côté et avec les deux balancements : jamais refusé, bonne longueur, contremarches perpendiculaires à la vraie courbe à un demi-degré près (1,3 mesuré au point d'inflexion d'un S dessiné en 60 segments) ; volumes fermés, rien au-delà de l'arrivée sauf les prolongements ; Blondel et règlement tenus pour chaque usage. En « Occupe toute la courbe », la géométrie est identique à l'ancienne. Pas encore vu dans Rhino.
 
 Mains courantes, garde-corps et onglet « Règlement » (0.5.2), hors Rhino seulement : `tools/test_escalier_mains.py` remesure par usage la hauteur, les prolongements, les vides et le passage entre mains courantes. Le maillage de rendu en quadrilatères des volumes a été vu dans Rhino 9 sur Mac.

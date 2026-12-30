@@ -153,16 +153,12 @@ def _droites(p0, d, nb, niveau0, L, g):
     return ep.volee(p0, d, nb, niveau0, L, g)
 
 
-def _palier_angle(niveau, p, d, W, c, avant=0.0, apres=0.0):
-    """Palier dans un angle : la volée arrive en p (côté jour) dans la direction d et repart à gauche.
-    avant, apres : longueurs de palier ajoutées avant et après l'angle."""
+def _palier_angle(niveau, p, d, W, c):
+    """Palier dans un angle, carré, aussi large que les volées : l'une arrive en p (côté jour) dans la direction d, l'autre repart à gauche."""
     r = (d[1], -d[0])
     L = W - c
     pl = lambda x, y: (p[0] + d[0] * x + r[0] * y, p[1] + d[1] * x + r[1] * y)
-    ga = [pl(-avant, 0)] + ([pl(0, 0)] if avant > EPS and apres > EPS else []) + ([pl(0, -apres)] if apres > EPS else [])
-    if avant > EPS and apres <= EPS:
-        ga = [pl(-avant, 0), pl(0, 0)]
-    dr = [pl(-avant, L), pl(L, L), pl(L, -apres)]
+    ga, dr = [pl(0, 0)], [pl(0, L), pl(L, L), pl(L, 0)]
     return ep._marche(niveau, "palier", ga[0], dr[0], ga[-1], dr[-1], ga, dr)
 
 
@@ -191,7 +187,7 @@ def _tr_retour(v, r, a, b, n, g, W, c, ks):
         m.append(_palier_angle(k1 + 1, (X, W), (1.0, 0.0), W, c))
         m += _droites((X, W), (0.0, 1.0), ks[1], k1 + 2, W - c, g)
         i = k1 + 2 + ks[1]
-        m.append(_palier_angle(i, (X, b - W), (0.0, 1.0), W, c, avant=max(0.0, b - 2 * W - ks[1] * g)))
+        m.append(_palier_angle(i, (X, b - W), (0.0, 1.0), W, c))
         i += 1
     return dict(marches=m + _droites((X, b - W), (-1.0, 0.0), k3, i, W - c, g))
 
@@ -207,7 +203,7 @@ def _tr_quatre(v, r, a, b, n, g, W, c, ka, kb):
         i += q
         if i <= N:
             bout = (p[0] + d[0] * (L - 2 * W), p[1] + d[1] * (L - 2 * W))
-            m.append(_palier_angle(i, bout, d, W, c, avant=max(0.0, L - 2 * W - k * g)))
+            m.append(_palier_angle(i, bout, d, W, c))
             i += 1
         cote += 1
     return dict(marches=m, noyau=[(W, W), (a - W, W), (a - W, b - W), (W, b - W)], tour=360.0 * N / (2 * ka + 2 * kb + 4))
@@ -417,6 +413,21 @@ def _tr_helice(v, r, a, b, n, g, W, c, r0, plein):
     return dict(marches=m, alpha=al, fut_rayon=r0, fut=(cx, cy, r0) if plein else None, tour=math.degrees(N * al))
 
 
+def _ajuster(v, r, h, g, W, cotes):
+    """Giron et passage retouchés pour que des paliers aussi longs que l'escalier est large tombent aux angles : le giron d'abord, dans
+    les limites de l'usage et de Blondel, puis le passage s'il n'est pas fixé, de 15 cm au plus. cotes : [(longueur entre murs, passages
+    dans cette longueur, marches, vrai si la volée doit la remplir)]."""
+    pleins, avant = [c for c in cotes if c[3]], (g, W)
+    haut = min([ep.BLONDEL[1] - 2 * h, r["gmax"] or 9.0] + [(L - p * W) / k for L, p, k, _x in cotes])
+    g = max(g, haut)
+    if v.get("largeur_auto", 1):
+        plus = min([0.15] + [(L - p * W - k * g) / p for L, p, k, _x in cotes])
+        W += max(0.0, plus)
+    if min(L - p * W - k * g for L, p, k, _x in pleins) > 0.01:      # du vide reste de toute façon : rien à retoucher
+        g, W = avant
+    return g, W, [p * W + k * g for _L, p, k, _x in pleins]
+
+
 # -- Mise en trémie ----------------------------------------------------------------------------------
 def _repartir(A, B, n, k):
     """Quart avec palier : (k1, k2, giron possible) de n marches entre deux longueurs, k marches au moins par volée."""
@@ -459,7 +470,7 @@ def _candidats(typ, v, a, b, n):
                 ks = (k1, k2)
             elif typ == DEMI_P:
                 ks = (N // 2, N - 1 - N // 2)
-                g = A / max(ks)
+                g = A / max(ks) if max(ks) else 0.0      # une seule marche : rien à répartir, refusé plus bas
             else:
                 g, ks = 0.0, None
                 for k2 in range(r["vmin"], N - 1 - 2 * r["vmin"]):
@@ -475,6 +486,12 @@ def _candidats(typ, v, a, b, n):
         if reste is None or reste[0] < ep.GIRON_IMPOSSIBLE:
             raise Impossible("%d marches et %s ne tiennent pas" % (N, "deux paliers" if typ == TROIS else "un palier"))
         g, W, ks = reste
+        if typ == TROIS and g >= gmin - EPS:
+            g, W, (b1,) = _ajuster(v, r, h, g, W, [(b, 2, ks[1], True), (a, 1, ks[0], False), (a, 1, ks[2], False)])
+            rendre(g, W, dict(_tr_retour(v, r, a, b1, n, g, W, c, ks), reste=(0.0, b - b1)))
+            return out
+        if typ == TROIS:
+            b = 2 * W + ks[1] * g
         rendre(g, W, _tr_quart_palier(v, r, a, b, n, g, W, c, ks[0], ks[1]) if typ == QUART_P else _tr_retour(v, r, a, b, n, g, W, c, ks))
     elif typ == QUATRE:
         for W in _largeurs(v, r, min(a, b) / 2.0 - gmin / 2.0):
@@ -484,7 +501,8 @@ def _candidats(typ, v, a, b, n):
                 if min(ka, kb) < 1 or (ka, kb) in vus:
                     continue
                 vus.add((ka, kb))
-                rendre(g, W, _tr_quatre(v, r, a, b, n, g, W, c, ka, kb))
+                g1, W1, (a1, b1) = _ajuster(v, r, h, g, W, [(a, 2, ka, True), (b, 2, kb, True)])
+                rendre(g1, W1, dict(_tr_quatre(v, r, a1, b1, n, g1, W1, c, ka, kb), reste=(a - a1, b - b1)))
             if vus and 2 * ka + 2 * kb + 4 >= N:      # au plus large qui monte l'étage en un tour
                 break
         if not out:
@@ -580,6 +598,11 @@ def _finir(E, v, a, b, tourne):
         L = E["sortie"]
         dire("place", ep.PLACE if fermee else ep.CONSEIL, "géométrie", L, 0.0,
              "la volée sort de la %s de %s : elle demande %s de long" % ("cage" if fermee else "trémie", ep._cm(L), ep._m((E["n"] - 1) * E["giron"])))
+    vide = [x for x in E.get("reste", ()) if x > 0.02]
+    if vide:
+        dire("reste", ep.CONSEIL, "géométrie", max(vide), 0.0,
+             "les paliers ont la largeur de l'escalier : il reste %s de vide jusqu'au bord de la trémie, prévoir une cloison ou un garde-corps"
+             % " et ".join(ep._cm(x) for x in vide))
     e, ou = ep.echappee_propre(v, E, bool(v.get("superpose", 1)))
     if E["sortie"] > 1e-3 and not fermee:
         for mc in m:

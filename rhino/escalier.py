@@ -16,6 +16,8 @@ import gdl_catalogue
 import gdl_core as core
 from gdl_core import P
 import escalier_plan as ep
+import escalier_retour as er
+import escalier_arret as ea
 import escalier_construction as ec
 import escalier_tremie as et
 import escalier_mains as em
@@ -110,21 +112,32 @@ def sans_effet(v):
     if s != LIMONS and (perron or v.get("limon") == ec.AUCUN):
         sans.append("d_limon")
     if s == LIMONS or perron or v.get("rampe") == ec.AUCUN:
-        sans += ["ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre"]
+        sans += ["ep_rampe", "h_rampe", "chaperon", "pilier", "echiffre", "debord", "forme_debord"]
+    elif v.get("echiffre") or s == ec.MASSIF:                # la rampe descend au sol
+        sans += ["debord", "forme_debord"]
     if not perron:
         sans.append("montees")
     else:
-        sans += ["structure", "nb_avant", "jour", "cote_jour"] + (["long_palier"] if v.get("montees") in (ec.PANS, ec.COURBE) else [])
+        sans += ["structure", "nb_avant", "jour", "cote_jour"] + (["long_palier", "palier_auto"] if v.get("montees") in (ec.PANS, ec.COURBE) else [])
     if v.get("forme") in (ep.DROIT, ep.PERRON):
         sans += ["nb_avant", "sens"]
     if v.get("forme") not in (ep.PALIER, ep.DEMI, ep.PERRON):
-        sans.append("long_palier")
+        sans += ["long_palier", "palier_auto"]
     if v.get("forme") != ep.DEMI:
         sans.append("jour")
     if v.get("forme") != ep.QUART_BALANCE:
         sans += ["trace_quart", "nb_balancees"]
     elif v.get("trace_quart") == ep.BALANCE:
         sans.append("nb_balancees")
+    if v.get("_foulee"):
+        if v.get("longueur") != ea.ARRIVE:
+            sans += ["note_longueur", "arret", "excedent", "pas_vise", "giron_vise"]
+        elif not v.get("_arret"):                                        # la courbe est occupée entière
+            sans += ["arret"] + ([] if v.get("excedent", ea.LIBRE) != ea.LIBRE else ["excedent"])
+        elif v["_arret"][2] != ea.LIBRE:
+            sans.append("arret")
+        if v.get("giron_vise"):
+            sans.append("pas_vise")
     if v.get("balancement") == ep.CONTINU:
         sans += ["giron_min", "nb_balancement"]
     if not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
@@ -134,6 +147,12 @@ def sans_effet(v):
         sans += ["mc_jour", "mc_mur"]
     if perron or mains == [em.AUCUNE] * 2:
         sans += ["h_mc", "d_mc", "prolonge", "deg_mc", "ec_mc", "vide_gc", "c_garde"]
+        if "h_rampe" in sans:
+            sans += ["ligne_gc", "note_ligne"]
+    if not em.tourne(v):
+        sans += ["retour", "decalage"]
+    elif v.get("forme") not in (ep.QUART, ep.DEMI) or v.get("retour") == er.ANCIEN:
+        sans.append("decalage")
     else:
         maconnee = s != LIMONS and v.get("rampe") != ec.AUCUN
         if em.MURALE not in mains and not maconnee and not v.get("mur_jour") and v.get("type_retenu") != et.DEMI_FUT:
@@ -186,6 +205,7 @@ TABS = [
     ("Forme", [
         P("nb_avant", "Marches avant le palier ou le tournant (0 = moitié)", "int", 0, 0, 60),
         P("trace_quart", "Quart tournant", "choice", ep.BALANCE, options=ep.TRACES),
+        P("palier_auto", "Palier : comme la largeur de l'escalier", "bool", 1),
         P("long_palier", "Longueur du palier", "length", 1.20, 0.3, 6.0),
         P("jour", "Jour (demi-tournant)", "length", 0.10, 0.0, 2.0),
         P("nb_balancees", "Marches rayonnantes (quart tournant)", "int", 3, 2, 8),
@@ -225,14 +245,21 @@ TABS = [
         P("rampe", "Rampe d'appui maçonnée", "choice", ec.AUCUN, options=[(ec.AUCUN, "Sans"), (ec.JOUR, "Côté jour"), (ec.DEUX, "Des deux côtés")]),
         P("chaperon", "Chaperon de la rampe", "choice", ec.RAMPANT, options=[(ec.RAMPANT, "Rampant, plat"), (ec.ARRONDI, "Rampant, arrondi"), (ec.REDANS, "À redans")]),
         P("echiffre", "Mur d'échiffre jusqu'au sol, sous la rampe", "bool", 0),
+        P("debord", "Rampe : débord sous l'escalier", "length", D["debord"], 0.0, 0.6),
+        P("forme_debord", "Rampe : forme du dessous", "choice", D["forme_debord"],
+          options=[(ec.SUIVI, "En prolongement : parallèle à la sous-face"), (ec.TENDU, "Droit : une seule ligne, sans suivre la sous-face")]),
         core.avance(P("l_limon", "Limon : épaisseur", "length", D["l_limon"], 0.08, 0.40)),
         core.avance(P("d_limon", "Limon au-dessus des nez de marche", "length", D["d_limon"], 0.0, 0.3)),
         core.avance(P("retombee", "Limon : retombée sous la sous-face", "length", D["retombee"], 0.0, 0.4)),
         core.avance(P("ep_rampe", "Rampe : épaisseur", "length", D["ep_rampe"], 0.08, 0.40)),
-        core.avance(P("h_rampe", "Rampe : hauteur au-dessus des nez (10 cm de plus sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
+        core.avance(P("h_rampe", "Rampe : hauteur minimale au-dessus des nez (1 m au moins sur palier)", "length", D["h_rampe"], 0.30, 1.30)),
         core.avance(P("pilier", "Pilier de départ", "bool", 1)),
     ]),
     ("Mains courantes", [
+        P("ligne_gc", "Ligne du garde-corps", "choice", ec.TENDUE, options=ec.LIGNES),
+        _texte("note_ligne", "Hauteurs au-dessus des nez de marche (calculé)", 4),
+        P("retour", "Retournement côté jour", "choice", er.AUTO, options=er.CHOIX),
+        P("decalage", "Décalage de la seconde volée (0 = au plus juste)", "length", 0.0, 0.0, 0.45),
         P("mc_jour", "Main courante côté jour", "choice", em.GC, options=em.MODES),
         P("mc_mur", "Main courante côté mur", "choice", em.MURALE, options=em.MODES),
         P("h_mc", "Hauteur au-dessus des nez de marche", "length", 0.90, 0.60, 1.30),
@@ -274,9 +301,18 @@ def constrain(v, changed=""):
     if courbe:
         L = ep._cumul(ep._nettoie(v["_foulee"]))[-1]
         v["longueur_foulee"] = round(L, 4)
+    _suivre_palier(v, changed)
     if changed == "reglement":
         ep.adapter(v, courbe)
-    if changed == "nb_hauteurs":
+        _suivre_palier(v, "")
+    arret = None
+    if courbe and v.get("longueur") == ea.ARRIVE:                        # les marches d'abord, la longueur en découle
+        if changed in ("nb_hauteurs", "h_marche"):                       # un nombre voulu n'est plus proposé
+            v["nb_auto"] = 0
+        voulu = None if v.get("nb_auto", 1) else max(2, int(v["nb_hauteurs"]) if changed != "h_marche" else ep.nombre_hauteurs(H, float(v["h_marche"])))
+        arret = ea.choisir(v, voulu)
+        n = arret["n"]
+    elif changed == "nb_hauteurs":
         n = max(2, int(v["nb_hauteurs"]))
     elif courbe and v.get("nb_auto", 1) and changed != "h_marche":
         n = ep.nombre_blondel(H, ep.longueur_utile(v), r["hmax"] if r else 0.25, gmin=r["gmin"] if r else 0.0,
@@ -287,7 +323,13 @@ def constrain(v, changed=""):
             n = max(n, int(math.ceil(H / r["hmax"] - 1e-9)))
     h = H / n
     v["nb_hauteurs"], v["h_marche"] = n, round(h, 5)
-    if courbe:   # le giron découle de la longueur de la ligne de foulée
+    # volée plus longue que l'usage ne l'admet : un palier est proposé au moment où elle le devient, pas imposé ensuite
+    palier = ep.palier_propose(v, n) if changed in ("reglement", "hauteur", "nb_hauteurs", "h_marche") and not courbe else None
+    if courbe:
+        v["_arret"], v["note_longueur"] = (arret["arret"], arret["phrase"] or "Toute la courbe est occupée.") if arret else (None, "")
+    if arret:
+        v["giron"] = round(arret["giron"], 4)
+    elif courbe:   # le giron découle de la longueur de la ligne de foulée
         v["giron"] = round(ep.longueur_utile(v) / max(1, n - 1), 4)
     elif v.get("blondel"):
         g = max(0.15, 0.63 - 2 * h)
@@ -314,7 +356,7 @@ def constrain(v, changed=""):
     res = ep.plan(v)
     xs = [p[0] for m in res["marches"] for p in ep.contour(m)] + [0.0]
     v["info_reculement"] = round(max(xs) - min(xs), 4)
-    plus = _noter_construction(v, res) + (["Foulée de %s." % ep._m(L)] if courbe else [])
+    plus = [t for t in (res.get("forme_dessinee"), palier) if t] + _noter_construction(v, res) + (["Foulée de %s." % ep._m(res["longueur"])] + ([arret["phrase"]] if arret and arret["phrase"] else []) if courbe else [])
     dalle = float(v.get("dalle", 0.20))
     k, a, b = ep.tremie_a_prevoir(res, dalle)
     if a > 0 and not res.get("perron"):
@@ -328,8 +370,25 @@ def constrain(v, changed=""):
         if any(x["nature"] in ep.BLOQUANTES for x in ecarts):
             plus = [ep.remede_ligne(v)] + plus
     v["verif"] = _resultat(v, res, ecarts, plus)
+    _noter_ligne(v, res)
     v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
+
+
+def _suivre_palier(v, changed):
+    """Le palier a la largeur de l'escalier et la suit, sauf si l'utilisateur a fixé sa longueur."""
+    propose = v.get("_propose_long_palier")               # posée au dernier calcul : autre chose vient de l'utilisateur
+    if changed == "long_palier" or (changed not in ("palier_auto", "forme") and v.get("palier_auto") and propose is not None
+                                    and abs(v["long_palier"] - propose) > 6e-4):
+        v["palier_auto"] = 0
+    if v.get("palier_auto"):
+        v["long_palier"] = round(ep.long_palier(v), 4)
+    v["_propose_long_palier"] = v["long_palier"] if v.get("palier_auto") else None
+
+
+def _noter_ligne(v, res):
+    """Ce que la ligne du garde-corps donne vraiment, sous son réglage."""
+    v["note_ligne"] = "\n".join(em.fourchettes(v, res) + em.retournement(v, res)) or "Ni rampe ni main courante."
 
 
 def _resultat(v, res, ecarts, plus=()):
@@ -386,6 +445,7 @@ def _constrain_tremie(v, changed=""):
     ecarts = res["alertes"] + em.alertes(v, res)
     plus = _noter_construction(v, res) + ([] if res["passe"] else [et.phrase_cage(res["type_tremie"], v) + "."])
     v["verif"] = "%s : %s\n%s" % (et.NOM[res["type_tremie"]], taille[0].lower() + taille[1:], _resultat(v, res, ecarts, plus))
+    _noter_ligne(v, res)
     v["fiche"] = fiche.fiche(v, res, ecarts)
     return v
 
@@ -678,8 +738,8 @@ def _fleche(r):
 
 
 _VOLUMES = []        # dernier calcul : [clé, {partie: volumes}] ; le clic sur OK reprend ce que l'aperçu vient de calculer
-TEXTES = ("verif", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
-          "h_mc", "prolonge", "ec_mc", "vide_gc")
+TEXTES = ("verif", "note_ligne", "note_longueur", "fiche", "bilan", "note_construction", "gs_list_note", "gs_list_location", "c_marches", "c_structure", "c_garde", "matiere", "foulee",
+          "prolonge", "ec_mc", "vide_gc")          # h_mc change la hauteur visée par une rampe tendue
 
 
 def _volumes(v, r, apercu):
@@ -705,7 +765,10 @@ def build(v, apercu=False):
         return _build_tremie(v, apercu)
     if v.get("_bloque") and v.get("_foulee"):   # escalier impossible : seulement la ligne de foulée
         return [(rg.Polyline([pt(p[0], p[1], 0) for p in ep._nettoie(v["_foulee"])]).ToNurbsCurve(), None, "guide")]
-    return _pieces(v, ep.plan(v), apercu)
+    out = _pieces(v, ep.plan(v), apercu)
+    if apercu and v.get("_arret"):                                       # la courbe laissée libre : dans la fenêtre seulement
+        out += [(rg.Polyline([pt(p[0], p[1], 0) for p in t]).ToNurbsCurve(), None, "guide") for q in ea.restes(v) for t in ea.pointille(q)]
+    return out
 
 
 def _pieces(v, r, apercu=False):
@@ -714,7 +777,7 @@ def _pieces(v, r, apercu=False):
     out = _solides(_volumes(v, r, apercu), teintes, apercu)
     if s == LIMONS:
         out += _limons(r, v, v["c_marches"], v["c_structure"])
-    elif s == BETON and not any(m["type"] == "balancee" for m in r["marches"]):
+    elif s == BETON and not ec.lissee(v, r):
         out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, v["c_structure"])
     out += _solides(em.volumes(v, r), teintes, apercu)
     if v.get("foulee", 1):
@@ -760,8 +823,12 @@ META = {
 }
 
 def reprise(v):
-    """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante."""
-    return dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE), **v)
+    """Un escalier déjà posé garde son tracé (quart rayonnant, angles vifs avant la 0.5.2) et reste sans main courante ; avant la 0.5.3, son garde-corps
+    suivait chaque nez et se tordait au retournement."""
+    v = dict(dict(trace_quart=ep.RAYONNANT, balancement=ep.VOISINES, mc_jour=em.AUCUNE, mc_mur=em.AUCUNE, ligne_gc=ec.NEZ, retour=er.ANCIEN, longueur=ea.TOUT), **v)
+    if "palier_auto" not in v:           # avant la 0.5.3 : 1,20 m tant qu'on n'y touchait pas ; une autre longueur a été voulue
+        v["palier_auto"] = int(min(abs(v.get("long_palier", 1.20) - x) for x in (1.20, v.get("largeur", 1.20))) < 6e-4)
+    return v
 
 
 def changer_type(avant, apres):
@@ -817,6 +884,12 @@ SECTION = "Curiosity"   # échanges avec le plugin C# : table de textes du docum
 # Fenêtre de l'escalier sur courbe : seulement ce qui agit (la forme et le giron viennent de la courbe).
 GENERAL_COURBE = [p for p in GENERAL if p.name in ("hauteur", "largeur", "structure", "enduit", "nb_hauteurs", "h_marche", "reglement", "verif")]
 TAB_FOULEE = ("Ligne de foulée", [
+        P("longueur", "Longueur de l'escalier", "choice", ea.ARRIVE, options=ea.LONGUEURS),
+        _texte("note_longueur", "Ce que donne la courbe (calculé)", 2),
+        P("arret", "Quand il s'arrête avant la fin", "choice", ea.DEPART, options=ea.COTES),
+        P("excedent", "Reste de la courbe", "choice", ea.LIBRE, options=ea.EXCEDENTS),
+        P("pas_vise", "Pas visé : 2 hauteurs + 1 giron", "length", ea.PAS, ep.BLONDEL[0], ep.BLONDEL[1]),
+        P("giron_vise", "Giron visé (0 = selon le pas)", "length", 0.0, 0.0, 0.45),
         P("nb_auto", "Nombre de marches selon Blondel (giron = longueur / marches)", "bool", 1),
         P("foulee_g", "Foulée : distance au bord gauche (0 = milieu)", "length", 0.0, 0.0, 4.0),
         P("balancement", "Tournants à angle vif", "choice", ep.CONTINU, options=ep.BALANCEMENTS),
