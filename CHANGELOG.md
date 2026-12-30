@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.3 (à venir)
+
+- **Palette : tout le végétal est au bouton Végétation.** Le bouton ouvre le catalogue réduit aux plantes : les 21 essences, de l'arbre à la pelouse, et la disposition « Semis de plantes ». Avant, il posait un chêne (ou la dernière essence choisie) sans montrer les autres, et le semis de plantes était au bouton « Dispositions de mobilier », qui ne montre plus que du mobilier. Un semis déjà posé se modifie et change de type comme avant. Vérifié par script hors de Rhino ; pas encore vu dans Rhino.
+
 ## Plugin 0.5.2 (2026-12-30)
 
 Les entrées sont rangées par outil. Ce qui a été vu dans Rhino est dit à l'entrée concernée ; le reste est vérifié par calcul ou par script hors de Rhino, ou n'a pas encore été essayé. Rien n'a été essayé dans Rhino 7 et 8, ni sous Windows.
