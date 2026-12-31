@@ -47,6 +47,9 @@ MR_ID = "Curiosity Mur-rideau"           # identifiant du mur (commun à toutes 
 MR_PARAMS = "Curiosity Mur-rideau Options"
 MR_SOURCE = "Curiosity Mur-rideau Surface"  # "<id de l'objet>|<indice de face>"
 MR_ROLE = "Curiosity Mur-rideau Rôle"       # "role|i|j" : pour remplacer une pièce après coup
+MR_PIECE = "Curiosity Mur-rideau Pièce"     # "<id de la pièce>|x,y,z" à la pose : une copie faite dans Rhino a un autre identifiant
+MR_REPERE = "Curiosity Mur-rideau Repère"   # {"faces", "points"} de la surface suivie : retrouve la face d'un volume retouché, ou la copie de la surface
+PANNEAUX_MAX = 3000                         # au-delà, on demande avant de poser, et un mur qui suit sa surface reste tel quel
 BLOC = "BLOC:"                               # source = bloc Rhino du document plutôt qu'un objet GDL
 CALQUE = "Mur-rideau"
 DOSSIER = "Murs rideaux 27"
@@ -1791,12 +1794,13 @@ def _axe_balaye(nappes):
 
 
 def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
-    """Pose le mur-rideau ; rend (identifiant du mur, nombre de pièces par catégorie, ids)."""
+    """Pose le mur-rideau, ou refait celui de mur_id ; rend (identifiant du mur, nombre de pièces par catégorie, ids).
+    Tout est calculé avant de toucher au dessin : un arrêt par Échap ou une erreur laisse l'ancien mur en place."""
     k = core.unit_factor(doc)
     mur_id = mur_id or str(uuid.uuid4())
     plat = opt.get("mode", MODE_FACETTE) == MODE_EPOUSE
     liste, _dims, analyses = pieces(srf, opt, k, face, plat, loi)
-    compte, ids = {}, []
+    compte, poses = {}, []
     morph = None
     if any(p[5] for p in liste):
         G = grille(srf, opt, k)
@@ -1842,7 +1846,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.SetUserString(MR_ROLE, role)
                 finir(doc, [b], [attr])
                 FI.fil(b, attr, k, _axe_balaye(vals))
-                ids.append(doc.Objects.AddBrep(b, attr))
+                poses.append((role, b, None, attr))
                 continue
             if nom.lower().startswith("gdl:"):   # préfixes de rhino/gdl_repartition.py
                 nom = nom[4:]
@@ -1863,7 +1867,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                     attr.SetUserString(cle_, val_)
                 xg = rg.Transform.Multiply(xf, xb)
                 if not plat:
-                    ids.append(doc.Objects.AddInstanceObject(idef.Index, xg, attr))
+                    poses.append((role, idef.Index, xg, attr))
                     continue
                 for o in idef.GetObjects():
                     g = _morphable(o.Geometry)
@@ -1871,7 +1875,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                     if morph.Morph(g):
                         attr_ = attr.Duplicate()
                         finir(doc, [g], [attr_])
-                        ids.append(doc.Objects.Add(g, attr_))
+                        poses.append((role, g, None, attr_))
                 continue
             spec = _spec(nom)
             if spec is None:
@@ -1891,7 +1895,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
                     attr.SetUserString(cle_, val_)
-                ids.append(doc.Objects.AddInstanceObject(idx, xf, attr))
+                poses.append((role, idx, xf, attr))
                 continue
             key = json.dumps([nom, values], sort_keys=True, ensure_ascii=not IRONPYTHON)
             if key not in cache:
@@ -1929,26 +1933,96 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                     axe = [xf * rg.Point3d(0, 0, vals["ZZYZX"] * k * q / 12.0) for q in range(13)]
                     axe = [morph.MorphPoint(q) for q in axe]
                 FI.fil(g, attr, k, axe)
-                ids.append(doc.Objects.Add(g, attr))
+                poses.append((role, g, None, attr))
     finally:
         prog.fin()
     if interrompu:
-        for i in ids:
-            if i is not None:
-                doc.Objects.Delete(i, True)
-        print("Mur-rideau : pose arrêtée par Échap, rien n'a été posé.")
+        print("Mur-rideau : pose arrêtée par Échap, rien n'a changé.")
         doc.Views.Redraw()
         return mur_id, {}, []
     if ouverts:
         print("Mur-rideau : %d pièce(s) cintrée(s) ne sont pas des volumes fermés." % ouverts)
     if analyses:
-        ids += _analyse(doc, analyses, opt, k, mur_id, source, blocs)
-    ids = [i for i in ids if i is not None and str(i) != "00000000-0000-0000-0000-000000000000"]
-    if ids:
-        g = doc.Groups.Add("Mur-rideau " + mur_id[:8])
-        doc.Groups.AddToGroup(g, ids)
+        poses += _analyse(doc, analyses, opt, k, mur_id, source, blocs)
+    ids = _deposer(doc, mur_id, poses, _lien(doc, source, face))
     doc.Views.Redraw()
     return mur_id, compte, ids
+
+
+def _guid_piece(mur_id, role, n):
+    """Identifiant de la n-ième pièce de ce rôle : toujours le même, pour qu'un mur refait garde ses pièces et que l'annulation les retrouve."""
+    return System_Guid(str(uuid.uuid5(uuid.NAMESPACE_OID, str("%s|%s|%d" % (mur_id, role, n)))))
+
+
+def _ancre(g, xf):
+    """Un point de la pièce qui la suit dans tous ses déplacements."""
+    if xf is not None:
+        return rg.Point3d(xf.M03, xf.M13, xf.M23)
+    if isinstance(g, rg.Brep) and g.Vertices.Count:
+        return g.Vertices[0].Location
+    if isinstance(g, rg.Mesh) and g.Vertices.Count:
+        return rg.Point3d(g.Vertices[0])
+    return g.GetBoundingBox(True).Min
+
+
+def _ancre_de(o):
+    return _ancre(None, o.InstanceXform) if isinstance(o, rdo.InstanceObject) else _ancre(o.Geometry, None)
+
+
+def _texte_piece(oid, p):
+    return "%s|%r,%r,%r" % (oid, p.X, p.Y, p.Z)
+
+
+def _points_face(face):
+    du, dv = face.Domain(0), face.Domain(1)
+    return [face.PointAt(du.ParameterAt(i / 2.0), dv.ParameterAt(j / 2.0)) for i in range(3) for j in range(3)]
+
+
+def _lien(doc, source, face):
+    """Textes communs à toutes les pièces : lien vers la surface (gdl_lien) et repère de la face. Vide sans surface."""
+    import gdl_lien
+    oid, _s, fi = (source or "").partition("|")
+    g = gdl_lien._guid(oid)
+    if face is None or g is None or doc.Objects.FindId(g) is None:
+        return {}
+    a = rdo.ObjectAttributes()
+    if not gdl_lien.lier(doc, a, g, face=int(fi or 0)):
+        return {}
+    d = dict((c, a.GetUserString(c)) for c in (gdl_lien.CLE_COURBE, gdl_lien.CLE_EMPREINTE))
+    d[MR_REPERE] = json.dumps({"faces": face.Brep.Faces.Count, "points": [[p.X, p.Y, p.Z] for p in _points_face(face)]}, sort_keys=True)
+    return d
+
+
+def _deposer(doc, mur_id, poses, textes):
+    """Met les pièces calculées dans le dessin. Une pièce qui existait garde son identifiant, son calque, ses groupes, et reste
+    masquée ou verrouillée si elle l'était ; celles qui n'ont plus lieu d'être sont retirées. poses : (rôle, définition ou géométrie, transformation, attributs)."""
+    anciennes = dict((str(o.Id), o) for o in pieces_du_mur(doc, mur_id)) if poses else {}
+    listes = [set(o.Attributes.GetGroupList() or []) for o in anciennes.values()]
+    if listes:                               # le mur a pu être dégroupé, ou rangé dans un autre groupe
+        communs = set.intersection(*listes)
+    else:
+        communs = set([doc.Groups.Add("Mur-rideau " + mur_id[:8])]) if poses else set()
+    rangs, neuves = {}, []
+    for role, g, xf, attr in poses:
+        rangs[role] = n = rangs.get(role, -1) + 1
+        pid = _guid_piece(mur_id, role, n)
+        o = anciennes.get(str(pid))
+        if o is not None:
+            attr.LayerIndex, attr.Mode = o.Attributes.LayerIndex, o.Attributes.Mode
+        for q in communs if o is None else o.Attributes.GetGroupList() or []:
+            attr.AddToGroup(q)
+        attr.ObjectId = pid
+        attr.SetUserString(MR_PIECE, _texte_piece(pid, _ancre(g, xf)))
+        for c, t in textes.items():
+            attr.SetUserString(c, t)
+        neuves.append((g, xf, attr))
+    defs = _definitions(anciennes.values())
+    for o in anciennes.values():
+        doc.Objects.Delete(o, True, True)
+    ids = [doc.Objects.Add(g, a) if xf is None else doc.Objects.AddInstanceObject(g, xf, a) for g, xf, a in neuves]
+    for i, ident in defs:
+        core.effacer_bloc(doc, doc.InstanceDefinitions[i], ident)
+    return [i for i in ids if i is not None and str(i) != "00000000-0000-0000-0000-000000000000"]
 
 
 def _phrase_ecart(devs, admis, k, forme, sortie=0.0):
@@ -1968,7 +2042,7 @@ def _phrase_ecart(devs, admis, k, forme, sortie=0.0):
 
 def _analyse(doc, analyses, opt, k, mur_id, source, blocs=None):
     """Écart de planéité : un maillage coloré par panneau (calque « Écart de planéité », à masquer
-    à volonté), posé juste devant le vitrage, avec l'écart en attribut. Rend les ids."""
+    à volonté), posé juste devant le vitrage, avec l'écart en attribut. Rend les pièces à déposer."""
     admis = max((opt.get("ecart") or 0.0) * k, doc.ModelAbsoluteTolerance)
     devs = [d for _q, d, _r, _s in analyses]
     hors = sum(1 for d in devs if d > admis)
@@ -1977,7 +2051,7 @@ def _analyse(doc, analyses, opt, k, mur_id, source, blocs=None):
         return []     # tous les panneaux sont plans (à l'écart admis près) : rien à colorer
     lay = _calque(doc, "Écart de planéité")
     decal = (opt["epaisseur"] / 2.0 + 0.003) * k
-    ids = []
+    poses = []
     for Q, dev, role, _s in analyses:
         if len(Q) < 3:
             continue
@@ -1999,17 +2073,116 @@ def _analyse(doc, analyses, opt, k, mur_id, source, blocs=None):
         attr.ObjectColor = couleur_ecart(dev / admis)
         attr.ColorSource = rdo.ObjectColorSource.ColorFromObject
         _marquer(attr, mur_id, opt, source, blocs)
-        attr.SetUserString(MR_ROLE, "analyse|" + role.split("|", 1)[1])
+        r = "analyse|" + role.split("|", 1)[1]
+        attr.SetUserString(MR_ROLE, r)
         attr.SetUserString(MR_ECART, "%.1f" % (dev / k * 1000.0))
-        ids.append(doc.Objects.AddMesh(m, attr))
-    return ids
+        poses.append((r, m, None, attr))
+    return poses
 
 
 def pieces_du_mur(doc, mur_id):
     """Pièces du mur, y compris masquées ou verrouillées (le calque « Écart de planéité » est fait pour être masqué)."""
+    return [o for o in _pieces(doc, mur_id) if not _est_copie(o)]
+
+
+def _pieces(doc, mur_id):
+    """Pièces qui portent cet identifiant de mur, copies faites dans Rhino comprises."""
     es = rdo.ObjectEnumeratorSettings()
     es.HiddenObjects = es.LockedObjects = True
     return [o for o in doc.Objects.GetObjectList(es) if o.Attributes.GetUserString(MR_ID) == mur_id]
+
+
+def _est_copie(o):
+    t = o.Attributes.GetUserString(MR_PIECE)
+    return bool(t) and t.partition("|")[0].lower() != str(o.Id).lower()
+
+
+def _paquets(copies):
+    """Les copies d'un mur, une liste par copie : chacune a ses groupes ; à défaut (mur dégroupé), le même décalage."""
+    out = {}
+    for o in copies:
+        out.setdefault(tuple(sorted(o.Attributes.GetGroupList() or [])), []).append(o)
+    listes = []
+    for L in out.values():
+        noms = [o.Attributes.GetUserString(MR_PIECE).partition("|")[0] for o in L]
+        if len(set(noms)) == len(noms):
+            listes.append(L)
+            continue
+        par = {}
+        for o in L:
+            d = _ancre_de(o) - _ancre_rangee(o)
+            par.setdefault(tuple(int(round(c * 1e3)) for c in (d.X, d.Y, d.Z)), []).append(o)
+        listes += par.values()
+    return listes
+
+
+def _ancre_rangee(o):
+    return rg.Point3d(*[float(c) for c in o.Attributes.GetUserString(MR_PIECE).partition("|")[2].split(",")])
+
+
+def _surface_notee(o):
+    """{"faces", "points"} de la surface suivie, ou None (mur posé avant la 0.5.4)."""
+    t = o.Attributes.GetUserString(MR_REPERE)
+    if not t:
+        return None
+    d = json.loads(t)
+    return {"faces": d["faces"], "points": [rg.Point3d(*p) for p in d["points"]]}
+
+
+def _jumelle(doc, L):
+    """(objet, face) de la surface qui est à cette copie du mur ce que la surface d'origine était au mur : copiée avec lui, tournée
+    comprise. Les distances entre pièces et surface le disent, sans connaître le déplacement."""
+    rep = _surface_notee(L[0])
+    if rep is None:
+        return None, None
+    fi = int((L[0].Attributes.GetUserString(MR_SOURCE) or "|0").partition("|")[2] or 0)
+    temoins = [L[0], L[len(L) // 3], L[2 * len(L) // 3], L[-1]]
+    ici, avant = [_ancre_de(o) for o in temoins], [_ancre_rangee(o) for o in temoins]
+    eps = max(10 * doc.ModelAbsoluteTolerance, 1e-6 * rep["points"][0].DistanceTo(rep["points"][-1]))
+    es = rdo.ObjectEnumeratorSettings()
+    es.HiddenObjects = es.LockedObjects = True
+    es.ObjectTypeFilter = rdo.ObjectType.Surface | rdo.ObjectType.Brep | rdo.ObjectType.Extrusion
+    for o in doc.Objects.GetObjectList(es):
+        if o.Attributes.GetUserString(MR_ID):
+            continue
+        b = _brep_of(o.Geometry)
+        if b is None or b.Faces.Count != rep["faces"] or fi >= b.Faces.Count:
+            continue
+        P = _points_face(b.Faces[fi])
+        if all(abs(a.DistanceTo(p) - c.DistanceTo(q)) < eps for a, c in zip(ici, avant) for p, q in zip(P, rep["points"])):
+            return o, b.Faces[fi]
+    return None, None
+
+
+def separer(doc, mur_id):
+    """Un mur copié dans Rhino a les mêmes textes que l'original : refaire l'un effacerait l'autre. Chaque copie devient un mur à part :
+    liée à la copie de sa surface si elle a été faite avec, sinon sans surface. Rend le nombre de copies séparées."""
+    import gdl_lien
+    P = _pieces(doc, mur_id)
+    copies = [o for o in P if _est_copie(o)]
+    if not copies:
+        return 0
+    paquets, n = _paquets(copies), 0
+    seul = len(paquets) == 1 and len(copies) == len(P)        # couper-coller : plus d'original, le mur collé en prend la suite
+    for L in paquets:
+        o, face = _jumelle(doc, L)
+        source = "" if o is None else "%s|%d" % (o.Id, face.FaceIndex)
+        textes = {} if o is None else _lien(doc, source, face)
+        en_place = all(_ancre_de(x).DistanceTo(_ancre_rangee(x)) < 10 * doc.ModelAbsoluteTolerance for x in L)
+        if seul and (o is None or en_place) and face_source(doc, L[0].Attributes.GetUserString(MR_SOURCE) or "")[1] is not None:
+            source, textes = None, {}                          # il suit toujours sa surface, même changée entre-temps
+        neuf = mur_id if seul else str(uuid.uuid4())
+        for x in L:
+            a = x.Attributes.Duplicate()
+            a.SetUserString(MR_ID, neuf)
+            a.SetUserString(MR_PIECE, _texte_piece(x.Id, _ancre_de(x)))
+            if source is not None:
+                a.SetUserString(MR_SOURCE, source)
+                for c in (gdl_lien.CLE_COURBE, gdl_lien.CLE_EMPREINTE, MR_REPERE):
+                    a.SetUserString(c, textes.get(c))
+            doc.Objects.ModifyAttributes(x.Id, a, True)
+        n += 1
+    return n
 
 
 NOM_OBJET, MASCULIN = u"Mur-rideau", True       # phrases de gdl_bloc_source
@@ -2031,13 +2204,32 @@ def blocs_sources(opt):
     return out
 
 
-def refaire_blocs(doc, obj):
-    """Mur refait depuis ses blocs actuels, sur sa surface d'origine, réglages gardés. Le nouveau est posé avant de retirer
-    l'ancien : en cas de refus ou d'arrêt par Échap, rien n'est perdu. Rend (identifiant d'une pièce, "") ou (None, raison)."""
-    mur_id, source = obj.Attributes.GetUserString(MR_ID), obj.Attributes.GetUserString(MR_SOURCE) or ""
-    _o, face = face_source(doc, source)
+def _face_suivie(doc, o):
+    """(objet, face) de la surface du mur. Un volume retouché peut avoir ses faces dans un autre ordre : si leur nombre a changé, la face
+    la plus proche de celle qui portait le mur ; aucune si rien n'y ressemble."""
+    source = o.Attributes.GetUserString(MR_SOURCE) or ""
+    obj, face = face_source(doc, source)
+    rep = _surface_notee(o)
+    if rep is None or (face is not None and face.Brep.Faces.Count == rep["faces"]):
+        return obj, face
+    import gdl_lien
+    g = gdl_lien._guid(source.partition("|")[0])
+    obj = doc.Objects.FindId(g) if g is not None else None
+    b = _brep_of(obj.Geometry) if obj is not None else None
+    if b is None:
+        return None, None
+    P = rep["points"]
+    d, i = min((sum(min(p.DistanceTo(q) for q in _points_face(f)) for p in P) / len(P), i) for i, f in enumerate(b.Faces))
+    return (obj, b.Faces[i]) if d < 0.15 * P[0].DistanceTo(P[-1]) else (None, None)
+
+
+def _refaire(doc, obj):
+    """Mur refait sur l'état actuel de sa surface, réglages gardés. Rend (identifiant d'une pièce, "") ou (None, raison), rien n'est alors changé."""
+    mur_id = obj.Attributes.GetUserString(MR_ID)
+    o, face = _face_suivie(doc, obj)
     if face is None:
-        return None, u"sa surface d'origine n'est plus dans le dessin"
+        return None, u"sa surface d'origine n'est plus dans le dessin" if o is None else u"sa face n'est plus dans le volume"
+    source = obj.Attributes.GetUserString(MR_SOURCE) if o is None else "%s|%d" % (o.Id, face.FaceIndex)
     comp = composants()
     if not comp["Cadre"] or not comp["Panneau"]:
         return None, u"composants de mur-rideau introuvables"
@@ -2049,26 +2241,74 @@ def refaire_blocs(doc, obj):
     sources(opt)
     for c in ("constat", "constat_allege", "schema_bloc", "autre_tirage_u", "autre_tirage_v"):
         opt.pop(c, None)
-    anciennes = pieces_du_mur(doc, mur_id)
     srf = orienter(face, opt.get("inverser"), opt.get("permuter"))
     rs.EnableRedraw(False)
     try:
         _m, _compte, ids = construire(doc, srf, opt, source, mur_id, face, R.loi(lois(opt)))
-        if not ids:
-            return None, u"rien n'a été posé"
-        supprimer(doc, mur_id, anciennes)
     finally:
         rs.EnableRedraw(True)
-    return ids[0], ""
+    return (ids[0], "") if ids else (None, u"rien n'a été posé")
 
 
-def supprimer(doc, mur_id, lesquelles=None):
+def refaire_blocs(doc, obj):
+    """Mur refait depuis ses blocs actuels, réglages gardés (gdl_bloc_source). Rend (identifiant d'une pièce, "") ou (None, raison)."""
+    if separer(doc, obj.Attributes.GetUserString(MR_ID)):
+        obj = doc.Objects.FindId(obj.Id)
+    return _refaire(doc, obj)
+
+
+def prendre_lien(doc, curve_ids=None):
+    """La surface a changé (gdl_lien) : chaque mur qui la suit est refait en entier, une fois. Refusé, il reste tel quel et on dit pourquoi ;
+    il sera refait dès que la surface redeviendra bonne."""
+    import gdl_lien
+    res = {"ok": 0, "regeneres": 0, "refus": [], "orphelins": 0, "inconnus": 0}
+    lus = lambda ids: set(o.Attributes.GetUserString(MR_ID) for o, _l in gdl_lien.objets_lies(doc, ids)) - set([None, ""])
+    for m in lus(curve_ids):
+        separer(doc, m)
+    for m in sorted(lus(curve_ids)):
+        o = pieces_du_mur(doc, m)[0]
+        etat = gdl_lien.etat(doc, o, o.Attributes.GetUserString(gdl_lien.CLE_COURBE))[0]
+        if etat != u"modifiée":
+            res["ok" if etat == "ok" else "orphelins"] += 1
+            continue
+        try:
+            oid, raison = _trop(doc, o)
+            if not raison:
+                oid, raison = _refaire(doc, o)
+        except Exception as ex:
+            oid, raison = None, u"la trame ne se construit pas sur cette forme (%s)" % ex
+        if oid is None:
+            res["refus"].append(raison)
+            print(u"Curiosity : mur-rideau laissé tel quel, %s. Annulez (Ctrl+Z) ou corrigez la surface." % raison)
+        else:
+            res["regeneres"] += 1
+    return res
+
+
+def _trop(doc, o):
+    """(None, raison) si la surface, étirée, demande plus de panneaux qu'on n'en pose sans demander."""
+    _o, face = _face_suivie(doc, o)
+    if face is None:
+        return None, ""
+    opt, k = reglages_blocs(o), core.unit_factor(doc)
+    srf = orienter(face, opt.get("inverser"), opt.get("permuter"))
+    if min(_long(srf, 0, _mid(srf)[1]), _long(srf, 1, _mid(srf)[0])) < 2 * opt.get("largeur", 0.06) * k:
+        return None, u"la surface est plus étroite que ses cadres"
+    n = len(grille(srf, opt, k)["cellules"])
+    return None, u"il lui faudrait %d panneaux" % n if n > PANNEAUX_MAX else ""
+
+
+def _definitions(objets):
+    """{(définition, GDL_ID)} des pièces posées en blocs."""
+    return set((o.InstanceDefinition.Index, o.Attributes.GetUserString(core.USER_ID)) for o in objets if isinstance(o, rdo.InstanceObject))
+
+
+def supprimer(doc, mur_id):
     """Retire les pièces du mur et les blocs de composants devenus inutiles. Un bloc du dessin employé comme panneau, montant
-    ou traverse reste dans le fichier, même si plus rien ne s'en sert (core.effacer_bloc). lesquelles : ces pièces seulement."""
-    defs = set()
-    for o in pieces_du_mur(doc, mur_id) if lesquelles is None else lesquelles:
-        if isinstance(o, rdo.InstanceObject):
-            defs.add((o.InstanceDefinition.Index, o.Attributes.GetUserString(core.USER_ID)))
+    ou traverse reste dans le fichier, même si plus rien ne s'en sert (core.effacer_bloc)."""
+    objets = pieces_du_mur(doc, mur_id)
+    defs = _definitions(objets)
+    for o in objets:
         doc.Objects.Delete(o, True, True)      # masquées et verrouillées comprises
     for i, ident in defs:
         core.effacer_bloc(doc, doc.InstanceDefinitions[i], ident)
@@ -2278,14 +2518,18 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
         return
     k = core.unit_factor(doc)
     mur_id, opt, obj, face, roles, piece = None, None, None, None, [], None
-    for oid in rs.SelectedObjects() or []:
+    choisis = list(rs.SelectedObjects() or [])
+    for mid in set(rs.GetUserText(oid, MR_ID) for oid in choisis):
+        if mid:
+            separer(doc, mid)      # une copie faite dans Rhino s'ouvre et se refait seule
+    for oid in choisis:
         mid = rs.GetUserText(oid, MR_ID)
         if not mid or (mur_id and mid != mur_id):
             continue
         if mur_id is None:
             mur_id, piece = mid, oid
             opt = json.loads(rs.GetUserText(oid, MR_PARAMS) or "{}")
-            obj, face = face_source(doc, rs.GetUserText(oid, MR_SOURCE) or "")
+            obj, face = _face_suivie(doc, doc.Objects.FindId(oid))
         r = rs.GetUserText(oid, MR_ROLE)
         if r:
             roles.append(r)
@@ -2366,15 +2610,13 @@ def commande(loi=None, preset=None, objets=None, choisir_type=None):
             srf = orienter(face, vals.get("inverser"), vals.get("permuter"))
             G = grille(srf, vals, k)
             n = len(G["cellules"])
-            if n <= 3000 or rs.MessageBox("La trame donne %d panneaux : continuer ?" % n, 4 | 32) == 6:
+            if n <= PANNEAUX_MAX or rs.MessageBox("La trame donne %d panneaux : continuer ?" % n, 4 | 32) == 6:
                 break
             base = vals
         vals.setdefault("surcharges", base.get("surcharges") or {})
     source = "%s|%d" % (obj.Id, face.FaceIndex)
-    if mur_id:
-        supprimer(doc, mur_id)
     rs.EnableRedraw(False)
-    try:
+    try:               # l'ancien mur n'est retiré qu'une fois le nouveau calculé
         mur_id, compte, ids = construire(doc, srf, vals, source, mur_id, face, loi or R.loi(lois(vals)))
     finally:
         rs.EnableRedraw(True)

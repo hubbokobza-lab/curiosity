@@ -1130,6 +1130,8 @@ def modifier(objet, **reglages_):
     oid = obj.Id
     if nom == "mur-rideau":
         MR = _mod("gdl_mur_rideau")
+        if MR.separer(doc, obj.Attributes.GetUserString(MR.MR_ID)):      # copie faite dans Rhino : un mur à part
+            obj = doc.Objects.FindId(oid)
         src = MR.face_source(doc, obj.Attributes.GetUserString(MR.MR_SOURCE) or "")
         if src[1] is None:
             raise Erreur(u"La surface d'origine de ce mur-rideau n'existe plus : le reposer sur une surface.")

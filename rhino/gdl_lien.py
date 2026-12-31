@@ -42,7 +42,9 @@ GENERATEURS = {
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
     "TAPIS": "gdl_tapis",
+    "MUR-RIDEAU": "gdl_mur_rideau",     # en plusieurs pièces, reconnues à MARQUE_MUR (identifiant) ; il s'occupe lui-même de ses murs
 }
+MARQUE_MUR = "Curiosity Mur-rideau"
 
 
 class Refus(Exception):
@@ -52,6 +54,12 @@ class Refus(Exception):
 def _module(spec_id):
     nom = GENERATEURS.get(spec_id)
     return importlib.import_module(nom) if nom else None
+
+
+def identifiant(obj):
+    """Générateur d'un objet : son GDL_ID, sauf pour une pièce de mur-rideau, qui porte celui de son composant, ou rien."""
+    a = obj.Attributes
+    return "MUR-RIDEAU" if a.GetUserString(MARQUE_MUR) else a.GetUserString(core.USER_ID)
 
 
 def _suivable(g):
@@ -165,9 +173,9 @@ def objets_lies(doc, curve_ids=None):
 
 def etat(doc, obj, lien):
     """« ok », « modifiée », « supprimée » (courbe introuvable) ou « inconnu » (générateur non branché)."""
-    if _module(obj.Attributes.GetUserString(core.USER_ID)) is None:
+    if _module(identifiant(obj)) is None:
         return "inconnu", None
-    if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
+    if identifiant(obj) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
         return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
     g = _guid(lien.partition("|")[0])
     c = doc.Objects.FindId(g) if g is not None else None
@@ -206,7 +214,7 @@ def _inverse(xf):
 
 def regenerer(doc, obj, crv):
     """Recalcule l'objet d'après sa courbe. Renvoie (True, id) ou (False, message)."""
-    spec_id = obj.Attributes.GetUserString(core.USER_ID)
+    spec_id = identifiant(obj)
     mod = _module(spec_id)
     if mod is None:
         return False, "générateur %s non branché sur le lien de courbe" % spec_id
@@ -242,7 +250,7 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
     res = {"ok": 0, "regeneres": 0, "refus": [], "orphelins": 0, "inconnus": 0}
     seuls = set()
     for obj, lien in objets_lies(doc, curve_ids):
-        spec_id = obj.Attributes.GetUserString(core.USER_ID)
+        spec_id = identifiant(obj)
         if spec_id in seuls:
             continue
         if hasattr(_module(spec_id), "prendre_lien"):
@@ -262,8 +270,8 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
             ok, info = regenerer(doc, obj, crv)
             if ok:
                 res["regeneres"] += 1
-                if hasattr(_module(obj.Attributes.GetUserString(core.USER_ID)), "apres_lien"):
-                    suites.add(GENERATEURS[obj.Attributes.GetUserString(core.USER_ID)])
+                if hasattr(_module(identifiant(obj)), "apres_lien"):
+                    suites.add(GENERATEURS[identifiant(obj)])
             else:
                 res["refus"].append(info)
                 if bavard:
