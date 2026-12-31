@@ -200,19 +200,20 @@ def essai():
     suivre(c, ligne([(80, 0), (85, 0)]), "deux banquettes sur une courbe", 2)
     cote(i, [(84.5, 0.3)], [(84.5, -0.3)], "première")
     cote(j, [(84.5, -0.3)], [(84.5, 0.3)], "seconde")
-    # 7. copie de la courbe et de l'objet ensemble : ce qui se passe
+    # 7. copie de la courbe et de l'objet ensemble : chacun suit la sienne
     c2 = doc.Objects.Transform(c, rg.Transform.Translation(0, 1000, 0), False)
     i2 = doc.Objects.Transform(i, rg.Transform.Translation(0, 1000, 0), False)
-    r = gdl_lien.mettre_a_jour(doc, [c2], bavard=False)
-    faits.append("copie : la courbe copiée ne pilote rien (%d refait)" % r["regeneres"])
-    r = suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie", 3)
+    suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie", 2)
     y = doc.Objects.FindId(i2).InstanceXform.M13 / K
-    faits.append("copie : la banquette copiée est à y = %.2f m après le changement de la courbe d'origine" % y)
+    verifier(abs(y - 10) < 1e-6, "la copie a bougé avec la courbe d'origine : y = %.2f m" % y)
+    suivre(c2, ligne([(80, 10), (87, 10)]), "courbe copiée tirée : sa banquette la suit")
+    cote(i2, [(86.5, 10.3)], [(86.5, 9.7)], "copie")
+    cote(i, [(85.5, 0.3)], [(86.5, 0.3)], "original, courbe copiée tirée")
     verifier(doc.Objects.FindId(i2).InstanceDefinition.Index != doc.Objects.FindId(i).InstanceDefinition.Index, "copie et original partagent leur bloc")
     # 8. courbe effacée : l'objet reste
     doc.Objects.Delete(c, True)
     r = gdl_lien.mettre_a_jour(doc, bavard=False)
-    verifier(r["orphelins"] >= 3 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
+    verifier(r["orphelins"] == 2 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
     faits.append("courbe effacée : l'objet reste")
     # 9. banquette d'avant : sans lien, elle ne bouge pas ; elle le reçoit quand on la refait
     c, i = poser([(90, 0), (93, 0)])
