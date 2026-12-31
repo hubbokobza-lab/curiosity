@@ -197,7 +197,7 @@ python3 -B tools/test_tapis_pose.py              # tapis avec le vrai RhinoCommo
 python3 -B tools/test_coches.py                  # éléments d'une disposition : familles repliées, filtre, coches
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 -B tools/test_fenetre_courbe.py          # outil Fenêtre d'après une courbe : cadre, ouvrants tournés pas à pas, mur courbe, imposte, embrasure, encadrement et bois croisés avec toutes les courbes, volumes avec RhinoCommon (1 min) ; rend 2 si une partie n'a pas pu être vérifiée
-python3 -B tools/test_lien_annuler.py            # objets liés à leur courbe : un geste, un seul Ctrl+Z, jusqu'avant la pose, deux objets, refus, Échap (1 min ; rend 2 sans Rhino 9)
+python3 -B tools/test_lien_annuler.py            # objets liés à leur courbe : un geste, un seul Ctrl+Z, jusqu'avant la pose, deux objets, refus, Échap ; coussin déplacé avec ou sans sa forme (2 min ; rend 2 sans Rhino 9)
 python3 -B tools/test_fenetre_annuler.py         # outil Fenêtre : un geste, un seul Ctrl+Z, un seul Ctrl+Y (10 s ; rend 2 sans Rhino 9)
 python3 -B tools/planche_fenetres.py <dossier>    # sa planche d'images (Rhino 9 et Blender, 2 min, en arrière-plan)
 python3 -B tools/test_apercu_fenetre.py          # outil Fenêtre : l'aperçu de chaque forme de baie est l'objet posé (bibliothèque FRA-SUI ; Rhino 9 pour les traits)

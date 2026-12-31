@@ -9,6 +9,7 @@ du document est comparé avant, après, annulé, refait. Les événements d'obje
 veille ; ceux d'annulation sont les vrais. Le clavier, le Gumball et l'ordre réel des événements restent à voir dans Rhino."""
 from __future__ import division, print_function
 import hashlib
+import io
 import os
 import sys
 CODE, OUTIL = sys.argv[1:3]
@@ -115,7 +116,7 @@ OUTILS = {
     "coussin": (_coussin, carre(.5, .3), carre(.65, .3), ligne((0, 0, .3), (.5, 0, .3))),
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),
 }
-poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL]
+poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL.partition("-deplace")[0]]
 
 
 # ----------------------------------------------------------------------------
@@ -242,6 +243,10 @@ def essai(nom, f, combien=1):
     return avant, apres
 
 
+if OUTIL == "coussin-deplace":
+    f = os.path.join(CODE, "tools", "hors_rhino", "coussin_deplacement.py")
+    exec(compile(io.open(f, encoding="utf-8").read().replace("# -*- coding: utf-8 -*-", ""), f, "exec"))
+
 S = {}
 poser_ = lambda: S.update(o=poser(S["c"]))
 objets = lambda: [o for o in tous() if est_objet(o)]
@@ -262,8 +267,7 @@ def ensemble():
 
 
 a, b = essai(u"courbe et objet ensemble", ensemble)
-# le coussin ajoute son propre déplacement à celui de sa forme (gdl_coussin._relire) : il part deux fois trop loin ; à corriger dans son module
-verifie(OUTIL == "coussin" or len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL == "ilot", u"courbe et objet ensemble : mal placés")
+verifie(len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL == "ilot", u"courbe et objet ensemble : mal placés")
 
 # une autre chose dessinée entre deux gestes, puis tout annulé jusqu'avant la pose, et tout refait
 geste(lambda: doc.Objects.AddCurve(ligne((30, 0), (31, 0))))
