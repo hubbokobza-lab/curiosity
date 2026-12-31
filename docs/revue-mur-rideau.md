@@ -244,3 +244,73 @@ Pose par `curiosity.poser` dans un document neuf ; captures en Ombré et en Rend
 | Garde-corps sur courbe ouverte | 0,05 à 0,36 s |
 
 Vu : angles nets, panneau plein dans la trame, joint creux, fil du bois vertical. Non vu : fenêtre d'options (bouton « Un autre tirage »), Rhino 7 et 8, Windows.
+
+## Le mur suit sa surface (0.5.4, 31/12/2026)
+
+### Branchement
+
+- Le mur est fait de plusieurs pièces et range ses réglages sous `MR_ID` et `MR_PARAMS`. `gdl_lien.identifiant(obj)` rend « MUR-RIDEAU » pour une pièce de mur, sinon `GDL_ID` ; `etat`, `regenerer` et `mettre_a_jour` passent par elle. Le module est inscrit dans `GENERATEURS`, et son `prendre_lien` refait chaque mur une seule fois, pas une fois par pièce.
+- Chaque pièce porte le lien (surface, face, empreinte), sa marque `MR_PIECE` et le repère de la face (`MR_REPERE` : nombre de faces, neuf points).
+- `construire` calcule tout avant de toucher au dessin. Les identifiants des pièces viennent du mur, du rôle et du rang : une pièce qui existe encore garde le sien, avec son calque, ses groupes et son masquage.
+- La surface d'origine reste dans le dessin, visible, comme avant.
+
+### Comportement
+
+| Cas | Ce qui se passe |
+|---|---|
+| Nombre de travées inchangé | les cases réglées à la main restent en place |
+| Nombre de travées différent | même rang depuis la gauche et le bas ; une case sans travée disparaît, son réglage est gardé |
+| Volume dont le nombre de faces change | la face la plus proche de l'ancienne est suivie ; sinon refus, le mur reste |
+| Surface plus étroite que ses cadres, ou plus de 3 000 panneaux | refus, le mur reste, une ligne le dit |
+| Mur déplacé seul | il reste où il est, puis revient sur sa surface quand elle change (comme le garde-corps) |
+| Surface effacée | le mur reste |
+| Mur et surface copiés | la copie est rattachée à sa surface quand l'original se refait, à l'ouverture de ses options ou par `CuriosityRegenerer`. Si la surface copiée est modifiée avant, ou si la copie a changé d'échelle, elle reste sans surface |
+| Mur d'avant la 0.5.4, copié | ancien défaut gardé : refaire l'un efface l'autre |
+
+### Temps, Rhino 9.2 (Mac, Python 3)
+
+| Cas | Pose | Suivi |
+|---|---|---|
+| Plat 6 x 3 m, un point tiré (devient courbe) | 0,1 à 0,2 s | 0,5 s |
+| Ondulé 6 x 3 m, un point tiré | 0,7 s | 0,9 s |
+| Boiseries 6 x 3 m, un coin monté | 0,2 s | 0,3 s |
+| Face d'un volume, 6 à 8 m | 0,1 s | 0,2 s |
+| Ondulé 12 x 6 m (111 pièces) | 2,2 s | **2,7 à 4,3 s** |
+| Plat 20 x 9 m (373 pièces), un coin monté | 0,6 s | **3,9 à 5,7 s** |
+| Plat 20 x 9 m, déplacé | | 1,0 s |
+
+Les plus longs temps des deux grands murs sont mesurés sous profileur, machine chargée. Sur le grand mur plat, un coin monté rend presque tous les panneaux différents : chacun a son bloc à construire.
+
+### Vérifié, non vérifié
+
+- `tools/test_mur_rideau_suit.py` (hors de Rhino, 20 s) : suivi, refus et reprise, copies, coller, Échap, face de volume, annuler et refaire.
+- Dans Rhino, par script : les cas du tableau, annuler et refaire deux fois de suite, géométrie identique à chaque fois.
+- La chaîne complète n'a pas été vue : le script appelait lui-même la mise à jour que le plugin lance. Ni souris, ni Ctrl+Z au clavier, ni fenêtre d'options, ni Rhino 8, ni Windows.
+- Annuler : tenu par le socle (`gdl_menuiserie.suivre_courbes`) ; `tools/test_lien_annuler.py mur-rideau` va jusqu'avant la pose.
+- Grand mur plat, coin monté de 1 m : deux cadres de bord sur 841 solides sont invalides (écart de 0,03 à 0,04 mm entre une face et son arête). Cause non cherchée.
+
+### Surface libre, tirée dans l'espace
+
+Surface de 8,1 x 4,2 m à 4 x 4 points de contrôle, celle de la démo de la palette.
+
+- **Même mur qu'une pose neuve** sur la forme obtenue : mêmes pièces, mêmes sommets, mêmes calques. Essayé avec les réglages d'origine, ceux de la démo et les facettes planes, sur cinq formes : point du milieu tiré de 1 m, puis un coin du haut, surface vrillée, bord du haut décalé, gestes de la démo.
+- **Calque.** Une pièce refaite gardait le calque de l'ancienne, or un vitrage cintré n'est pas sur le même calque qu'un vitrage plan. Elle ne garde plus que le calque où l'utilisateur l'a rangée.
+- **Panneaux gauches.** Réglages d'origine : cadres et vitrages suivent la surface, donc un vitrage cintré, à double courbure s'il le faut (produit sur mesure). Les vitrages plans se demandent par « Facettes planes », coupées en triangles au-delà de l'écart admis.
+- **Couleurs d'écart de planéité** : éteintes d'origine. Elles n'existent que pour les facettes.
+
+Mesuré dans Rhino 9.2 (Mac, Python 3), par script, le 31/12/2026, machine chargée. Écart avec une pose neuve : 0,0 mm partout.
+
+| Surface de 8,1 x 4,2 m | Pièces | Suivi |
+|---|---|---|
+| Point du milieu tiré de 1 m | 33 | 0,5 s |
+| Puis un coin du haut | 33 | 0,5 s |
+| Vrillée | 33 | 0,5 s |
+| Bord du haut décalé de 1,2 m | 33 | 0,4 s |
+| Les deux gestes de la démo | 39 | 1,0 puis 1,1 s |
+| Les mêmes, réglages d'origine | 15 | 0,7 puis 0,8 s |
+| Les mêmes, facettes planes | 134 | 2,0 puis 2,0 s |
+
+- **Jours** : aucun. Tous les points relevés au bord des vitrages cintrés (648 à 1 944 par mur) sont dans un cadre. Non mesuré pour les facettes.
+- Tous les vitrages sont cintrés, sauf en facettes ; tous les volumes sont fermés et valides.
+- **Facettes planes** : la surface dessinée, laissée visible, passe par endroits devant les panneaux plans. La masquer pour présenter.
+- Annuler et refaire avec le nouveau socle : essayé hors de Rhino seulement (`tools/test_lien_annuler.py`, mur-rideau et boiseries).

@@ -54,7 +54,7 @@ class ListeCoches(ef.Panel):
         self.compte = ef.Label()
         pile = ef.StackLayout()
         pile.Orientation = ef.Orientation.Vertical
-        pile.Spacing = 2
+        pile.Spacing = 0          # l'écart est dans la marge des lignes : celui de la pile resterait sous une ligne cachée (Mac)
         pile.HorizontalContentAlignment = ef.HorizontalAlignment.Stretch
         gras = ed.Fonts.Sans(10, ed.FontStyle.Bold)
         for famille, items in familles:
@@ -69,6 +69,7 @@ class ListeCoches(ef.Panel):
             tout.Text = "tout / rien"
             tout.Click += _sans_plantage((lambda f: lambda s, e: self._basculer(f))(famille))
             lt = ef.TableLayout()
+            lt.Padding = ed.Padding(0, 3, 0, 1)
             lt.Spacing = ed.Size(8, 0)
             lt.Rows.Add(ef.TableRow(ef.TableCell(tete, True), ef.TableCell(tout, False)))
             pile.Items.Add(ef.StackLayoutItem(lt))
@@ -80,7 +81,7 @@ class ListeCoches(ef.Panel):
                 part = ef.Panel()             # le champ lui-même est créé quand on coche (_part)
                 part.Width = 70
                 ligne = ef.TableLayout()
-                ligne.Padding = ed.Padding(14, 0, 0, 0)
+                ligne.Padding = ed.Padding(14, 1, 0, 1)
                 ligne.Spacing = ed.Size(8, 0)
                 ligne.Rows.Add(ef.TableRow(ef.TableCell(case, True), ef.TableCell(part, False)))
                 pile.Items.Add(ef.StackLayoutItem(ligne))

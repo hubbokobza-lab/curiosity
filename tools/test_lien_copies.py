@@ -14,7 +14,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import hors_rhino
 
-OUTILS = ["escalier", "garde-corps", "ilot", "tapis", "coussin", "rideau"]
+OUTILS = ["escalier", "garde-corps", "ilot", "tapis", "coussin", "rideau", "banquette"]
 if hors_rhino.manque():
     print("NON VÉRIFIÉ : " + hors_rhino.manque())
     sys.exit(2)

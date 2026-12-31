@@ -130,6 +130,8 @@ Les éléments d'un générateur n'ont rien à prévoir pour :
 
 Tout est porté par la disposition. L'objet posé garde l'id de sa courbe (texte utilisateur « Curiosity Emprise ») et ses réglages ; en rouvrant ses options (objet sélectionné, commande Curiosity), on relit la courbe si elle a changé.
 
+Depuis le 31/12, la disposition suit aussi son contour toute seule, dans tous ses modes (`gdl_disposer.prendre_lien`). Un semis au hasard garde ses éléments encore dedans et complète les vides (valeur `depart`) ; une trame, des rangées ou un rangement serré sont recalculés, donc leurs éléments peuvent tous bouger. Un générateur n'a rien à faire pour en profiter. Refus, annulation, copies et objets posés avant : voir « La plantation suit son contour » dans `generateur-vegetation.md`.
+
 ## 6. Autres éléments, sans rien déclarer
 
 - **Objet de la bibliothèque** : à sa propre taille, quand on laisse « Tailles » vide. Son encombrement est la boîte de l'objet exécuté à ses réglages par défaut.

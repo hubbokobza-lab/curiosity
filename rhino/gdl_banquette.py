@@ -29,6 +29,7 @@ import gdl_moulure as MO      # le pinceau de motif commun : blocs répétés, d
 import gdl_quads
 import gdl_repartition as R
 import gdl_bloc_source as BS
+import gdl_lien
 import banquette_plan as B
 import outils_habillage
 
@@ -658,9 +659,10 @@ def familles():
 # ----------------------------------------------------------------------------
 # Courbe
 # ----------------------------------------------------------------------------
-def lire_courbe(doc, crv):
+def lire_courbe(doc, crv, sens=0):
     """Courbe Rhino -> (tracé, origine, refus). tracé : {"pts": [[x, y]…], "coins": [indices],
-    "ferme": 0|1} en mètres depuis l'origine (premier point de la courbe) ; refus : texte, ou ""."""
+    "ferme": 0|1} en mètres depuis l'origine (premier point de la courbe) ; refus : texte, ou "".
+    sens = 1 : courbe lue depuis sa fin (elle a été retournée par Flip depuis la pose)."""
     k = core.unit_factor(doc)
     if crv is None or not crv.IsValid:
         return None, None, "la courbe n'est pas valide"
@@ -693,6 +695,9 @@ def lire_courbe(doc, crv):
         q = (p.X / k, p.Y / k)
         if not pts or math.hypot(q[0] - pts[-1][0], q[1] - pts[-1][1]) > 1e-5:
             pts.append(q)
+    if sens:
+        pts.reverse()
+    retourne = False
     ferme = bool(crv.IsClosed)
     if ferme and len(pts) > 2 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1e-5:
         pts.pop()
@@ -703,11 +708,15 @@ def lire_courbe(doc, crv):
                    for i in range(len(pts)))
         if aire < 0:
             pts = [pts[0]] + pts[:0:-1]
+            retourne = True
     o = (pts[0][0], pts[0][1], bb.Min.Z / k)
     rel = [[round(x - o[0], 5), round(y - o[1], 5)] for x, y in pts]
     t = B.Trace(rel, (), ferme, 1)
     coins = [i for i in range(len(t.pts)) if abs(t.tour[i]) >= B.SEUIL_COIN]
-    return {"pts": rel, "coins": coins, "ferme": 1 if ferme else 0}, [round(c, 5) for c in o], ""
+    trace = {"pts": rel, "coins": coins, "ferme": 1 if ferme else 0}
+    if retourne:
+        trace["retourne"] = 1
+    return trace, [round(c, 5) for c in o], ""
 
 
 def _dire(texte, fenetre=True):
@@ -747,7 +756,7 @@ def poser(doc, cid, spec_, reglages=None, demander=True):
     if not isinstance(crv, rg.Curve):
         _dire("Banquette impossible : l'objet choisi n'est pas une courbe.", demander)
         return None
-    trace, origine, refus = lire_courbe(doc, crv)
+    trace, origine, refus = lire_courbe(doc, crv, (reglages or {}).get("sens"))
     if refus:
         _dire("Banquette impossible : " + refus + ".", demander)
         return None
@@ -771,52 +780,126 @@ def poser(doc, cid, spec_, reglages=None, demander=True):
     idx, _n = core.definition_propre(doc, dict(spec_, build=build_fin), v)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, v)
+    gdl_lien.lier(doc, attr, obj.Id)      # la banquette suit sa courbe
     k = core.unit_factor(doc)
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k), attr)
+    oid = gdl_lien.poser(doc, idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k), attr)
     doc.Views.Redraw()
     print("Banquette : " + v["verif"])
     return oid
 
 
+def _courbe(doc, obj, v):
+    """La courbe liée à l'objet (RhinoObject), ou None."""
+    lien = obj.Attributes.GetUserString(LIEN) or obj.Attributes.GetUserString(gdl_lien.CLE_COURBE) or v.get("courbe_id") or ""
+    g = gdl_lien._guid(lien)
+    c = doc.Objects.FindId(g) if g is not None else None
+    return c if c is not None and not c.IsDeleted and isinstance(c.Geometry, rg.Curve) else None
+
+
+def _suivre(doc, crv, v, xf=None):
+    """Réglages remis d'accord avec la courbe actuelle : (v mis à jour, refus). Tous les réglages sont gardés ; seuls
+    changent le tracé, l'origine et, s'il le faut pour que l'assise reste où elle était, le sens de lecture
+    (« sens ») et « Inverser le côté ». xf : place actuelle de l'objet (déplacé avec sa courbe, ou resté)."""
+    sens = 1 if v.get("sens") else 0
+    avant, o_avant = v.get("trace") or {}, v.get("origine")
+    trace, origine, refus = lire_courbe(doc, crv, sens)
+    if refus:
+        return v, refus
+    v = dict(v)
+    if len(avant.get("pts") or []) > 1 and o_avant and (trace != avant or origine != o_avant):
+        k = core.unit_factor(doc)
+        ensemble = (xf is not None and math.hypot(xf.M03 / k - origine[0], xf.M13 / k - origine[1]) < 0.001
+                    and math.hypot(origine[0] - o_avant[0], origine[1] - o_avant[1]) > 0.001)
+        if not ensemble and B.retournee(avant, o_avant, trace, origine):
+            sens = 1 - sens
+            trace, origine, refus = lire_courbe(doc, crv, sens)
+            v["sens"] = sens
+        else:
+            reflet = B.miroir(avant, trace)
+            retourne = xf is not None and xf.M00 * xf.M11 - xf.M01 * xf.M10 < 0     # l'objet est passé au miroir aussi
+            if reflet is None:      # ligne droite : seul l'objet le dit
+                reflet = retourne
+            elif reflet and not retourne:   # un point tiré peut donner la même forme qu'un miroir : des sommets sont restés
+                reflet = not B.reste_en_place(avant, o_avant, trace, origine)
+            v["inverser"] = B.cote_garde(v.get("inverser"), avant, trace, reflet)
+    v["trace"], v["origine"] = trace, origine
+    return v, ""
+
+
 def _relire(doc, obj, v):
     """Tracé relu sur la courbe liée à l'objet : (v mis à jour, courbe trouvée, refus)."""
-    lien = obj.Attributes.GetUserString(LIEN) or v.get("courbe_id") or ""
-    try:
-        c = doc.Objects.FindId(System.Guid(lien)) if lien else None
-    except Exception:
-        c = None
-    if c is None or not isinstance(c.Geometry, rg.Curve):
+    c = _courbe(doc, obj, v)
+    if c is None:
         return v, False, ""
-    trace, origine, refus = lire_courbe(doc, c.Geometry)
-    if refus:
-        return v, True, refus
-    v = dict(v)
-    v["trace"], v["origine"] = trace, origine
-    return v, True, ""
+    v, refus = _suivre(doc, c.Geometry, v, obj.InstanceXform)
+    return v, True, refus
 
 
-def _regenerer(doc, obj, spec_, v):
-    """Géométrie refaite dans la définition de l'objet (l'objet et son identifiant sont gardés), puis
-    objet remis à l'origine de sa courbe."""
-    oid = obj.Id
+def _regenerer(doc, obj, spec_, v, relier=True):
+    """Géométrie refaite dans la définition de l'objet, puis objet remis à l'origine de sa courbe, en gardant son
+    identifiant. relier : la courbe a été relue sans refus, l'objet la suit désormais (son empreinte est notée)."""
     sp = dict(spec_, build=build_fin)
-    if not core.modifier_sur_place(doc, obj, sp, v):   # définition partagée (objet copié) : la sienne
+    idef = obj.InstanceDefinition
+    refs = idef.GetReferences(0)
+    if idef.Name.startswith(ID + " ") and (refs is None or len(refs) <= 1):
+        idx = idef.Index
+        geoms, attrs = core.geometries(doc, sp, v)
+        doc.InstanceDefinitions.ModifyGeometry(idx, geoms, attrs)
+    else:                                       # définition partagée (objet copié) : l'objet reçoit la sienne
         idx, _n = core.definition_propre(doc, sp, v)
-        attr = obj.Attributes.Duplicate()
-        core._tag(attr, spec_, v)
-        xf = obj.InstanceXform
-        doc.Objects.Delete(obj, True)
-        oid = doc.Objects.AddInstanceObject(idx, xf, attr)
-    obj = doc.Objects.FindId(oid)
-    o = v.get("origine")
-    if o and obj is not None:
+    attr = obj.Attributes.Duplicate()
+    core._tag(attr, spec_, v)
+    c = _courbe(doc, obj, v) if relier else None
+    if c is not None:
+        gdl_lien.lier(doc, attr, c.Id)
+    xf, o = obj.InstanceXform, v.get("origine")
+    if o and c is not None:                     # sans courbe (effacée, ou copie faite sans elle), elle reste où elle est
         k = core.unit_factor(doc)
-        cible = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
-        ok, inv = obj.InstanceXform.TryGetInverse()
-        if ok and obj.InstanceXform != cible:
-            doc.Objects.Transform(oid, rg.Transform.Multiply(cible, inv), True)
+        xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
+    oid = gdl_lien._remplacer(doc, obj, idx, xf, attr)
     doc.Views.Redraw()
     return oid
+
+
+# ----------------------------------------------------------------------------
+# Lien courbe -> banquette (rhino/gdl_lien.py)
+# ----------------------------------------------------------------------------
+def spec_lien(_values):
+    return spec()
+
+
+def _reglages(obj):
+    sp = spec()
+    v = core.defaults_of(sp["tabs"], sp["general"])
+    v.update(json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
+    return sp, v
+
+
+def separer_copie(doc, obj, mouvement, courbe):
+    """Copie d'une banquette (gdl_lien.separer_copies) : son tracé est désormais celui de la courbe copiée avec elle."""
+    if courbe is None:
+        return True
+    _sp, v = _reglages(obj)
+    v, refus = _suivre(doc, doc.Objects.FindId(courbe).Geometry, v, obj.InstanceXform)
+    if refus:
+        return False
+    a = obj.Attributes.Duplicate()
+    a.SetUserString(core.USER_PARAMS, json.dumps(v, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
+    doc.Objects.ModifyAttributes(obj.Id, a, True)
+    return True
+
+
+def regenerer_lien(doc, obj, crv):
+    """La courbe de la banquette a changé : (True, identifiant) ou (False, raison) ; refusée, elle reste telle quelle."""
+    _PLAN.clear()
+    sp, v = _reglages(obj)
+    v, refus = _suivre(doc, crv, v, obj.InstanceXform)
+    if not refus:
+        v = constrain(v)
+        refus = _plan(v, False)["refus"]
+    if refus:
+        return False, u"banquette, " + refus
+    return True, _regenerer(doc, obj, sp, v)
 
 
 # ----------------------------------------------------------------------------
@@ -850,7 +933,7 @@ def refaire_blocs(doc, obj):
     res = _plan(v, False)
     if res["refus"]:
         return None, res["refus"]
-    return _regenerer(doc, obj, sp, v), ""
+    return _regenerer(doc, obj, sp, v, trouvee and not refus), ""
 
 
 def mettre_a_jour_blocs(objet=None, doc=None):
@@ -896,39 +979,29 @@ def modifier(oid, choisir_type=None):
     if res["refus"]:
         _dire("Banquette non modifiée : " + res["refus"] + ".")
         return None
-    oid = _regenerer(doc, obj, sp, v)
+    oid = _regenerer(doc, obj, sp, v, trouvee and not refus)
     rs.SelectObject(oid)
     return oid
 
 
 def recalculer(doc, curve_ids=None, forcer=False):
-    """Banquettes dont la courbe a changé (ou liées aux courbes curve_ids) : tracé relu, géométrie
-    régénérée sur place. Rend le nombre de banquettes régénérées."""
-    _PLAN.clear()
+    """Banquettes dont la courbe a changé (ou liées aux courbes curve_ids), même posées avant le lien commun
+    (rhino/banquette_maj.py). Rend le nombre de banquettes refaites."""
     ids = set(str(i).lower() for i in curve_ids) if curve_ids else None
-    sp = spec()
     n = 0
     for o in list(doc.Objects):
         if not isinstance(o, rdo.InstanceObject) or o.Attributes.GetUserString(core.USER_ID) != ID:
             continue
-        lien = (o.Attributes.GetUserString(LIEN) or "").lower()
-        if ids is not None and lien not in ids:
+        _sp, v = _reglages(o)
+        c = _courbe(doc, o, v)
+        if c is None or (ids is not None and str(c.Id).lower() not in ids):
             continue
-        v = core.defaults_of(sp["tabs"], sp["general"])
-        v.update(json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
-        v2, trouvee, refus = _relire(doc, o, v)
-        if not trouvee:
+        v2, refus = _suivre(doc, c.Geometry, v, o.InstanceXform)
+        if not refus and not forcer and v2.get("trace") == v.get("trace") and v2.get("origine") == v.get("origine"):
             continue
-        if refus:
-            print("Curiosity : banquette non recalculée : " + refus + ". Annuler (Ctrl+Z) ou corriger la courbe.")
-            continue
-        if not forcer and v2.get("trace") == v.get("trace") and v2.get("origine") == v.get("origine"):
-            continue
-        v2 = constrain(v2)
-        res = _plan(v2, False)
-        if res["refus"]:   # la banquette garde sa forme précédente plutôt qu'une forme fausse
-            print("Curiosity : banquette non recalculée : " + res["refus"] + ". Annuler (Ctrl+Z) ou corriger la courbe.")
-            continue
-        _regenerer(doc, o, sp, v2)
-        n += 1
+        ok, info = regenerer_lien(doc, o, c.Geometry)
+        if ok:
+            n += 1
+        else:
+            print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info)
     return n

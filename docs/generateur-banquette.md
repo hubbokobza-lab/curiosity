@@ -56,8 +56,8 @@ aucun bloc n'est obligatoire.
 - **Refus expliqués** : courbe non plane, en pente, de moins de 40 cm, qui se recoupe, rayon plus
   serré que la profondeur, segment trop court entre deux angles, demi-tour sur un point.
 - **Régénération** : l'objet garde l'identifiant de sa courbe (texte utilisateur `Curiosity Courbe`)
-  et ses réglages. Curiosity lancé sur une banquette relit la courbe ; `rhino/banquette_maj.py`
-  refait celles dont la courbe a changé.
+  et ses réglages. la banquette suit sa courbe toute seule (dernière section) ; `rhino/banquette_maj.py`
+  refait aussi celles posées avant ce lien.
 
 ## Comment c'est fait
 
@@ -131,8 +131,7 @@ ces deux dernières en filaire avant correction du script).
   pinceau commun.
 - Arrondi, pan coupé, quart de tour à remonter dans le pinceau commun (voir plus haut).
 - Pieds de la branche `pieds-corniches` : toujours le fuseau provisoire (`gdl_banquette._pieds`).
-- Lien « l'objet suit sa courbe » : pas de mise à jour automatique, comme la moulure ; rouvrir la
-  banquette relit sa courbe.
+- Lien « l'objet suit sa courbe » : fait le 31/12/2026, voir « La banquette suit sa courbe » en fin de note.
 - Images de références par style : pas regardées pour caler les modèles.
 
 ## (c) Non vérifié
@@ -244,3 +243,27 @@ moulure et le mur-rideau passent par `blocs_sources` (voir l'en-tête de `gdl_bl
 Vérifié hors Rhino : `python3 tools/test_bloc_source.py` (empreinte, « rien n'a changé », bloc
 retouché sans changer de boîte, bloc disparu). **Pas vu dans Rhino** : la lecture d'un vrai bloc,
 l'écriture de l'empreinte à la pose, la régénération, `CuriosityRegenerer`.
+
+## La banquette suit sa courbe (31/12/2026)
+
+Lien commun `rhino/gdl_lien.py` (`"BANQUETTE"` dans `GENERATEURS`, `gdl_banquette.regenerer_lien`). Tirer un point,
+déplacer, tourner, agrandir la courbe : la banquette est refaite avec ses réglages, son bloc et son identifiant.
+
+| Cas | Ce qui se passe |
+|---|---|
+| **Côté du mur** | L'assise reste du même côté. Courbe retournée (`Flip`) : elle ne bouge pas (réglage interne `sens`). Miroir : l'assise passe au miroir avec la courbe. Courbe fermée qu'on ouvre, ou l'inverse : l'assise reste où elle était. |
+| Miroir de la courbe **seule** | Reconnu si aucun sommet n'est resté en place. Sinon c'est une déformation : l'assise garde son côté par rapport au sens de la courbe. Une droite passée seule au miroir ne se distingue pas d'un déplacement. |
+| **Nombre de coussins, de motifs** | Recalculé. La banquette n'a pas de réglage propre à une travée : motif courant, angle, début, fin et leurs blocs sont des règles pour toute la courbe. Rien n'est donc perdu quand le nombre change ; un angle ajouté reçoit le motif d'angle. |
+| Forme impossible | La banquette reste telle quelle, une ligne dit pourquoi ; elle se refait quand la courbe redevient bonne. |
+| Banquette déplacée seule | Elle reste où on l'a mise, puis revient sur sa courbe au changement suivant (comme le garde-corps). |
+| Deux banquettes sur une courbe | Toutes deux refaites. |
+| **Courbe et banquette copiées ensemble** | La copie reste liée à la courbe **d'origine** : la courbe copiée ne pilote rien, et au prochain changement de la courbe d'origine la copie vient se poser sur la première. Limite du socle, commune à tous les outils (`docs/socle-courbe.md`). |
+| Courbe effacée | La banquette reste. |
+| Banquette d'avant | Elle ne bouge pas ; elle reçoit le lien quand on valide ses options, si sa courbe existe encore. |
+| **Coussins de l'outil Coussins posés dessus** | Ils ne bougent pas : ils ne suivent que leur forme de départ. Après un changement de la banquette ils peuvent flotter ou s'y enfoncer ; les refaire par leurs options. Les coussins du réglage « Coussins posés » font partie de la banquette et suivent. |
+
+Annulation : courbe et banquette reviennent ensemble quand la mise à jour est dans le même pas. Avec le plugin, elle se
+fait après le geste : le défaut du socle est corrigé à part (branche `lien-annuler`).
+
+Temps, Rhino 9.2, Python 3, U de 9 à 11 m : de 0,02 à 0,55 s selon le modèle ; courbe libre de 7 m : 0,06 à 0,6 s.
+Essais : `tools/test_banquette_suit.py` (hors de Rhino) et `tools/rhino_essai_banquette_suit.py` (dans Rhino).

@@ -12,13 +12,16 @@ import Rhino.DocObjects as rdo
 import Rhino.Geometry as rg
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
+import gdl_constance as C
 import gdl_core as core
 import gdl_disposer
 import gdl_dispositions as GM
 import gdl_emprise as E
+import gdl_lien
 import gdl_matieres as mt
 import gdl_mobilier_pieces as mp
 import gdl_repartition as R
+import gdl_suivi
 import parterre_habillage as PH
 import parterre_plan as PP
 from gdl_core import P
@@ -190,11 +193,17 @@ def annonce(values):
 
 
 def _textes(values):
+    """Le compte des places, et le lien vers la salle, la scène et les poteaux."""
+    out, liens = {}, [str(l) for l in values.get("liens") or []]
+    if len(liens) > 1:
+        f = gdl_suivi.repere_de(values)
+        out = gdl_suivi.textes(sc.doc, liens, gdl_suivi.repere(sc.doc, f, f[3]))
+        out[LIEN_SALLE], out[LIEN_SCENE] = liens[0], ",".join(liens[1:])
     try:
         pl = calcul(values)
     except PP.Refus:
-        return {}
-    return {"Places": "%d" % (len(pl["sieges"]) + len(pl["pmr"])), "Places PMR": "%d" % len(pl["pmr"])}
+        return out
+    return dict(out, **{"Places": "%d" % (len(pl["sieges"]) + len(pl["pmr"])), "Places PMR": "%d" % len(pl["pmr"])})
 
 
 # ----------------------------------------------------------------------------
@@ -231,11 +240,13 @@ def lire(doc, salle, face, scene, poteaux=()):
 
 
 def _ranger(values, lu, o):
+    """o : origine du parterre, et l'angle dont sa salle a tourné depuis la pose, s'il y en a un."""
     pts, trous, ligne, pots, _z = lu
-    plat = lambda q: [[round(p[0] - o[0], 6), round(p[1] - o[1], 6), 0.0] for p in q]
+    f = list(o) + [0.0] * (4 - len(o))
+    plat = lambda q: [[p[0], p[1], 0.0] for p in C.dans(f, q)]
     values["salle"], values["scene"] = plat(pts), plat(ligne)
     values["trous"], values["poteaux"] = [plat(q) for q in trous], [plat(q) for q in pots]
-    values["origine"] = [round(c, 6) for c in o]
+    gdl_suivi.ranger_repere(values, f)
     return values
 
 
@@ -323,8 +334,6 @@ def creer(spec_, cid=None, values=None):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
-    attr.SetUserString(LIEN_SALLE, values["liens"][0])
-    attr.SetUserString(LIEN_SCENE, ",".join(values["liens"][1:]))
     oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
     print(u"Parterre : %s." % annonce(values))
     for c in PP.constat(pl):
@@ -345,12 +354,58 @@ def apres_options(values, doc):
         salle, face = gdl_disposer.lire_lien(liens[0])
         try:
             lu = lire(doc, _guid(salle), face, _guid(liens[1]), [_guid(p) for p in liens[2:]])
-            v = _ranger(dict(values), lu, values.get("origine") or [0.0, 0.0, 0.0])
+            v = _ranger(dict(values), lu, gdl_suivi.repere_de(values))
             calcul(v)
             values = v
         except PP.Refus as ex:           # courbe effacée ou devenue impossible : on garde celles mémorisées
             print(u"Parterre : géométrie d'origine non relue, l'ancienne est gardée (%s)" % ex)
+        values["suit"] = 1               # posé avant de suivre sa salle : ses réglages changent, donc il est refait et reçoit le lien
     return contraindre(values)
+
+
+# ----------------------------------------------------------------------------
+# Le parterre suit sa salle, sa scène et ses poteaux (gdl_suivi)
+# ----------------------------------------------------------------------------
+def _liens(obj):
+    a = obj.Attributes
+    return [t.strip() for t in (a.GetUserString(LIEN_SALLE) or "").split(",") + (a.GetUserString(LIEN_SCENE) or "").split(",") if t.strip()]
+
+
+def _refaire(doc, obj, liens, pose):
+    values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    if len(liens) < 2:
+        raise gdl_lien.Refus(u"la ligne de scène est introuvable")
+    f0 = gdl_suivi.lire_repere(doc, pose) or gdl_suivi.repere_de(values)
+    try:
+        lu = lire(doc, _guid(gdl_disposer.lire_lien(liens[0])[0]), gdl_disposer.lire_lien(liens[0])[1], _guid(liens[1]), [_guid(p) for p in liens[2:]])
+        avant = [values.get("salle") or [], values.get("scene") or []] + list(values.get("trous") or []) + list(values.get("poteaux") or [])
+        apres = [lu[0], lu[2]] + lu[1] + lu[3]
+        f, bloc = C.raccorder([p for q in avant for p in q], [(p[0], p[1], lu[4]) for q in apres for p in q], f0)
+        bloc = bloc and [len(q) for q in avant] == [len(q) for q in apres]
+        if bloc:                         # tout a été déplacé ou tourné ensemble : le parterre part avec, tel quel
+            gdl_suivi.ranger_repere(values, f)
+        else:
+            f = [f0[0], f0[1], lu[4], f0[3]]
+            values = _ranger(values, lu, f)
+            pl = calcul(values)
+            if not pl["sieges"] and not pl["pmr"]:
+                raise PP.Refus("aucune place ne tient dans cette salle avec ces réglages")
+    except PP.Refus as ex:
+        raise gdl_lien.Refus(u"%s" % ex)
+    values["liens"], values["suit"] = liens, 1
+    spec_ = spec()
+    attr = obj.Attributes.Duplicate()
+    core._tag(attr, spec_, values)
+    xf = gdl_suivi.repere(doc, f, f[3])
+    if bloc:
+        return gdl_lien._remplacer(doc, obj, obj.InstanceDefinition.Index, xf, attr)
+    return gdl_suivi.refaire_bloc(doc, obj, gdl_suivi.nom_definition(doc, spec_, values), spec_["dialog_title"],
+                                  lambda: core.geometries(doc, spec_, values), xf, attr)
+
+
+def prendre_lien(doc, curve_ids=None):
+    """Appelé par gdl_lien : les parterres dont la salle, la scène ou un poteau a changé sont refaits."""
+    return gdl_suivi.prendre(doc, curve_ids, ID, _liens, _refaire, u"le parterre")
 
 
 def contraindre(values, changed=""):
