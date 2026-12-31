@@ -36,7 +36,7 @@ ENCADREMENTS = [("aucun", u"Aucun"), ("int", u"À l'intérieur"), ("ext", u"À l
 PLACES = [("dans", u"Dans la baie"), ("autour", u"Autour de la baie")]      # dans : son bord extérieur est la courbe, le châssis tient dans ce qui reste
 BOIS = ("chene_clair", "chene", "noyer")            # matières à fil : le cadre est débité, chaque pièce a le sien
 CAPOT = 0.012                                       # épaisseur de la matière extérieure d'un cadre à deux matières
-CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement")
+CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint")
 TAILLES = {"rectangle": (1.2, 1.35), "cintre": (1.2, 1.6), "anse": (1.2, 1.45), "rond": (1.0, 1.0), "carre_arrondi": (1.1, 1.1), "goutte": (1.0, 1.4),
            "feuille": (0.8, 1.5)}
 
@@ -266,7 +266,7 @@ def _debiter(reg, p):
                 P = C.points(q["contour"])
                 x0, y0, x1, y1 = C.boite(q["contour"])
                 milieu = [((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1)] if y1 - y0 >= x1 - x0 else [(x0, (y0 + y1) / 2), (x1, (y0 + y1) / 2)]
-                bois = [(q["contour"], P + P[:1] if q["trous"] else milieu)]
+                bois = [(q["contour"], p.get("fil") or (P + P[:1] if q["trous"] else milieu))]
         out += [dict(q, contour=c, trous=[] if len(bois) > 1 else q["trous"], axe=a) for c, a in bois]
     return out
 

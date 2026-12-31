@@ -17,6 +17,8 @@ PARCLOSE, RECUL = 0.018, 0.003
 JEU = 0.006             # entre ouvrant et dormant
 VANTAIL, EP_VANTAIL = 0.055, 0.055
 FEUILLURE = 0.018       # part de l'ouvrant à frapper qui entre dans le dormant ; le reste est en saillie dans la pièce
+BATTUE = 0.012          # recouvrement de l'ouvrant par la battue du dormant : sans elle, on verrait le jour par le jeu
+BALAI = 0.034           # de part et d'autre de l'axe d'un pivotant, l'ouvrant balaie les deux faces : un joint brosse y remplace la battue
 POINTE = 0.02           # largeur de vantail, près d'une pointe côté paumelles, où le chant est abattu : non contrôlée
 PAUMELLES = 0.35        # côté droit nécessaire pour deux paumelles
 MINI_L, MINI_H = 0.30, 0.35
@@ -302,18 +304,20 @@ def fenetre(contour, reg=None, interdit=None):
         d = "aucun"
         if not interdit:
             notes.append(u"Aucun rectangle d'au moins %.0f cm ne tient dans cette courbe." % (100 * UTILE))
-    paires = set()                    # colonnes c dont le vantail bat contre celui de c + 1
+    paires, unions = set(), []        # colonnes c dont le vantail bat contre celui de c + 1
     if d in INSCRITS:
         M, T, K = _autour(zones, inscrit, d == "inscrit_court")
     elif d == "grille":
         Y = [(y0 + v - MENEAU / 2, y0 + v + MENEAU / 2) for v in trav if e < v < y1 - y0 - e]
-        M, T, K, paires = _vantaux(zones, n, Y, fixes or bool(interdit), r["choix"] or {})
+        M, T, K, paires, unions = _vantaux(zones, n, Y, fixes or bool(interdit), r["choix"] or {})
     else:
         M, T, K = [], [], [(0, i, z) for i, z in enumerate(zones)]
     pieces, comp, traits = [], [], []
 
-    def piece(role, c, trous, za, zb, k=None):
+    def piece(role, c, trous, za, zb, k=None, fil=None):
         pieces.append({"role": role, "contour": c, "trous": trous, "z0": za, "z1": zb, "compartiment": k})
+        if fil:
+            pieces[-1]["fil"] = fil
     piece("dormant", contour, zones, 0.0, EP)
     for b in M:
         piece("montant", b, [], 0.0, EP)
@@ -345,6 +349,11 @@ def fenetre(contour, reg=None, interdit=None):
             notes.append(u"Ouvrant pivotant : chant à délarder de %d mm au bout de sa pointe, pour qu'il passe." % math.ceil(1000 * axes[t, "delarder"]))
         comp.append({"cle": cle, "boucle": b, "possibles": P, "retenu": t, "raison": raison, "axe": axes.get(t)})
         _remplir(piece, traits, b, t, axes.get(t), cle, (c - 1) not in paires)
+        if c not in paires and c - 1 not in paires:
+            _feuillure(piece, b, t, axes.get(t), cle)
+    for c, b in unions:                   # deux vantaux dos à dos : une seule battue autour des deux, le battement ferme le milieu
+        if C.decaler(b, JEU + BATTUE):
+            _feuillure(piece, b, BATTANT_G, None, "%d.0" % c)
     for c in sorted(paires):              # le battement, porté par le vantail de gauche
         for z in zones:
             for b in C.decaler(z, JEU):
@@ -390,7 +399,9 @@ def _vantaux(zones, n, Y, fixes, choix):
                     if t not in bons or P[t] is not None:
                         non.add(c)
         if not non:
-            return M, T, K, paires
+            simples = [i for i in range(n) if i - 1 not in paires]           # colonne de gauche de chaque baie, une fois les paires réunies
+            U = _grille(zones, [q for i, q in enumerate(X) if i not in paires], lambda col: Y)[2] if paires else []
+            return M, T, K, paires, [(simples[c], b) for c, _r, b in U if simples[c] in paires]
         paires -= non
 
 
@@ -448,6 +459,52 @@ def _vitrer(piece, boucles, z, ep, cle):
 def _bloc(x0, y0, x1, y1):
     q = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     return [C.segment(a, b) for a, b in zip(q, q[1:] + q[:1])]
+
+
+def _entre(b, dedans, axe, lo, hi):
+    """Ce qui est entre deux contours emboîtés et entre lo et hi (None : sans borne), en morceaux sans trou : [(contour, axe du fil)]."""
+    def chaines(boucles):
+        out = []
+        for q in C.bande(boucles, axe, lo, hi):
+            coupe = [c.droit and any(v is not None and all(abs(p[axe] - v) < 1e-6 for p in c.pts) for v in (lo, hi)) for c in q]
+            if True not in coupe:
+                continue
+            i = coupe.index(True)
+            L = []
+            for c, k in zip(q[i:] + q[:i], coupe[i:] + coupe[:i]):
+                if k:
+                    L.append([])
+                else:
+                    L[-1].append(c)
+            out += [m for m in L if m]
+        return out
+    ecart = lambda m, n: sum(math.hypot(p[0] - q[0], p[1] - q[1]) for p, q in ((m[0].pts[0], n[0].pts[0]), (m[-1].pts[-1], n[-1].pts[-1])))
+    I, out = chaines(dedans), []
+    for m in chaines([b]):
+        if not I:
+            break
+        n = min(I, key=lambda q: ecart(m, q))
+        L = m + [C.segment(m[-1].pts[-1], n[-1].pts[-1])] + [c.inverse() for c in reversed(n)] + [C.segment(n[0].pts[0], m[0].pts[0])]
+        if C.aire(L) > 1e-7:
+            out.append((L, C.points(m) + [m[-1].pts[-1]]))
+    return out
+
+
+def _feuillure(piece, b, t, axe, cle):
+    """Ce qui ferme le jeu entre un ouvrant et son dormant, sur tout le tour. Un ouvrant à frapper s'appuie, côté rue, sur une battue. Un pivotant a la
+    sienne du côté rue pour la part qui entre dans la pièce, du côté pièce pour celle qui sort, et un joint brosse au droit de l'axe."""
+    if t == FIXE:
+        return
+    J = C.decaler(b, JEU + BATTUE)
+    if t not in (PIVOT, BASCULE):
+        piece("battue", b, J, RECUL, EP - FEUILLURE, cle)
+        return
+    a, z = 0 if t == PIVOT else 1, (EP - EP_VANTAIL) / 2
+    for lo, hi, za, zb in ((axe + BALAI, None, RECUL, z), (None, axe - BALAI, EP - z, EP - RECUL)):
+        for q, fil in _entre(b, J, a, lo, hi):
+            piece("battue", q, [], za, zb, cle, fil)
+    for q, fil in _entre(b, C.decaler(b, JEU), a, axe - BALAI, axe + BALAI):
+        piece("joint", q, [], z + RECUL, EP - z - RECUL, cle, fil)
 
 
 def _remplir(piece, traits, b, t, axe, cle, poignee=True):

@@ -19,6 +19,7 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - **L'encadrement tient dans la baie.** Son bord extérieur est la courbe dessinée, et sa largeur est prise vers l'intérieur : le châssis se réduit d'autant, le trou dans le mur ne change pas. Le débord sur le mur reste réglable.
 - **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
 - Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
+- **Plus de jour autour des ouvrants.** Le dormant recouvre le vantail de 12 mm sur tout le tour ; on voyait au travers par un jeu de 6 mm. Une fenêtre déjà posée est corrigée quand elle est refaite.
 
 ## Plugin 0.5.3 (30 décembre 2026)
 

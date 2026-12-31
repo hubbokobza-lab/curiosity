@@ -157,6 +157,87 @@ def ouvertures(courbes=COURBES):
     return f, permis, refuses
 
 
+def _traverse(pieces, contour):
+    """[(axe, position, de, à)] : ce qu'une droite perpendiculaire à la fenêtre traverse sans rien rencontrer (plus de 0,1 mm), sur des coupes serrées."""
+    Q = [([C.points(p["contour"])] + [C.points(t) for t in p["trous"]]) for p in pieces if p["role"] not in ("poignee", "paumelle")]
+    P, b, out = C.points(contour), C.boite(contour), []
+    for axe in (0, 1):
+        for i in range(48):
+            v = b[axe] + (b[axe + 2] - b[axe]) * (i + 0.437) / 48
+            plein = []
+            for L in Q:
+                S = sorted(x for q in L for x in C.sections(q, axe, v))
+                plein += zip(S[::2], S[1::2])
+            plein.sort()
+            for lo, hi in zip(C.sections(P, axe, v)[::2], C.sections(P, axe, v)[1::2]):
+                x = lo
+                for a, c in plein:
+                    if a > x + 1e-4 and a < hi and c > lo:
+                        out.append((axe, v, x, a))
+                    x = max(x, c) if c > lo and a < hi else x
+                if x < hi - 1e-4:
+                    out.append((axe, v, x, hi))
+    return out
+
+
+def _bute(w, q):
+    """De combien (mm) l'ouvrant du compartiment q entre dans une battue quand on le tourne de 0 à 90 degrés."""
+    t, k = q["retenu"], q["cle"]
+    s = {W.BATTANT_G: "g", W.OSCILLO_G: "g", W.BATTANT_D: "d", W.OSCILLO_D: "d", W.SOUFFLET: "b", W.PIVOT: "g", W.BASCULE: "b"}[t]
+    pivot = t in (W.PIVOT, W.BASCULE)
+    o = next(p for p in w["pieces"] if p["role"] == "ouvrant" and p["compartiment"] == k)
+    B_ = [(W._tourner(C.points(p["contour"]), s), [W._tourner(C.points(h), s) for h in p["trous"]], p["z0"], p["z1"]) for p in w["pieces"] if p["role"] == "battue"]
+    V = W._tourner(C.points(o["contour"]), s)
+    x0, z0 = (q["axe"], W.EP / 2) if pivot else (min(p[0] for p in V) - W.JEU / 2, W.EP)
+    bords = [p for d in (0.0, 0.006, 0.012, 0.02) for c in ([o["contour"]] if not d else C.decaler(o["contour"], d)) for p in W._tourner(C.points(c), s)]
+    for a, c in zip(V, V[1:] + V[:1]):
+        n = int(math.hypot(c[0] - a[0], c[1] - a[1]) / 0.03)
+        bords += [(a[0] + (c[0] - a[0]) * i / (n + 1.0), a[1] + (c[1] - a[1]) * i / (n + 1.0)) for i in range(1, n + 1)]
+    if len(bords) > 400:
+        bords = bords[::len(bords) // 400 + 1] + bords[:1]
+    pire = 0.0
+    for i in range(1, 46):
+        r = math.radians(2 * i)
+        for x, y in bords:
+            for z in (o["z0"], (o["z0"] + o["z1"]) / 2, o["z1"]):
+                X, Z = x0 + (x - x0) * math.cos(r) - (z - z0) * math.sin(r), z0 + (x - x0) * math.sin(r) + (z - z0) * math.cos(r)
+                for P, H, za, zb in B_:
+                    e = min(Z - za, zb - Z)
+                    if e > pire and C.dedans((X, y), P) and not any(C.dedans((X, y), h) for h in H):
+                        pire = max(pire, min([e, C.distance((X, y), P)] + [C.distance((X, y), h) for h in H]))
+    return 1000 * pire
+
+
+def feuillures(nom, b):
+    """Aucun jour ne traverse, quels que soient la forme, le découpage et l'ouverture ; et la battue ne gêne aucun ouvrant. Rend (fautes, fenêtres, ouvrants tournés)."""
+    f, n, tournes, b = [], 0, 0, C.orienter(b)
+    cas = [{}, {"decoupage": "aucun"}, {"decoupage": "grille", "vantaux": 2}, {"decoupage": "grille", "vantaux": 3, "traverses": "0,9"}, {"decoupage": "grille", "vantaux": 2, "montants_fixes": True},
+           {"decoupage": "inscrit"}, {"decoupage": "inscrit_court"}]
+    try:
+        q = W.fenetre(b, {"decoupage": "aucun"})["compartiments"][0]
+        cas += [{"decoupage": "aucun", "choix": {q["cle"]: t}} for t in (W.BATTANT_G, W.BATTANT_D, W.OSCILLO_G, W.SOUFFLET, W.PIVOT, W.BASCULE) if q["possibles"][t] is None]
+    except W.Refus:
+        pass
+    for v in cas:
+        try:
+            w = W.fenetre(b, v)
+        except W.Refus:
+            continue
+        n += 1
+        L = _traverse(w["pieces"], b)
+        if L:
+            f.append(u"%s %s : un jour de %.1f mm traverse (%d coupes)" % (nom, v, 1000 * max(q[3] - q[2] for q in L), len(L)))
+        if any(C.aire(p["contour"]) <= 0 or p["z1"] - p["z0"] < 0.003 for p in w["pieces"] if p["role"] in ("battue", "joint")):
+            f.append(u"%s %s : battue plate ou retournée" % (nom, v))
+        for q in w["compartiments"]:
+            if q["retenu"] != W.FIXE:
+                tournes += 1
+                e = _bute(w, q)
+                if e > 0.3:
+                    f.append(u"%s %s, %s : l'ouvrant entre de %.1f mm dans la battue" % (nom, v, q["retenu"], e))
+    return f, n, tournes
+
+
 def hasard(graine=7, n=15):
     """Courbes au hasard, certaines très découpées : une fenêtre juste, ou un refus en clair ; jamais d'erreur."""
     f, g, refus = [], random.Random(graine), 0
@@ -166,6 +247,8 @@ def hasard(graine=7, n=15):
         for reg in ({}, {"decoupage": "grille", "vantaux": g.choice((2, 3)), "traverses": "0,9"}, {"cadre": g.uniform(0.03, 0.15), "decoupage": "inscrit"}, {"decoupage": "inscrit_court"}):
             try:
                 w = W.fenetre(b, reg)
+                if _traverse(w["pieces"], b):
+                    f.append(u"courbe au hasard %d, %s : un jour traverse" % (i, reg))
                 for p in w["pieces"]:
                     if C.aire(p["contour"]) <= 0:
                         f.append(u"courbe au hasard %d : pièce retournée (%s)" % (i, p["role"]))
@@ -631,10 +714,14 @@ def main():
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
     A = p.apply_async(autour)
     B_ = [p.apply_async(appuis, (COURBES[i::3], place)) for place in ("autour", "dans") for i in range(3)]
+    J = [p.apply_async(feuillures, q) for q in COURBES]
     G = [p.apply_async(loges, (nom, b, s)) for nom, b in COURBES for s in LOGES]
     fautes = calcul() + bavettes() + retournees() + raccords() + refus() + loges_regles() + M_.get() + A.get()
     B_, G = [q.get() for q in B_], [q.get() for q in G]
-    fautes += sum([q[0] for q in B_ + G], [])
+    J = [q.get() for q in J]
+    fautes += sum([q[0] for q in B_ + G + J], [])
+    if sum(q[2] for q in J) < 60:
+        fautes.append(u"feuillures : trop peu d'ouvrants tournés")
     for L, ou in ((B_[:3], u"autour"), (B_[3:], u"dans")):
         vus = [sum(q[1][k] for q in L) for k in (True, False)]
         if min(vus) < 50:
@@ -653,6 +740,7 @@ def main():
         print(u"NON " + x)
     print(u"Fenêtre d'après une courbe : %d courbes, %d ouvrants tournés sans toucher, %d refus fondés, 240 fenêtres au hasard (%d refusées)." % (
         len(COURBES), permis, refuses, non))
+    print(u"Feuillures : %d fenêtres sans jour, %d ouvrants tournés devant leur battue." % (sum(q[1] for q in J), sum(q[2] for q in J)))
     print(u"Encadrement dans la baie : %d fenêtres, %d refus expliqués." % (faites, non_faites))
     print(u"Avec RhinoCommon : %s." % (u"%d vérifications" % r[1] if r is not None else u"NON VÉRIFIÉ, introuvable sur ce poste : " + hors_rhino.manque()))
     print(u"%d faute(s)." % len(fautes))
