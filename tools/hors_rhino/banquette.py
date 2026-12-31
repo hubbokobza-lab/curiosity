@@ -205,14 +205,15 @@ def essai():
     i2 = doc.Objects.Transform(i, rg.Transform.Translation(0, 1000, 0), False)
     r = gdl_lien.mettre_a_jour(doc, [c2], bavard=False)
     faits.append("copie : la courbe copiée ne pilote rien (%d refait)" % r["regeneres"])
-    r = suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie", 3)
+    r = suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie : la copie, faite avec sa courbe, n'est pas refaite", 2)
     y = doc.Objects.FindId(i2).InstanceXform.M13 / K
     faits.append("copie : la banquette copiée est à y = %.2f m après le changement de la courbe d'origine" % y)
+    verifier(abs(y - 10) < 0.001, "la copie a bougé : y = %.3f" % y)
     verifier(doc.Objects.FindId(i2).InstanceDefinition.Index != doc.Objects.FindId(i).InstanceDefinition.Index, "copie et original partagent leur bloc")
     # 8. courbe effacée : l'objet reste
     doc.Objects.Delete(c, True)
     r = gdl_lien.mettre_a_jour(doc, bavard=False)
-    verifier(r["orphelins"] >= 3 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
+    verifier(r["orphelins"] == 2 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
     faits.append("courbe effacée : l'objet reste")
     # 9. banquette d'avant : sans lien, elle ne bouge pas ; elle le reçoit quand on la refait
     c, i = poser([(90, 0), (93, 0)])
