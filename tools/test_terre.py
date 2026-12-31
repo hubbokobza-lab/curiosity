@@ -116,6 +116,8 @@ for c, _n in E.MODELES:
     v = E.accorder({"modele": c}, "modele")
     dit(all(abs(v[k] - C.valeurs(c)[k]) < 1e-9 for k in E.PROFIL), c + " : le modèle repris tel quel")
     dit(E.accorder(v) == v, c + " : remettre d'accord deux fois ne change rien")
+    arrondi = dict(v, **dict((k, round(v[k], 3)) for k in ("h_panse", "h_col", "h_jambe")))
+    dit(abs(E.accorder(arrondi)["z_panse"] - v["z_panse"]) < 1e-9, c + " : une hauteur arrondie par la fenêtre ne change pas la forme")
     A, _B, Z = C.taille(C.valeurs(c))
     t = C.taille(E.a_la_taille(c, 1.3 * A, 1.2 * Z))
     dit(abs(t[2] / Z - 1.2) < .05 and abs(t[0] / A - 1.3) < .12, "%s : à la taille demandée par une disposition" % c)

@@ -173,8 +173,13 @@ def accorder(v, change=""):
     es, i = p["es"], p["i"]
     message = u""
     if change == "hauteur":
+        avant = section(es)
         es, message = T.etager(es, max(0.01, float(v["hauteur"])))
         es = [dict((k, x) for k, x in e.items() if k != "z") for e in es]
+        for k, f in (("section", 1.0), ("saillie", 2.0)):         # demandée en même temps (pose par script) ; un écart d'arrondi de la fenêtre n'en est pas une
+            if v.get(k) is not None and abs(f * float(v[k]) - avant) > 1e-3 * f:
+                es = T.grossir(es, max(0.002, f * float(v[k])) / section(es))
+                break
     elif change in ("section", "saillie"):
         veut = float(v["section"]) if change == "section" else 2 * float(v["saillie"])
         es = T.grossir(es, max(0.002, veut) / section(es))

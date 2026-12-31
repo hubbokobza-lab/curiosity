@@ -215,5 +215,17 @@ if "--page" in sys.argv:
     P.append((d, "Bloc"))
     with io.open(sys.argv[sys.argv.index("--page") + 1], "w", encoding="utf-8") as h:
         h.write(FE.page(P))
+# hauteur et section données ensemble (pose par script) : les deux sont tenues ; un arrondi de la fenêtre n'est pas une demande
+for c, _n in E.MODELES:
+    if c == E.COURBE:
+        continue
+    v = E.accorder({"modele": c, "usage": E.usage_de(c)}, "modele")
+    k = "saillie" if E.usage_de(c) == E.MOULURE else "section"
+    haut = dict(v, hauteur=1.3 * v["hauteur"])
+    seule = E.accorder(haut, "hauteur")
+    a = E.accorder(dict(haut, section=round(v["section"], 3), saillie=round(v["saillie"], 3)), "hauteur")
+    dit(abs(a["section"] - seule["section"]) < 1e-9, c + " : section arrondie prise pour une demande")
+    b = E.accorder(dict(haut, **{k: 1.5 * v[k]}), "hauteur")
+    dit(abs(b[k] - 1.5 * v[k]) < 1e-6 and abs(b["hauteur"] - 1.3 * v["hauteur"]) < 2e-3, c + " : hauteur et section demandées ensemble")
 print("%d contrôles, %d faute(s)" % (faits[0], len(fautes)))
 sys.exit(1 if fautes else 0)

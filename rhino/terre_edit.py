@@ -21,6 +21,9 @@ def hauteur_de(v, part):
     return z0 + part * (v["hauteur"] - z0)
 
 
+ARRONDI = 1e-3        # la fenêtre arrondit ce qu'elle affiche : en dessous, ce n'est pas une demande
+
+
 def completer(v, change=""):
     """Un objet posé ou une fenêtre qui s'ouvre n'ont que les réglages affichés : les parts (z_panse, z_col, jambe) et le fond plein n'y sont pas.
     On les reprend du profil, dernier état d'accord, sinon du modèle. Une hauteur affichée qui ne correspond
@@ -34,7 +37,7 @@ def completer(v, change=""):
     for k, x in (("plein", m["plein"]), ("hauteur", p["hauteur"]), ("jambe", p["jambe"]), ("z_panse", p["z_panse"]), ("z_col", p["z_col"])):
         v.setdefault(k, x)
     if change in ("", "hauteur"):
-        demande = lambda k, x: v.get(k) is not None and abs(float(v[k]) - x) > 1e-6
+        demande = lambda k, x: v.get(k) is not None and abs(float(v[k]) - x) > ARRONDI
         if demande("h_jambe", p["jambe"] * p["hauteur"]):
             v["jambe"] = float(v["h_jambe"]) / v["hauteur"]
         for k in ("panse", "col"):
