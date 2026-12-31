@@ -257,7 +257,8 @@ déplacer, tourner, agrandir la courbe : la banquette est refaite avec ses régl
 | Forme impossible | La banquette reste telle quelle, une ligne dit pourquoi ; elle se refait quand la courbe redevient bonne. |
 | Banquette déplacée seule | Elle reste où on l'a mise, puis revient sur sa courbe au changement suivant (comme le garde-corps). |
 | Deux banquettes sur une courbe | Toutes deux refaites. |
-| **Courbe et banquette copiées ensemble** | La copie reste liée à la courbe **d'origine** : la courbe copiée ne pilote rien, et au prochain changement de la courbe d'origine la copie vient se poser sur la première. Limite du socle, commune à tous les outils (`docs/socle-courbe.md`). |
+| **Courbe et banquette copiées ensemble** | Chacune suit sa courbe (`docs/socle-courbe.md`). |
+| **Banquette copiée seule** | La copie reste où elle est et ne suit plus rien. |
 | Courbe effacée | La banquette reste. |
 | Banquette d'avant | Elle ne bouge pas ; elle reçoit le lien quand on valide ses options, si sa courbe existe encore. |
 | **Coussins de l'outil Coussins posés dessus** | Ils ne bougent pas : ils ne suivent que leur forme de départ. Après un changement de la banquette ils peuvent flotter ou s'y enfoncer ; les refaire par leurs options. Les coussins du réglage « Coussins posés » font partie de la banquette et suivent. |
