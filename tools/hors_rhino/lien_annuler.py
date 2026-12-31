@@ -110,6 +110,11 @@ def _mur(c):
     return curiosity.poser("mur-rideau", c, hauteurs="1.4" if k == 1 else "%g" % (1.4 * k))[0]
 
 
+def _boiseries(c):
+    import curiosity
+    return curiosity.poser("mur-rideau:Boiseries", c)[0]
+
+
 def libre(*tires):
     """Surface de 4 x 4 points de contrôle ; tires : (rang, x, y, z) des points déplacés dans l'espace."""
     P = [pt(1.5 * i, 0, 1.0 * j) for i in range(4) for j in range(4)]
@@ -128,6 +133,7 @@ OUTILS = {
     "coussin": (_coussin, carre(.5, .3), carre(.65, .3), ligne((0, 0, .3), (.5, 0, .3))),
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),
     "mur-rideau": (_mur, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
+    "boiseries": (_boiseries, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
 }
 poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL]
 
@@ -300,7 +306,7 @@ verifie(etat() == fin, u"tout refait : le dessin de la fin n'est pas revenu")
 geste(poser_)
 nb = len(objets())
 essai(u"deux objets sur la courbe", lambda: doc.Objects.Replace(S["c"], AUTRE), 2)
-verifie(len(objets()) == nb or OUTIL in ("ilot", "mur-rideau"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
+verifie(len(objets()) == nb or OUTIL in ("ilot", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
 
 # forme refusée : rien ne change, un Ctrl+Z rend la courbe, un Ctrl+Maj+Z la refuse de nouveau sans rien faire
 if IMPOSSIBLE is not None:
