@@ -131,5 +131,5 @@ L'essai hors de Rhino ne voit pas cette erreur.
 
 ## Reste à faire
 
-- Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 7 et 8, Windows.
+- Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 8, Windows.
 - Largeur et débord d'encadrement différentes dedans et dehors, si le besoin se présente.
