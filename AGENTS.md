@@ -195,6 +195,7 @@ python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur 
 python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino, et solides passés par gdl_maillage_leger.finir (45 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_tapis.py                   # tapis : formes, plafonds de faces, modèles, surfaces à trous, motifs réglables, piles sans traversée (1 min)
 python3 -B tools/test_tapis_pose.py              # tapis avec le vrai RhinoCommon : maillages, pile, courbe et surface suivies, un seul Ctrl+Z (1 min ; rend 2 sans Rhino 9)
+python3 -B tools/test_coches.py                  # éléments d'une disposition : familles repliées, filtre, coches
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros
 python3 -B tools/test_fenetre_courbe.py          # outil Fenêtre d'après une courbe : cadre, ouvrants tournés pas à pas, mur courbe, imposte, embrasure, encadrement et bois croisés avec toutes les courbes, volumes avec RhinoCommon (1 min) ; rend 2 si une partie n'a pas pu être vérifiée
 python3 -B tools/test_fenetre_annuler.py         # outil Fenêtre : un geste, un seul Ctrl+Z, un seul Ctrl+Y (10 s ; rend 2 sans Rhino 9)

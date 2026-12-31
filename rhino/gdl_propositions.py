@@ -174,7 +174,7 @@ REGLES = [
       _avec(SUR_MUR, petit=(1.0, None)), 25),
     R(u"EMPRISE:appliques", u"Rangée d'appliques", u"Des appliques à la même hauteur et à pas régulier.",
       _avec(SUR_MUR, haut=(2.0, None), largeur=(1.2, None)), 30),
-    R(u"TAPIS:uni", u"Tapis", u"Un tapis à la forme du contour, à poils ou ras.", _avec(CONTOUR, petit=(0.4, 6.0), z=(None, PLAFOND)), 14, dernier=True),
+    R(u"TAPIS:uni", u"Tapis", u"Un tapis à la forme du contour, à poils ou ras.", _avec(CONTOUR, petit=(0.4, 4.0), z=(None, PLAFOND)), 22, dernier=True),
     R(u"COUSSIN:Décor", u"Coussin", u"Un coussin gonflé à la forme du contour, posé par le calcul.", _avec(CONTOUR, petit=(0.2, 1.2), grand=(0.2, 1.5)), 34, dernier=True),
     # -- sur une surface
     R(u"MUR-RIDEAU:Mur-rideau", u"Mur-rideau", u"Montants, traverses et panneaux suivent la surface.",
@@ -191,7 +191,7 @@ REGLES = [
       _avec(SOL, petit=(5.0, None), scene=True), 25),
     R(u"RIDEAU:rideau", u"Rideau", u"La surface devient un rideau plissé, pendu à sa tringle.",
       {"genre": SURFACE, "debout": True, "largeur": (0.4, None), "haut": (0.5, None)}, 12),
-    R(u"TAPIS:uni", u"Tapis", u"Un tapis à la forme de la surface, trous compris.", _avec(SOL, petit=(0.4, 6.0), z=(None, PLAFOND)), 10, dernier=True),
+    R(u"TAPIS:uni", u"Tapis", u"Un tapis à la forme de la surface, trous compris.", _avec(SOL, petit=(0.4, 4.0), z=(None, PLAFOND)), 13, dernier=True),
     R(u"COUSSIN:Décor", u"Coussin", u"Un coussin gonflé à la forme de la surface, posé par le calcul.", _avec(SOL, petit=(0.2, 1.2), grand=(0.2, 1.5)), 34, dernier=True),
     # -- sur un volume : la face se clique ensuite
     R(u"FENETRE:", u"Fenêtre", u"Une forme prête, à placer d'un clic sur le mur, qui est percé.", VRAI_MUR, 10),
