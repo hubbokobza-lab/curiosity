@@ -5,7 +5,7 @@
 
 Le moteur (gdl_core) fait la fenêtre d'options, la pose, l'enregistrement des réglages et la réouverture. Ce module ne donne
 que la fiche de l'objet et sa géométrie ; le calcul est dans banc_plan.py, sans Rhino.
-Compatible IronPython 2.7 (Rhino 7) et Python 3 (Rhino 8 et 9)."""
+Pour Rhino 8 et 9 ; syntaxe lisible aussi par IronPython 2.7."""
 from __future__ import division, print_function, absolute_import
 import Rhino.DocObjects as rdo
 import Rhino.Geometry as rg

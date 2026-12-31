@@ -3,7 +3,7 @@
 set -euo pipefail
 W="$(cd "$(dirname "$0")/.." && pwd)"
 DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
-YAK="${YAK:-/Applications/Rhino 7.app/Contents/Resources/bin/yak}"
+YAK="${YAK:-/Applications/Rhino 9.app/Contents/Resources/bin/yak}"
 OUT="$W/dist/paquet"
 VERSION="$(sed -n 's/^version: *//p' "$W/plugin/manifest.yml")"
 

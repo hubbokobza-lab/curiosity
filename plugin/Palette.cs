@@ -172,12 +172,12 @@ namespace Curiosity
             {
                 foreach (var v in new[] { "CURIOSITY_DATA", "RHINOTHEQUE_DATA", "GDL_RHINO_DATA" })
                 {
-                    var d = Environment.GetEnvironmentVariable(v);
+                    var d = System.Environment.GetEnvironmentVariable(v);
                     if (!string.IsNullOrEmpty(d)) return Path.Combine(d, "macros.txt");
                 }
                 var b = Rhino.Runtime.HostUtils.RunningOnOSX
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support")
-                    : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                    ? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "Library", "Application Support")
+                    : System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData);
                 return Path.Combine(b, "Curiosity", "macros.txt");
             }
         }
