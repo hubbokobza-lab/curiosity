@@ -26,6 +26,7 @@ import math, copy
 LARGEURS = (0.3, 0.4, 0.45, 0.6, 0.8, 0.9, 1.2)   # largeurs standard
 STANDARD = 0.6
 EPS = 1e-6
+ARRONDI = 1e-4                  # largeurs arrondies au dixième de millimètre : un mur tourné ne perd pas un meuble pour si peu
 
 # Types de modules : libellé, rôle de l'élément, élément haut par défaut, haut (colonne), sur le plan
 TYPES = [
@@ -326,7 +327,7 @@ def recalculer(troncon, longueur):
     total = sum(float(m["l"]) for m in mods)
     # trop long : on retire les meubles bas de remplissage, en partant de la fin
     i = len(mods) - 1
-    while total > longueur + EPS and i >= 0:
+    while total > longueur + ARRONDI and i >= 0:
         m = mods[i]
         if m["type"] == "bas" and not m.get("epingle") and not m.get("src") and not m.get("src_haut"):
             total -= float(m["l"])
@@ -334,8 +335,8 @@ def recalculer(troncon, longueur):
         i -= 1
     # trop court : des meubles bas standard en bout
     jeu = longueur - total
-    if jeu > -EPS:
-        ws, r = _standards(jeu)
+    if jeu > -ARRONDI:
+        ws, r = _standards(max(0.0, jeu))
         mods += [module("bas", w) for w in ws]
         if r > 0.005:
             mods.append(module("fileuse", round(r, 4)))

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# ruff: noqa: F821  (noms définis par le fichier exécuté au-dessus : banc.py ou lien_annuler.py)
 """Objets liés à leur courbe : un geste, UN Ctrl+Z, UN Ctrl+Maj+Z, avec la vraie annulation de Rhino, sans ouvrir Rhino.
 
     python3 -B tools/hors_rhino.py tools/hors_rhino/lien_annuler.py <dossier du code> <outil>
@@ -9,6 +10,7 @@ du document est comparé avant, après, annulé, refait. Les événements d'obje
 veille ; ceux d'annulation sont les vrais. Le clavier, le Gumball et l'ordre réel des événements restent à voir dans Rhino."""
 from __future__ import division, print_function
 import hashlib
+import io
 import os
 import sys
 CODE, OUTIL = sys.argv[1:3]
@@ -64,7 +66,7 @@ def _escalier(c):
     a = rdo.ObjectAttributes()
     core._tag(a, s, v)
     gdl_lien.lier(doc, a, c)
-    return doc.Objects.AddInstanceObject(i, rg.Transform.Translation(rg.Vector3d(o)), a)
+    return getattr(gdl_lien, "poser", lambda d, *q: d.Objects.AddInstanceObject(*q))(doc, i, rg.Transform.Translation(rg.Vector3d(o)), a)
 
 
 def _garde_corps(c):
@@ -79,6 +81,12 @@ def _ilot(c):
     return K.creer(K.spec(K.ILOT), c, {})
 
 
+def _cuisine(c):
+    import gdl_cuisine as K
+    K.rs.MessageBox = lambda *a: print(a[0])
+    return K.creer(K._spec_preset(u"CUISINE:Complète"), c, {})
+
+
 def _tapis(c):
     import gdl_tapis as T
     plan, q = T.contour_de(doc.Objects.FindId(c).Geometry, doc)
@@ -91,7 +99,7 @@ def _coussin(c):
     import gdl_coussin as CO
     s = CO.spec()
     if not SOL:
-        SOL.append(doc.Objects.AddBrep(rg.Box(rg.BoundingBox(pt(-9, -9, -.2), pt(9, 9, 0))).ToBrep()))
+        SOL.append(doc.Objects.AddBrep(rg.Box(rg.BoundingBox(pt(-9, -9, -.2), pt(199, 9, 0))).ToBrep()))
     T, ko = CO.taches_de(doc, [doc.Objects.FindId(c)], [doc.Objects.FindId(SOL[0])], dict(core.defaults_of(s["tabs"], s["general"]), finesse="legere"))
     r = CO.executer(doc, T, False)
     return r["faits"][0]
@@ -103,6 +111,11 @@ def _rideau(c):
     if not SOL:
         SOL.append(doc.Objects.AddBrep(pan((-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 9, 0))))
     return R.creer(R.spec(), (c, None, str(SOL[0])), {"chute": "calculee"})
+
+
+def _banquette(c):
+    import gdl_banquette as Q
+    return Q.poser(doc, c, Q.spec(), None, False)
 
 
 def _mur(c):
@@ -123,19 +136,46 @@ def libre(*tires):
     return rg.NurbsSurface.CreateFromPoints(P, 4, 4, 3, 3).ToBrep()
 
 
+def _curiosity(outil):
+    def f(c):
+        import curiosity
+        return System.Guid(str(curiosity.poser(outil, str(c))[0]))
+    return f
+
+
+def _parterre(c):
+    import curiosity
+    if not SOL:
+        SOL.append(doc.Objects.AddCurve(ligne((3, 1), (9, 1))))
+    return System.Guid(str(curiosity.poser("parterre", (str(c), str(SOL[0])))[0]))
+
+
+def _banquette(c):
+    import gdl_banquette as Q
+    return Q.poser(doc, c, Q.spec(u"Art déco cannelée"), None, False)
+
+
 SOL = []
+rect = lambda a, b: ligne((0, 0), (a, 0), (a, b), (0, b), (0, 0))
+SEMES = ("vegetation", "emprise", "parterre")
 carre = lambda a, z=0.0: ligne((0, 0, z), (a, 0, z), (a, .5, z), (0, .5, z), (0, 0, z))
 OUTILS = {
     "escalier": (_escalier, ligne((0, 0), (2.24, 0), (2.24, 2.24)), ligne((0, 0), (2.8, 0), (2.8, 2.8)), ligne((0, 0), (1.3, 0))),
     "garde-corps": (_garde_corps, ligne((0, 0), (3, 0)), ligne((0, 0), (4, 0), (4, 2)), None),
+    "cuisine": (_cuisine, ligne((0, 0), (3.6, 0), (3.6, 2.4)), ligne((0, 0), (4.2, 0), (4.2, 2.4)), ligne((0, 0), (.2, 0))),
     "ilot": (_ilot, ligne((0, 0), (2.7, 0), (2.7, 1.1), (0, 1.1), (0, 0)), ligne((0, 0), (3.6, 0), (3.6, 1.2), (0, 1.2), (0, 0)), ligne((0, 0), (2.7, 0), (2.7, .2), (0, .2), (0, 0))),
+    "banquette": (_banquette, ligne((0, 0), (3, 0), (3, 2)), ligne((0, 0), (4, 0), (4, 2.5)), ligne((0, 0), (.2, 0))),
     "tapis": (_tapis, ligne((0, 0), (2, 0), (2, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (3, 0), (3, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (2, 0))),
     "coussin": (_coussin, carre(.5, .3), carre(.65, .3), ligne((0, 0, .3), (.5, 0, .3))),
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),
+    "banquette": (_banquette, ligne((0, 0), (2.4, 0), (2.4, 2)), ligne((0, 0), (3, 0), (3, 2)), ligne((0, 0), (.1, 0))),
     "mur-rideau": (_mur, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
     "boiseries": (_boiseries, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
+    "vegetation": (_curiosity("vegetation:lavande"), rect(5, 3), ligne((0, 0), (5, 0), (7, 4), (0, 3), (0, 0)), ligne((0, 0), (5, 0), (5, 3))),
+    "emprise": (_curiosity("emprise:tables"), rect(9, 7), ligne((0, 0), (9, 0), (12, 9), (0, 7), (0, 0)), rect(.3, .2)),
+    "parterre": (_parterre, rect(12, 15), ligne((0, 0), (12, 0), (16, 19), (0, 15), (0, 0)), rect(1, .5)),
 }
-poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL]
+poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL.partition("-deplace")[0]]
 
 
 # ----------------------------------------------------------------------------
@@ -148,6 +188,9 @@ def tous():
 
 
 est_objet = lambda o: o.ObjectType == rdo.ObjectType.InstanceReference or bool(o.Attributes.GetUserString(gdl_lien.MARQUE_MUR))     # une pièce de mur peut être un volume
+
+
+objets = lambda: [o for o in tous() if est_objet(o)]
 
 
 def boite(g):
@@ -228,7 +271,7 @@ def remplacees(avant):
 
 
 def geste(f):
-    avant = entrees()
+    avant, la = entrees(), set(str(o.Id) for o in objets())
     r = doc.BeginUndoRecord("geste")
     out = f()
     ids = remplacees(avant)
@@ -236,6 +279,9 @@ def geste(f):
         for i in ids:
             o = doc.Objects.FindId(System.Guid(i))
             veille().remplacer(o, doc, o.Id) if hasattr(veille(), "remplacer") else veille().noter(o, doc)
+        for o in objets():
+            if str(o.Id) not in la:
+                veille().noter(o, doc)         # événement « ajouté »
     doc.EndUndoRecord(r)
     repos(ids)
     return out
@@ -265,9 +311,12 @@ def essai(nom, f, combien=1):
     return avant, apres
 
 
+if OUTIL == "coussin-deplace":
+    f = os.path.join(CODE, "tools", "hors_rhino", "coussin_deplacement.py")
+    exec(compile(io.open(f, encoding="utf-8").read().replace("# -*- coding: utf-8 -*-", ""), f, "exec"))
+
 S = {}
 poser_ = lambda: S.update(o=poser(S["c"]))
-objets = lambda: [o for o in tous() if est_objet(o)]
 vide = etat()
 geste(lambda: S.update(c=ajoute(DEPART)))
 geste(poser_)
@@ -282,11 +331,12 @@ def ensemble():
     for o in objets():
         doc.Objects.Transform(o.Id, va(0, 2), True)
     doc.Objects.Transform(S["c"], va(0, 2), True)
+    if OUTIL == "parterre":
+        doc.Objects.Transform(SOL[0], va(0, 2), True)        # la scène va avec la salle
 
 
 a, b = essai(u"courbe et objet ensemble", ensemble)
-# le coussin ajoute son propre déplacement à celui de sa forme (gdl_coussin._relire) : il part deux fois trop loin ; à corriger dans son module
-verifie(OUTIL == "coussin" or len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL == "ilot", u"courbe et objet ensemble : mal placés")
+verifie(len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL in ("ilot", "cuisine"), u"courbe et objet ensemble : mal placés")
 
 # une autre chose dessinée entre deux gestes, puis tout annulé jusqu'avant la pose, et tout refait
 geste(lambda: doc.Objects.AddCurve(ligne((30, 0), (31, 0))))
@@ -306,7 +356,7 @@ verifie(etat() == fin, u"tout refait : le dessin de la fin n'est pas revenu")
 geste(poser_)
 nb = len(objets())
 essai(u"deux objets sur la courbe", lambda: doc.Objects.Replace(S["c"], AUTRE), 2)
-verifie(len(objets()) == nb or OUTIL in ("ilot", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
+verifie(len(objets()) == nb or OUTIL in ("ilot", "cuisine", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
 
 # forme refusée : rien ne change, un Ctrl+Z rend la courbe, un Ctrl+Maj+Z la refuse de nouveau sans rien faire
 if IMPOSSIBLE is not None:
@@ -361,5 +411,26 @@ essai(u"courbe effacée", lambda: doc.Objects.Delete(S["c"], True), 0)
 verifie(etat(False) == fixe, u"courbe effacée : l'objet a changé")
 touche(doc.Undo)
 essai(u"courbe rendue, puis tirée", lambda: doc.Objects.Transform(S["c"], va(.5), True), 2)
+
+# copies : l'objet copié seul ne bouge plus ; copiés avec leur entrée, original et copie suivent chacun la leur
+if OUTIL in SEMES:
+    sur = lambda g: [e for e in etat() if e[1] == str(g)]
+    seul, paire, avec = [], [], {}
+    geste(lambda: seul.append(doc.Objects.Transform(S["o"], va(0, 60), False)))
+
+    def copie():
+        for i in [S["c"]] + SOL:
+            avec[str(i)] = doc.Objects.Transform(i, va(60), False)
+        paire.append(doc.Objects.Transform(S["o"], va(60), False))
+    geste(copie)
+    a0, b0 = sur(seul[0]), sur(paire[0])
+    # trois : les deux objets de l'original, et la copie, rattachée à sa propre entrée sans bouger
+    essai(u"original tiré, copies en place", lambda: doc.Objects.Transform(S["c"], va(0, .5), True), 3)
+    verifie(sur(seul[0]) == a0, u"copie seule : elle a bougé avec l'original")
+    verifie([e[2:6] for e in sur(paire[0])] == [e[2:6] for e in b0], u"copie avec son entrée : elle a bougé avec l'original")
+    o0 = sur(S["o"])
+    essai(u"entrée copiée tirée", lambda: doc.Objects.Transform(avec[str(S["c"])], va(0, .5), True), 1)
+    verifie(sur(S["o"]) == o0, u"entrée copiée tirée : l'original a bougé")
+    verifie(sur(paire[0]) != b0, u"entrée copiée tirée : sa copie n'a pas suivi")
 print("%-12s %d essais, %d echec(s)" % (OUTIL, essais[0], len(fautes)))
 System.Environment.Exit(1 if fautes else 0)

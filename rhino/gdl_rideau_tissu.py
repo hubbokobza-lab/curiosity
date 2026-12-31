@@ -489,7 +489,7 @@ def creer(spec_, cid=None, values=None):
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
     _lier(doc, attr, values)
-    new = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
+    new = gdl_lien.poser(doc, idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
     print(u"Rideau : %s ; %s." % (RT.au_sol(res), RT.annonce(res)))
     doc.Views.Redraw()
     return new

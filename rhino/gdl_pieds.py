@@ -1089,6 +1089,16 @@ def refus_contour(crv, doc):
     return None
 
 
+def lire_contour(crv, k):
+    """(contour relatif à son coin, place de l'objet) d'une courbe acceptée par refus_contour."""
+    desc = decrire(crv, k)
+    bb = crv.GetBoundingBox(True)
+    o = (bb.Min.X / k, bb.Min.Y / k, bb.Min.Z / k)
+    desc["pts"] = [[round(x - o[0], 6), round(y - o[1], 6)] for x, y in desc["pts"]]
+    desc["z"] = 0.0
+    return desc, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
+
+
 def creer(spec_, cid=None, values=None, demander=True):
     """Pose un jeu de pieds sous une courbe fermée sélectionnée. cid, values, demander=False : pose
     sans dialogue (essais)."""
@@ -1110,11 +1120,7 @@ def creer(spec_, cid=None, values=None, demander=True):
             rs.MessageBox("Pieds : " + refus)
         return None
     k = core.unit_factor(doc)
-    desc = decrire(crv, k)
-    bb = crv.GetBoundingBox(True)
-    o = (bb.Min.X / k, bb.Min.Y / k, bb.Min.Z / k)
-    desc["pts"] = [[round(x - o[0], 6), round(y - o[1], 6)] for x, y in desc["pts"]]
-    desc["z"] = 0.0
+    desc, xf = lire_contour(crv, k)
     vals = core.defaults_of(spec_["tabs"], spec_["general"])
     vals.update(values or {})
     vals["contour"] = desc
@@ -1129,10 +1135,39 @@ def creer(spec_, cid=None, values=None, demander=True):
     else:
         vals = spec_["constrain"](vals)
     idx, _name = core.ensure_definition(doc, spec_, vals)
-    xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, vals)
-    attr.SetUserString(COURBE, str(cid))
-    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
+    import gdl_lien
+    import gdl_suivi_courbe
+    gdl_suivi_courbe.lier(doc, attr, cid)      # la table suit son contour
+    new_id = gdl_lien.poser(doc, idx, xf, attr)
     doc.Views.Redraw()
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# La table suit son contour (gdl_suivi_courbe)
+# ----------------------------------------------------------------------------
+def relire_lien(doc, obj, crv, values):
+    import gdl_core as core
+    import gdl_lien
+    refus = refus_contour(crv, doc)
+    if refus:
+        raise gdl_lien.Refus(refus)
+    desc, xf = lire_contour(crv, core.unit_factor(doc))
+    avant = (values.get("contour") or {}).get("pts") or []
+    envers = desc["pts"][::-1]
+    if len(avant) == len(envers) and desc["pts"] != avant and all(
+            abs(a[0] - b[0]) < 1e-5 and abs(a[1] - b[1]) < 1e-5 for a, b in zip(avant, envers)):
+        desc["pts"] = envers          # sens de la courbe inversé : les côtés gardent leur numéro (assises par côté)
+    return dict(values, contour=desc), xf
+
+
+def prendre_lien(doc, curve_ids=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.prendre(doc, sys.modules[__name__], curve_ids)
+
+
+def modifier(oid, choisir_type=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.modifier(oid, sys.modules[__name__], choisir_type)

@@ -535,6 +535,7 @@ class Veille(object):
         self.annulation = False    # Ctrl+Z ou Ctrl+Y en cours (RhinoDoc.UndoActive reste vrai hors annulation)
         self.paires = dict(getattr(avant, "paires", {}))     # {(document, notre pas): pas de l'utilisateur}
         self.noms = dict(getattr(avant, "noms", {}))         # {(document, numéro): premier numéro}
+        self.copie = getattr(avant, "copie", None)           # (document, pas) : un objet lié à une courbe vient peut-être d'être copié
         self.liens = dict(getattr(avant, "liens", {}))       # {document: (courbes et surfaces suivies qui ont changé, pas de l'utilisateur)}
         self.relais = []
         d = Rhino.RhinoDoc
@@ -663,6 +664,10 @@ class Veille(object):
         if doc is None or doc.IsOpening:
             return
         pas = int(doc.CurrentUndoRecordSerialNumber) or None
+        if obj.ObjectType == rdo.ObjectType.InstanceReference:
+            import gdl_lien
+            if gdl_lien.copie_possible(obj, ident):
+                self.copie = (doc.RuntimeSerialNumber, pas)
         if self.a_faire == doc.RuntimeSerialNumber and pas == self.cause:
             return
         if obj.ObjectType == rdo.ObjectType.Curve:
@@ -676,10 +681,15 @@ class Veille(object):
         self.a_faire, self.cause = doc.RuntimeSerialNumber, pas
 
     def faire(self):
-        if _DEDANS[0] or (self.a_faire is None and self.fini is None) or Rhino.Commands.Command.InCommand():
+        if _DEDANS[0] or (self.a_faire is None and self.fini is None and self.copie is None) or Rhino.Commands.Command.InCommand():
             return
         if self.fini is not None:
             self.enchainer()
+        if self.copie is not None:
+            (n, cause), self.copie = self.copie, None
+            doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
+            if doc is not None:
+                self.apparier(n, separer_copies(doc), cause)
         if self.a_faire is None:
             return
         n, cause = self.a_faire, self.cause
@@ -703,6 +713,22 @@ def signaler(doc, pas=None):
     if not hasattr(sc.sticky.get(VEILLE), "signaler"):
         veiller()
     sc.sticky[VEILLE].signaler(doc, pas or sc.sticky[VEILLE].cause)
+
+
+def separer_copies(doc):
+    """Un objet lié à une courbe a été copié : la copie suit la courbe copiée avec elle, ou plus rien (gdl_lien). Rend le numéro du pas, ou None."""
+    import gdl_lien
+    if _DEDANS[0] or not gdl_lien.a_separer(doc):
+        return None
+    _DEDANS[0] = True
+    rec = doc.BeginUndoRecord(u"Copie d'un objet lié")
+    try:
+        gdl_lien.separer_copies(doc)
+    finally:
+        _DEDANS[0] = False
+        if rec:
+            doc.EndUndoRecord(rec)
+    return rec
 
 
 def suivre_courbes(doc, ids):
@@ -737,6 +763,8 @@ def reprendre(doc):
     if gdl_mur_hote.murs_suivis(doc):
         actualiser(doc)
         veiller()
+    elif doc.Strings.GetValue("Curiosity", "courbes_liees") and sc.sticky.get(VEILLE) is None:
+        veiller()                            # fichier rouvert : les copies des objets liés sont vues
 
 
 # ----------------------------------------------------------------------------

@@ -205,14 +205,15 @@ def essai():
     i2 = doc.Objects.Transform(i, rg.Transform.Translation(0, 1000, 0), False)
     r = gdl_lien.mettre_a_jour(doc, [c2], bavard=False)
     faits.append("copie : la courbe copiée ne pilote rien (%d refait)" % r["regeneres"])
-    r = suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie", 3)
+    r = suivre(c, ligne([(80, 0), (86, 0)]), "courbe d'origine tirée après une copie : la copie, faite avec sa courbe, n'est pas refaite", 2)
     y = doc.Objects.FindId(i2).InstanceXform.M13 / K
     faits.append("copie : la banquette copiée est à y = %.2f m après le changement de la courbe d'origine" % y)
+    verifier(abs(y - 10) < 0.001, "la copie a bougé : y = %.3f" % y)
     verifier(doc.Objects.FindId(i2).InstanceDefinition.Index != doc.Objects.FindId(i).InstanceDefinition.Index, "copie et original partagent leur bloc")
     # 8. courbe effacée : l'objet reste
     doc.Objects.Delete(c, True)
     r = gdl_lien.mettre_a_jour(doc, bavard=False)
-    verifier(r["orphelins"] >= 3 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
+    verifier(r["orphelins"] == 2 and doc.Objects.FindId(i) is not None, "courbe effacée : %s" % r)
     faits.append("courbe effacée : l'objet reste")
     # 9. banquette d'avant : sans lien, elle ne bouge pas ; elle le reçoit quand on la refait
     c, i = poser([(90, 0), (93, 0)])
@@ -250,11 +251,16 @@ def essai():
     touche(doc.Redo)
     verifier(etat() == apres, "un Ctrl+Maj+Z ne refait pas tout")
     faits.append("un seul pas d'annulation, quand la mise à jour est dans le geste")
-    # 12. tous les modèles, courbe libre
+    # 12. tous les modèles, courbe libre : tirée, la banquette est celle qu'on poserait à neuf
+    def forme(oid):
+        o = doc.Objects.FindId(oid)
+        return [[round(float(o.InstanceXform[r, s]), 3) for r in range(3) for s in range(4)]] + [
+            [(round(float(p.X), 3), round(float(p.Y), 3), round(float(p.Z), 3)) for p in q.Geometry.Vertices] for q in o.InstanceDefinition.GetObjects()]
     for m in Q.MODELES:
         f = lambda h: rg.PolylineCurve([rg.Point3d((120 + t * 0.1) * K, h * math.sin(t * 0.09) * K, 0) for t in range(71)])   # le banc ne mesure pas une courbe NURBS
         c, i = poser(f(0.5), m)
         suivre(c, f(0.8), m)
+        verifier(forme(i) == forme(Q.poser(doc, c, Q.spec(m), None, False)), m + " : différente d'une pose neuve")
 
 
 try:

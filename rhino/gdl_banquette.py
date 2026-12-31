@@ -782,7 +782,7 @@ def poser(doc, cid, spec_, reglages=None, demander=True):
     core._tag(attr, spec_, v)
     gdl_lien.lier(doc, attr, obj.Id)      # la banquette suit sa courbe
     k = core.unit_factor(doc)
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k), attr)
+    oid = gdl_lien.poser(doc, idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k), attr)
     doc.Views.Redraw()
     print("Banquette : " + v["verif"])
     return oid
@@ -853,7 +853,7 @@ def _regenerer(doc, obj, spec_, v, relier=True):
     if c is not None:
         gdl_lien.lier(doc, attr, c.Id)
     xf, o = obj.InstanceXform, v.get("origine")
-    if o:
+    if o and c is not None:                     # sans courbe (effacée, ou copie faite sans elle), elle reste où elle est
         k = core.unit_factor(doc)
         xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     oid = gdl_lien._remplacer(doc, obj, idx, xf, attr)
@@ -873,6 +873,20 @@ def _reglages(obj):
     v = core.defaults_of(sp["tabs"], sp["general"])
     v.update(json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
     return sp, v
+
+
+def separer_copie(doc, obj, mouvement, courbe):
+    """Copie d'une banquette (gdl_lien.separer_copies) : son tracé est désormais celui de la courbe copiée avec elle."""
+    if courbe is None:
+        return True
+    _sp, v = _reglages(obj)
+    v, refus = _suivre(doc, doc.Objects.FindId(courbe).Geometry, v, obj.InstanceXform)
+    if refus:
+        return False
+    a = obj.Attributes.Duplicate()
+    a.SetUserString(core.USER_PARAMS, json.dumps(v, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
+    doc.Objects.ModifyAttributes(obj.Id, a, True)
+    return True
 
 
 def regenerer_lien(doc, obj, crv):

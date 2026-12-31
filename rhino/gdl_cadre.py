@@ -28,6 +28,8 @@ import scriptcontext as sc
 import rhinoscriptsyntax as rs
 from System.Drawing import Color
 import gdl_core as core
+import gdl_lien
+import gdl_suivi_courbe
 import gdl_cadre_images as IMG
 import outils_habillage
 import gdl_maillage_leger
@@ -894,8 +896,10 @@ def poser(doc, plan, largeur, hauteur, reglages=None, rang=0, courbe=None):
 def _ajouter(doc, idx, plan, values, courbe=None, attr=None):
     if values.get("retourner"):
         plan = rg.Plane(plan.Origin, -plan.XAxis, plan.YAxis)
-    attr = _etiqueter(attr or rdo.ObjectAttributes(), values, courbe)
-    return doc.Objects.AddInstanceObject(idx, transformation(doc, plan), attr)
+    attr, xf = _etiqueter(attr or rdo.ObjectAttributes(), values, courbe), transformation(doc, plan)
+    if courbe:
+        gdl_suivi_courbe.lier(doc, attr, courbe)      # le cadre suit son rectangle
+    return gdl_lien.poser(doc, idx, xf, attr)
 
 
 # ----------------------------------------------------------------------------
@@ -1087,13 +1091,21 @@ def resynchroniser(doc, obj, values):
     plan, dims = rectangle(c, doc, -ancien.ZAxis)
     if plan is None:
         return None, values
+    return plan, _au_format(doc, values, dims)
+
+
+def _au_format(doc, values, dims):
+    """Réglages du cadre ramenés à la taille du rectangle (dims, unités du document), si elle a changé."""
     k = core.unit_factor(doc)
-    v = dict(values)
+    v, dims = dict(values), [round(d / k, 6) * k for d in dims]
     g = geometrie(v)
     if abs((g["hors"][1] - g["hors"][0]) - dims[0] / k) > 1e-6 or abs((g["hors"][3] - g["hors"][2]) - dims[1] / k) > 1e-6:
-        v.update({"format": LIBRE, "largeur": dims[0] / k, "hauteur": dims[1] / k, "cote": "hors"})
+        v.update({"format": LIBRE, "largeur": round(dims[0] / k, 6), "hauteur": round(dims[1] / k, 6), "cote": "hors"})
+        w0, h0 = _f(values, "largeur"), _f(values, "hauteur")
         v = contraindre(v, "largeur")
-    return plan, v
+        if (w0 > h0) == (dims[0] > dims[1]) and v.get("motif") == values.get("motif"):
+            v["image"] = values.get("image") or v["image"]      # même orientation : la même image, recadrée
+    return v
 
 
 def remplacer(doc, obj, values, plan=None):
@@ -1106,6 +1118,7 @@ def remplacer(doc, obj, values, plan=None):
     attr = obj.Attributes.Duplicate()
     oid = _ajouter(doc, idx, plan, values, obj.Attributes.GetUserString(COURBE), attr)
     doc.Objects.Delete(obj, True)
+    gdl_lien.renoter(doc, obj.Id, oid)
     if ancien is not None and ancien.Index != idx:
         core.effacer_bloc(doc, ancien, ID)
     return oid
@@ -1118,6 +1131,7 @@ def modifier(oid, choisir_type=None):
     if obj is None:
         return None
     s = spec()
+    obj = gdl_suivi_courbe.a_jour(doc, obj, sys.modules[__name__])
     values = core.defaults_of(s["tabs"], s["general"])
     values.update(json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}"))
     plan, values = resynchroniser(doc, obj, values)
@@ -1132,12 +1146,36 @@ def modifier(oid, choisir_type=None):
     return new_id
 
 
+# -- le cadre suit son rectangle (gdl_suivi_courbe)
+def relire_lien(doc, obj, crv, values):
+    plan, dims = rectangle(crv, doc, -_plan_de(obj, doc, values).ZAxis)      # la face reste du côté où elle était
+    if plan is None:
+        raise gdl_lien.Refus(dims[0].lower() + dims[1:])
+    v = _au_format(doc, values, dims)
+    if values.get("retourner"):
+        plan = rg.Plane(plan.Origin, -plan.XAxis, plan.YAxis)
+    return v, transformation(doc, plan)
+
+
+def definition_lien(doc, values):
+    return definition(doc, values, _journal)[0]
+
+
+def etiqueter_lien(attr, values):
+    _etiqueter(attr, values)
+
+
+def prendre_lien(doc, curve_ids=None):
+    return gdl_suivi_courbe.prendre(doc, sys.modules[__name__], curve_ids)
+
+
 def mettre_a_jour(doc=None):
     """Régénère tous les cadres dont le rectangle a changé (taille ou position). Rend leur nombre."""
     doc = doc or sc.doc
-    n = 0
+    n = prendre_lien(doc)["regeneres"]
     for obj in list(doc.Objects.FindByObjectType(rdo.ObjectType.InstanceReference)):
-        if obj.Attributes.GetUserString(core.USER_ID) != ID or not obj.Attributes.GetUserString(COURBE):
+        if obj.Attributes.GetUserString(core.USER_ID) != ID or not obj.Attributes.GetUserString(COURBE) \
+                or obj.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE):
             continue
         values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
         plan, v = resynchroniser(doc, obj, values)

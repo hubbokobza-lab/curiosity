@@ -13,6 +13,38 @@ Un geste sur une courbe, un seul Ctrl+Z : la courbe et l'objet reviennent ; un s
 - **Vu dans Rhino 9 (Mac), par script**, dans un document à part, avec les vrais événements : escalier, garde-corps, îlot, tapis, coussin, rideau ; courbe tirée, courbe et objet ensemble, retour avant la pose, tout refait. L'essai appelait lui-même le script et l'enchaînement : restent à voir Ctrl+Z au clavier, le Gumball, et le plugin qui lance le script.
 - **Essai** : `tools/test_lien_annuler.py` (six outils), `tools/test_fenetre_annuler.py` (la fenêtre).
 
+## Copies (0.5.4, 31/12/2026)
+
+La copie d'un objet garde ses textes, donc son lien : retoucher la courbe ramenait toutes les copies sur l'original.
+
+| Ce qu'on fait | Ce qui suit la courbe |
+|---|---|
+| Copier l'objet seul | L'original. La copie reste où elle est, ne suit plus rien, et une ligne le dit. |
+| Copier l'objet et sa courbe | Chacun la sienne. |
+| Déplacer l'objet seul | Lui, comme avant : il revient sur sa courbe à la modification suivante. |
+| Poser deux objets sur une courbe | Les deux. |
+
+- **Reconnaître l'original.** À la pose, l'objet note son identifiant, sa place et des points de sa courbe (`Curiosity courbe place`). Une copie a un autre identifiant et n'est plus à cette place.
+- **Reconnaître la courbe copiée.** C'est la seule du dessin qui soit la courbe d'origine, déplacée du même mouvement que l'objet, à 1 mm près. S'il y en a deux, ou aucune, la copie est détachée.
+- **Quand.** La veille voit la copie au moment où on la fait, dans un pas enchaîné : un seul Ctrl+Z. Sinon, à la modification suivante de la courbe d'origine ou par `CuriosityRegenerer`.
+- **Outils à part.** La fenêtre, la végétation, la disposition, le parterre et le mur-rideau reconnaissent eux-mêmes leurs copies (`gdl_lien.COPIES_A_PART`) ; le socle n'y touche pas.
+- **Limites.** Dans un fichier rouvert, la veille ne tourne pas avant la première commande `Curiosity` ou la première courbe suivie retouchée : si on copie avant, puis qu'on retouche d'abord la courbe copiée, la copie ne la suit pas. Un coussin copié et tourné est détaché. Un îlot copié en symétrie aussi. Un rideau copié à une autre hauteur sans son sol aussi. Objet posé avant la 0.5.4 et déjà copié : l'original est le plus proche de la courbe.
+- **Pour un générateur** : `lier` puis `gdl_lien.poser` (au lieu de `AddInstanceObject`), et au besoin `separer_copie` (en-tête de `gdl_lien.py`). La fenêtre garde sa propre règle.
+- **Clé de texte.** Rhino ignore la casse : « Curiosity Courbe » (anciens outils) et « Curiosity courbe » (lien) sont la même clé. Un objet sans empreinte n'est jamais « modifié », et `CuriosityRegenerer` ne le bouge pas.
+- **Essai** : `tools/test_lien_copies.py`. Vu dans Rhino 9 (Mac), par script, pour les six outils : copie seule, copie avec la courbe, un Ctrl+Z, les deux courbes tirées. À la main, rien n'est essayé.
+
+## Moulure, corniche, pieds et cadre (0.5.4, 31/12/2026)
+
+Lien, copies et annulation : ceux des deux sections précédentes. `rhino/gdl_suivi_courbe.py` y ajoute ce que ces quatre outils partagent.
+
+- **Refait avec ses réglages**, sous le même identifiant, et sans laisser l'ancien bloc dans le fichier. Le résultat est celui d'une pose neuve sur la même courbe.
+- **Côté de la moulure.** Il ne change pas quand on inverse le sens de la courbe, qu'on ferme ou rouvre un contour, ou qu'on tourne une courbe tracée sur un mur. En miroir avec sa courbe, la moulure est en miroir aussi.
+- **Cadre.** Il prend la taille de son rectangle (format « libre ») et garde son image tant que l'orientation (paysage ou portrait) ne change pas.
+- **Forme impossible.** L'objet reste, une ligne dit pourquoi ; il se refait dès que la courbe convient.
+- **Objet posé avant la 0.5.4.** Il ne bouge pas. `gdl_suivi_courbe.modifier` lui donne son lien quand on valide ses options, s'il est encore à la place de sa courbe. Le cadre y passe déjà ; pour la moulure, la corniche et les pieds, `gdl.py` et `curiosity.py` appellent encore `gdl_core.edit_object`.
+- **Temps, Rhino 9 (Mac), Python 3** : 0,03 à 0,16 s par geste, pour un à cinq objets.
+- **Essais** : `tools/test_suivi_courbe.py` (vraie annulation, sans ouvrir Rhino, 10 s) ; dans Rhino, `tools/rhino_essai_suivi_moulures.py`.
+
 # Socle courbe : l'objet suit sa courbe (07/12/2026)
 
 Demande d'Hubert : « modifier à postériori ces courbes et que l'objet se mette à jour », pour tous les
@@ -72,7 +104,7 @@ Document sans nom de 22 464 objets (pas à moi), calque « Revue escaliers », v
   - À essayer par Hubert : Ctrl+Z après une modification de courbe doit ramener la courbe **et** l'objet.
 - Le .rhp de la branche n'a jamais été chargé : même identifiant que le paquet installé.
 - L'écoute ne tourne qu'une fois le plugin chargé, c'est-à-dire à la première commande Curiosity. Une courbe modifiée avant est rattrapée par `CuriosityRegenerer`, pas automatiquement.
-- Une courbe copiée avec son objet : la copie de l'objet pointe vers la courbe d'origine. À traiter, par exemple en reliant au plus proche.
+- Une courbe copiée avec son objet : la copie de l'objet pointe vers la courbe d'origine. (Traité en 0.5.4, voir « Copies ».)
 - Rhino 7 : non testé (syntaxe vérifiée par `tools/verif_py27.py`).
 
 ## Tests pour Hubert (plugin de la branche `escaliers`)
