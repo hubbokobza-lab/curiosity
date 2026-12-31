@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.4 (en préparation)
 
 - **On part de ce qu'on a dessiné.** Lancer `Curiosity` avec une courbe, un rectangle, une surface, un mur ou des points sélectionnés ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, une par outil, seulement ce qui peut s'y poser. Un clic pose l'outil. Si un outil est écarté pour une raison simple (courbe trop courte, pas à plat), une ligne le dit ; si rien ne convient, la page dit pourquoi et quoi dessiner. « Tout le catalogue » reste à un clic. Sans sélection, rien ne change.
+- **Végétation : l'emprise d'abord.** « Végétation dans une emprise » ouvre le catalogue des plantes : on dessine une courbe fermée, arbres, arbustes et plantes se répartissent dedans.
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
 - **Rideau** (nouvel outil) : une surface verticale, plane ou courbe, découpée ou non, devient un rideau plissé pendu à sa tringle ; on désigne ensuite le sol. Cinq tissus, six têtes, ampleur, un ou deux vantaux plus ou moins tirés, doublure, tringle ou rail. Le rideau suit sa surface. Trop long, il traîne : le tissu se casse et s'étale au sol, par simulation. Avec une embrasse, un rectangle horizontal devient la corde qui le serre, accrochée à un point du mur ; la tête reste fixe ou coulisse, plus librement sur un rail que sur une tringle. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
 
@@ -22,6 +23,7 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
 - Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
 - **Plus de jour autour des ouvrants.** Le dormant recouvre le vantail de 12 mm sur tout le tour ; on voyait au travers par un jeu de 6 mm. Une fenêtre déjà posée est corrigée quand elle est refaite.
+
 ### Coussins
 
 - **Un outil nouveau, « Coussins »** : on dessine une ou plusieurs formes fermées à plat (carré, rond, haricot) ou des surfaces planes, on désigne ce qui les reçoit (canapé, banquette, bloc, sol), et chaque forme devient un coussin cousu, gonflé, tombé sur son support. Une forme dressée contre un dossier donne un coussin adossé. Les coussins se posent aussi les uns sur les autres.
