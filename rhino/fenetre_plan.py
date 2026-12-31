@@ -362,6 +362,8 @@ def fenetre(contour, reg=None, interdit=None):
                 for lo, hi in zip(bords[::2], bords[1::2]):
                     for q in C.bande(C.bande([b], 0, xm - BATTEMENT / 2, xm + BATTEMENT / 2), 1, lo, hi):
                         piece("battement", q, [], EP - FEUILLURE + EP_VANTAIL, EP - FEUILLURE + EP_VANTAIL + 0.012, "%d.0" % c)
+                    for q in C.bande(C.bande([b], 0, xm - JEU, xm + JEU), 1, lo, hi):      # entre les deux chants : de biais, on verrait par-dessus le battement
+                        piece("joint", q, [], EP - FEUILLURE, EP - RECUL, "%d.0" % c)
     ouvrants = [q for q in comp if q["retenu"] != FIXE]
     if d in INSCRITS and ouvrants:
         s = u"ouvrant rectangulaire inscrit, fixes autour (d'un seul tenant : %s)" % pourquoi_fixe(entiere[0])

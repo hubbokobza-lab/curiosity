@@ -39,7 +39,7 @@ l'embrasure avant 80 degrés est signalé.
 
 **Feuillure.** Entre un ouvrant et son dormant il y a 6 mm de jeu. Une battue le ferme sur tout le tour : elle recouvre l'ouvrant de 12 mm, côté rue pour un ouvrant à
 frapper. Un pivotant a la sienne côté rue sur la part qui entre dans la pièce, côté pièce sur celle qui sort, et un joint brosse au droit de l'axe, où l'ouvrant balaie
-les deux faces. Entre deux vantaux dos à dos, c'est le battement qui ferme. Jusqu'à la 0.5.3 le jeu n'était pas recouvert, et on voyait le jour au travers ; une fenêtre
+les deux faces. Entre deux vantaux dos à dos, c'est le battement qui ferme, avec un joint entre les chants. Jusqu'à la 0.5.3 le jeu n'était pas recouvert, et on voyait le jour au travers ; une fenêtre
 posée avant reçoit sa battue quand elle est refaite.
 
 Les tailles minimales et maximales, en tête de `rhino/fenetre_plan.py`, sont des ordres de grandeur choisis pour l'outil, pas des données de fabricant ni de norme.

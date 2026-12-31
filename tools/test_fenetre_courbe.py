@@ -180,6 +180,43 @@ def _traverse(pieces, contour):
     return out
 
 
+def _biais(w):
+    """Points du jeu des ouvrants par où un regard de biais traverse la fenêtre, suivi millimètre par millimètre. Hors du contour, il est dans le mur."""
+    Q = [(C.points(p["contour"]), C.boite(p["contour"]), [C.points(t) for t in p["trous"]], p["z0"], p["z1"]) for p in w["pieces"] if p["role"] not in ("poignee", "paumelle")]
+    P, out = C.points(w["contour"]), []
+
+    def plein(x, y, z):
+        return any(za <= z <= zb and b[0] <= x <= b[2] and b[1] <= y <= b[3] and C.dedans((x, y), c) and not any(C.dedans((x, y), t) for t in T) for c, b, T, za, zb in Q)
+    for q in w["compartiments"]:
+        if q["retenu"] == W.FIXE:
+            continue
+        o = next(p for p in w["pieces"] if p["role"] == "ouvrant" and p["compartiment"] == q["cle"])
+        B_ = []
+        for c in C.decaler(q["boucle"], W.JEU / 2):
+            for m in c:
+                n = 4
+                B_ += [(m.pts[0][0] + (m.pts[-1][0] - m.pts[0][0]) * i / n, m.pts[0][1] + (m.pts[-1][1] - m.pts[0][1]) * i / n) for i in range(n)] if m.droit else m.pts[::max(1, len(m.pts) // 5)]
+        if len(B_) > 26:                                # contour en beaucoup de petits côtés
+            B_ = B_[::len(B_) // 26 + 1]
+        for x, y in B_:
+            for i in range(8):
+                for k in (0.3, 0.8, 1.8):
+                    u, v = k * math.cos(i * math.pi / 4), k * math.sin(i * math.pi / 4)
+                    for z in (o["z0"] + 0.002, W.EP - 0.002):
+                        pas = 0.0015 / max(1.0, k)
+                        for s in (1, -1):               # vers la pièce, puis vers la rue
+                            t, vu = 0.0, True
+                            while vu and -0.001 < z + t < 0.121:
+                                X, Y = x + u * t, y + v * t
+                                vu = not plein(X, Y, z + t) and (0.0 > z + t or z + t > W.EP or C.dedans((X, Y), P))
+                                t += s * pas
+                            if not vu:
+                                break
+                        if vu:
+                            out.append((x, y, z, u, v))
+    return out
+
+
 def _bute(w, q):
     """De combien (mm) l'ouvrant du compartiment q entre dans une battue quand on le tourne de 0 à 90 degrés."""
     t, k = q["retenu"], q["cle"]
@@ -227,6 +264,9 @@ def feuillures(nom, b):
         L = _traverse(w["pieces"], b)
         if L:
             f.append(u"%s %s : un jour de %.1f mm traverse (%d coupes)" % (nom, v, 1000 * max(q[3] - q[2] for q in L), len(L)))
+        L = _biais(w) if len(w["compartiments"]) < 5 else []
+        if L:
+            f.append(u"%s %s : %d regards de biais traversent, dont %s" % (nom, v, len(L), [round(q, 3) for q in L[0]]))
         if any(C.aire(p["contour"]) <= 0 or p["z1"] - p["z0"] < 0.003 for p in w["pieces"] if p["role"] in ("battue", "joint")):
             f.append(u"%s %s : battue plate ou retournée" % (nom, v))
         for q in w["compartiments"]:
