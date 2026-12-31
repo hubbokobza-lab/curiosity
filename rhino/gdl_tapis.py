@@ -870,7 +870,7 @@ def _construire(doc, elements, journal=None):
         xf = rg.Transform.PlaneToPlane(rg.Plane.WorldXY, e.plan)
         attr = etiqueter(e.attr or (e.obj.Attributes.Duplicate() if e.obj is not None else rdo.ObjectAttributes()), e.v, s)
         if e.obj is None:
-            out[e] = doc.Objects.AddInstanceObject(idx, xf, attr)
+            out[e] = gdl_lien.poser(doc, idx, xf, attr)
         else:
             vieux.append(e.obj.InstanceDefinition)
             out[e] = gdl_lien._remplacer(doc, e.obj, idx, xf, attr)

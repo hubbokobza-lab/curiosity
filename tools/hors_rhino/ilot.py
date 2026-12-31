@@ -3,7 +3,7 @@
 
     python3 -B tools/hors_rhino.py tools/hors_rhino/ilot.py <dossier du code> - -
 
-Pose, bord du plan lisse et fermé, îlot refait quand sa courbe change, copie qui garde sa place, courbe refusée."""
+Pose, bord du plan lisse et fermé, îlot refait quand sa courbe change, copie qui ne suit plus rien, courbe refusée."""
 from __future__ import division, print_function
 import math
 import os
@@ -92,7 +92,7 @@ for nom in sorted(COURBES):
     print("%-10s %2d pieces, %3d maillages, %s" % (nom.encode("utf-8"), len(ps), len(mailles), CI.resume(I).encode("utf-8")))
     verifie(gdl_lien.etat(doc, o, str(cid))[0] == "ok", nom + u" : lié à sa courbe")
 
-# la courbe change : l'îlot suit, sa copie aussi, à sa place ; les autres ne bougent pas
+# la courbe change : l'îlot suit, pas sa copie, faite sans la courbe (gdl_lien.separer_copies)
 cid, o = poses[u"rectangle"]
 n = len(list(doc.Objects.GetObjectList(rdo.ObjectEnumeratorSettings())))
 for p in K.ensemble(doc, o):
@@ -102,19 +102,22 @@ cuisine = o.Attributes.GetUserString(K.T_CUISINE)
 verifie(len(K.ensemble(doc, o)) * 2 == len(K.pieces_de(doc, cuisine)), u"copie : deux exemplaires distingués")
 doc.Objects.Replace(cid, rg.PolylineCurve([pt(*p) for p in ((0, 0), (3.6, 0), (3.6, 1.3), (0, 1.3), (0, 0))]))
 r = gdl_lien.mettre_a_jour(doc, [cid], False)
-verifie(r["regeneres"] == 2 and not r["refus"], u"courbe changée : %s" % r)
+verifie(r["regeneres"] == 1 and not r["refus"], u"courbe changée : %s" % r)
+la = lambda p: p.Geometry.GetBoundingBox(True)
 plans = [p for p in K.pieces_de(doc, cuisine) if p.Attributes.GetUserString(K.T_CLE) == "plan"]
-verifie(len(plans) == 2, u"courbe changée : l'îlot et sa copie sont encore là")
-larg = sorted(round((p.Geometry.GetBoundingBox(True).Max.X - p.Geometry.GetBoundingBox(True).Min.X) / k, 2) for p in plans)
-verifie(larg[0] == 3.6 or larg[1] == 3.6, u"courbe changée : largeurs %s" % larg)
-verifie(max(p.Geometry.GetBoundingBox(True).Min.Y for p in plans) > 5 * k, u"la copie garde sa place")
-verifie(gdl_lien.mettre_a_jour(doc, [cid], False)["ok"] == 2, u"après la mise à jour, tout est à jour")
+copies = [p for p in doc.Objects.GetObjectList(rdo.ObjectEnumeratorSettings()) if p.Attributes.GetUserString(K.T_CLE) == "plan"
+          and p.Attributes.GetUserString(K.T_CUISINE) != cuisine and not p.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE)]
+verifie(len(plans) == 1 and len(copies) == 1, u"courbe changée : l'îlot et sa copie sont encore là")
+larg = round((la(plans[0]).Max.X - la(plans[0]).Min.X) / k, 2)
+verifie(larg == 3.6, u"courbe changée : largeur %s" % larg)
+verifie(la(copies[0]).Min.Y > 5 * k, u"la copie garde sa place")
+verifie(gdl_lien.mettre_a_jour(doc, [cid], False)["ok"] == 1, u"après la mise à jour, tout est à jour")
 
 # une forme refusée ne touche pas à l'îlot posé
 doc.Objects.Replace(cid, rg.PolylineCurve([pt(*p) for p in ((0, 0), (3.6, 0), (3.6, 0.2), (0, 0.2), (0, 0))]))
 avant = len(K.pieces_de(doc, cuisine))
 r = gdl_lien.mettre_a_jour(doc, [cid], False)
-verifie(len(r["refus"]) == 2 and len(K.pieces_de(doc, cuisine)) == avant, u"forme refusée : l'îlot reste (%s)" % r)
+verifie(len(r["refus"]) == 1 and len(K.pieces_de(doc, cuisine)) == avant, u"forme refusée : l'îlot reste (%s)" % r)
 
 # refus avec leur raison
 penche = rg.PolylineCurve([pt(0, 0, 0), pt(2, 0, 0), pt(2, 1, 0.5), pt(0, 0, 0)])

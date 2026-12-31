@@ -1138,7 +1138,7 @@ def creer(spec_, cid=None, values=None):
     core._tag(attr, spec_, values)
     import gdl_lien
     gdl_lien.lier(doc, attr, cid)   # le garde-corps suit sa courbe quand on la modifie
-    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
+    new_id = gdl_lien.poser(doc, idx, xf, attr)
     doc.Views.Redraw()
     return new_id
 

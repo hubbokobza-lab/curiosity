@@ -1517,7 +1517,7 @@ def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouveme
                 gdl_lien.lier(doc, a, System.Guid(str(courbe_id)))
             if mouvement is not None:
                 xf = rg.Transform.Multiply(mouvement, xf)
-        ids[cle] = doc.Objects.AddInstanceObject(idx, xf, a)
+        ids[cle] = gdl_lien.poser(doc, idx, xf, a)
     return ids
 
 
@@ -1537,6 +1537,32 @@ def ensemble(doc, obj):
         q = _mouvement(o)
         return all(abs(q[i, j] - m[i, j]) < (eps if j == 3 else 1e-5) for i in range(3) for j in range(4))
     return [o for o in ps if pareil(o)] or [obj]
+
+
+def separer_copie(doc, obj, mouvement, courbe):
+    """Copie d'un îlot (gdl_lien.separer_copies) : une cuisine à part, avec son identifiant et la courbe copiée avec elle, s'il y en a une."""
+    import uuid
+    neuf, values, o = str(uuid.uuid4()), None, None
+    if courbe is not None:                 # posée comme si elle l'avait été d'après cette courbe
+        if mouvement.Determinant < 0:
+            return False                   # symétrie : la place d'une pièce ne la dit pas
+        values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS))
+        try:
+            values["contour"], o = forme_de(doc.Objects.FindId(courbe).Geometry, doc)
+        except CI.Refus:
+            return False
+    for p in ensemble(doc, obj):
+        a = p.Attributes.Duplicate()
+        a.SetUserString(T_CUISINE, neuf)
+        a.SetUserString(T_COURBE, str(courbe or ""))
+        if values is not None:
+            xf = rg.Transform.Multiply(mouvement, rg.Transform.Multiply(_mouvement(p).TryGetInverse()[1], p.InstanceXform))
+            if a.GetUserString(T_PLACE):   # la place de la pièce d'origine, déplacée comme la courbe
+                a.SetUserString(T_PLACE, "%r,%r,%r,%r,%r" % (xf[0, 3], xf[1, 3], xf[2, 3], xf[0, 0], xf[1, 0]))
+            a.SetUserString(T_ORIGINE, "%r,%r,%r" % (o.X, o.Y, o.Z))
+            a.SetUserString(core.USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
+        doc.Objects.ModifyAttributes(p.Id, a, True)
+    return True
 
 
 def regenerer_lien(doc, obj, crv):

@@ -985,7 +985,7 @@ def poser_sur_courbe(doc, curve_id):
     attr.SetUserString(core.LIEN, str(curve_id))
     import gdl_lien
     gdl_lien.lier(doc, attr, curve_id)   # régénéré quand la courbe change (socle commun des générateurs)
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
+    oid = gdl_lien.poser(doc, idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
     doc.Views.Redraw()
     print("Escalier : " + v["verif"])
     return oid
@@ -1090,7 +1090,7 @@ def poser_dans_tremie(doc, curve_id):
     core._tag(attr, spec, v)
     attr.SetUserString(core.LIEN, str(curve_id))
     gdl_lien.lier(doc, attr, curve_id)
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
+    oid = gdl_lien.poser(doc, idx, rg.Transform.Translation(rg.Vector3d(s)), attr)
     doc.Views.Redraw()
     print("Escalier : " + v["verif"])
     return oid

@@ -12,6 +12,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 - **On part de ce qu'on a dessiné.** Lancer `Curiosity` avec une courbe, un rectangle, une surface, un mur ou des points sélectionnés ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, une par outil, seulement ce qui peut s'y poser. Un clic pose l'outil. Si un outil est écarté pour une raison simple (courbe trop courte, pas à plat), une ligne le dit ; si rien ne convient, la page dit pourquoi et quoi dessiner. « Tout le catalogue » reste à un clic. Sans sélection, rien ne change.
 - **Annuler.** Quand un objet suit sa courbe (escalier, garde-corps, îlot, tapis, coussin, rideau), un seul Ctrl+Z rend la courbe et l'objet, un seul Ctrl+Maj+Z les refait, sans rien recalculer. Un objet pouvait rester en double, ou seul après avoir annulé sa pose.
+- **Copier.** Un objet copié avec sa courbe suit la courbe copiée ; copié seul, il reste où il est. Avant, retoucher la courbe ramenait toutes les copies sur l'original.
 - **Végétation : l'emprise d'abord.** « Végétation dans une emprise » ouvre le catalogue des plantes : on dessine une courbe fermée, arbres, arbustes et plantes se répartissent dedans.
 - **Éléments d'une disposition : les familles se replient.** Un clic sur leur nom les ouvre ou les ferme, « Tout replier » les ferme toutes ; repliée, une famille dit combien d'éléments elle a et combien sont cochés.
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.

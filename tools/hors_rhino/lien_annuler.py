@@ -64,7 +64,7 @@ def _escalier(c):
     a = rdo.ObjectAttributes()
     core._tag(a, s, v)
     gdl_lien.lier(doc, a, c)
-    return doc.Objects.AddInstanceObject(i, rg.Transform.Translation(rg.Vector3d(o)), a)
+    return getattr(gdl_lien, "poser", lambda d, *q: d.Objects.AddInstanceObject(*q))(doc, i, rg.Transform.Translation(rg.Vector3d(o)), a)
 
 
 def _garde_corps(c):
@@ -91,7 +91,7 @@ def _coussin(c):
     import gdl_coussin as CO
     s = CO.spec()
     if not SOL:
-        SOL.append(doc.Objects.AddBrep(rg.Box(rg.BoundingBox(pt(-9, -9, -.2), pt(9, 9, 0))).ToBrep()))
+        SOL.append(doc.Objects.AddBrep(rg.Box(rg.BoundingBox(pt(-9, -9, -.2), pt(199, 9, 0))).ToBrep()))
     T, ko = CO.taches_de(doc, [doc.Objects.FindId(c)], [doc.Objects.FindId(SOL[0])], dict(core.defaults_of(s["tabs"], s["general"]), finesse="legere"))
     r = CO.executer(doc, T, False)
     return r["faits"][0]
@@ -128,6 +128,9 @@ def tous():
 
 
 est_objet = lambda o: o.ObjectType == rdo.ObjectType.InstanceReference
+
+
+objets = lambda: [o for o in tous() if est_objet(o)]
 
 
 def boite(g):
@@ -205,7 +208,7 @@ def remplacees(avant):
 
 
 def geste(f):
-    avant = entrees()
+    avant, la = entrees(), set(str(o.Id) for o in objets())
     r = doc.BeginUndoRecord("geste")
     out = f()
     ids = remplacees(avant)
@@ -213,6 +216,9 @@ def geste(f):
         for i in ids:
             o = doc.Objects.FindId(System.Guid(i))
             veille().remplacer(o, doc, o.Id) if hasattr(veille(), "remplacer") else veille().noter(o, doc)
+        for o in objets():
+            if str(o.Id) not in la:
+                veille().noter(o, doc)         # événement « ajouté »
     doc.EndUndoRecord(r)
     repos(ids)
     return out
@@ -244,7 +250,6 @@ def essai(nom, f, combien=1):
 
 S = {}
 poser_ = lambda: S.update(o=poser(S["c"]))
-objets = lambda: [o for o in tous() if est_objet(o)]
 vide = etat()
 geste(lambda: S.update(c=ajoute(DEPART)))
 geste(poser_)
