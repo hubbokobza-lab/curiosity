@@ -73,6 +73,10 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 <td><strong><a href="#moulure">Moulure</a></strong><br><br>On part de : une courbe.<br><br>Il pose : corniche, plinthe ou cimaise.</td>
 </tr>
 <tr>
+<td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/tour-sombre.webp"><img src="docs/demos/tour-clair.webp" alt="Démonstration animée : Profil" width="400"></picture></td>
+<td><strong><a href="#profil">Profil</a></strong><br><br>On part de : un modèle prêt et un point, ou une courbe et son axe.<br><br>Il pose : une pièce tournée (balustre, poteau, pied) ou une moulure, composée d'éléments.</td>
+</tr>
+<tr>
 <td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/banquette-sombre.webp"><img src="docs/demos/banquette-clair.webp" alt="Démonstration animée : Banquette" width="400"></picture></td>
 <td><strong><a href="#banquette">Banquette</a></strong><br><br>On part de : une courbe.<br><br>Il pose : une banquette continue.</td>
 </tr>
@@ -111,6 +115,10 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 <tr>
 <td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/rideau-sombre.webp"><img src="docs/demos/rideau-clair.webp" alt="Démonstration animée : Rideau" width="400"></picture></td>
 <td><strong><a href="docs/generateur-rideau.md">Rideau</a></strong><br><br>On part de : une surface verticale, même courbe.<br><br>Il pose : un rideau plissé, pendu à sa tringle.</td>
+</tr>
+<tr>
+<td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/ceramiques-sombre.webp"><img src="docs/demos/ceramiques-clair.webp" alt="Démonstration animée : Céramiques et verres" width="400"></picture></td>
+<td><strong><a href="#céramiques-et-verres">Céramiques et verres</a></strong><br><br>On part de : un point.<br><br>Il pose : un vase, un bol, un pichet, un verre… 22 modèles réglables.</td>
 </tr>
 </table>
 
@@ -326,7 +334,7 @@ Le détail, version par version, est dans le [CHANGELOG.md](CHANGELOG.md).
 
 - **Versions.** La version publique du paquet est la 0.5.3 (30 décembre 2026) ; la 0.5.2 est du même jour. Avant elles, la version publique était la 0.3.0, qui proposait la bibliothèque d'Archicad et les modèles Poly Haven ; les versions 0.4.0 à 0.5.1 n'ont été mises que sur le serveur de test du Gestionnaire de paquets.
 - **Vérifié par script, hors Rhino.** Le calcul de chaque outil a ses essais dans `tools/test_*.py` : escalier, ses constructions, ses règles et ses mains courantes ; garde-corps, sa répartition et son contrôle contre la norme ; mur-rideau sur surface ; banquette et coussins réguliers ; cuisine ; emprise des dispositions ; végétation ; pieds ; import IFC ; « Changer de type… » ; mise à jour depuis les blocs ; palette ; toutes les fenêtres d'options, ouvertes et manipulées avec des doublures de Rhino ; cotes et maillages des 170 pièces de mobilier d'après plans et des lampes Rivage ; part de quadrilatères des maillages ; présence d'une vignette par entrée (419). Une partie de ces essais emploie la vraie bibliothèque de géométrie de Rhino 9 sans ouvrir Rhino : elle ne dit rien des fenêtres.
-- **Vu dans Rhino 9 sur Mac, en 0.5.5**, posé par script et regardé sur captures : balustres, poteaux et pieds de table de l'outil Profil employés par le garde-corps et la table, corniche composée dans un angle, les 22 céramiques et verres, garde-corps en ferronnerie droit, courbe, en pente, en hélice et d'après deux courbes dessinées, courbe tirée par script. Leurs fenêtres d'options n'ont pas été ouvertes à la main ; leurs deux boutons n'ont pas encore de démonstration animée.
+- **Vu dans Rhino 9 sur Mac, en 0.5.5**, posé par script et regardé sur captures : balustres, poteaux et pieds de table de l'outil Profil employés par le garde-corps et la table, corniche composée dans un angle, les 22 céramiques et verres, garde-corps en ferronnerie droit, courbe, en pente, en hélice et d'après deux courbes dessinées, courbe tirée par script. Leurs fenêtres d'options n'ont pas été ouvertes à la main.
 - **Vu dans Rhino 9 sur Mac, en 0.5.4**, posé par script et regardé sur captures : tapis, coussins, rideaux, encadrement dans la baie, propositions d'après la sélection ; et, courbe tirée par script, garde-corps, escalier, cuisine et îlot, banquette, moulure, table, cadre, mur-rideau, végétation, dispositions et parterre. Tirer à la souris ou au Gumball et annuler au clavier n'ont pas été essayés dans cette version.
 - **Vu dans Rhino 9 sur Mac, en 0.5.3**, posé par script et regardé sur captures : fenêtres d'après une courbe sur murs droits et courbes, bois, parois du trou, embrasure, encadrement, imposte et allège vitrées, bavette, trou et courbe qui suivent la fenêtre ; façades, angles, hottes et îlots de cuisine ; mur-rideau et boiseries, à plat et sur une surface ondulée ; garde-corps en facettes et en verre ; paliers, retournements, lignes tendues et arrêts de l'escalier ; tables, assises et moulures ; parterre de sièges ; végétation en mode Rendu ; modèle d'objet.
 - **Vu dans Rhino 9 sur Mac, en 0.5.2** : le maillage en quadrilatères des volumes (garde-corps, escalier, cuisine, moulure, pieds, mur-rideau, cadres).

@@ -218,6 +218,8 @@ def nappe(P):
 def entree(e):
     """(objet à donner à l'outil, points de la courbe à dessiner) d'une étape."""
     P, forme = e["points"], e["forme"]
+    if forme == "point":            # posé en un point ; la courbe est le profil de la pièce, calculé par demos_palette.profils
+        return rg.Point3d(0, 0, 0), [rg.Point3d(*[v * K for v in p]) for p in e["trace"]]
     if forme == "nappe":
         return nappe(P)[:2]
     if forme in ("polyligne", "fermee"):
