@@ -10,6 +10,7 @@ sur son support et s'y arrête. Le tissu est calculé par tissu.py. Mètres.
 contour : [(x, y)] fermé, dans repere = (origine, u, v, n). obstacle : tissu.ContactMaillage ou tissu.Obstacles, ou None (le coussin reste où il est)."""
 from __future__ import division
 import math
+import gdl_quads
 import tissu
 
 FINESSES = {"legere": (130, 1), "moyenne": (330, 1), "fine": (256, 2), "apercu": (80, 1)}       # mailles par face pendant la pose, puis divisions en quatre
@@ -559,7 +560,7 @@ def calculer(C, repere, r, obstacle, res, tranche=0.04):
         t.pas, t.seuil, t.amorti, t.cadence = PAS_FIN, 0.02, 0.12, 8
         for q in suite(PAS_PLIS[k] if r["finesse"] != "apercu" else 90, 0.5 + 0.25 * k, 1.0 if k == divisions - 1 else 0.75, u"plis"):
             yield q
-    P = t.points()
+    P = adoucir(t.points(), s["dessus"] + s["dessous"], s["bord"])
     if obstacle is not None:
         P = sortir(P, s["dessus"] + s["dessous"], obstacle)
     res.update(points=P, dessus=s["dessus"], dessous=s["dessous"], plat=s["plat"], couture=couture(s), volume=tissu.volume(P, s["dessus"] + s["dessous"]),
@@ -623,6 +624,34 @@ def _epaisseur(t, s):
 def couture(s):
     """Points du bord, dans l'ordre du contour."""
     return sorted(s["bord"], key=lambda i: s["bord"][i])
+
+
+def adoucir(P, F, fixes, tours=2):
+    """Fonds de plis arrondis : à cette finesse, un pli tient sur une maille et se rend comme une cassure. Chaque tour rapproche les points
+    de leurs voisins puis les écarte d'autant (le volume reste). La couture ne bouge pas : les coins restent pointus."""
+    voisins = [set() for _p in P]
+    for f in F:
+        for i in f:
+            voisins[i].update(f)
+    voisins = [sorted(v - set([i])) for i, v in enumerate(voisins)]
+    for w in (0.45, -0.47) * tours:
+        P = [p if i in fixes or not voisins[i] else tuple(p[k] + w * (sum(P[j][k] for j in voisins[i]) / len(voisins[i]) - p[k]) for k in range(3))
+             for i, p in enumerate(P)]
+    return P
+
+
+def quadrilateres(P, plat, F, angle=20.0):
+    """Triangles réunis d'après le patron à plat, où ce sont des carrés (sur la forme gonflée, le choix serait pris au hasard des plis).
+    Une paire pliée de plus de angle degrés reste en deux triangles : Rhino la couperait par l'autre diagonale, d'où des facettes."""
+    out = []
+    for f in gdl_quads.reunir_faces([(x, y, 0.0) for x, y in plat], F):
+        if len(f) == 4:
+            u, v = gdl_quads._normale(P[f[0]], P[f[1]], P[f[2]]), gdl_quads._normale(P[f[0]], P[f[2]], P[f[3]])
+            if u is None or v is None or sum(a * b for a, b in zip(u, v)) < math.cos(math.radians(angle)):
+                out += [(f[0], f[1], f[2]), (f[0], f[2], f[3])]
+                continue
+        out.append(f)
+    return out
 
 
 def sortir(P, F, obstacle, marge=0.001):

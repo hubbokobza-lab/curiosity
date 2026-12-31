@@ -397,8 +397,7 @@ def pieces(res, v, k):
         c = _cote_image(rgb)
         s = 1.0 if (cle == "dessus") == (res["sens"] > 0) else -1.0
         UV = [(s * (x * cs + y * sn) / c, (-x * sn + y * cs) / c) for x, y in res["plat"]]
-        # triangles réunis d'après le patron à plat, où ce sont des carrés : sur la forme gonflée, le choix serait pris au hasard des plis
-        F = gdl_quads.reunir_faces([(x, y, 0.0) for x, y in res["plat"]], res[cle])
+        F = PL.quadrilateres(P, res["plat"], res[cle])
         out.append((nom, _maillage(P, F, k, UV), rgb))
     rgb = _couleur(v, "passepoil")
     if v.get("passepoil"):
