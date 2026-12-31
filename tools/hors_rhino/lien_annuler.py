@@ -16,7 +16,7 @@ CODE, OUTIL = sys.argv[1:3]
 sys.argv[1:] = [CODE, "-", "-"]
 ICI = os.path.join(CODE, "tools", "hors_rhino", "banc.py")
 exec(compile(open(ICI).read().split("def main(")[0].replace("# -*- coding: utf-8 -*-", ""), ICI, "exec"))
-preparer()
+preparer()  # noqa: F821 (défini par banc.py, exécuté au-dessus)
 
 import Rhino
 import Rhino.DocObjects as rdo
@@ -124,7 +124,23 @@ def libre(*tires):
     return rg.NurbsSurface.CreateFromPoints(P, 4, 4, 3, 3).ToBrep()
 
 
+def _curiosity(outil):
+    def f(c):
+        import curiosity
+        return System.Guid(str(curiosity.poser(outil, str(c))[0]))
+    return f
+
+
+def _parterre(c):
+    import curiosity
+    if not SOL:
+        SOL.append(doc.Objects.AddCurve(ligne((3, 1), (9, 1))))
+    return System.Guid(str(curiosity.poser("parterre", (str(c), str(SOL[0])))[0]))
+
+
 SOL = []
+rect = lambda a, b: ligne((0, 0), (a, 0), (a, b), (0, b), (0, 0))
+SEMES = ("vegetation", "emprise", "parterre")
 carre = lambda a, z=0.0: ligne((0, 0, z), (a, 0, z), (a, .5, z), (0, .5, z), (0, 0, z))
 OUTILS = {
     "escalier": (_escalier, ligne((0, 0), (2.24, 0), (2.24, 2.24)), ligne((0, 0), (2.8, 0), (2.8, 2.8)), ligne((0, 0), (1.3, 0))),
@@ -135,6 +151,9 @@ OUTILS = {
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),
     "mur-rideau": (_mur, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
     "boiseries": (_boiseries, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
+    "vegetation": (_curiosity("vegetation:lavande"), rect(5, 3), ligne((0, 0), (5, 0), (7, 4), (0, 3), (0, 0)), ligne((0, 0), (5, 0), (5, 3))),
+    "emprise": (_curiosity("emprise:tables"), rect(9, 7), ligne((0, 0), (9, 0), (12, 9), (0, 7), (0, 0)), rect(.3, .2)),
+    "parterre": (_parterre, rect(12, 15), ligne((0, 0), (12, 0), (16, 19), (0, 15), (0, 0)), rect(1, .5)),
 }
 poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL.partition("-deplace")[0]]
 
@@ -287,6 +306,8 @@ def ensemble():
     for o in objets():
         doc.Objects.Transform(o.Id, va(0, 2), True)
     doc.Objects.Transform(S["c"], va(0, 2), True)
+    if OUTIL == "parterre":
+        doc.Objects.Transform(SOL[0], va(0, 2), True)        # la scène va avec la salle
 
 
 a, b = essai(u"courbe et objet ensemble", ensemble)
@@ -365,5 +386,26 @@ essai(u"courbe effacée", lambda: doc.Objects.Delete(S["c"], True), 0)
 verifie(etat(False) == fixe, u"courbe effacée : l'objet a changé")
 touche(doc.Undo)
 essai(u"courbe rendue, puis tirée", lambda: doc.Objects.Transform(S["c"], va(.5), True), 2)
+
+# copies : l'objet copié seul ne bouge plus ; copiés avec leur entrée, original et copie suivent chacun la leur
+if OUTIL in SEMES:
+    sur = lambda g: [e for e in etat() if e[1] == str(g)]
+    seul, paire, avec = [], [], {}
+    geste(lambda: seul.append(doc.Objects.Transform(S["o"], va(0, 60), False)))
+
+    def copie():
+        for i in [S["c"]] + SOL:
+            avec[str(i)] = doc.Objects.Transform(i, va(60), False)
+        paire.append(doc.Objects.Transform(S["o"], va(60), False))
+    geste(copie)
+    a0, b0 = sur(seul[0]), sur(paire[0])
+    # trois : les deux objets de l'original, et la copie, rattachée à sa propre entrée sans bouger
+    essai(u"original tiré, copies en place", lambda: doc.Objects.Transform(S["c"], va(0, .5), True), 3)
+    verifie(sur(seul[0]) == a0, u"copie seule : elle a bougé avec l'original")
+    verifie([e[2:6] for e in sur(paire[0])] == [e[2:6] for e in b0], u"copie avec son entrée : elle a bougé avec l'original")
+    o0 = sur(S["o"])
+    essai(u"entrée copiée tirée", lambda: doc.Objects.Transform(avec[str(S["c"])], va(0, .5), True), 1)
+    verifie(sur(S["o"]) == o0, u"entrée copiée tirée : l'original a bougé")
+    verifie(sur(paire[0]) != b0, u"entrée copiée tirée : sa copie n'a pas suivi")
 print("%-12s %d essais, %d echec(s)" % (OUTIL, essais[0], len(fautes)))
 System.Environment.Exit(1 if fautes else 0)
