@@ -111,7 +111,7 @@ def demos(bs):
         verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
         verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
         ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
-        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points"))
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type"))
         n = len(v["courbe"])
         verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)
         x, y, l, h, col = [int(a) for a in v["image"][0]]
@@ -121,7 +121,7 @@ def demos(bs):
         for theme in DEMO[1:]:
             with open(os.path.join(d, k + theme), "rb") as f:
                 w2, h2 = struct.unpack(">II", f.read(24)[16:])
-            verifier((w2, h2) == (col * l * D.NET, -(-n // col) * h * D.NET), "demos/%s%s : planche de %d x %d" % (k, theme, w2, h2))
+            verifier((w2, h2) == (col * l * D.NET, -(-(n + len(v["type"])) // col) * h * D.NET), "demos/%s%s : planche de %d x %d" % (k, theme, w2, h2))
         poids = sum(os.path.getsize(os.path.join(d, k + x)) for x in DEMO)
         total += poids
         verifier(poids < 300 * 1024, "demos/%s : %d Ko, 300 au plus" % (k, poids // 1024))

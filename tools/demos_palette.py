@@ -5,7 +5,8 @@
     python3 -B tools/demos_palette.py garde-corps          celle-là
     … --sortie DOSSIER   ailleurs que dans rhino/palette/demos ;  … --garder DOSSIER   garde la géométrie calculée, et la reprend si elle y est
 
-L'histoire est toujours la même : une courbe tracée, l'objet posé dessus, un point de la courbe qu'on tire, l'objet refait. La géométrie
+L'histoire est toujours la même : une courbe tracée, l'objet posé dessus, un point de la courbe qu'on tire, l'objet refait,
+puis d'autres types du même outil sur la même courbe (« Changer de type… »). La géométrie
 est celle du produit : l'outil est posé par curiosity.poser sur chaque étape de la courbe (tools/hors_rhino/demos.py, vrai
 RhinoCommon). Ici, on la projette et on la dessine : une planche d'images de l'objet par thème, clair et
 sombre, à deux pixels par point. La courbe, ses points et le curseur sont dessinés par la carte (plugin/PaletteDemo.cs)
@@ -33,10 +34,11 @@ ETAPES = 20                     # poses de l'outil pendant qu'on tire le point (
 FILS = 5
 COLONNES = 4
 
-# clé du bouton : outil et réglages (curiosity.poser), points de passage de la courbe en mètres, point qu'on tire et de combien,
+# clé du bouton : outil et réglages (curiosity.poser), types montrés à la fin {outil: nom affiché}, points de passage de la courbe en mètres, point qu'on tire et de combien,
 # regard (tour et hauteur, en degrés)
 DEMOS = {
     "garde-corps": dict(outil="garde-corps:Barreaux", reglages={"sur_courbe": "suivre"},
+                        types=[("garde-corps:Panneaux", "Panneaux"), ("garde-corps:Lisses", "Lisses"), ("garde-corps:Fonte", "Fonte")],
                         points=[(0, 0, 0), (1.25, -0.55, 0), (2.7, 0.35, 0), (4.0, -0.25, 0)], tire=1, de=(0.1, -1.0, 0),
                         regard=(-18, 32)),
 }
@@ -58,8 +60,8 @@ def etapes(d):
         t = i / (ETAPES - 1.0)
         P = [list(p) for p in d["points"]]
         P[d["tire"]] = [a + b * t for a, b in zip(P[d["tire"]], d["de"])]
-        out.append(P)
-    return out
+        out.append({"outil": d["outil"], "points": P})
+    return out + [{"outil": o, "points": out[-1]["points"], "type": nom} for o, nom in d["types"]]
 
 
 def geometrie(cles, tmp):
@@ -77,7 +79,7 @@ def geometrie(cles, tmp):
         cle, k = arg
         d, base = DEMOS[cle], os.path.join(tmp, "%s-%d" % (cle, k))
         with open(base + ".json", "w", encoding="utf-8") as f:
-            json.dump({"outil": d["outil"], "reglages": d["reglages"], "etapes": etapes(d)[k::FILS]}, f)
+            json.dump({"reglages": d["reglages"], "etapes": etapes(d)[k::FILS]}, f)
         r = hors_rhino.lancer(os.path.join(code, "tools", "hors_rhino", "demos.py"), code, base + ".json", base + "-r.json",
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if not os.path.exists(base + "-r.json"):
@@ -85,13 +87,13 @@ def geometrie(cles, tmp):
         with open(base + "-r.json", encoding="utf-8") as f:
             g = json.load(f)
         return cle, k, [{"courbe": e["courbe"], "pieces": [(g["blocs"][c], x) for c, x in e["pieces"]]} for e in g["etapes"]]
-    out = {c: [None] * ETAPES for c in cles}
+    out = {c: [None] * len(etapes(DEMOS[c])) for c in cles}
     with concurrent.futures.ThreadPoolExecutor(FILS) as ex:
         for cle, k, es in ex.map(lot, [(c, k) for c in cles for k in range(FILS)]):
             out[cle][k::FILS] = es
     for c in cles:
         for e, P in zip(out[c], etapes(DEMOS[c])):
-            e["points"] = P
+            e.update(P)
     return out
 
 
@@ -253,7 +255,7 @@ def planche(cle, es, sortie):
         f.write("# Fait par tools/demos_palette.py, lu par plugin/PaletteDemo.cs. Coordonnées en points, dans une image de %d x %d.\n" % (L, H))
         f.write("image %d %d %d %d %d\ntire %d\n" % (x0, y0, x1 - x0, y1 - y0, COLONNES, d["tire"]))
         for e in es:
-            f.write("courbe %s\npoints %s\n" % (nb(e["courbe"][::4]), nb(e["points"])))
+            f.write("type %s\n" % e["type"] if "type" in e else "courbe %s\npoints %s\n" % (nb(e["courbe"][::4]), nb(e["points"])))
     print("%s : %d étapes, %d Ko" % (cle, len(es), sum(os.path.getsize(os.path.join(sortie, cle + x)) for x in ("-clair.png", "-sombre.png", ".txt")) // 1024))
 
 

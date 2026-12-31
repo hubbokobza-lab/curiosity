@@ -18,6 +18,7 @@ namespace Curiosity
         public RectangleF Place;                                    // où l'image de l'objet se pose
         public int Colonnes = 1, Tire;                              // Tire : rang du point que le curseur déplace
         public readonly List<PointF[]> Courbes = new List<PointF[]>(), Points = new List<PointF[]>();
+        public readonly List<string> Types = new List<string>();    // autres types sur la dernière courbe : une case chacun, à la suite
 
         public static DonneesDemo Lire(string fichier)
         {
@@ -26,6 +27,7 @@ namespace Curiosity
             {
                 if (l.Length == 0 || l[0] == '#') continue;
                 var t = l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (t[0] == "type") { d.Types.Add(l.Substring(5).Trim()); continue; }
                 var v = t.Skip(1).Select(x => float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
                 if (t[0] == "image") { d.Place = new RectangleF(v[0], v[1], v[2], v[3]); d.Colonnes = (int)v[4]; }
                 else if (t[0] == "tire") d.Tire = (int)v[0];
@@ -36,23 +38,31 @@ namespace Curiosity
         }
     }
 
-    /// Le dessin d'une démonstration à un instant donné : tracer, poser, tirer un point, refaire.
+    /// Le dessin d'une démonstration à un instant donné : tracer, poser, tirer un point, refaire, changer de type.
     class DessinDemo : IDisposable
     {
         // instants, en secondes
-        const float Trace0 = 0.2f, Trace1 = 1.3f, Pose0 = 1.45f, Pose1 = 1.9f, Va0 = 1.95f, Va1 = 2.45f, Tire0 = 2.65f, Tire1 = 3.65f, Part0 = 4.55f, Part1 = 4.75f;
-        public const float Duree = 4.9f;
+        const float Trace0 = 0.2f, Trace1 = 1.15f, Pose0 = 1.25f, Pose1 = 1.6f, Va0 = 1.65f, Va1 = 2.05f, Tire0 = 2.2f, Tire1 = 3.1f,
+            Type0 = 3.7f, UnType = 0.55f, Efface = 0.2f;
         static readonly Color Bleu = Color.FromArgb(38, 120, 240);
 
         readonly DonneesDemo _d;
         readonly Bitmap _planche;
+        readonly Color _encre;
+
+        /// Une boucle : les types défilent, le dernier reste un peu plus longtemps.
+        float Part0 => Type0 + _d.Types.Count * UnType + 0.35f;
+        public float Duree => Part0 + Efface + 0.15f;
 
         /// texte : le fichier « .txt », les planches à côté. Lève une exception si l'une manque.
         public DessinDemo(string texte, bool sombre)
         {
             _d = DonneesDemo.Lire(texte);
+            _encre = Encre(sombre);
             _planche = new Bitmap(texte.Substring(0, texte.Length - 4) + (sombre ? "-sombre.png" : "-clair.png"));
         }
+
+        public static Color Encre(bool sombre) => sombre ? Color.FromArgb(236, 236, 238) : Color.FromArgb(28, 28, 30);
 
         public void Dispose() { _planche.Dispose(); }
 
@@ -86,6 +96,8 @@ namespace Curiosity
             t %= Duree;
             var n = _d.Courbes.Count;
             var etape = (int)Math.Round(Doux(t, Tire0, Tire1) * (n - 1));
+            var type = Math.Min(_d.Types.Count, (int)Math.Floor((t - Type0) / UnType) + 1);      // 0 ou moins : celui du départ
+            var image = type > 0 ? n - 1 + type : etape;
             var courbe = _d.Courbes[etape];
             var points = _d.Points[etape];
             var trace = Doux(t, Trace0, Trace1);
@@ -103,7 +115,7 @@ namespace Curiosity
             if (pose > 0)               // l'objet apparaît du départ vers l'arrivée de la courbe
             {
                 float l = _d.Place.Width * pose;
-                g.DrawImage(_planche, new RectangleF(etape % _d.Colonnes * _d.Place.Width * DonneesDemo.Net, etape / _d.Colonnes * _d.Place.Height * DonneesDemo.Net,
+                g.DrawImage(_planche, new RectangleF(image % _d.Colonnes * _d.Place.Width * DonneesDemo.Net, image / _d.Colonnes * _d.Place.Height * DonneesDemo.Net,
                         l * DonneesDemo.Net, _d.Place.Height * DonneesDemo.Net),
                     new RectangleF(x0 + _d.Place.X, y0 + _d.Place.Y, l, _d.Place.Height));
             }
@@ -114,7 +126,8 @@ namespace Curiosity
                     Point(g, ici(points[i]), i == _d.Tire && tenu);
             var curseur = t < Va0 ? bout : t < Va1 ? Entre(bout, points[_d.Tire], Doux(t, Va0, Va1)) : points[_d.Tire];
             Curseur(g, ici(curseur));
-            var part = Doux(t, Part0, Part1);
+            if (type > 0) g.DrawText(SystemFonts.Default(), _encre, x0, y0, "Changer de type : " + _d.Types[type - 1]);
+            var part = Doux(t, Part0, Part0 + Efface);
             if (part > 0) g.FillRectangle(new Color(fond, part), x0, y0, DonneesDemo.Largeur, DonneesDemo.Hauteur);
         }
 
@@ -251,7 +264,7 @@ namespace Curiosity
             ShowInTaskbar = false;
             Resizable = Maximizable = Minimizable = false;
             var sombre = Sombre;
-            _encre = sombre ? Color.FromArgb(236, 236, 238) : Color.FromArgb(28, 28, 30);
+            _encre = DessinDemo.Encre(sombre);
             _fond = sombre ? Color.FromArgb(43, 43, 45) : Color.FromArgb(246, 246, 246);
             BackgroundColor = _fond;
             var f = Palette.Fichier(Path.Combine("demos", b.Cle + ".txt"));

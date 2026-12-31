@@ -129,7 +129,7 @@ namespace Curiosity
                 {
                     var fond = sombre ? Color.FromArgb(43, 43, 45) : Color.FromArgb(246, 246, 246);
                     double lecture = m.Elapsed.TotalMilliseconds, pire = 0, somme = 0;
-                    int n = (int)Math.Round(DessinDemo.Duree * 30);
+                    int n = (int)Math.Round(d.Duree * 30);
                     for (int i = 0; i < n; i++)
                         using (var b = new Bitmap(DonneesDemo.Largeur * 2, DonneesDemo.Hauteur * 2, PixelFormat.Format32bppRgba))
                         {

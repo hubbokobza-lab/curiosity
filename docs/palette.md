@@ -68,20 +68,20 @@ Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic 
 
 ## Démonstrations au survol
 
-Toujours la même histoire, en 4,9 secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait. Faite pour le garde-corps seulement ; les autres boutons ont une carte avec le nom et la phrase.
+Toujours la même histoire, en six secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait, puis change plusieurs fois de type sur la même courbe (« Changer de type… » dans ses options). Faite pour le garde-corps seulement ; les autres boutons ont une carte avec le nom et la phrase.
 
 **Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
 
-**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (1 min 30, sans ouvrir Rhino). L'outil est posé par `curiosity.poser` sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Hors de Rhino, le balayage de la main courante et de la lisse est remplacé par la même section coupée d'onglet de point en point. Pour un autre outil : une ligne dans `DEMOS`. Le banc ne trace que des courbes : les outils posés sur une surface ou en un point demanderont un complément.
+**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (moins d'une minute, sans ouvrir Rhino). L'outil est posé par `curiosity.poser` sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Hors de Rhino, le balayage de la main courante et de la lisse est remplacé par la même section coupée d'onglet de point en point, et le cintrage des panneaux par la même règle appliquée aux maillages. Pour un autre outil : une ligne dans `DEMOS`. Le banc ne trace que des courbes : les outils posés sur une surface ou en un point demanderont un complément.
 
-**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
+**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des trois autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
 
 **Format retenu** : l'objet en images, la courbe, les points et le curseur dessinés par la carte (`plugin/PaletteDemo.cs`), avec un `UITimer` à 30 images par seconde.
 
 | | Garde-corps | Remarque |
 |---|---|---|
-| Planche et dessin direct (retenu) | 216 Ko, deux thèmes | n'emploie que `DrawImage` et des tracés, comme les icônes ; bords transparents ; mouvement du curseur continu |
-| GIF animé | 866 Ko, deux thèmes | transparence sans demi-teinte ; lecture par Eto non essayée |
+| Planche et dessin direct (retenu) | 280 Ko, deux thèmes | n'emploie que `DrawImage` et des tracés, comme les icônes ; bords transparents ; mouvement du curseur continu |
+| GIF animé | 984 Ko, deux thèmes | transparence sans demi-teinte ; lecture par Eto non essayée |
 | Tout en vectoriel | non fait | un arbre ou un meuble compte des milliers de faces à redessiner à chaque image |
 
 **Rien n'est lu avant l'arrêt de la souris** : le bouton arme un minuteur, les fichiers sont ouverts avec la carte et libérés à sa fermeture. La carte se ferme à la sortie du bouton, au clic, et d'elle-même si la souris n'est plus sur le bouton, si la palette disparaît ou si Rhino n'est plus au premier plan.
