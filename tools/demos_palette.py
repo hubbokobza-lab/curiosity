@@ -36,8 +36,7 @@ FILS = 5
 COLONNES = 4
 
 # Réglages : ceux de l'outil, sauf quand on n'y verrait rien (tools/test_demos.py en donne la liste). Pieds : une table, à 18 cm ils ne se voient pas.
-# Mur-rideau : trois rangs, pour lire la surface. Végétation : des arbres espacés, et un autre tirage avec l'espèce,
-# pour un semis neuf : sinon le palmier, trop large pour le premier contour, ne viendrait pas. Coussins : d'origine, l'outil cache la forme
+# Mur-rideau : trois rangs, pour lire la surface. Végétation : des arbres espacés. Coussins : d'origine, l'outil cache la forme
 # de départ ; la carte la montre quand même, pour qu'on voie d'où vient le coussin.
 # clé du bouton : outil et réglages (curiosity.poser) ; types montrés à la fin [(outil, nom affiché, ses réglages s'ils changent)] ;
 # forme de la courbe (tools/hors_rhino/demos.py, entree ; « spline » si rien n'est dit) et ses points de passage, en mètres ; point qu'on tire et
@@ -48,7 +47,7 @@ COLONNES = 4
 # aussi, quand l'outil garde ce qui a suivi : les appareils d'une cuisine), paliers
 # (l'objet n'est refait que tant de fois pendant qu'on tire), lisse (1 : ombre fondue sur les pièces courbes) et tons (transparences, pas des clartés) pour alléger.
 LE_LONG = "emprise:luminaires_ligne"
-SEMIS = lambda arbre, arbuste, bas, **plus: dict(plus, densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
+SEMIS = lambda arbre, arbuste, bas: dict(densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
                                          coches=[["gdl:gen:" + n, p] for n, p in ((arbre, 1.0), (arbuste, 1.0), (bas, 1.6))])
 RECT = lambda a, b, z=0: [(0, 0, z), (a, 0, z), (a, b, z), (0, b, z)]
 AGRANDI = lambda x, y: dict(tire=2, de={1: (x, 0, 0), 2: (x, y, 0), 3: (0, y, 0)})          # le coin tiré, ses deux voisins suivent
@@ -106,10 +105,10 @@ DEMOS = {
                   types=[("pieds:sabre", "Sabre"), ("pieds:croix", "Croix"), ("pieds:tulipe", "Tulipe")],
                   points=RECT(1.3, 0.8), regard=(-28, 24), **AGRANDI(1.1, 0.1)),
     "vegetation": dict(outil="emprise:vegetation", reglages=SEMIS("Arbre de rue jeune (tilleul tige)", "Olivier", "Laurier-tin"), forme="anneau", traits=False, tons=(4, 20), titre="Changer d'espèce",
-                       types=[("emprise:vegetation", "Bouleau", SEMIS("Bouleau verruqueux", "Amélanchier en cépée", "Hortensia", graine=2)),
-                              ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)", graine=2)),
-                              ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule", graine=2))],
-                       points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), poses=10, suit=1),
+                       types=[("emprise:vegetation", "Bouleau", SEMIS("Bouleau verruqueux", "Amélanchier en cépée", "Hortensia")),
+                              ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)")),
+                              ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule"))],
+                       points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), poses=10, suit=2),
 }
 
 # Par thème : encre des arêtes, face à l'ombre, face éclairée. Contrôlé sur les fonds de carte de plugin/PaletteDemo.cs.
