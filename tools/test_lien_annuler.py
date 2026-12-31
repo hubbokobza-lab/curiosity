@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Objets liés à leur courbe (rhino/gdl_lien.py) : un seul Ctrl+Z rend la courbe et l'objet, un seul Ctrl+Maj+Z les refait, et rien n'est recalculé
 pendant ce temps. Courbe tirée, courbe et objet déplacés ensemble, retour jusqu'avant la pose, deux objets sur une courbe, forme refusée, Échap,
-courbe effacée.
+courbe effacée ; copies, pour la végétation, la disposition et le parterre.
 
     python3 -B tools/test_lien_annuler.py [outil…]        (1 min ; Mac avec Rhino 9, sans l'ouvrir)
 
@@ -16,7 +16,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import hors_rhino
 
-OUTILS = ["escalier", "garde-corps", "ilot", "tapis", "coussin", "rideau"]
+OUTILS = ["escalier", "garde-corps", "ilot", "tapis", "coussin", "rideau", "vegetation", "emprise", "parterre"]
 if hors_rhino.manque():
     print("NON VÉRIFIÉ : " + hors_rhino.manque())
     sys.exit(2)
