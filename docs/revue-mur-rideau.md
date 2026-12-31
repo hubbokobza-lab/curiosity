@@ -286,5 +286,31 @@ Les plus longs temps des deux grands murs sont mesurés sous profileur, machine 
 - `tools/test_mur_rideau_suit.py` (hors de Rhino, 20 s) : suivi, refus et reprise, copies, coller, Échap, face de volume, annuler et refaire.
 - Dans Rhino, par script : les cas du tableau, annuler et refaire deux fois de suite, géométrie identique à chaque fois.
 - La chaîne complète n'a pas été vue : le script appelait lui-même la mise à jour que le plugin lance. Ni souris, ni Ctrl+Z au clavier, ni fenêtre d'options, ni Rhino 8, ni Windows.
-- Annuler la **pose** après un suivi laisse le mur dans le dessin ; le garde-corps fait de même. Défaut du lien commun, non corrigé.
+- Annuler : tenu par le socle (`gdl_menuiserie.suivre_courbes`) ; `tools/test_lien_annuler.py mur-rideau` va jusqu'avant la pose.
 - Grand mur plat, coin monté de 1 m : deux cadres de bord sur 841 solides sont invalides (écart de 0,03 à 0,04 mm entre une face et son arête). Cause non cherchée.
+
+### Surface libre, tirée dans l'espace
+
+Surface de 8,1 x 4,2 m à 4 x 4 points de contrôle, celle de la démo de la palette.
+
+- **Même mur qu'une pose neuve** sur la forme obtenue : mêmes pièces, mêmes sommets, mêmes calques. Essayé avec les réglages d'origine, ceux de la démo et les facettes planes, sur cinq formes : point du milieu tiré de 1 m, puis un coin du haut, surface vrillée, bord du haut décalé, gestes de la démo.
+- **Calque.** Une pièce refaite gardait le calque de l'ancienne, or un vitrage cintré n'est pas sur le même calque qu'un vitrage plan. Elle ne garde plus que le calque où l'utilisateur l'a rangée.
+- **Panneaux gauches.** Réglages d'origine : cadres et vitrages suivent la surface, donc un vitrage cintré, à double courbure s'il le faut (produit sur mesure). Les vitrages plans se demandent par « Facettes planes », coupées en triangles au-delà de l'écart admis.
+- **Couleurs d'écart de planéité** : éteintes d'origine. Elles n'existent que pour les facettes.
+
+Mesuré dans Rhino 9.2 (Mac, Python 3), par script, le 31/12/2026, machine chargée. Écart avec une pose neuve : 0,0 mm partout.
+
+| Surface de 8,1 x 4,2 m | Pièces | Suivi |
+|---|---|---|
+| Point du milieu tiré de 1 m | 33 | 0,5 s |
+| Puis un coin du haut | 33 | 0,5 s |
+| Vrillée | 33 | 0,5 s |
+| Bord du haut décalé de 1,2 m | 33 | 0,4 s |
+| Les deux gestes de la démo | 39 | 1,0 puis 1,1 s |
+| Les mêmes, réglages d'origine | 15 | 0,7 puis 0,8 s |
+| Les mêmes, facettes planes | 134 | 2,0 puis 2,0 s |
+
+- **Jours** : aucun. Tous les points relevés au bord des vitrages cintrés (648 à 1 944 par mur) sont dans un cadre. Non mesuré pour les facettes.
+- Tous les vitrages sont cintrés, sauf en facettes ; tous les volumes sont fermés et valides.
+- **Facettes planes** : la surface dessinée, laissée visible, passe par endroits devant les panneaux plans. La masquer pour présenter.
+- Annuler et refaire avec le nouveau socle : essayé hors de Rhino seulement (`tools/test_lien_annuler.py`, mur-rideau et boiseries).

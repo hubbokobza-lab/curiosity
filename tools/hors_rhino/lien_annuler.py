@@ -105,6 +105,24 @@ def _rideau(c):
     return R.creer(R.spec(), (c, None, str(SOL[0])), {"chute": "calculee"})
 
 
+def _mur(c):
+    import curiosity
+    return curiosity.poser("mur-rideau", c, hauteurs="1.4" if k == 1 else "%g" % (1.4 * k))[0]
+
+
+def _boiseries(c):
+    import curiosity
+    return curiosity.poser("mur-rideau:Boiseries", c)[0]
+
+
+def libre(*tires):
+    """Surface de 4 x 4 points de contrôle ; tires : (rang, x, y, z) des points déplacés dans l'espace."""
+    P = [pt(1.5 * i, 0, 1.0 * j) for i in range(4) for j in range(4)]
+    for r, x, y, z in tires:
+        P[r] = P[r] + rg.Vector3d(x * k, y * k, z * k)
+    return rg.NurbsSurface.CreateFromPoints(P, 4, 4, 3, 3).ToBrep()
+
+
 SOL = []
 carre = lambda a, z=0.0: ligne((0, 0, z), (a, 0, z), (a, .5, z), (0, .5, z), (0, 0, z))
 OUTILS = {
@@ -114,6 +132,8 @@ OUTILS = {
     "tapis": (_tapis, ligne((0, 0), (2, 0), (2, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (3, 0), (3, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (2, 0))),
     "coussin": (_coussin, carre(.5, .3), carre(.65, .3), ligne((0, 0, .3), (.5, 0, .3))),
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),
+    "mur-rideau": (_mur, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
+    "boiseries": (_boiseries, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
 }
 poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL]
 
@@ -127,7 +147,7 @@ def tous():
     return list(doc.Objects.GetObjectList(st))
 
 
-est_objet = lambda o: o.ObjectType == rdo.ObjectType.InstanceReference
+est_objet = lambda o: o.ObjectType == rdo.ObjectType.InstanceReference or bool(o.Attributes.GetUserString(gdl_lien.MARQUE_MUR))     # une pièce de mur peut être un volume
 
 
 def boite(g):
@@ -139,6 +159,9 @@ def etat(courbes=True):
     out = []
     for o in tous():
         if est_objet(o):
+            if o.ObjectType != rdo.ObjectType.InstanceReference:
+                out.append(["objet", str(o.Id), o.Attributes.GetUserString("Curiosity Mur-rideau Rôle"), boite(o.Geometry), o.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE)])
+                continue
             d = o.InstanceDefinition
             G = [] if d is None or d.IsDeleted else sorted(boite(q.Geometry) for q in d.GetObjects())
             out.append(["objet", str(o.Id), [n3(o.InstanceXform[i, j]) for i in range(3) for j in range(4)], boite(o.Geometry), len(G) or "VIDE", hashlib.md5(repr(G)).hexdigest(),
@@ -283,7 +306,7 @@ verifie(etat() == fin, u"tout refait : le dessin de la fin n'est pas revenu")
 geste(poser_)
 nb = len(objets())
 essai(u"deux objets sur la courbe", lambda: doc.Objects.Replace(S["c"], AUTRE), 2)
-verifie(len(objets()) == nb or OUTIL == "ilot", u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
+verifie(len(objets()) == nb or OUTIL in ("ilot", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
 
 # forme refusée : rien ne change, un Ctrl+Z rend la courbe, un Ctrl+Maj+Z la refuse de nouveau sans rien faire
 if IMPOSSIBLE is not None:
