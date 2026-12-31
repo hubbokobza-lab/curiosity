@@ -47,7 +47,8 @@ class Tissu(object):
         if isinstance(masse, (list, tuple)):
             self.masses = [float(m) for m in masse]
         else:
-            s = sum(aire(self.points(), f) for f in self.faces) if self.faces else 0.0
+            P = self.points()
+            s = sum(aire(P, f) for f in self.faces) if self.faces else 0.0
             self.masses = [max(1e-6, masse * s / self.n) if s else 0.001] * self.n
         self.arreter()
 
@@ -195,7 +196,8 @@ class Tissu(object):
             self._pret.append((_battre(L), sens))
         A = aretes(self.faces)[0]
         self._maille = sum(self.distance(a, b) for a, b in A) / len(A) if A else 0.0
-        self._poids = sum(self.masses) / max(1e-9, sum(aire(self.points(), f) for f in self.faces)) if A else 1.0
+        P = self.points()
+        self._poids = sum(self.masses) / max(1e-9, sum(aire(P, f) for f in self.faces)) if A else 1.0
 
     def _elan(self):
         X, Y, Z, PX, PY, PZ, h = self.X, self.Y, self.Z, self.PX, self.PY, self.PZ, self.pas

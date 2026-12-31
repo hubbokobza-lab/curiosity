@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Moteur de tissu (rhino/tissu.py), sans Rhino : longueurs gardées, volume, contact, frottement, rail, répétition, mesure du temps.
 
-    python3 -B tools/test_tissu.py             Python 3 puis, si Rhino 9 est là, IronPython (moteur de Rhino 7) : mêmes nombres
+    python3 -B tools/test_tissu.py             Python 3 puis, si Rhino 9 est là, IronPython (scripts sans « #! python 3 ») : mêmes nombres
     python3 -B tools/test_tissu.py --temps     le temps d'un pas pour 500, 1500 et 4000 points
 """
 from __future__ import division, print_function

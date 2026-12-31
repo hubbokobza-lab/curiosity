@@ -84,13 +84,13 @@ Le script construit `objets.zip` (41 Mo : HSF et vignettes, sans portes, fenêtr
 - la commande `CuriosityMiseAJour` (ou `gdl_lib.mettre_a_jour()`) force la vérification sans attendre ;
 - sur le poste de développement (dossier `hsf/` présent), le plugin lit directement le projet. `CURIOSITY_MODE=sync` permet de tester la version téléchargée.
 
-## 3. Paquet Rhino (Yak), pour Rhino 7, 8 et 9
+## 3. Paquet Rhino (Yak), pour Rhino 8 et 9
 
-Le paquet est compatible Rhino 7, 8 et 9 :
-- **le code Python** est compatible Python 2.7 (Rhino 7, IronPython) et Python 3 (Rhino 8 et 9) ;
-- **le lanceur** `plugin/Curiosity.rhp`, un petit plugin C# compilé pour Rhino 7 (.NET Framework 4.8), déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, une commande par outil, `CuriosityPalette`…) et la palette, et exécute le code Python installé à côté (`python/`). Depuis la 0.5.2, il est chargé au démarrage de Rhino, sans rien lancer ni télécharger.
+Rhino 7 n'est plus pris en charge depuis le 31/12/2026. Le paquet vise Rhino 8 et 9 :
+- **le code Python** est lancé en Python 3 ;
+- **le lanceur** `plugin/Curiosity.rhp`, un petit plugin C# compilé sur RhinoCommon 8 (.NET Framework 4.8), déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, une commande par outil, `CuriosityPalette`…) et la palette, et exécute le code Python installé à côté (`python/`). Depuis la 0.5.2, il est chargé au démarrage de Rhino, sans rien lancer ni télécharger.
 
-Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon de Rhino 7, puis on empaquette avec le `yak` de Rhino 7.
+Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` et le RhinoCommon 8 de NuGet, puis on empaquette avec le `yak` de Rhino 9. C'est cette version de RhinoCommon qui marque le paquet `rh8` : Rhino 7 ne le propose pas.
 
 **Avant de construire**, sur la branche à publier :
 
@@ -104,7 +104,7 @@ Pas besoin de Rhino 8 : on compile avec le kit .NET installé dans `~/.dotnet` e
 tools/paquet.sh
 ```
 
-Le paquet est produit dans `dist/paquet/curiosity-<version>-rh7_38-any.yak`. Il contient le lanceur, le code Python (`gdl/`, `rhino/`), les vignettes du sélecteur, les matières du mobilier, la palette (boutons, icônes, macros) et la liste de la banque d'images des cadres.
+Le paquet est produit dans `dist/paquet/curiosity-<version>-rh8_0-any.yak`. Il contient le lanceur, le code Python (`gdl/`, `rhino/`), les vignettes du sélecteur, les matières du mobilier, la palette (boutons, icônes, macros) et la liste de la banque d'images des cadres.
 
 **Publier** (compte McNeel, `yak login` fait une fois) :
 

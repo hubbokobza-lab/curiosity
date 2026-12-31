@@ -1,3 +1,4 @@
+#! python 3
 # -*- coding: utf-8 -*-
 """Coussins dans Rhino : un seul, un adossé sur un canapé, une pile de trois, dix sur une banquette. À lancer par _-RunPythonScript.
 
@@ -142,12 +143,11 @@ def scenes(doc, C, CO):
 
 
 def principal():
-    e = sc.sticky.get(ETAT)
-    doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(e["doc"]) if e else None
+    doc = next((d for d in Rhino.RhinoDoc.OpenDocuments() if d.Strings.GetValue(ETAT)), None)       # le nôtre porte une marque
     if doc is None:
         doc = Rhino.RhinoDoc.Create(None)
         doc.ModelUnitSystem = Rhino.UnitSystem.Centimeters
-        e = sc.sticky[ETAT] = {"doc": doc.RuntimeSerialNumber, "faits": 0}
+        doc.Strings.SetString(ETAT, "0")
         r = doc.RenderSettings
         r.Skylight.Enabled = True
         doc.RenderSettings = r
@@ -161,17 +161,18 @@ def principal():
         for d in list(doc.InstanceDefinitions):             # sinon un coussin de même calcul reprendrait son ancien maillage
             if d is not None and not d.IsDeleted and d.Name.startswith("COUSSIN_"):
                 gdl_core.effacer_bloc(doc, d, "COUSSIN")
-        e["faits"] = 0
-        dire(u"--- refait")
+        doc.Strings.SetString(ETAT, "0")
+        dire(u"--- refait, Python %s" % sys.version.split("\n")[0])
     sc.doc = doc
     import curiosity as C
     import gdl_coussin as CO
     L = scenes(doc, C, CO)
-    i = e["faits"]
+    i = int(doc.Strings.GetValue(ETAT))
     if i < len(L):
         L[i]()
-        e["faits"] = i + 1
-    dire(u"FIN" if e["faits"] >= len(L) else u"scène %d sur %d faite" % (i + 1, len(L)))
+        i += 1
+        doc.Strings.SetString(ETAT, str(i))
+    dire(u"FIN" if i >= len(L) else u"scène %d sur %d faite" % (i, len(L)))
 
 
 if not os.path.isdir(SORTIE):

@@ -39,7 +39,6 @@ La commande est un script à part : `rhino/gdl.py`, commun à toutes les branche
 | Poids | 44 Mo pour la bibliothèque, environ 55 Mo avec ses dépendances (numpy, shapely…), 211 Mo une fois installé |
 | Rhino 9 | Python 3.13 : version 0.9.0.post1 |
 | Rhino 8 | Python 3.9 : version 0.8.4.post1, la dernière qui accepte 3.9. Pas de nouveautés à attendre |
-| Rhino 7 | impossible (IronPython 2.7) : l'import affiche un message et s'arrête |
 | Emplacement | `~/Library/Application Support/Curiosity/ifc/py313` (ou `py39`). Supprimer ce dossier désinstalle tout |
 
 L'installation passe par le `pip` de Rhino, dans ce dossier à part, après accord de l'utilisateur. La ligne `# r: ifcopenshell` en tête de script est l'autre voie ; elle est écartée ici : elle installe sans demander dans l'environnement commun des scripts de Rhino, et un utilisateur signale sur le forum McNeel qu'elle échoue avec ce paquet.

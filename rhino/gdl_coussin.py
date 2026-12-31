@@ -9,7 +9,7 @@ ses supports sont dans son texte utilisateur : il ne se recalcule que sur demand
     creer(fiche, sources=None, values=None, supports=None)   pose ; supports : identifiants, SOL ou SANS
     modifier(oid)                                            options des coussins sélectionnés
     recalculer(doc, objets)                                  refait des coussins, du plus ancien au plus récent
-Voir docs/generateur-coussins.md. Rhino 7 (IronPython 2.7), 8 et 9."""
+Voir docs/generateur-coussins.md. Rhino 8 et 9 ; syntaxe lisible par IronPython 2.7."""
 from __future__ import division, print_function, absolute_import
 import hashlib
 import json
