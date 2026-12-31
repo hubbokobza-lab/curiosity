@@ -47,7 +47,7 @@ Autour : `ContactMaillage(maillages, portee, zone)` (obstacle en triangles, morc
 
 ## À savoir
 
-- **Répétable** : les mêmes nombres, chiffre pour chiffre, en Python 3.9, dans IronPython hors de Rhino et dans Rhino 9. La tranche ne change que le rythme.
+- **Répétable** : les mêmes nombres, chiffre pour chiffre, en Python 3.9, en IronPython hors de Rhino, et dans Rhino 9 (IronPython et Python 3.13). La tranche ne change que le rythme.
 - **Grossier puis fin** : calculer avec peu de points, `affiner`, reprendre quelques dizaines de pas. C'est le meilleur gain de temps.
 - **Pression bridée** : une poussée de plus d'un dixième de maille par pas ferait éclater le tissu ; au-delà, augmenter la pression ne change rien. Réduire `pas` pour aller plus haut.
 - **Vitesse et portée** : `vitesse_max * pas * cadence` doit rester sous la portée du contact (1,5 m/s, 1/240 s, 4 pas : 2,5 cm), sinon un point peut traverser.
@@ -56,14 +56,14 @@ Autour : `ContactMaillage(maillages, portee, zone)` (obstacle en triangles, morc
 
 ## Temps mesuré
 
-Sac gonflé posé sur un maillage, 400 pas. Rhino 9 (Mac), 31/12/2026, moteur du plugin (IronPython).
+Sac gonflé posé sur un maillage, 400 pas. Rhino 9 (Mac), 31/12/2026, Python 3.13 : le moteur des scripts du plugin (`#! python 3`).
 
 | Points | Triangles | Par pas | 400 pas |
 |---|---|---|---|
-| 514 | 1 024 | 2,6 ms | 1,0 s |
-| 1 460 | 2 916 | 8,6 ms | 3,5 s |
-| 4 052 | 8 100 | 27,5 ms | 11,0 s |
+| 514 | 1 024 | 2,4 ms | 0,9 s |
+| 1 460 | 2 916 | 7,0 ms | 2,8 s |
+| 4 052 | 8 100 | 20,6 ms | 8,2 s |
 
-Rhino 7 et 8, et Windows : non mesurés.
+Sous IronPython (script sans cette ligne), le même calcul prend 10 à 35 % de plus. Rhino 8 et Windows : non mesurés.
 
 Essai : `python3 -B tools/test_tissu.py` (5 s) ; `--temps` pour la mesure.

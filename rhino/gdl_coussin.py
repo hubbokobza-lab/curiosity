@@ -42,7 +42,7 @@ ETOFFES = [("lin", u"Lin", GM.LIN), ("toile", u"Toile écrue", GM.TOILE_ECRUE), 
            ("ocre", u"Velours ocre", GM.VELOURS), ("taupe", u"Velours taupe", GM.VELOURS_TAUPE), ("cuir", u"Cuir patiné", GM.CUIR),
            ("cuir_noir", u"Cuir noir", GM.CUIR_NOIR), ("peau", u"Peau de mouton", GM.PEAU), (LIBRE, u"Couleur unie, au choix", None)]
 PAREIL = "pareil"
-FINESSES = [("legere", u"Légère (1 000 faces, 2 s par coussin)"), ("moyenne", u"Moyenne (2 700 faces, 8 s par coussin)"), ("fine", u"Fine (8 500 faces, 26 s par coussin)")]
+FINESSES = [("legere", u"Légère (1 000 faces, 2 s par coussin)"), ("moyenne", u"Moyenne (2 700 faces, 6 s par coussin)"), ("fine", u"Fine (8 300 faces, 10 s par coussin)")]
 BOUTONS = [("aucun", u"Aucun"), ("centre", u"Un bouton au centre"), ("capiton", u"Capiton : boutons en quinconce")]
 PRESETS = {
     u"Décor": {},

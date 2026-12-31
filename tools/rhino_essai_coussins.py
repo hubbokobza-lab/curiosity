@@ -155,7 +155,9 @@ def principal():
         dire(u"--- %s, Rhino %s" % (sys.version.split("\n")[0], Rhino.RhinoApp.Version))
     if os.path.exists(os.path.join(SORTIE, "refaire")):         # document à nous seuls : on repart d'une page blanche
         os.remove(os.path.join(SORTIE, "refaire"))
-        for o in list(doc.Objects.GetObjectList(Rhino.DocObjects.ObjectEnumeratorSettings(HiddenObjects=True))):
+        tout = Rhino.DocObjects.ObjectEnumeratorSettings()
+        tout.HiddenObjects = True
+        for o in list(doc.Objects.GetObjectList(tout)):
             doc.Objects.Delete(o.Id, True)
         import gdl_core
         for d in list(doc.InstanceDefinitions):             # sinon un coussin de même calcul reprendrait son ancien maillage

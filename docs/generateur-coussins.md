@@ -23,11 +23,11 @@ Les formes de départ sont cachées, pas effacées (`_Show` les remontre ; régl
 
 L'image du tissu suit le plus long côté droit de la forme, à l'échelle vraie. L'aperçu de la fenêtre montre le premier coussin seul, calculé gros, sans son support.
 
-| Finesse | Faces | Temps par coussin (Rhino 9, Mac) |
+| Finesse | Faces | Temps par coussin (Rhino 9, Mac, Python 3) |
 |---|---|---|
 | Légère | 1 000 | 2 s |
-| Moyenne | 2 700 (3 600 avec passepoil) | 7 à 9 s |
-| Fine | 8 500 | 26 s |
+| Moyenne | 2 700 (3 600 avec passepoil) | 5 à 6 s |
+| Fine | 8 300 | 10 s |
 
 ## Après coup
 
@@ -56,5 +56,5 @@ Les triangles sont réunis en quadrilatères d'après le patron à plat ; une pa
 ## Vérifié
 
 - **Hors de Rhino** (`tools/test_coussins.py`, 1 min) : 14 cas (couture fermée, volume, aucune traversée), même résultat au chiffre près en Python 3 et IronPython ; puis pose, reprise, forme modifiée, matières, un Ctrl+Z par geste, Échap, refus, avec le vrai RhinoCommon.
-- **Dans Rhino 9 (Mac), par script** (`tools/rhino_essai_coussins.py`) : un seul, un adossé sur un canapé, une pile de trois, dix sur une banquette capitonnée (88 s), haricot et ellipse en courbes libres, forme modifiée.
-- **Pas essayé** : la fenêtre et la désignation à la souris, Échap et Ctrl+Z au clavier, le bouton de la palette ; Rhino 7 et 8 ; Windows.
+- **Dans Rhino 9 (Mac), par script, en Python 3** (`tools/rhino_essai_coussins.py`) : un seul, un adossé sur un canapé, une pile de trois, dix sur une banquette capitonnée (60 s), haricot et ellipse en courbes libres, forme modifiée.
+- **Pas essayé** : la fenêtre et la désignation à la souris, Échap et Ctrl+Z au clavier, le bouton de la palette ; Rhino 8 ; Windows.
