@@ -21,9 +21,31 @@ def hauteur_de(v, part):
     return z0 + part * (v["hauteur"] - z0)
 
 
+def completer(v, change=""):
+    """Un objet posé ou une fenêtre qui s'ouvre n'ont que les réglages affichés : les parts (z_panse, z_col, jambe) et le fond plein n'y sont pas.
+    On les reprend du profil, dernier état d'accord, sinon du modèle. Une hauteur affichée qui ne correspond
+    plus au profil a été demandée (pose par script) : elle gagne."""
+    v = dict(v)
+    if v.get("modele") not in C.NOMS:
+        return v
+    m = C.valeurs(v["modele"])
+    p = dict((k, m[k]) for k in PROFIL + ("jambe",))
+    p.update(v.get("profil") or {})
+    for k, x in (("plein", m["plein"]), ("hauteur", p["hauteur"]), ("jambe", p["jambe"]), ("z_panse", p["z_panse"]), ("z_col", p["z_col"])):
+        v.setdefault(k, x)
+    if change in ("", "hauteur"):
+        demande = lambda k, x: v.get(k) is not None and abs(float(v[k]) - x) > 1e-6
+        if demande("h_jambe", p["jambe"] * p["hauteur"]):
+            v["jambe"] = float(v["h_jambe"]) / v["hauteur"]
+        for k in ("panse", "col"):
+            if demande("h_" + k, hauteur_de(p, p["z_" + k])):
+                v["z_" + k] = _vers_part(v, v["h_" + k])
+    return v
+
+
 def accorder(v, change=""):
     """Réglages remis d'accord après un changement. h_panse, h_col et h_jambe : les parts de terre_plan, en mètres."""
-    v = dict(v)
+    v = completer(v, change)
     if change == "modele":
         v.update((k, x) for k, x in C.valeurs(v["modele"]).items() if k != "graine")
     elif change == "profil":

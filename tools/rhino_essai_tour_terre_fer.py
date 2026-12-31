@@ -24,6 +24,11 @@ def note(t):
     journal.append(t if isinstance(t, type(u"")) else t.decode("utf-8", "replace"))
 
 
+def ecrire(dossier):
+    with io.open(os.path.join(dossier, "journal.txt"), "w", encoding="utf-8") as h:
+        h.write(u"\n".join(journal) + u"\n")
+
+
 def scene(doc, curiosity):
     """Pose tout. Rend [(nom de la vue, cible, œil)] en mètres."""
     import garde_corps_normes as GN
@@ -96,7 +101,7 @@ def scene(doc, curiosity):
     # 1. balustrade
     poser(u"garde-corps à balustres tournés", "garde-corps:Barreaux", ligne((0, 0), (3.6, 0)), barreau_src=u"bloc:Essai balustre", poteau_src=u"bloc:Essai poteau")
     texte(u"Balustres tournés", 0, -0.6)
-    vue("tour_balustrade", (1.8, 0, 0.5), (0.2, -3.6, 1.35))
+    vue("tour_balustrade", (1.8, 0, 0.5), (0.9, -1.9, 1.35))
     # 2. table
     poser(u"table à pieds tournés", "pieds", ligne((5, -0.5, 0.72), (6.8, -0.5, 0.72), (6.8, 0.4, 0.72), (5, 0.4, 0.72), (5, -0.5, 0.72)),
           pied_source=u"bloc:Essai pied de table", pied_plateau="plateau", pied_hauteur=0.72)
@@ -105,7 +110,7 @@ def scene(doc, curiosity):
     # 3. corniche dans un angle
     boite(8, 1.2, 0, 11, 1.3, 2.7, mur)
     boite(11, -1.2, 0, 11.1, 1.3, 2.7, mur)
-    poser(u"corniche tirée du profil", "moulure:element", ligne((8, 1.2, 2.5), (11, 1.2, 2.5), (11, -1.2, 2.5)), element=u"bloc:Essai corniche")
+    poser(u"corniche tirée du profil", "moulure:element", ligne((11, -1.2, 2.5), (11, 1.2, 2.5), (8, 1.2, 2.5)), element=u"bloc:Essai corniche")
     texte(u"Corniche d'après un bloc de l'outil Profil", 8, -1.7)
     vue("tour_corniche", (10.5, 0.8, 2.5), (8.7, -1.0, 1.7))
     # 4. étagère
@@ -140,7 +145,7 @@ def scene(doc, curiosity):
     vue("fer_courbe", (6.9, 2.9, 0.5), (5.6, 0.2, 1.8))
     norme(u"pente", poser(u"fer en pente", "garde-corps:fer_losanges", ligne((10.5, 3), (13.3, 3, 1.75))))
     texte(u"Losanges, en pente d'escalier", 10.5, 2.4)
-    vue("fer_pente", (11.9, 3, 1.4), (10.9, -1.0, 1.9))
+    vue("fer_pente", (11.9, 3, 1.4), (10.9, 6.6, 2.1))
     n = 24
     helice = rg.Curve.CreateInterpolatedCurve([pt(16.6 + 1.4 * math.cos(2.4 * i / n), 2.6 + 1.4 * math.sin(2.4 * i / n), 1.5 * i / n) for i in range(n + 1)], 3) or \
         ligne(*[(16.6 + 1.4 * math.cos(2.4 * i / n), 2.6 + 1.4 * math.sin(2.4 * i / n), 1.5 * i / n) for i in range(n + 1)])
@@ -168,7 +173,7 @@ def essai(sortie):
     for n in list(sys.modules):              # le Curiosity déjà chargé vient d'un autre dossier : écarté, puis remis
         if os.path.exists(os.path.join(RH, n.split(".")[0] + ".py")) or n.split(".")[0] == "gdl":
             del sys.modules[n]
-    chemin, ancien, voulu = list(sys.path), sc.doc, [None]
+    chemin, ancien, voulu, avant_doc = list(sys.path), sc.doc, [None], Rhino.RhinoDoc.ActiveDoc
     sys.path[:0] = [RH, os.path.join(RH, "..")]
     try:
         doc = voulu[0] = Rhino.RhinoDoc.Create(None)
@@ -180,7 +185,10 @@ def essai(sortie):
         t = time.time()
         vues = scene(doc, curiosity)
         note(u"Pose de l'ensemble : %.1f s" % (time.time() - t))
+        ecrire(sortie)                       # avant les images : sans fenêtre de document, la capture peut bloquer Rhino
         doc.Objects.UnselectAll()
+        if avant_doc is None:
+            raise Exception(u"Aucun document ouvert : pas d'images. Ouvrir un document, puis relancer.")
         vue = next((v for v in doc.Views if v.ActiveViewport.IsPerspectiveProjection), None) or doc.Views.ActiveView
         vp = vue.ActiveViewport
         mode = next((m for m in Rhino.Display.DisplayModeDescription.GetDisplayModes() if m.EnglishName == "Rendered"), vp.DisplayMode)
@@ -207,6 +215,5 @@ if ordre:
         essai(ordre["sortie"])
     except Exception:
         note(u"FAUTE  %s" % traceback.format_exc())
-    with io.open(os.path.join(ordre["sortie"], "journal.txt"), "w", encoding="utf-8") as h:
-        h.write(u"\n".join(journal) + u"\n")
+    ecrire(ordre["sortie"])
     sc.sticky.pop("curiosity_ttf", None)

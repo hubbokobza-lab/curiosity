@@ -51,4 +51,5 @@ Une courbe ouverte, debout ou dessinée à plat comme une élévation (y est la 
 | Blocs dans le garde-corps et les pieds, mise à jour, dés intacts | script avec le vrai RhinoCommon, en cm et en m |
 | Fenêtre : clics, points tirés, boutons, réglages | script avec des contrôles factices, `tools/test_tour_fenetre.py` |
 | Courbe suivie, copies, un seul Ctrl+Z | `tools/test_lien_annuler.py tour`, `tools/test_lien_copies.py tour` |
-| **La fenêtre dans Rhino, la souris sur les points, le menu « ajouter », la moulure coupée d'onglet** | **non vu dans Rhino** |
+| Rhino 9, Mac, 31/12/2026, par script (`tools/rhino_essai_tour_terre_fer.py`) : balustrade, table à quatre pieds tournés, corniche dans un angle | vu sur captures, aucune pièce non valide ni ouverte |
+| **La fenêtre dans Rhino, la souris sur les points, le menu « ajouter »** | **non essayé à la main** |

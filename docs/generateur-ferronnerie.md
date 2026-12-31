@@ -46,4 +46,5 @@ Volute, collier : [les techniques du fer forgé](https://copeps.fr/actualites/ar
 | Chaque modèle conforme sur tracé droit, en L, en pente, avec palier, pour trois usages | script, `tools/test_garde_corps_normes.py` |
 | Pose droite, à angle, courbe, en pente, en hélice, sans poteau, d'après des courbes ; en cm et en m | script avec le vrai RhinoCommon ; la surface de cintrage y est remplacée par un calcul exact |
 | Fenêtre : ouverte et manipulée | script avec des contrôles factices |
-| **La fenêtre, le vrai cintrage et le rendu dans Rhino** | **non vu dans Rhino** |
+| Rhino 9, Mac, 31/12/2026, par script : volutes en droit, cœurs sur une courbe libre puis courbe tirée, losanges en pente, ogives en hélice, module d'après deux courbes | vu sur captures, aucune pièce non valide |
+| **La fenêtre** | **non essayé à la main** |

@@ -39,4 +39,5 @@ Pied, talon, panse, épaule, col, lèvre, anse : voir les [céramiques antiques]
 | Volumes fermés, paroi, quadrilatères, 120 pièces au hasard | script, `tools/test_terre.py` |
 | Fenêtre : points tirés, réglages | script avec des contrôles factices, même essai |
 | Pose, matières, modification, disposition | script avec le vrai RhinoCommon, en cm et en m |
-| **La fenêtre et le rendu des verres dans Rhino** | **non vu dans Rhino** |
+| Rhino 9, Mac, 31/12/2026, par script : les 22 pièces sur une étagère, matières et verres compris | vu sur captures ; un défaut trouvé et corrigé (la forme du modèle se perdait à la pose : panse, col et jambe) |
+| **La fenêtre, la souris sur les points** | **non essayé à la main** |
