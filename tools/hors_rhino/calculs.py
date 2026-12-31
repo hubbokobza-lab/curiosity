@@ -96,6 +96,8 @@ elif FAMILLE == "rideaux":
         return f
     comparer(u"rideau droit qui traîne", rideau("traine"))
     comparer(u"rideau courbe qui traîne", rideau("courbe", allonge=0.2))
+    E.CAS["ondule"] = ([(0.02 * i, 0.12 * math.sin(0.05 * i)) for i in range(121)],) + tuple(E.CAS["courbe"][1:])
+    comparer(u"rideau sur un mur qui ondule", rideau("ondule", allonge=0.2))
     comparer(u"rideau retenu par une embrasse", rideau("embrasse"))
 elif FAMILLE == "formes":
     import random

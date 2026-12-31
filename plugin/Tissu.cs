@@ -207,32 +207,55 @@ namespace Curiosity
             }
         }
 
+        /// Les couples (j, i), j avant i, dans l'ordre de la version Python : case par case, puis par numéro. Chaque point se cherche
+        /// seul ; les morceaux sont faits en même temps puis mis bout à bout, l'ordre ne change donc pas.
         void Voisins()
         {
             double e = contactSoi, c = 1.0 / (1.5 * e);
-            var cases = new Dictionary<(int, int, int), List<int>>();
-            var I = new List<int>(); var J = new List<int>();
-            var Q = new List<double>(); var A = new List<double>(); var B = new List<double>();
-            for (int i = 0; i < X.Length; i++)
+            int n = X.Length, lots = Math.Max(1, Math.Min(Environment.ProcessorCount, n / 400));
+            var cases = new Dictionary<(int, int, int), List<int>>(n);
+            var ou = new (int A, int B, int C)[n];
+            for (int i = 0; i < n; i++)
             {
-                int a = (int)Math.Floor(X[i] * c), b = (int)Math.Floor(Y[i] * c), d = (int)Math.Floor(Z[i] * c);
-                for (int u = a - 1; u <= a + 1; u++)
-                    for (int v = b - 1; v <= b + 1; v++)
-                        for (int t = d - 1; t <= d + 1; t++)
-                        {
-                            if (!cases.TryGetValue((u, v, t), out var L)) continue;
-                            foreach (int j in L)
-                            {
-                                double dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j];
-                                if (!(dx * dx + dy * dy + dz * dz < 2.25 * e * e) || w[i] + w[j] == 0.0 || proches.Contains(((long)j << 32) | (uint)i)) continue;
-                                I.Add(j); J.Add(i); Q.Add(e * e);
-                                A.Add(2.0 * w[j] / (w[i] + w[j])); B.Add(2.0 * w[i] / (w[i] + w[j]));
-                            }
-                        }
-                if (!cases.TryGetValue((a, b, d), out var ici)) cases[(a, b, d)] = ici = new List<int>();
-                ici.Add(i);
+                var k = (A: (int)Math.Floor(X[i] * c), B: (int)Math.Floor(Y[i] * c), C: (int)Math.Floor(Z[i] * c));
+                ou[i] = k;
+                if (!cases.TryGetValue(k, out var L)) cases[k] = L = new List<int>();
+                L.Add(i);
             }
-            paires = new Liens { I = I.ToArray(), J = J.ToArray(), Q = Q.ToArray(), A = A.ToArray(), B = B.ToArray(), Sens = -1 };
+            var tous = new List<int>[lots];
+            void Lot(int l)
+            {
+                var r = tous[l] = new List<int>();
+                for (int i = (int)((long)n * l / lots); i < (int)((long)n * (l + 1) / lots); i++)
+                {
+                    double x = X[i], y = Y[i], z = Z[i];
+                    var (a, b, d) = ou[i];
+                    for (int u = a - 1; u <= a + 1; u++)
+                        for (int v = b - 1; v <= b + 1; v++)
+                            for (int t = d - 1; t <= d + 1; t++)
+                            {
+                                if (!cases.TryGetValue((u, v, t), out var L)) continue;
+                                for (int q = 0; q < L.Count && L[q] < i; q++)
+                                {
+                                    int j = L[q];
+                                    double dx = x - X[j], dy = y - Y[j], dz = z - Z[j];
+                                    if (!(dx * dx + dy * dy + dz * dz < 2.25 * e * e) || w[i] + w[j] == 0.0 || proches.Contains(((long)j << 32) | (uint)i)) continue;
+                                    r.Add(j); r.Add(i);
+                                }
+                            }
+                }
+            }
+            if (lots > 1) System.Threading.Tasks.Parallel.For(0, lots, Lot); else Lot(0);
+            int m = 0, o = 0;
+            foreach (var r in tous) m += r.Count / 2;
+            paires = new Liens { I = new int[m], J = new int[m], Q = new double[m], A = new double[m], B = new double[m], Sens = -1 };
+            foreach (var r in tous)
+                for (int k = 0; k < r.Count; k += 2, o++)
+                {
+                    int j = r[k], i = r[k + 1];
+                    paires.I[o] = j; paires.J[o] = i; paires.Q[o] = e * e;
+                    paires.A[o] = 2.0 * w[j] / (w[i] + w[j]); paires.B[o] = 2.0 * w[i] / (w[i] + w[j]);
+                }
         }
 
         internal void Ajouter(int i, double px, double py, double pz, double nx, double ny, double nz)
@@ -250,6 +273,7 @@ namespace Curiosity
         void Interroger()
         {
             nPlans = 0;
+            foreach (var o in obstacles) (o as MurTissu)?.Chercher(X, Y);
             for (int i = 0; i < X.Length; i++)
                 foreach (var o in obstacles)
                 {

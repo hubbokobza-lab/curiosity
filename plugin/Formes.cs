@@ -305,7 +305,63 @@ namespace Curiosity
         double fond;
         public double Monte { get; set; }
 
-        public void Regler(double[] p, double[] s, double[] t, double[] sol_, double fond_) { P = p; S = s; T = t; sol = sol_; fond = fond_; }
+        public void Regler(double[] p, double[] s, double[] t, double[] sol_, double fond_) { P = p; S = s; T = t; sol = sol_; fond = fond_; suite = new int[0]; Boites(); }
+
+        // Les segments par paquets de PAQUET, avec leur boîte : un paquet plus loin que le segment de la dernière fois ne peut pas être le
+        // plus proche. La marge couvre les arrondis : seuls des segments perdants sont sautés, la réponse ne change pas.
+        const int PAQUET = 8;
+        double[] boites, abscisse = new double[0];
+        int[] suite = new int[0];
+
+        void Boites()
+        {
+            int n = (S.Length - 1 + PAQUET - 1) / PAQUET;
+            boites = new double[4 * n];
+            for (int p = 0; p < n; p++)
+            {
+                double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+                for (int i = p * PAQUET; i <= Math.Min(S.Length - 1, (p + 1) * PAQUET); i++)
+                {
+                    x0 = Math.Min(x0, P[2 * i]); x1 = Math.Max(x1, P[2 * i]);
+                    y0 = Math.Min(y0, P[2 * i + 1]); y1 = Math.Max(y1, P[2 * i + 1]);
+                }
+                boites[4 * p] = x0; boites[4 * p + 1] = y0; boites[4 * p + 2] = x1; boites[4 * p + 3] = y1;
+            }
+        }
+
+        double Ecart(int i, double x, double y, out double s)
+        {
+            double ax = P[2 * i], ay = P[2 * i + 1], u = P[2 * i + 2] - ax, v = P[2 * i + 3] - ay, l = S[i + 1] - S[i];
+            double q = Math.Min(1.0, Math.Max(0.0, ((x - ax) * u + (y - ay) * v) / (l * l)));
+            double ex = x - ax - q * u, ey = y - ay - q * v;
+            s = S[i] + q * l;
+            return ex * ex + ey * ey;
+        }
+
+        /// rideau_tissu.Ligne.projeter, pour tous les points du tissu à la fois.
+        internal void Chercher(double[] X, double[] Y)
+        {
+            int n = X.Length, lots = Math.Max(1, Math.Min(Environment.ProcessorCount, n / 400));
+            if (suite.Length != n) { suite = new int[n]; abscisse = new double[n]; }
+            void Lot(int k)
+            {
+                for (int i = (int)((long)n * k / lots); i < (int)((long)n * (k + 1) / lots); i++)
+                {
+                    double x = X[i], y = Y[i], borne = Ecart(suite[i], x, y, out _) * (1.0 + 1e-9) + 1e-15, mieux = double.MaxValue;
+                    for (int p = 0; 4 * p < boites.Length; p++)
+                    {
+                        double dx = Math.Max(0.0, Math.Max(boites[4 * p] - x, x - boites[4 * p + 2])), dy = Math.Max(0.0, Math.Max(boites[4 * p + 1] - y, y - boites[4 * p + 3]));
+                        if (dx * dx + dy * dy > borne) continue;
+                        for (int j = p * PAQUET; j < Math.Min(S.Length - 1, (p + 1) * PAQUET); j++)
+                        {
+                            double e = Ecart(j, x, y, out double s);
+                            if (e < mieux) { mieux = e; abscisse[i] = s; suite[i] = j; }
+                        }
+                    }
+                }
+            }
+            if (lots > 1) System.Threading.Tasks.Parallel.For(0, lots, Lot); else Lot(0);
+        }
 
         double AuSol(double s)
         {
@@ -334,14 +390,7 @@ namespace Curiosity
 
         internal void Repondre(MoteurTissu t, int k, double x, double y, double z)
         {
-            double mieux = double.MaxValue, s = 0.0;
-            for (int i = 0; i < S.Length - 1; i++)
-            {
-                double ax = P[2 * i], ay = P[2 * i + 1], u = P[2 * i + 2] - ax, v = P[2 * i + 3] - ay, l = S[i + 1] - S[i];
-                double q = Math.Min(1.0, Math.Max(0.0, ((x - ax) * u + (y - ay) * v) / (l * l)));
-                double ex = x - ax - q * u, ey = y - ay - q * v, e = ex * ex + ey * ey;
-                if (e < mieux) { mieux = e; s = S[i] + q * l; }
-            }
+            double s = abscisse[k];
             Placer(s, 0.0, out double px, out double py);
             Placer(s, 1.0, out double bx, out double by);
             double nx = bx - px, ny = by - py;
