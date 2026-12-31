@@ -644,7 +644,7 @@ def _schema_autour(v, L, H_):
         c = max(cadres, key=lambda c: abs(sum(q[1] for q in c) / len(c) + reg["mur"] / 2))
         haut = sum(q[1] for q in c) / len(c) > -reg["mur"] / 2
         y, s = c[2][1], 1 if haut else -1
-        cotes += [("enc_largeur", LETTRES["enc_largeur"], (c[2][0], y), (c[3][0], c[3][1]), 0, -12 * s),
+        cotes += [("enc_largeur", LETTRES["enc_largeur"], (c[2][0], y), (c[3][0], y), 0, -12 * s),
                   ("enc_saillie", LETTRES["enc_saillie"], (c[2][0], min(y, y - s * reg["enc_saillie"])), (c[2][0], max(y, y - s * reg["enc_saillie"])), -14, 0)]
         cadres = []
     for c in cadres[:1]:

@@ -8,6 +8,16 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À paraître
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+
+### Fenêtre
+
+- **L'encadrement tient dans la baie.** Son bord extérieur est la courbe dessinée, et sa largeur est prise vers l'intérieur : le châssis se réduit d'autant, le trou dans le mur ne change pas. Le débord sur le mur reste réglable.
+- **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
+- Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
