@@ -113,7 +113,7 @@ def demos(bs):
         verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
         verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
         ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
-        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor"))
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor", "cases"))
         verifier(all(l[0] in v for l in ls if l), "demos/%s.txt : ligne inconnue" % k)
         n = len(v["courbe"])
         verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)
@@ -122,6 +122,10 @@ def demos(bs):
         verifier(all(0 <= int(v["tire"][0][0]) < len(p) // 2 for p in v["points"]), "demos/%s : point tiré inconnu" % k)
         verifier(all(0 <= float(a) <= m for s in v["courbe"] + v["points"] for a, m in zip(s, [D.L, D.H] * len(s))), "demos/%s : courbe hors de la carte" % k)
         cases = n + len(v["type"])
+        if v["cases"]:                                       # des étapes partagent leur case (objet refait par paliers)
+            c2 = [int(a) for a in v["cases"][0]]
+            verifier(len(c2) == cases and sorted(set(c2)) == list(range(max(c2) + 1)), "demos/%s : cases mal numérotées" % k)
+            cases = max(c2) + 1
         if v["decor"]:                                       # une case de plus, la dernière : ce qui est là avant l'objet
             verifier(int(v["decor"][0][0]) == cases, "demos/%s : le décor n'est pas la dernière case" % k)
             cases += 1

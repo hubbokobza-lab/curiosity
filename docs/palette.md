@@ -77,13 +77,13 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Escalier | le rectangle d'une trémie, qu'il agrandit | quart tournant balancé, demi-tour balancé, hélicoïdal |
 | Fenêtre | une courbe fermée sur un mur | deux vantaux, trois vantaux, rectangle |
 | Moulure | une courbe | corniche à gradins, plinthe, cimaise |
-| Cuisine | une ligne, qu'il allonge | sans meubles hauts, îlot |
+| Cuisine | une ligne, qu'il allonge | sans meubles hauts, façades à cadre et tiroirs, îlot |
 | Banquette | une courbe | capitonnée, cannelée, dossier haut |
 | Cadres | un rectangle sur un mur | accrochage en grille, en rangées, serré |
 | Mobilier | le contour d'une pièce, qu'il agrandit | salons, le long des murs, bibliothèques |
 | Luminaires | une courbe au plafond | disque, papier, verre opale |
 | Pieds | le contour d'une table | sabre, croix, tulipe |
-| Végétation | une courbe | olivier, pin parasol, bouleau |
+| Végétation | un contour fermé au sol, que les plantes remplissent (semis dans l'emprise) | bouleau, palmier, cyprès, chacun avec ses arbustes ; le semis est refait trois fois pendant qu'il tire le point, pas à chaque étape : il clignoterait |
 
 **Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
 
@@ -96,7 +96,7 @@ Ce que RhinoCommon ne fait pas hors de Rhino est remplacé, par la même forme :
 - l'assemblage des volumes de l'escalier : les maillages de son aperçu ;
 - la moulure reste en morceaux mis bout à bout, dont les joints ne sont pas dessinés ; les angles du mur-rideau ne sont pas coupés d'onglet.
 
-**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
+**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet, `cases`, case de chaque étape quand plusieurs partagent la même). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
 
 **Format retenu** : l'objet en images, la courbe, les points et le curseur dessinés par la carte (`plugin/PaletteDemo.cs`), avec un `UITimer` à 30 images par seconde.
 

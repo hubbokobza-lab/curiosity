@@ -47,7 +47,9 @@ namespace Curiosity
         static int Carte(Application app, string cle, string dossier)
         {
             int fautes = 0;
-            Action<bool, string> dire = (ok, x) => { Console.WriteLine((ok ? "bon     " : "DÉFAUT  ") + x); if (!ok) fautes++; };
+            var bouge = "";         // la carte lit la vraie position de la souris : un geste pendant l'essai le fausse, il ne prouve alors rien
+            var montre = System.Diagnostics.Stopwatch.StartNew();
+            Action<bool, string> dire = (ok, x) => { Console.WriteLine((ok ? "bon     " : "DÉFAUT  ") + x + " [" + montre.ElapsedMilliseconds + " ms]"); if (!ok) fautes++; };
             app.Initialized += async (s, e) =>
             {
                 try
@@ -58,6 +60,9 @@ namespace Curiosity
                         await System.Threading.Tasks.Task.Delay(100);
                         if (Mouse.Position != repos) { repos = Mouse.Position; calme = 0; }
                     }
+                    var guet = new UITimer { Interval = 0.01 };
+                    guet.Elapsed += (s2, e2) => { if (bouge == "" && Mouse.Position != repos) bouge = repos + " -> " + Mouse.Position + " à " + montre.ElapsedMilliseconds + " ms"; };
+                    guet.Start();
                     var palette = new PalettePanneau();
                     var f = new Form { Title = "Essai de la palette", Content = palette, ClientSize = new Size(92, 420), ShowActivated = false, Topmost = true };
                     f.Show();
@@ -106,7 +111,12 @@ namespace Curiosity
                     dire(ouverte && carte() == null, "bouton parti sans événement : carte fermée seule");
                 }
                 catch (Exception ex) { Console.WriteLine(ex); fautes++; }
-                finally { app.Quit(); }
+                finally
+                {
+                    if (bouge != "") Console.WriteLine("SOURIS BOUGÉE pendant l'essai (" + bouge + ")" + (fautes > 0 ? " : résultat sans valeur, à refaire" : ""));
+                    Console.Out.Flush();
+                    Environment.Exit(fautes == 0 ? 0 : bouge != "" ? 2 : 1);        // sur Mac, app.Quit() finirait ici avec le code 0
+                }
             };
             app.Run();
             return fautes;

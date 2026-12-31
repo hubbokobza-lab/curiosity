@@ -20,6 +20,7 @@ namespace Curiosity
         public readonly List<PointF[]> Courbes = new List<PointF[]>(), Points = new List<PointF[]>();
         public readonly List<string> Types = new List<string>();    // autres types sur la dernière courbe : une case chacun, à la suite
         public string Titre = "Changer de type";                    // ce qu'on lit devant leur nom
+        public int[] Cases;                                         // case de chaque étape puis de chaque type ; null : une chacun, dans l'ordre
         public int Decor = -1;                                      // case de ce qui est là avant l'objet (le mur d'une fenêtre), ou -1
         public bool Plein, Dessus;                                  // surface tracée teintée ; courbe dessinée par-dessus l'objet
 
@@ -35,12 +36,13 @@ namespace Curiosity
                 var v = t.Skip(1).Select(x => float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
                 if (t[0] == "image") { d.Place = new RectangleF(v[0], v[1], v[2], v[3]); d.Colonnes = (int)v[4]; }
                 else if (t[0] == "tire") d.Tire = (int)v[0];
+                else if (t[0] == "cases") d.Cases = v.Select(x => (int)x).ToArray();
                 else if (t[0] == "decor") d.Decor = (int)v[0];
                 else if (t[0] == "plein") d.Plein = v[0] > 0;
                 else if (t[0] == "dessus") d.Dessus = v[0] > 0;
                 else (t[0] == "courbe" ? d.Courbes : d.Points).Add(Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray());
             }
-            if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count) throw new FormatException("démonstration illisible");
+            if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count || (d.Cases != null && d.Cases.Length != d.Courbes.Count + d.Types.Count)) throw new FormatException("démonstration illisible");
             return d;
         }
     }
@@ -105,6 +107,7 @@ namespace Curiosity
             var etape = (int)Math.Round(Doux(t, Tire0, Tire1) * (n - 1));
             var type = Math.Min(_d.Types.Count, (int)Math.Floor((t - Type0) / UnType) + 1);      // 0 ou moins : celui du départ
             var image = type > 0 ? n - 1 + type : etape;
+            if (_d.Cases != null) image = _d.Cases[image];
             var courbe = _d.Courbes[etape];
             var points = _d.Points[etape];
             var trace = Doux(t, Trace0, Trace1);

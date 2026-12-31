@@ -1,6 +1,7 @@
 # Fait par tools/demos_palette.py, lu par plugin/PaletteDemo.cs. Coordonnées en points, dans une image de 320 x 200.
 image 39 16 242 168 4
 tire 1
+titre Changer la cuisine
 courbe 53.3 170.5 192.3 140.4
 points 53.3 170.5 192.3 140.4
 courbe 53.3 170.5 196.0 139.6
@@ -41,5 +42,6 @@ courbe 53.3 170.5 258.2 126.2
 points 53.3 170.5 258.2 126.2
 courbe 53.3 170.5 261.9 125.4
 points 53.3 170.5 261.9 125.4
-type Sans hauts
-type Îlot
+type sans meubles hauts
+type façades à cadre et tiroirs
+type îlot

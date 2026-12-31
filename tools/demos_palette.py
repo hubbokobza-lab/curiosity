@@ -39,8 +39,11 @@ COLONNES = 4
 # forme de la courbe (tools/hors_rhino/demos.py, entree ; « spline » si rien n'est dit) et ses points de passage, en mètres ; point qu'on tire et
 # de combien ; regard (tour et hauteur, en degrés). Au besoin : titre (phrase des types, « Changer de type » sinon), plein (1 : la surface tracée est
 # teintée), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
-# "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes) et tons (transparences, pas des clartés) pour alléger.
+# "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), paliers (l'objet n'est refait que tant de fois pendant
+# qu'on tire : un semis est tiré à nouveau à chaque pose, il clignoterait) et tons (transparences, pas des clartés) pour alléger.
 LE_LONG = "emprise:luminaires_ligne"
+SEMIS = lambda arbre, arbuste, bas: dict(densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
+                                         coches=[["gdl:gen:" + n, p] for n, p in ((arbre, 1.0), (arbuste, 1.0), (bas, 1.6))])
 RECT = lambda a, b, z=0: [(0, 0, z), (a, 0, z), (a, b, z), (0, b, z)]
 AGRANDI = lambda x, y: dict(tire=2, de={1: (x, 0, 0), 2: (x, y, 0), 3: (0, y, 0)})          # le coin tiré, ses deux voisins suivent
 DEMOS = {
@@ -65,7 +68,9 @@ DEMOS = {
     "moulure": dict(outil="moulure:corniche_doucine", reglages={"echelle": 1.5}, forme="libre", traits="souder",
                     types=[("moulure:corniche_gradins", "Corniche à gradins"), ("moulure:plinthe_doucine", "Plinthe à doucine"), ("moulure:cimaise_joncs", "Cimaise à joncs")],
                     points=[(1.1, -0.05, 0), (0.75, 0.1, 0), (0.35, -0.12, 0), (0, 0, 0)], tire=2, de=(0, -0.22, 0), regard=(-22, 24)),
-    "cuisine": dict(outil="cuisine:Complète", reglages={}, forme="polyligne", types=[("cuisine:Sans hauts", "Sans hauts"), ("cuisine:Îlot", "Îlot", {})],
+    "cuisine": dict(outil="cuisine:Complète", reglages={}, forme="polyligne", titre="Changer la cuisine",
+                    types=[("cuisine:Sans hauts", "sans meubles hauts"), ("cuisine:Complète", "façades à cadre et tiroirs", {"facades": "cadre_large", "decoupe": "casseroliers", "prise": "barre"}),
+                           ("cuisine:Îlot", "îlot", {})],
                     points=[(0, 0, 0), (3.0, 0, 0)], tire=1, de=(1.5, 0, 0), regard=(-28, 24)),
     "banquette": dict(outil="banquette:Japandi sur socle bois", reglages={}, forme="libre", tons=(5, 16),
                       types=[("banquette:Brasserie capitonnée", "Brasserie capitonnée"), ("banquette:Art déco cannelée", "Art déco cannelée"),
@@ -85,9 +90,11 @@ DEMOS = {
     "pieds": dict(outil="pieds:fuseau", reglages={"pied_hauteur": 0.72}, forme="fermee",
                   types=[("pieds:sabre", "Sabre"), ("pieds:croix", "Croix"), ("pieds:tulipe", "Tulipe")],
                   points=RECT(1.3, 0.8), regard=(-28, 24), **AGRANDI(1.1, 0.1)),
-    "vegetation": dict(outil="vegetation:cypres", reglages={"entraxe": 3.0, "hauteur": 4.5}, forme="libre", traits=False, tons=(4, 20), titre="Changer d'espèce",
-                       types=[("vegetation:olivier", "Olivier"), ("vegetation:pin_parasol", "Pin parasol"), ("vegetation:bouleau", "Bouleau")],
-                       points=[(0, 0, 0), (4, -1.2, 0), (9, 1.2, 0), (13, -0.8, 0)], tire=1, de=(0.3, -3.4, 0), regard=(-18, 26)),
+    "vegetation": dict(outil="emprise:vegetation", reglages=SEMIS("Arbre de rue jeune (tilleul tige)", "Olivier", "Laurier-tin"), forme="anneau", traits=False, tons=(4, 20), titre="Changer d'espèce",
+                       types=[("emprise:vegetation", "Bouleau", SEMIS("Bouleau verruqueux", "Amélanchier en cépée", "Hortensia")),
+                              ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)")),
+                              ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule"))],
+                       points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), paliers=3),
 }
 
 # Par thème : encre des arêtes, face à l'ombre, face éclairée. Contrôlé sur les fonds de carte de plugin/PaletteDemo.cs.
@@ -350,7 +357,14 @@ def png(chemin, idx, palette):
 def planche(cle, es, sortie):
     import numpy as np
     d = DEMOS[cle]
-    tout = [p for e in es for p in e["courbe"]]
+    n = sum("type" not in e and "decor" not in e for e in es)
+    cases = list(range(len(es)))                    # case de la planche pour chaque étape ; plusieurs étapes peuvent partager la leur
+    courbes = es
+    if "paliers" in d:
+        poses = sorted(set(int(round(k * (n - 1.0) / d["paliers"])) for k in range(d["paliers"] + 1)))
+        cases = [sum(p <= i for p in poses) - 1 if i < n else len(poses) + i - n for i in range(len(es))]
+        es = [es[p] for p in poses] + es[n:]
+    tout = [p for e in courbes for p in e["courbe"]]
     for e in es:
         for m, x in e["pieces"]:
             x = np.array(x).reshape(3, 4)
@@ -393,11 +407,13 @@ def planche(cle, es, sortie):
         for k in ("titre", "plein", "dessus"):
             if k in d:
                 f.write("%s %s\n" % (k, d[k]))
+        if len(es) < len(courbes):
+            f.write("cases %s\n" % " ".join(map(str, cases)))
         pas = 4 if d.get("forme", "spline") == "spline" else 1
-        for e in es:
+        for e in courbes:
             f.write("decor %d\n" % (len(es) - 1) if "decor" in e else "type %s\n" % e["type"] if "type" in e else
                     "courbe %s\npoints %s\n" % (nb(e["courbe"][::pas]), nb(e["points"])))
-    print("%s : %d étapes, %d Ko" % (cle, len(es), sum(os.path.getsize(os.path.join(sortie, cle + x)) for x in ("-clair.png", "-sombre.png", ".txt")) // 1024))
+    print("%s : %d étapes, %d Ko" % (cle, len(courbes), sum(os.path.getsize(os.path.join(sortie, cle + x)) for x in ("-clair.png", "-sombre.png", ".txt")) // 1024))
 
 
 def python_numpy():
@@ -415,6 +431,9 @@ def main():
         global ETAPES
         ETAPES = 2
     dessin = option("--dessiner")
+    inconnus = [a for a in args if a not in DEMOS and a not in ("--rapide", "--sortie", "--garder", "--dessiner")]
+    if inconnus:                                    # sinon une faute de frappe referait tout, dans le dépôt
+        sys.exit("Inconnu : %s.\n%s" % (", ".join(inconnus), __doc__))
     cles = [a for a in args if not a.startswith("--")] or sorted(DEMOS)
     if dessin:
         with open(dessin, encoding="utf-8") as f:
