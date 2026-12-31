@@ -10,7 +10,7 @@ Python 3 et IronPython 2.7 ; ne se lance pas seul."""
 from __future__ import division, print_function, absolute_import
 import io, os, sys, traceback
 RACINE = os.environ.get("CURIOSITY_RACINE") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SORTIE = os.path.join(os.path.dirname(os.path.dirname(RACINE)), "travail", "revue", "pieds-corniches")
+SORTIE = os.environ.get("CURIOSITY_SORTIE") or os.path.join(os.path.dirname(os.path.dirname(RACINE)), "travail", "revue", "pieds-corniches")
 MOTEUR = "ipy" if sys.platform == "cli" else "py3"
 ETAT = {"journal": None, "calque": None}
 _lignes = []

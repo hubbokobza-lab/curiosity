@@ -33,6 +33,18 @@ La copie d'un objet garde ses textes, donc son lien : retoucher la courbe ramena
 - **Clé de texte.** Rhino ignore la casse : « Curiosity Courbe » (anciens outils) et « Curiosity courbe » (lien) sont la même clé. Un objet sans empreinte n'est jamais « modifié », et `CuriosityRegenerer` ne le bouge pas.
 - **Essai** : `tools/test_lien_copies.py`. Vu dans Rhino 9 (Mac), par script, pour les six outils : copie seule, copie avec la courbe, un Ctrl+Z, les deux courbes tirées. À la main, rien n'est essayé.
 
+## Moulure, corniche, pieds et cadre (0.5.4, 31/12/2026)
+
+Lien, copies et annulation : ceux des deux sections précédentes. `rhino/gdl_suivi_courbe.py` y ajoute ce que ces quatre outils partagent.
+
+- **Refait avec ses réglages**, sous le même identifiant, et sans laisser l'ancien bloc dans le fichier. Le résultat est celui d'une pose neuve sur la même courbe.
+- **Côté de la moulure.** Il ne change pas quand on inverse le sens de la courbe, qu'on ferme ou rouvre un contour, ou qu'on tourne une courbe tracée sur un mur. En miroir avec sa courbe, la moulure est en miroir aussi.
+- **Cadre.** Il prend la taille de son rectangle (format « libre ») et garde son image tant que l'orientation (paysage ou portrait) ne change pas.
+- **Forme impossible.** L'objet reste, une ligne dit pourquoi ; il se refait dès que la courbe convient.
+- **Objet posé avant la 0.5.4.** Il ne bouge pas. `gdl_suivi_courbe.modifier` lui donne son lien quand on valide ses options, s'il est encore à la place de sa courbe. Le cadre y passe déjà ; pour la moulure, la corniche et les pieds, `gdl.py` et `curiosity.py` appellent encore `gdl_core.edit_object`.
+- **Temps, Rhino 9 (Mac), Python 3** : 0,03 à 0,16 s par geste, pour un à cinq objets.
+- **Essais** : `tools/test_suivi_courbe.py` (vraie annulation, sans ouvrir Rhino, 10 s) ; dans Rhino, `tools/rhino_essai_suivi_moulures.py`.
+
 # Socle courbe : l'objet suit sa courbe (07/12/2026)
 
 Demande d'Hubert : « modifier à postériori ces courbes et que l'objet se mette à jour », pour tous les

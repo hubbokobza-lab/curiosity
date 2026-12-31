@@ -65,6 +65,7 @@ Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont ét
 
 ### Pieds de meuble
 
+- **La table suit son contour.** Un point tiré, le contour déplacé ou agrandi : plateau, pieds et sièges se refont avec leurs réglages.
 - **Le plateau est dessiné.** Un nouvel onglet « Plateau » : le plateau suit le contour désigné, avec son épaisseur (3 cm par défaut) et un débord au-delà du contour. « Aucun » le retire. Sous un contour rectangulaire, le rayon des angles en plan se règle, jusqu'au bout arrondi.
 - **Profil du chant, choisi en images** : droit, arrondi (rayon réglable, jusqu'au demi-rond), quart-de-rond, biseauté (dessus, dessous ou les deux ; taille et angle réglables), aminci par dessous (le plateau paraît fin).
 - **La hauteur réglée est celle du dessus du plateau** : les pieds sont raccourcis de son épaisseur, le sol ne bouge pas. Il reste toujours au moins 3 cm de pied.
@@ -76,6 +77,7 @@ Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont ét
 
 ### Moulure
 
+- **Corniche, plinthe et cimaise suivent leur courbe**, du même côté du mur, onglets recalculés. Le cadre suit aussi son rectangle. Un seul Ctrl+Z rend la courbe et l'objet.
 - **Le motif principal se choisit dans la fenêtre, avec les autres.** Quatre lignes de même forme, dans l'ordre : motif principal, motif d'angle, motif de début, motif de fin. Pour chacune, « Choisir un bloc… » propose un bloc du dessin, une géométrie à désigner après OK, ou « Aucun » ; le motif principal propose en plus les douze profils prédéfinis et le profil dessiné. Un bloc choisi comme motif principal est répété le long du tracé, au pas et avec l'ajustement réglés dessous (étirer, espacer, couper). Jusqu'ici le motif principal ne se changeait que par les images du haut de la fenêtre, sous le nom « Forme », et le bloc répété ne pouvait plus être changé une fois la moulure posée.
 - **Début et fin séparés** : un motif différent à chaque bout, ou à un seul. Le motif de fin est posé tel que dessiné, celui de début en miroir.
 - **« Aucun » motif principal** : les motifs d'angle et de bout seuls.

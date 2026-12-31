@@ -637,7 +637,39 @@ def creer(spec_, cid=None, values=None, demander=True):
     xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, vals)
-    attr.SetUserString(CO.COURBE, str(cid))
-    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
+    import gdl_lien
+    import gdl_suivi_courbe
+    gdl_suivi_courbe.lier(doc, attr, cid)      # la moulure suit sa courbe
+    new_id = gdl_lien.poser(doc, idx, xf, attr)
     doc.Views.Redraw()
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# La moulure suit sa courbe (gdl_suivi_courbe)
+# ----------------------------------------------------------------------------
+def _cote(values, tr):
+    """Côté du tracé où se pose la moulure (même règle que moulure())."""
+    forme = values.get("forme") or FORMES[0][0]
+    cote = "gauche" if not tr.get("ferme") else CO._EMPLOI[_FORMES[forme][2]][2] if forme in _FORMES else "exterieur"
+    s = CO.cote_reel(tr, cote)
+    return -s if values.get("inverser") else s
+
+
+def relire_lien(doc, obj, crv, values):
+    values, avant, xf = CO.relire_trace(doc, obj, crv, values)
+    tr = values["trace"]
+    if (not tr["ferme"] and CO.retourne(obj)) or (
+            avant and bool(avant.get("ferme")) != bool(tr["ferme"]) and _cote(values, avant) != _cote(values, tr)):
+        values["inverser"] = 0 if values.get("inverser") else 1
+    return values, xf
+
+
+def prendre_lien(doc, curve_ids=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.prendre(doc, sys.modules[__name__], curve_ids)
+
+
+def modifier(oid, choisir_type=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.modifier(oid, sys.modules[__name__], choisir_type)
