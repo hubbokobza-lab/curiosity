@@ -42,6 +42,9 @@ GENERATEURS = {
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
     "TAPIS": "gdl_tapis",
+    "VEGETATION": "gdl_vegetation",     # ces trois-là ont plusieurs supports, points et maillages compris (gdl_suivi)
+    "CURIOSITY-Emprise": "gdl_disposer",
+    "CURIOSITY-Parterre": "gdl_parterre",
 }
 
 

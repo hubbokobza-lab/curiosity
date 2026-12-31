@@ -235,8 +235,30 @@ Le « retrait depuis le bord » des réglages avancés s'applique aussi aux surf
 **Mise à jour après coup.** La plantation garde ses réglages (texte utilisateur `GDL_PARAMS`, comme
 tous les objets Curiosity) et les identifiants de ses objets d'origine (`Curiosity Support`). Quand
 on la sélectionne et qu'on relance Curiosity, elle relit ces objets s'ils existent encore : une
-courbe modifiée est suivie. Sinon elle garde son tracé. Le lien automatique (Historique) attend le
-mécanisme commun (`rhino/gdl_lien.py`), auquel la végétation n'est pas branchée.
+courbe modifiée est suivie. Sinon elle garde son tracé.
+
+### La plantation suit son contour (31/12)
+
+Quand un des objets d'origine change (contour, courbe longée, surface, face, points), la plantation se refait avec ses réglages et garde son
+identifiant. Tous ses supports sont suivis.
+
+- **Un point tiré ne redistribue pas les plantes.** Celles qui sont encore dedans restent en place ; les vides sont complétés, à la densité
+  réglée. Déplacé ou tourné d'un bloc, le contour emporte ses plantes. Une touffe que le bord tenait petite reprend sa taille quand il
+  s'éloigne.
+- **Le résultat ne dépend que du contour et des réglages**, pas du chemin : le semis de départ est gardé dans les réglages (`depart`), et tout
+  en est recalculé. C'est ce qui permet à Ctrl+Z de rendre exactement l'état d'avant.
+- **Changer la graine** oublie le semis de départ : c'est le moyen de tout redistribuer.
+- **Contour ouvert ou trop petit** : la plantation garde sa forme et une ligne dit pourquoi ; elle se refait dès que le contour redevient bon.
+- **Contour effacé** : la plantation reste. **Plantation déplacée seule** : elle revient sur son contour à la modification suivante.
+- **Copiés ensemble**, contour et plantation forment une paire à part. La courbe copiée n'est écoutée par le plugin qu'après une première mise
+  à jour : si on tire d'abord la copie, `CuriosityRegenerer` la rattrape. Plantation copiée sans son contour : elle ne bouge plus.
+- **Plantation posée avant** : elle ne suit pas, jusqu'à ce qu'on rouvre et valide ses options.
+
+Limites : pas de conservation avec une modulation active ; pour une ancienne plantation à plusieurs supports, l'allure des plantes change à la
+première mise à jour, à partir du deuxième support.
+
+Code : `gdl_constance.py` (garder et compléter, Python pur), `gdl_suivi.py` (lien, copies, bloc refait sur place), branchés à `gdl_lien.py`.
+Essai : `tools/test_suivi.py` ; dans Rhino : `tools/rhino_essai_suivi.py`.
 
 ## Réglages
 
@@ -244,8 +266,8 @@ mécanisme commun (`rhino/gdl_lien.py`), auquel la végétation n'est pas branch
   nombre de variantes, graine, saison (été, automne, hiver : les caducs perdent leurs feuilles et
   montrent leurs rameaux ; les graminées sèchent). Avancés : courbure (branches des arbres,
   retombée des brins), densité du feuillage.
-- **Disposition** : écart sur une courbe, sujets pour 100 m² et distance minimale dans un massif,
-  courbe fermée en massif ou en alignement, rotation au hasard. Avancé : retrait depuis le bord.
+- **Disposition** : courbe fermée à remplir ou à longer, écart sur une courbe, sujets pour 100 m² et
+  distance minimale dans un massif, rotation au hasard. Avancé : retrait depuis le bord.
 - **Mélange** : deuxième et troisième essences avec leur part (tous genres confondus : on peut
   mêler un arbre, un arbuste et une graminée).
 - **Modulation** : onglet retiré de l'interface, voir ci-dessous.

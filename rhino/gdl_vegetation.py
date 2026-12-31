@@ -16,8 +16,9 @@ hasard, tournée et mise à sa taille : cent arbres pèsent quatre arbres. Trois
 avec un plafond de faces par plante (gdl_vegetation_formes.PLAFONDS).
 
 La plantation entière est UN objet Curiosity (un bloc de blocs) : la commande Curiosity, objet
-sélectionné, rouvre ses réglages ; si les points, courbes ou surfaces d'origine existent encore,
-la plantation les relit (elle suit donc une courbe modifiée).
+sélectionné, rouvre ses réglages. Elle suit ses points, courbes et surfaces d'origine (gdl_suivi) :
+un point tiré, un contour déplacé, et elle se refait. Les plantes encore dans le contour restent où
+elles sont (gdl_constance) ; seuls les vides sont complétés.
 
 Les formes (Weber et Penn pour les arbres, couches de brins pour les touffes) sont dans
 gdl_vegetation_formes ; le semis et l'alignement dans gdl_vegetation_pose. Pour l'outil commun de
@@ -31,10 +32,13 @@ import Rhino.DocObjects as rdo
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
 from System.Drawing import Color
+import gdl_constance as C
 import gdl_core as core
 from gdl_core import P
 import gdl_modulation as M
+import gdl_lien
 import gdl_plan
+import gdl_suivi
 import gdl_vegetation_formes as V
 import gdl_vegetation_pose as S
 
@@ -257,11 +261,11 @@ def _tabs(cle):
             core.avance(P("feuillage", "Densité du feuillage (1 : essence type)", "real", 1.0, 0.3, 2.0)),
         ]),
         ("Disposition", [
+            P("ferme", "Courbe fermée", "choice", "massif",
+              options=[("massif", "Remplir l'intérieur"), ("alignement", "Planter le long du contour")]),
             P("entraxe", "Sur une courbe : écart entre les sujets", "length", d["entraxe"], 0.05, 200.0),
             P("densite", "Dans un massif : sujets pour 100 m²", "real", d["densite"], 0.0, 5000.0),
             P("distance", "Dans un massif : distance minimale entre sujets", "length", d["distance"], 0.0, 100.0),
-            P("ferme", "Courbe fermée", "choice", "massif",
-              options=[("massif", "Massif à l'intérieur"), ("alignement", "Alignement sur le contour")]),
             P("rotation", "Tourner chaque sujet au hasard", "bool", 1),
             core.avance(P("marge", "Massif : retrait depuis le bord", "length", 0.0, 0.0, 50.0)),
         ]),
@@ -356,7 +360,7 @@ def plan(values):
     """Plan de la plantation pour la fenêtre d'options : les mêmes places, essences et tailles que planter(), sans faire les
     plantes. Une touffe est tenue à l'envergure de son essence type, planter() au rayon réel de chaque variante. None au-delà
     de TROP_PLAN sujets : le semis prendrait plus d'une demi-seconde à chaque réglage."""
-    cle = json.dumps([values.get(n) for n in ("supports", "entraxe", "densite", "distance", "marge", "ferme", "graine", "taille_v",
+    cle = json.dumps([values.get(n) for n in ("supports", "depart", "entraxe", "densite", "distance", "marge", "ferme", "graine", "taille_v",
                                               "rotation", "hauteur", "espece", "espece_b", "part_b", "espece_c", "part_c")])
     if cle in _PLAN:
         return _PLAN[cle]
@@ -373,10 +377,9 @@ def plan(values):
         rapport = _f(values, "hauteur", type_) / type_
         demi = [encombrement(c)[0] / 2.0 * rapport for c, _p in melange]
         touffe = [V.ESPECES[c]["genre"] == "touffe" for c, _p in melange]
-        rnd = random.Random(int(values.get("graine") or 0) * 131 + 3)
         tv = max(0.0, min(0.9, _f(values, "taille_v", 0.0) / 100.0))
         sujets = []
-        for x, y, _z, _u, _v, tp, bord in positions(values, [d if t else 0.0 for d, t in zip(demi, touffe)], parts):
+        for rnd, x, y, _z, _u, _v, tp, bord, _angle in _semes(values, [d if t else 0.0 for d, t in zip(demi, touffe)], parts):
             i = tp if tp is not None else S.choisir(parts, rnd)      # tirages dans l'ordre de planter()
             d = demi[i] * (1.0 + tv * (2 * rnd.random() - 1))
             if values.get("rotation", 1):
@@ -605,7 +608,7 @@ def lire_supports(doc, ids):
     """Objets Rhino -> (supports en mètres, refus expliqués). Un élément de ids : un identifiant, un
     objet, ou (identifiant, face) pour une face seule d'une polysurface ou d'un volume."""
     k = core.unit_factor(doc)
-    supports, refus, points = [], [], []
+    supports, refus, points, noms = [], [], [], []
     for oid in ids:
         oid, face = lien(oid)
         obj = (doc.Objects.FindId(oid) if oid is not None else None) if not isinstance(oid, rdo.RhinoObject) else oid
@@ -616,6 +619,7 @@ def lire_supports(doc, ids):
         if isinstance(geo, rg.Point):
             p = geo.Location
             points.append([p.X / k, p.Y / k, p.Z / k])
+            noms.append(str(obj.Id))
         elif isinstance(geo, rg.Curve):
             L = geo.GetLength()
             if L < 1e-6 * k:
@@ -661,7 +665,7 @@ def lire_supports(doc, ids):
                 g["bords"] = bords
             supports.append(g)
     if points:
-        supports.insert(0, {"type": "points", "pts": points})
+        supports.insert(0, {"type": "points", "pts": points, "ids": noms})
     return supports, refus
 
 
@@ -689,6 +693,59 @@ def _deplacer(supports, o):
     return out
 
 
+def _bords(s):
+    """Contours d'un support à remplir, vus de dessus : le bord, puis les trous."""
+    if s["type"] != "surface":
+        return [[[p[0], p[1]] for p in s["pts"]]]
+    if s.get("bords"):
+        return s["bords"]
+    x0, y0, x1, y1 = s["x0"], s["y0"], s["x0"] + s["dx"] * (s["nx"] - 1), s["y0"] + s["dy"] * (s["ny"] - 1)
+    return [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]
+
+
+def _a_remplir(s, values):
+    return s["type"] == "surface" or bool(s["type"] == "ligne" and s.get("ferme") and (values.get("ferme") or "massif") == "massif")
+
+
+def suivre(values, monde, o0):
+    """Réglages de la plantation reportés sur ses supports relus. monde : supports dans le repère du dessin ; o0 : origine de la
+    plantation quand elle allait avec les anciens. Rend (réglages, nouvelle origine).
+    values["depart"] : pour chaque support à remplir qui a changé de forme, le contour du premier semis et son repère d'aujourd'hui ;
+    absent tant que le contour est celui de la pose. Revenir au contour d'avant redonne donc exactement les réglages d'avant."""
+    values = dict(values)
+    avant, departs = values.get("supports") or [], values.get("depart") or []
+    o = _origine(monde)
+    neufs = _deplacer(monde, o)
+    if len(avant) != len(neufs) or any(a["type"] != b["type"] for a, b in zip(avant, neufs)):
+        par_nom = dict(((s.get("id"), s.get("face")), i) for i, s in enumerate(avant) if s.get("id"))
+        rangs = [par_nom.get((s.get("id"), s.get("face"))) for s in neufs]
+    else:
+        rangs = list(range(len(neufs)))
+    out = []
+    for s, m, i in zip(neufs, monde, rangs):
+        if i is None or not _a_remplir(s, values) or not _a_remplir(avant[i], values):
+            out.append(None)
+            continue
+        d = departs[i] if i < len(departs) and departs[i] else {"bords": _bords(avant[i]), "cale": [0.0, 0.0, 0.0]}
+        points = lambda bords: [(q[0], q[1], 0.0) for b in bords for q in b]
+        cur = points(_bords(m))
+        f0 = [o0[0] + d["cale"][0], o0[1] + d["cale"][1], 0.0, d["cale"][2]]
+        f, tout = C.raccorder(points(d["bords"]), cur, f0)
+        if not tout:
+            mv, bloc = C.raccorder([(q[0] + o0[0], q[1] + o0[1], 0.0) for q in points(_bords(avant[i]))], cur, C.NUL)
+            f = C.composer(mv, f0) if bloc else f
+        cale = [round(f[0] - o[0], 6), round(f[1] - o[1], 6), round(f[3], 6)]
+        nul = max(abs(cale[0]), abs(cale[1])) < 5e-5 and abs(cale[2]) < 1e-5
+        out.append(None if tout and nul else {"bords": d["bords"], "cale": [0.0, 0.0, 0.0] if nul else cale})
+    if C.pareil(avant, neufs, 3e-5):
+        neufs = avant                     # seulement déplacée : mêmes réglages au chiffre près, même bloc
+    values["supports"] = neufs
+    values.pop("depart", None)
+    if any(out):
+        values["depart"] = out
+    return values, o
+
+
 # ----------------------------------------------------------------------------
 # Plantation
 # ----------------------------------------------------------------------------
@@ -704,6 +761,12 @@ def positions(values, rayons=None, parts=None):
     """[(x, y, z, u, v, type, bord)] des sujets (mètres, repère de la plantation), selon les supports.
     rayons, parts : rayon à tenir du bord et proportion de chaque essence du mélange (massifs) ;
     type : essence tirée par le semis, bord : distance au bord de l'emprise (None hors massif)."""
+    return [q[:7] for q in _tirages(values, rayons, parts) if q[0] is not None]
+
+
+def _tirages(values, rayons=None, parts=None):
+    """Comme positions, avec en plus : le numéro du sujet, l'angle dont son contour a tourné (degrés) et le rang de son support.
+    Un sujet sorti de son contour est rendu avec x à None (voir gdl_vegetation_pose.poursuivre)."""
     graine = int(values.get("graine") or 0) * 31 + 7
     loi = M.loi(values)
     lim = BORNES["densite"]
@@ -718,36 +781,68 @@ def positions(values, rayons=None, parts=None):
     entraxe = max(0.02, _f(values, "entraxe", 1.0))
     densite, dmin = _f(values, "densite", 1.0) / 100.0, max(0.0, _f(values, "distance", 0.0))
     out = []
+    departs = values.get("depart") or []
+
+    def ajouter(L, ns, angle=0.0):
+        out.extend((q if len(q) == 8 else q + (i,)) + (angle, ns) for i, q in enumerate(L))
+
     for ns, s in enumerate(values.get("supports") or []):
+        d = departs[ns] if ns < len(departs) and not module else None
+        if d and _a_remplir(s, values):
+            if s["type"] == "surface":
+                z, large = 0.0, bool(s.get("bords"))
+                z_de = lambda x, y, s=s, large=large: S.altitude_grille(s, x, y, large)
+            else:
+                z, z_de = sum(p[2] for p in s["pts"]) / float(len(s["pts"])), None
+            ajouter(S.poursuivre(_bords(s), d["bords"], [d["cale"][0], d["cale"][1], 0.0, d["cale"][2]], densite, dmin, graine + ns,
+                                 None, _f(values, "marge", 0.0), z_de, z, rayons, parts), ns, d["cale"][2])
+            continue
         if s["type"] == "points":
             n = len(s["pts"])
-            for i, p in enumerate(s["pts"]):
-                out.append((p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0, None, None))
+            ajouter([(p[0], p[1], p[2], i / float(n - 1) if n > 1 else 0.0, 0.0, None, None) for i, p in enumerate(s["pts"])], ns)
         elif s["type"] == "ligne":
             if s.get("ferme") and (values.get("ferme") or "massif") == "massif":
                 z = sum(p[2] for p in s["pts"]) / float(len(s["pts"]))
-                out.extend(S.massif(s["pts"], densite, dmin, graine + ns, facteur if module else None,
-                                    _f(values, "marge", 0.0), None, z, rayons, parts))
+                ajouter(S.massif(s["pts"], densite, dmin, graine + ns, facteur if module else None,
+                                 _f(values, "marge", 0.0), None, z, rayons, parts), ns)
             else:
                 pts = list(s["pts"]) + ([s["pts"][0]] if s.get("ferme") else [])
                 al = S.le_long(pts, entraxe, (lambda u, p: facteur(u, 0.0, p)) if module else None)
                 if s.get("ferme") and len(al) > 1:
                     al = al[:-1]   # contour fermé : le dernier sujet retomberait sur le premier
-                out.extend(al)
+                ajouter(al, ns)
         else:
-            out.extend(S.sur_grille(s, densite, dmin, graine + ns, facteur if module else None,
-                                    _f(values, "marge", 0.0), rayons, parts))
+            ajouter(S.sur_grille(s, densite, dmin, graine + ns, facteur if module else None,
+                                 _f(values, "marge", 0.0), rayons, parts), ns)
         if len(out) > MAX_SUJETS:
             print("Végétation : plus de %d sujets, plantation arrêtée là (baisser la densité)." % MAX_SUJETS)
             return out[:MAX_SUJETS]
     return out
 
 
+def _semes(values, rayons, parts):
+    """[(tirage, x, y, z, u, v, type, bord, angle)] des sujets plantés ; tirage : le hasard dont viennent son essence, sa taille, sa rotation
+    et sa variante, dans cet ordre. Un par support, pour que l'allure des plantes de l'un ne dépende pas du nombre de plantes de l'autre."""
+    graine = int(values.get("graine") or 0)
+    suites = {0: random.Random(graine * 131 + 3)}
+    for x, y, z, u, v, tp, bord, num, angle, ns in _tirages(values, rayons, parts):
+        if isinstance(num, int):
+            if ns not in suites:
+                suites[ns] = random.Random((graine * 131 + 3) * 1009 + ns)
+            rnd = suites[ns]
+        else:                      # sujet ajouté dans un vide : son allure ne dépend que de sa place
+            rnd = random.Random(int(C.hasard(graine, ns, *num) * 4294967296))
+        if x is None:              # sorti du contour : ses tirages sont faits quand même, les suivants gardent leur allure
+            for _t in range(3 if values.get("rotation", 1) else 2):
+                rnd.random()
+            continue
+        yield rnd, x, y, z, u, v, tp, bord, angle
+
+
 def planter(doc, values):
     """[(définition de variante, transformation)] des sujets, en unités du modèle, et un bilan."""
     t0 = time.time()
     k = core.unit_factor(doc)
-    rnd = random.Random(int(values.get("graine") or 0) * 131 + 3)
     melange = _melange_de(values)
     cle0 = melange[0][0]
     rapport = _f(values, "hauteur", V.ESPECES[cle0]["hauteur"]) / V.ESPECES[cle0]["hauteur"]
@@ -780,7 +875,7 @@ def planter(doc, values):
             r = max([rayon_bloc(d, k) for d in defs(cle_m, courbure0, NIVEAUX[niveau0 - 1])] or [0.0]) * rapport
         rayons.append(r)
     reduits = 0
-    for i, (x, y, z, u, v, tp, bord) in enumerate(positions(values, rayons, proportions)):
+    for i, (rnd, x, y, z, u, v, tp, bord, angle) in enumerate(_semes(values, rayons, proportions)):
         ic = tp if tp is not None else S.choisir(proportions, rnd)
         cle = melange[ic][0]
         nominal = V.ESPECES[cle]["hauteur"]
@@ -806,7 +901,7 @@ def planter(doc, values):
         if "echelle" in vals:
             ech *= _borne("echelle", vals["echelle"], lim["echelle"])
         rot = (2 * math.pi * rnd.random() if values.get("rotation", 1) else 0.0) \
-            + math.radians(vals.get("rotation", 0.0))
+            + math.radians(vals.get("rotation", 0.0) + angle)
         ds = defs(cle, courbure, niveau)
         if not ds:
             continue
@@ -859,6 +954,14 @@ def annoncer(bilan):
         print(bilan["bornes"])
 
 
+def _contenu(sujets):
+    return [rg.InstanceReferenceGeometry(d.Id, xf) for d, xf in sujets], [rdo.ObjectAttributes() for _s in sujets]
+
+
+def _titre(values, n):
+    return "Végétation : %s, %d sujets" % (_noms(values), n)
+
+
 def definition(doc, spec_, values):
     """Bloc de la plantation (un bloc de blocs). Rend (index, nom, bilan)."""
     nom = core._def_name(ID, values, VERSION)
@@ -868,10 +971,8 @@ def definition(doc, spec_, values):
     sujets, bilan = planter(doc, values)
     if not sujets:
         return -1, nom, bilan
-    geoms = [rg.InstanceReferenceGeometry(d.Id, xf) for d, xf in sujets]
-    attrs = [rdo.ObjectAttributes() for _s in sujets]
-    idx = doc.InstanceDefinitions.Add(nom, "Végétation : %s, %d sujets" % (_noms(values), len(sujets)),
-                                      rg.Point3d.Origin, geoms, attrs)
+    geoms, attrs = _contenu(sujets)
+    idx = doc.InstanceDefinitions.Add(nom, _titre(values, len(sujets)), rg.Point3d.Origin, geoms, attrs)
     return idx, nom, bilan
 
 
@@ -884,10 +985,12 @@ def poser(doc, spec_, values, origine, ids=()):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
+    xf = rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k)
     if ids:
-        attr.SetUserString(SUPPORT, ",".join(ecrire_lien(i) for i in ids))
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(origine[0] * k, origine[1] * k, origine[2] * k),
-                                        attr)
+        liens = [ecrire_lien(i) for i in ids]
+        attr.SetUserString(SUPPORT, ",".join(liens))
+        gdl_suivi.ecrire(doc, attr, liens, xf)
+    oid = doc.Objects.AddInstanceObject(idx, xf, attr)
     if bilan:
         annoncer(bilan)
     doc.Views.Redraw()
@@ -967,47 +1070,124 @@ def creer(spec_, cid=None, values=None):
     return poser(doc, spec_, values, o, ids)
 
 
+# ----------------------------------------------------------------------------
+# La plantation suit ses supports (gdl_suivi)
+# ----------------------------------------------------------------------------
+def _liens(obj):
+    return [i.strip() for i in (obj.Attributes.GetUserString(SUPPORT) or "").split(",") if i.strip()]
+
+
+def _reglages(obj):
+    try:
+        return json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    except ValueError:
+        return {}
+
+
+def relire(doc, liens, values, pose):
+    """Supports de la plantation dans le repère du dessin ; un support effacé garde son dernier tracé. Lève gdl_lien.Refus."""
+    k = core.unit_factor(doc)
+    o0 = (pose[0, 3] / k, pose[1, 3] / k, pose[2, 3] / k)
+    avant = values.get("supports") or []
+    anciens = _deplacer(avant, (-o0[0], -o0[1], -o0[2]))
+    points = next((s for s in anciens if s["type"] == "points"), None)
+    noms = (points or {}).get("ids") or []
+    if points and not noms:                      # posée avant que les points soient notés : les liens qui ne sont pas d'un autre support
+        pris = [str(s.get("id")).lower() for s in anciens]
+        noms = [l for l in liens if l.partition("|")[0].lower() not in pris]
+    out, pts, ids = [], [], []
+    for lien_ in liens:
+        g, face = gdl_suivi.separer(lien_)
+        o = gdl_suivi.objet(doc, lien_)
+        if o is not None:
+            s, refus = lire_supports(doc, [(o, face)])
+            if refus:
+                raise gdl_lien.Refus(refus[0])
+            s = s[0]
+        else:
+            s = next((a for a in anciens if a.get("id") and a["id"].lower() == str(g).lower() and a.get("face") == face), None)
+            i = next((i for i, n in enumerate(noms) if n.lower() == str(g).lower()), None)
+            if s is None and points and i is not None and i < len(points["pts"]):
+                s = {"type": "points", "pts": [points["pts"][i]], "ids": [str(g)]}
+            if s is None:
+                continue
+        if s["type"] == "points":
+            pts += s["pts"]
+            ids += s["ids"]
+        else:
+            out.append(s)
+    if pts:
+        out.insert(0, {"type": "points", "pts": pts, "ids": ids})
+    if not out:
+        raise gdl_lien.Refus("ses points, courbes ou surfaces n'existent plus")
+    if len(out) == len(avant) and any(_a_remplir(a, values) and b["type"] == "ligne" and not b.get("ferme") for a, b in zip(avant, out)):
+        raise gdl_lien.Refus("le contour n'est plus fermé, il n'entoure plus rien à planter")
+    return out, o0
+
+
+def _refaire(doc, obj, liens, pose):
+    values = _reglages(obj)
+    values, o = suivre(values, *relire(doc, liens, values, pose))
+    spec_ = spec(values.get("espece") or "chene") or spec()
+    xf = gdl_suivi.repere(doc, o)
+    attr = obj.Attributes.Duplicate()
+    core._tag(attr, spec_, values)
+    attr.SetUserString(SUPPORT, ",".join(liens))
+    gdl_suivi.ecrire(doc, attr, liens, xf)
+    new_id = gdl_suivi.refaire_bloc(doc, obj, core._def_name(ID, values, VERSION), _titre(values, len(values["supports"])).partition(",")[0],
+                                    lambda: _contenu(planter(doc, values)[0]), xf, attr)
+    if new_id is None:
+        raise gdl_lien.Refus("aucun sujet n'y tient avec ces réglages")
+    return new_id
+
+
+def prendre_lien(doc, curve_ids=None):
+    """Appelé par gdl_lien : les plantations dont un support a changé sont refaites."""
+    return gdl_suivi.prendre(doc, curve_ids, ID, _liens, _refaire, u"la végétation")
+
+
 def modifier(oid, choisir_type=None):
-    """Plantation posée : rouvre ses réglages et la replante. Si ses points, courbes ou surfaces
-    d'origine existent encore, elle les relit (une courbe modifiée est donc suivie)."""
+    """Plantation posée : rouvre ses réglages et la replante, sur ses points, courbes ou surfaces relus. Une plantation posée avant
+    qu'elle suive son contour reçoit le lien ici."""
     doc = sc.doc
     obj = doc.Objects.FindId(oid)
     if obj is None:
         return None
-    try:
-        cur = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
-    except ValueError:
-        cur = {}
+    cur = _reglages(obj)
     spec_ = spec(cur.get("espece") or "chene")
     base = core.defaults_of(spec_["tabs"], spec_["general"])
     base.update(cur)
-    k = core.unit_factor(doc)
-    xf = obj.InstanceXform
-    ids = [lien(i) for i in (obj.Attributes.GetUserString(SUPPORT) or "").split(",") if i.strip()]
-    origines = [(doc.Objects.FindId(i) if i is not None else None, f) for i, f in ids]
-    if origines and all(o is not None for o, _f in origines):
-        supports, _refus = lire_supports(doc, origines)
-        if supports and len(_refus) == 0:
-            o = _origine(supports)
-            base["supports"] = _deplacer(supports, o)
-            xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
-    elif ids:
-        print("Végétation : la géométrie d'origine n'existe plus ; la plantation garde son tracé.")
+    xf, liens = obj.InstanceXform, _liens(obj)
+    if liens:
+        voisins = [o for o, _l in gdl_lien.objets_lies(doc) if o.Attributes.GetUserString(core.USER_ID) == ID]
+        liens, pose, seul = gdl_suivi.situer(doc, obj, liens, voisins)
+        if seul or not any(gdl_suivi.objet(doc, l) is not None for l in liens):
+            if not seul:
+                print("Végétation : la géométrie d'origine n'existe plus ; la plantation garde son tracé.")
+            liens = []
+        else:
+            try:
+                base, o = suivre(base, *relire(doc, liens, base, pose))
+                xf = gdl_suivi.repere(doc, o)
+            except gdl_lien.Refus as ex:
+                print("Végétation : %s ; la plantation garde son tracé." % ex)
+                liens = []
     spec_, values, remplacee = core.options_ou_type(spec_, base, doc, choisir_type)
     if values is None:
         return remplacee
-    ancien = obj.InstanceDefinition
-    idx, nom, bilan = definition(doc, spec_, values)
+    if values.get("graine") != base.get("graine"):
+        values.pop("depart", None)       # autre tirage demandé : semis neuf dans le contour d'aujourd'hui
+    idx, _nom, bilan = definition(doc, spec_, values)
     if idx < 0:
         print("Végétation : aucun sujet à planter avec ces réglages ; plantation inchangée.")
         return None
     attr = obj.Attributes.Duplicate()
     core._tag(attr, spec_, values)
-    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
-    doc.Objects.Delete(obj, True)
+    if liens:
+        attr.SetUserString(SUPPORT, ",".join(liens))
+        gdl_suivi.ecrire(doc, attr, liens, xf)
+    new_id = gdl_suivi.poser_definition(doc, obj, idx, xf, attr)
     try:
-        if ancien is not None and ancien.Name != nom:
-            core.effacer_bloc(doc, ancien, spec_["id"])
         purger(doc)
     except Exception as ex:
         print("Végétation : ménage des anciens blocs impossible (%s)." % ex)

@@ -28,13 +28,17 @@ import Rhino.DocObjects as rdo
 import System
 import scriptcontext as sc
 import rhinoscriptsyntax as rs
+import gdl_constance as C
 import gdl_core as core
 from gdl_core import P
 import gdl_repartition as R
 import gdl_modulation as M
 import gdl_emprise as E
+import gdl_lien
 import gdl_plan
 import gdl_luminaires
+import gdl_suivi
+import gdl_vegetation_pose as S
 
 ID = "CURIOSITY-Emprise"
 PREFIX = "EMPRISE:"
@@ -730,6 +734,7 @@ def build(values, compter=False):
             q = []
         if len(q) >= 3:
             trous.append(q)
+    nums = None      # semis repris d'un contour précédent : numéro de chaque élément, dont dépendent sa variante et son câble
     niveaux = []     # mode ligne : hauteur de la courbe sous chaque élément
     places = []  # (indice d'élément, dims (A, B, ZZYZX), x, y, rotation°, échelle)
     if mode == "serre":
@@ -794,7 +799,14 @@ def build(values, compter=False):
         # éléments à la somme de leurs rayons (moins le recouvrement admis), pas à celle du plus grand.
         rayons = [0.5 * math.hypot(*_empreinte(_encombrement(x), debout)) * smax for x in elems]
         sans_contact = bool(values.get("sans_contact", 1))
-        for i, (ke, x, y, rot, s) in enumerate(E.semis(poly, parts, values.get("repartition") or "aleatoire",
+        garde = None
+        if values.get("depart") and _seme_libre(values) and loi is None:
+            garde = _semis(values, poly, o, ex, ey, n, parts, _f(values, "densite", 1.0), _f(values, "distance", 0.5), marge, graine,
+                           int(values.get("maximum") or 0), vt, _f(values, "rotation", 0.0), _f(values, "var_rotation", 0.0), rayons,
+                           max(0.0, min(1.0, _f(values, "recouvrement", 0.0))) if sans_contact else 1.0)
+        if garde:
+            nums = garde[1]
+        for i, (ke, x, y, rot, s) in enumerate(garde[0] if garde else E.semis(poly, parts, values.get("repartition") or "aleatoire",
                                                        _f(values, "densite", 1.0), _f(values, "distance", 0.5),
                                                        marge, graine,
                                                        int(values.get("maximum") or 0), _f(values, "desordre", 0.0),
@@ -819,8 +831,8 @@ def build(values, compter=False):
         return []
     otes = 0
     if trous and mode not in ("ligne", "rangee"):
-        gardees = []
-        for pl_ in places:
+        gardees, restent = [], []
+        for ip, pl_ in enumerate(places):
             ke, dims, x, y, rot, s = pl_
             try:
                 w, h = _empreinte(dims if len(dims) == 3 else _encombrement(elems[ke]), debout)
@@ -830,7 +842,9 @@ def build(values, compter=False):
                 otes += 1
             else:
                 gardees.append(pl_)
+                restent.append(nums[ip] if nums else ip)
         places = gardees
+        nums = restent if nums else None
     if compter:
         return places
     _dernier["plan"] = gdl_plan.plan_emprise(values, poly, trous, [
@@ -844,18 +858,18 @@ def build(values, compter=False):
     haut = _f(values, "longueur", 0.0) if suspendre else 0.0
     for i, (ke, dims, x, y, rot, s) in enumerate(places):
         src = elems[ke][0]
-        nat = _nature(src)[0]
+        nat, num = _nature(src)[0], nums[i] if nums else i
         lim = gdl_luminaires.hauteurs(_gen(src)) if (vh > 1e-6 or haut > 1e-6) and nat == "gen" else None
         if lim:                     # le câble seul change ; au pas de 5 cm, pour que des suspensions se partagent un bloc
             z = haut or dims[2]
             if vh > 1e-6:
-                z = round((z + random.Random(graine * 7919 + i).uniform(-vh, vh)) / 0.05) * 0.05
+                z = round((z + random.Random(graine * 7919 + num).uniform(-vh, vh)) / 0.05) * 0.05
             dims = (dims[0], dims[1], min(lim[1], max(lim[0], z)))
             varies += 1
         naturel = elems[ke][4]
         # variante tirée par place (reproductible : graine et numéro), éléments de générateur seulement
         nv = max(nvar, (registre().get(_gen(src)) or {}).get("variantes", 1)) if nat == "gen" else 1
-        var = random.Random(graine * 100003 + i).randrange(nv) if nv > 1 else 0
+        var = random.Random(graine * 100003 + num).randrange(nv) if nv > 1 else 0
         cle = (ke, "naturel", var) if naturel else (ke, tuple(round(v, 4) for v in dims), var)
         if cle not in defs:
             dd = {} if naturel else {"A": dims[0], "B": dims[1], "ZZYZX": dims[2]}
@@ -1115,6 +1129,56 @@ def _relatif(pts, o):
     return [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
 
 
+def _seme_libre(values):
+    return values.get("mode") == "semis" and (values.get("repartition") or "aleatoire") == "aleatoire"
+
+
+def _reporter(values, pts, trous, f):
+    """Le contour a changé de forme : nouvelle emprise, dans le repère f de l'objet. Un semis au hasard garde le contour de son premier
+    tirage (« depart »), pour que ses éléments restent en place (gdl_constance)."""
+    avant, neuve = values.get("emprise") or [], C.dans(f, pts)
+    d = values.pop("depart", None)
+    if _seme_libre(values):
+        graine = int(values.get("graine") or 0)
+        ref = d["emprise"] if d and d.get("graine") == graine else avant if d is None else neuve    # autre tirage demandé : semis neuf
+        if ref and not C.pareil(ref, neuve, 2e-5):
+            values["depart"] = {"emprise": ref, "graine": graine}
+    values["emprise"] = neuve
+    values["trous"] = [C.dans(f, t) for t in trous]
+
+
+def _semis(values, poly, o, ex, ey, n, proportions, densite, distance, marge, graine, maximum, var_taille, rotation, var_rotation, rayons, recouvrement):
+    """Semis au hasard d'une emprise retouchée : (éléments, numéros). Ceux du premier tirage encore dedans restent en place ; les vides sont
+    complétés. None si le premier contour ne peut pas servir."""
+    if (values["depart"] or {}).get("graine") != graine:
+        return None
+    try:
+        o0, ex0, ey0, n0, poly0, _d = E.plan_local(values["depart"]["emprise"], bool(values.get("retourner", 0)))
+    except (E.Refus, KeyError, TypeError):
+        return None
+    if E._dot(n0, n) < 0.999:
+        return None
+    base = E.semis(poly0, proportions, "aleatoire", densite, distance, marge, graine, maximum, 0.0, var_taille, rotation, var_rotation, None, rayons, recouvrement)
+    if not base:
+        return None
+    ici = lambda q: (lambda p: (E._dot(E._sub(p, o), ex), E._dot(E._sub(p, o), ey)))(E.vers_3d(o0, ex0, ey0, q[0], q[1]))
+    depart = [ici((b[1], b[2])) + (b[0],) for b in base]
+    dmin = max(0.01, distance)
+    besoins = dict((t, max(marge, rayons[t])) for t in range(len(proportions)) if proportions[t] > 0)
+    gardes, neufs = C.suite(S.Zone([poly]), S.Zone([[ici(q) for q in poly0]]), depart, besoins,
+                            lambda a, b: max(dmin, (rayons[a] + rayons[b]) * (1.0 - recouvrement)), graine, maximum=int(maximum or 0) or 20000, densite=densite)
+    out, nums = [], []
+    for i in sorted(gardes):
+        out.append((base[i][0], gardes[i][0], gardes[i][1]) + tuple(base[i][3:]))
+        nums.append(i)
+    for x, y, t, _b, num in neufs:
+        rng = random.Random(int(C.hasard(graine, *num) * 4294967296))
+        s = E.borner("taille", 1.0 + (rng.uniform(-1, 1) * var_taille if var_taille else 0.0))
+        out.append((t, x, y, E.borner("rotation", rotation + (rng.uniform(-1, 1) * var_rotation if var_rotation else 0.0)), s))
+        nums.append(100000 + int(C.hasard(graine, 5, *num) * 1e6))
+    return out, nums
+
+
 def apres_options(values, doc):
     import gdl_dispositions as GD
     values = R.resoudre_selections(doc, values, ["element_" + e for e in ELEMENTS] +
@@ -1129,14 +1193,64 @@ def apres_options(values, doc):
             ligne = values.get("mode") == "ligne"
             pts, trous, _f2 = lire_emprise(doc, System.Guid(cid), face, ligne)
             values["ouverte"] = int(ligne and courbe_ouverte(doc, System.Guid(cid)))
-            org = values.get("origine") or [0, 0, 0]
-            values["emprise"] = _relatif(pts, org)
-            values["trous"] = [_relatif(t, org) for t in trous]
+            _reporter(values, pts, trous, gdl_suivi.repere_de(values))
         except E.Refus:
             pass  # courbe, surface ou face disparue : on garde le contour mémorisé
         except Exception as ex:
             print("Disposition : emprise non relue (%s)" % ex)
+        values["suit"] = 1      # posée avant de suivre son contour : ses réglages changent, donc elle est refaite et reçoit le lien
     return values
+
+
+# ----------------------------------------------------------------------------
+# La disposition suit son contour (gdl_suivi)
+# ----------------------------------------------------------------------------
+def _textes(values):
+    """Le lien, écrit avec les réglages à chaque pose et à chaque modification."""
+    if not values.get("courbe_id"):
+        return {}
+    f = gdl_suivi.repere_de(values)
+    return dict(gdl_suivi.textes(sc.doc, [values["courbe_id"]], gdl_suivi.repere(sc.doc, f, f[3])), **{LIEN_COURBE: values["courbe_id"]})
+
+
+def _refaire(doc, obj, liens, pose):
+    values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    guid, face = gdl_suivi.separer(liens[0])
+    mode = values.get("mode") or "serre"
+    try:
+        pts, trous, face = lire_emprise(doc, guid, face, mode == "ligne")
+        non = refus(doc, guid, face, mode)
+        if non:
+            raise E.Refus(non)
+    except E.Refus as ex:
+        raise gdl_lien.Refus(u"%s" % ex)
+    f0 = gdl_suivi.lire_repere(doc, pose) or gdl_suivi.repere_de(values)
+    f, bloc = C.raccorder(values.get("emprise") or [], pts, f0)
+    if bloc and not C.pareil([C.dans(f, t) for t in trous], values.get("trous") or [], 1e-3):
+        bloc = False
+    if not bloc:                       # déplacé ou tourné en bloc : la disposition part avec lui, telle quelle
+        f = f0
+        values["ouverte"] = int(mode == "ligne" and courbe_ouverte(doc, guid))
+        _reporter(values, pts, trous, f)
+    values["courbe_id"], values["suit"] = liens[0], 1
+    gdl_suivi.ranger_repere(values, f)
+    spec_ = spec(None, values)
+    attr = obj.Attributes.Duplicate()
+    core._tag(attr, spec_, values)
+    xf = gdl_suivi.repere(doc, f, f[3])
+    if bloc:
+        return gdl_lien._remplacer(doc, obj, obj.InstanceDefinition.Index, xf, attr)
+    new_id = gdl_suivi.refaire_bloc(doc, obj, gdl_suivi.nom_definition(doc, spec_, values), spec_["dialog_title"],
+                                    lambda: core.geometries(doc, spec_, values), xf, attr)
+    if new_id is None:
+        raise gdl_lien.Refus(_dernier["msg"] or "rien ne tient dans l'emprise")
+    return new_id
+
+
+def prendre_lien(doc, curve_ids=None):
+    """Appelé par gdl_lien : les dispositions dont le contour a changé sont refaites."""
+    return gdl_suivi.prendre(doc, curve_ids, ID, lambda o: [t for t in [(o.Attributes.GetUserString(LIEN_COURBE) or "").strip()] if t],
+                             _refaire, u"la disposition")
 
 
 INVITES = {None: "Emprise : courbe fermée, surface plane ou face d'un volume à remplir",
@@ -1191,7 +1305,6 @@ def creer(spec_, cid=None, values=None):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
-    attr.SetUserString(LIEN_COURBE, ecrire_lien(oid, face))
     new_id = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
     doc.Views.Redraw()
     return new_id
@@ -1244,7 +1357,7 @@ def spec(preset=None, values=None):
         "id": ID, "name": FAMILLE, "dialog_title": "Options : disposition dans une emprise",
         "general": [], "tabs": tabs, "constrain": _constrain, "build": build, "creer": creer,
         "roles": tuple("element_" + e for e in ELEMENTS), "version": VERSION,
-        "apres_options": apres_options, "modulation": cibles, "habillage": lambda s: _habiller(s, types),
+        "apres_options": apres_options, "texte_utilisateur": _textes, "modulation": cibles, "habillage": lambda s: _habiller(s, types),
         "meta": {"source": "Curiosity : disposition serrée ou en semis dans une emprise", "licence": "CC BY 4.0"},
     }
 

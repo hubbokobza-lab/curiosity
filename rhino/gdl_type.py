@@ -18,6 +18,7 @@ Python 2.7 (Rhino 7) et 3 (Rhino 8 et 9).
 from __future__ import division, print_function, absolute_import
 import importlib
 import json
+import math
 
 # identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
 OUTILS = {
@@ -213,7 +214,7 @@ class Changeur(object):
             liens = [a.GetUserString(MR.MR_SOURCE) or ""]
         else:
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
-                "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN, "Curiosity Support")) if t), [])
+                "Curiosity Support", "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN)) if t), [])
         if not liens:
             if self.outil in ("MAIN", "CADRE") + TAPIS:
                 return POINT, None
@@ -267,6 +268,8 @@ class Changeur(object):
         if self.entree is None or self.outil in (MUR, "CUISINE"):
             return zero
         xf = self.obj.InstanceXform
+        if self.valeurs.get("tourne"):     # disposition, parterre : tourné avec son contour, pas à part de lui
+            xf = rg.Transform.Multiply(xf, rg.Transform.Rotation(-math.radians(self.valeurs["tourne"]), rg.Vector3d.ZAxis, rg.Point3d.Origin))
         if self.outil in TAPIS:            # il se tourne comme on veut : seule sa place compte
             return zero
         if self.outil != "CADRE":
