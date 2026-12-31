@@ -78,6 +78,8 @@ def sans_effet(v, G):
     if not (p["panneau"] and v.get("sur_courbe") == G.SUIVRE):
         out.add("aide_courbe")
     fer = G.ferronne(v)
+    if fer:
+        out.add("aide_courbe")          # elle parle de verre
     out |= FE.sans_effet(v, fer)
     if not p["barreau"] and not p["lisse"] and not fer:
         out.add("repartition")

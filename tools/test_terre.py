@@ -60,7 +60,7 @@ dit(defaut([("corps", S, F[1:])]) == "ouvert", "contrôle : une pièce percée e
 dit(defaut([("corps", S, [tuple(reversed(f)) for f in F])]) == "retourné", "contrôle : une pièce retournée est vue")
 for c, nom in E.MODELES:
     v = C.valeurs(c)
-    for fin in sorted(C.FINESSES):
+    for fin in ("silhouette", "intermediaire", "complet"):
         M = C.morceaux(v, fin)
         dit(defaut(M) == "", "%s, %s : %s" % (nom, fin, defaut(M)))
         n = sum(len(m[2]) for m in M)
@@ -79,6 +79,13 @@ for c, nom in E.MODELES:
     if not v["bec"]:
         k = [round((p[0] ** 2 + p[1] ** 2) ** .5, 7) for p in a[:56]]
         dit(max(k) - min(k) < 1e-6, "%s : à zéro, la pièce est ronde" % nom)
+    for m in M:                 # anses : bouts noyés dans la paroi, milieu dehors
+        if m[0] == "anse":
+            prof, n = C._corps(v), 12
+            jeu = [(p[0] ** 2 + p[1] ** 2) ** .5 - C.rayon_a(prof, p[2]) for p in m[1]]
+            bouts, N = jeu[:n] + jeu[-2 - n:-2], (len(m[1]) - 2) // n
+            dit(max(bouts) < -0.2 * v["epaisseur"] and min(jeu) > -0.8 * v["epaisseur"], "%s : bouts de l'anse dans la paroi (%.1f à %.1f mm)" % (nom, 1000 * min(jeu), 1000 * max(bouts)))
+            dit(min(jeu[n * (N // 4):n * (3 * N // 4)]) > 0.004, "%s : l'anse laisse passer les doigts" % nom)
 g = random.Random(5)
 for i in range(120):
     c = g.choice(E.MODELES)[0]

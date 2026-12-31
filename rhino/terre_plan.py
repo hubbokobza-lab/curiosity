@@ -324,18 +324,20 @@ def rayon_a(pts, z):
 
 
 def anse(v, sens, finesse):
-    """Boucle aplatie, du col à la panse ; ses deux bouts entrent dans la paroi sans la traverser."""
+    """Boucle aplatie, du col à la panse ; ses deux bouts épousent la paroi et y entrent sans la traverser."""
     c, h, e = _corps(v), v["hauteur"], v["epaisseur"]
     haut, bas = min(0.90, v["z_col"] + 0.02) * h, max(0.18, 0.72 * v["z_panse"]) * h
     ra, rb = rayon_a(c, haut), rayon_a(c, bas)
     large = min(0.034, max(0.011, 0.11 * h))
     ep = 0.42 * large
     sortie = min(0.055, max(0.024, 0.13 * h))
-    pic = max(ra + sortie, 0.35 * ra + 0.65 * rb + sortie)
-    P = [(ra - 0.45 * e, haut), (ra + 0.60 * (pic - ra), haut + 0.03 * h), (pic, haut - 0.26 * (haut - bas)),
-         (max(rayon_a(c, bas + 0.30 * (haut - bas)), rb) + 0.62 * sortie, bas + 0.26 * (haut - bas)), (rb + 0.22 * sortie, bas + 0.06 * (haut - bas)), (rb - 0.45 * e, bas)]
+    H = haut - bas
+    ventre = max(rayon_a(c, bas + 0.05 * i * H) for i in range(14))        # ce que l'anse doit contourner
+    pic, zp = max(ra + sortie, 0.35 * ra + 0.65 * rb + sortie, ventre + 0.70 * sortie), haut - 0.36 * H
+    P = [[(ra - 0.45 * e, haut), (ra + 0.62 * (pic - ra), haut + 0.10 * H), (pic, zp + 0.24 * H), (pic, zp)],
+         [(pic, zp), (pic, zp - 0.34 * H), (rb + 0.75 * sortie, bas + 0.13 * H), (rb - 0.45 * e, bas)]]
     k = {"silhouette": 8, "intermediaire": 16, "complet": 26}[finesse]
-    axe = _catmull(P, k)
+    axe = _bezier(P, k)
     cotes = 12 if finesse == "complet" else 8
     S, F = [], []
     N = len(axe)
@@ -348,7 +350,9 @@ def anse(v, sens, finesse):
         for j in range(cotes):
             t = 2 * PI * j / cotes
             x, y = 0.5 * ep * g * math.cos(t), 0.5 * large * g * math.sin(t)
-            S.append((sens * (r + nr * x), sens * y, z + nz * x))
+            X, Z = r + nr * x, z + nz * x
+            fond = math.sqrt(max(0.0, (rayon_a(c, Z) - 0.45 * e) ** 2 - y * y))       # à mi-paroi
+            S.append((sens * (fond if i in (0, N - 1) else max(X, fond)), sens * y, Z))
     for i in range(N - 1):
         for j in range(cotes):
             q = (j + 1) % cotes
@@ -364,17 +368,14 @@ def anse(v, sens, finesse):
     return S, F
 
 
-def _catmull(P, k):
-    Q = [tuple(2 * a - b for a, b in zip(P[0], P[1]))] + list(P) + [tuple(2 * a - b for a, b in zip(P[-1], P[-2]))]
-    out = []
-    n = len(P) - 1
-    for i in range(k + 1):
-        s = i * n / float(k)
-        j = min(n - 1, int(s))
-        t = s - j
-        a, b, c, d = Q[j:j + 4]
-        out.append(tuple(0.5 * (2 * y + (z - x) * t + (2 * x - 5 * y + 4 * z - w) * t * t + (-x + 3 * y - 3 * z + w) * t ** 3)
-                         for x, y, z, w in zip(a, b, c, d)))
+def _bezier(morceaux_, k):
+    """Points d'une suite de courbes de Bézier, 2,5 k par morceau."""
+    out, n = [morceaux_[0][0]], 5 * k // 2
+    for A, B, C_, D in morceaux_:
+        for i in range(1, n + 1):
+            t = i / float(n)
+            w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
+            out.append(tuple(sum(q * p[j] for q, p in zip(w, (A, B, C_, D))) for j in (0, 1)))
     return out
 
 

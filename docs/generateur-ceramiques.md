@@ -12,6 +12,7 @@ On pose la pièce en un point, comme un meuble. Elle est aussi proposée dans le
 | Ajouts | une ou deux anses, bec verseur, couvercle, bouton du couvercle |
 | Matière | terres, grès, émaux mats et brillants, verres clair, vert, ambre, bleu, fumé, givré ; coulure ; irrégularités ; variante |
 
+- **Anses** : une boucle souple ; ses deux bouts épousent la paroi et y entrent à mi-épaisseur, sans la traverser.
 - **Irrégularités** : anneaux et léger faux-rond de la main, de 0 (pièce parfaitement ronde) à 1. L'écart reste sous 3 % du rayon. La même « variante » redonne toujours la même pièce.
 - **Coulure** : un émail versé par le haut, qui descend en langues inégales et couvre aussi le dedans. C'est une vraie limite dans la forme, pas une image.
 - **Un bec retire le couvercle**, et l'inverse : l'un ne ferme pas l'autre.
