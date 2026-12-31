@@ -139,6 +139,11 @@ def _parterre(c):
     return System.Guid(str(curiosity.poser("parterre", (str(c), str(SOL[0])))[0]))
 
 
+def _banquette(c):
+    import gdl_banquette as Q
+    return Q.poser(doc, c, Q.spec(u"Art déco cannelée"), None, False)
+
+
 SOL = []
 rect = lambda a, b: ligne((0, 0), (a, 0), (a, b), (0, b), (0, 0))
 SEMES = ("vegetation", "emprise", "parterre")
@@ -147,6 +152,7 @@ OUTILS = {
     "escalier": (_escalier, ligne((0, 0), (2.24, 0), (2.24, 2.24)), ligne((0, 0), (2.8, 0), (2.8, 2.8)), ligne((0, 0), (1.3, 0))),
     "garde-corps": (_garde_corps, ligne((0, 0), (3, 0)), ligne((0, 0), (4, 0), (4, 2)), None),
     "ilot": (_ilot, ligne((0, 0), (2.7, 0), (2.7, 1.1), (0, 1.1), (0, 0)), ligne((0, 0), (3.6, 0), (3.6, 1.2), (0, 1.2), (0, 0)), ligne((0, 0), (2.7, 0), (2.7, .2), (0, .2), (0, 0))),
+    "banquette": (_banquette, ligne((0, 0), (3, 0), (3, 2)), ligne((0, 0), (4, 0), (4, 2.5)), ligne((0, 0), (.2, 0))),
     "tapis": (_tapis, ligne((0, 0), (2, 0), (2, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (3, 0), (3, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (2, 0))),
     "coussin": (_coussin, carre(.5, .3), carre(.65, .3), ligne((0, 0, .3), (.5, 0, .3))),
     "rideau": (_rideau, pan((0, 0, .02), (1.8, 0, .02), (1.8, 0, 2.5), (0, 0, 2.5)), pan((0, 0, .02), (2.4, 0, .02), (2.4, 0, 2.5), (0, 0, 2.5)), pan((0, 0, 0), (2, 0, 0), (2, 1, 2.6), (0, 1, 2.6))),

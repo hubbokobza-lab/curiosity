@@ -250,11 +250,16 @@ def essai():
     touche(doc.Redo)
     verifier(etat() == apres, "un Ctrl+Maj+Z ne refait pas tout")
     faits.append("un seul pas d'annulation, quand la mise à jour est dans le geste")
-    # 12. tous les modèles, courbe libre
+    # 12. tous les modèles, courbe libre : tirée, la banquette est celle qu'on poserait à neuf
+    def forme(oid):
+        o = doc.Objects.FindId(oid)
+        return [[round(float(o.InstanceXform[r, s]), 3) for r in range(3) for s in range(4)]] + [
+            [(round(float(p.X), 3), round(float(p.Y), 3), round(float(p.Z), 3)) for p in q.Geometry.Vertices] for q in o.InstanceDefinition.GetObjects()]
     for m in Q.MODELES:
         f = lambda h: rg.PolylineCurve([rg.Point3d((120 + t * 0.1) * K, h * math.sin(t * 0.09) * K, 0) for t in range(71)])   # le banc ne mesure pas une courbe NURBS
         c, i = poser(f(0.5), m)
         suivre(c, f(0.8), m)
+        verifier(forme(i) == forme(Q.poser(doc, c, Q.spec(m), None, False)), m + " : différente d'une pose neuve")
 
 
 try:
