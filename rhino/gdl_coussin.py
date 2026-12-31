@@ -721,23 +721,113 @@ def _deplacer(M, C, R):
     return [(x * a, y * b) for x, y in C], (O, U, V, N)
 
 
+def _inverse(M):
+    """Inverse d'une matrice 3 × 4 (None : rien), ou None si elle écrase tout."""
+    if M is None:
+        return None
+    c = [[M[(j + 1) % 3][(i + 1) % 3] * M[(j + 2) % 3][(i + 2) % 3] - M[(j + 1) % 3][(i + 2) % 3] * M[(j + 2) % 3][(i + 1) % 3] for j in range(3)] for i in range(3)]
+    det = sum(M[0][i] * c[i][0] for i in range(3))
+    if abs(det) < 1e-12:
+        return None
+    I = [[q / det for q in r] for r in c]
+    return [r + [-sum(r[n] * M[n][3] for n in range(3))] for r in I]
+
+
+def _place(M, p):
+    return p if M is None else tuple(sum(M[i][j] * p[j] for j in range(3)) + M[i][3] for i in range(3))
+
+
+def _points(C, R):
+    O, U, V, _n = R
+    return [tuple(O[i] + x * U[i] + y * V[i] for i in range(3)) for x, y in C]
+
+
+def _ecart_max(P, Q):
+    return max(math.sqrt(sum((a - b) ** 2 for a, b in zip(p, q))) for p, q in zip(P, Q))
+
+
+def _sur_contour(P, Q, tol):
+    """Tous les points de P sont-ils sur la ligne fermée Q ?"""
+    for p in P:
+        for a, b in zip(Q, Q[1:] + Q[:1]):
+            u, w = [b[i] - a[i] for i in range(3)], [p[i] - a[i] for i in range(3)]
+            t = max(0.0, min(1.0, sum(x * y for x, y in zip(u, w)) / (sum(x * x for x in u) or 1.0)))
+            if sum((w[i] - t * u[i]) ** 2 for i in range(3)) < tol * tol:
+                break
+        else:
+            return False
+    return True
+
+
+def _repere_de(P, i, j):
+    """Repère droit porté par trois points : le premier, et les rangs i et j."""
+    u = [b - a for a, b in zip(P[0], P[i])]
+    w = [b - a for a, b in zip(P[0], P[j])]
+    n = [u[(q + 1) % 3] * w[(q + 2) % 3] - u[(q + 2) % 3] * w[(q + 1) % 3] for q in range(3)]
+    lu, ln = [math.sqrt(sum(c * c for c in q)) for q in (u, n)]
+    if lu < 1e-9 or ln < 1e-12:
+        return None
+    u, n = [c / lu for c in u], [c / ln for c in n]
+    v = [n[(q + 1) % 3] * u[(q + 2) % 3] - n[(q + 2) % 3] * u[(q + 1) % 3] for q in range(3)]
+    return [[u[q], v[q], n[q], P[0][q]] for q in range(3)]
+
+
+def _mouvement(A, B):
+    """Déplacement ou rotation (3 × 4) qui amène les points A sur les points B, ou None : la forme a été retouchée."""
+    if len(A) != len(B):
+        return None
+    loin = lambda i: sum((p - q) ** 2 for p, q in zip(A[i], A[0]))
+    i = max(range(len(A)), key=loin)
+    u = [b - a for a, b in zip(A[0], A[i])]
+
+    def cote(j):
+        w = [b - a for a, b in zip(A[0], A[j])]
+        return sum((u[(q + 1) % 3] * w[(q + 2) % 3] - u[(q + 2) % 3] * w[(q + 1) % 3]) ** 2 for q in range(3))
+
+    j = max(range(len(A)), key=cote)
+    a, b = _repere_de(A, i, j), _repere_de(B, i, j)
+    if a is None or b is None:
+        return None
+    M = _composer(b, _inverse(a))
+    return M if _ecart_max([_place(M, p) for p in A], B) < 1e-4 else None
+
+
+def _ecart(v, d, C, R):
+    """Écart du coussin à sa forme (C, R), qui a changé. d : ce dont le coussin a bougé depuis son dernier calcul. Déplacés ensemble, l'écart ne
+    change pas ; le compter de nouveau l'enverrait deux fois trop loin."""
+    E = v.get("ecart")
+    if d is None:
+        return E
+    P, I = _points(v["contour"], v["repere"]), _inverse(E)
+    avant, neuf = [_place(I, p) for p in P], _points(C, R)
+    if _sur_contour([_place(d, p) for p in avant], neuf, 0.002):
+        F = d                               # le même geste, agrandissement compris
+        if E is None:
+            return None
+    else:
+        F = _mouvement(avant, neuf)
+        # la forme et le coussin ont bougé chacun de leur côté : ensemble si le coussin est plus près de là où sa forme l'aurait mené que de son ancienne place
+        ici = [_place(d, p) for p in P]
+        if F is None or _ecart_max(ici, [_place(F, p) for p in P]) >= _ecart_max(ici, P):
+            return _composer(d, E)
+    return _composer(_composer(d, E), _inverse(F))
+
+
 def _relire(doc, obj):
-    """(réglages à jour de la place et de la forme de départ, changé ?)"""
+    """(réglages à jour de la place, de la forme de départ et des supports, changé ?)"""
     v, k = _reglages(obj), core.unit_factor(doc)
     d = _deplacement(obj, v, k)
-    lien = obj.Attributes.GetUserString(gdl_lien.CLE_COURBE)
-    src = _obj(doc, lien)
-    ecart, change = _composer(d, v.get("ecart")), d is not None
-    if src is not None:
-        C, R, _avis = lire_forme(doc, src.Geometry)
-        e = _empreinte(C, R)
-        if e != v.get("empreinte"):
-            v["contour"], v["repere"] = _deplacer(ecart, C, R)
-            v["empreinte"], v["ecart"] = e, ecart
-            return v, True
-    if change:
+    change = d is not None
+    src = _obj(doc, obj.Attributes.GetUserString(gdl_lien.CLE_COURBE))
+    C, R, _avis = lire_forme(doc, src.Geometry) if src is not None else (None, None, None)
+    e = _empreinte(C, R) if src is not None else v.get("empreinte")
+    if e != v.get("empreinte"):
+        ecart, change = _ecart(v, d, C, R), True
+        v["contour"], v["repere"] = _deplacer(ecart, C, R)
+        v["empreinte"], v["ecart"] = e, ecart
+    elif change:
         v["contour"], v["repere"] = _deplacer(d, v["contour"], v["repere"])
-        v["ecart"] = ecart
+        v["ecart"] = _composer(d, v.get("ecart"))
     if isinstance(v.get("supports"), list):
         S = [[i, _boite(doc, i)] for i, _b in v["supports"]]
         if [q for q in S if q[1] is not None] != v["supports"]:

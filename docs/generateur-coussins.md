@@ -32,8 +32,9 @@ L'image du tissu suit le plus long côté droit de la forme, à l'échelle vraie
 ## Après coup
 
 - **Options** : sélectionner un ou plusieurs coussins et lancer Curiosity. Ce qui est changé s'applique à tous. Une matière seule ne relance pas le calcul.
-- **Coussin déplacé à la main** : il reste où on le met ; recalculé, il retombe depuis sa nouvelle place.
-- **Forme de départ modifiée** : `CuriosityRegenerer` refait son coussin, et lui seul.
+- **Coussin déplacé à la main** : il reste où on le met ; recalculé, il retombe depuis sa nouvelle place. Il garde ensuite cet écart avec sa forme (le garde-corps, lui, revient sur sa courbe) : une copie du coussin ne revient donc pas sur l'original.
+- **Forme de départ modifiée ou déplacée** : son coussin se refait, et lui seul.
+- **Forme et coussin déplacés, tournés ou agrandis ensemble** : l'écart ne change pas. Si le coussin avait d'abord été déplacé seul, sans être recalculé, on retient le plus proche : l'endroit où sa forme l'aurait mené (déplacés ensemble), ou son ancienne place (chacun de son côté).
 - **Meuble déplacé ou modifié** : rien ne repart tout seul ; cocher « Refaire le calcul ».
 - La simulation ne repart jamais à l'ouverture du fichier.
 
@@ -56,5 +57,6 @@ Les triangles sont réunis en quadrilatères d'après le patron à plat ; une pa
 ## Vérifié
 
 - **Hors de Rhino** (`tools/test_coussins.py`, 1 min) : 14 cas (couture fermée, volume, aucune traversée), même résultat au chiffre près en Python 3 et IronPython ; puis pose, reprise, forme modifiée, matières, un Ctrl+Z par geste, Échap, refus, avec le vrai RhinoCommon.
+- **Déplacements** (`tools/test_lien_annuler.py coussin-deplace`, hors de Rhino) : forme et coussin ensemble ou l'un sans l'autre, tournés, agrandis, trois empilés sur une banquette en bloc ; Ctrl+Z et Ctrl+Maj+Z à chaque fois.
 - **Dans Rhino 9 (Mac), par script, en Python 3** (`tools/rhino_essai_coussins.py`) : un seul, un adossé sur un canapé, une pile de trois, dix sur une banquette capitonnée (60 s), haricot et ellipse en courbes libres, forme modifiée.
 - **Pas essayé** : la fenêtre et la désignation à la souris, Échap et Ctrl+Z au clavier, le bouton de la palette ; Rhino 8 ; Windows.

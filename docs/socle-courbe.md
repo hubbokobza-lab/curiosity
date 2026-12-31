@@ -27,6 +27,7 @@ La copie d'un objet garde ses textes, donc son lien : retoucher la courbe ramena
 - **Reconnaître l'original.** À la pose, l'objet note son identifiant, sa place et des points de sa courbe (`Curiosity courbe place`). Une copie a un autre identifiant et n'est plus à cette place.
 - **Reconnaître la courbe copiée.** C'est la seule du dessin qui soit la courbe d'origine, déplacée du même mouvement que l'objet, à 1 mm près. S'il y en a deux, ou aucune, la copie est détachée.
 - **Quand.** La veille voit la copie au moment où on la fait, dans un pas enchaîné : un seul Ctrl+Z. Sinon, à la modification suivante de la courbe d'origine ou par `CuriosityRegenerer`.
+- **Outils à part.** La fenêtre, la végétation, la disposition, le parterre et le mur-rideau reconnaissent eux-mêmes leurs copies (`gdl_lien.COPIES_A_PART`) ; le socle n'y touche pas.
 - **Limites.** Dans un fichier rouvert, la veille ne tourne pas avant la première commande `Curiosity` ou la première courbe suivie retouchée : si on copie avant, puis qu'on retouche d'abord la courbe copiée, la copie ne la suit pas. Un coussin copié et tourné est détaché. Un îlot copié en symétrie aussi. Un rideau copié à une autre hauteur sans son sol aussi. Objet posé avant la 0.5.4 et déjà copié : l'original est le plus proche de la courbe.
 - **Pour un générateur** : `lier` puis `gdl_lien.poser` (au lieu de `AddInstanceObject`), et au besoin `separer_copie` (en-tête de `gdl_lien.py`). La fenêtre garde sa propre règle.
 - **Clé de texte.** Rhino ignore la casse : « Curiosity Courbe » (anciens outils) et « Curiosity courbe » (lien) sont la même clé. Un objet sans empreinte n'est jamais « modifié », et `CuriosityRegenerer` ne le bouge pas.
@@ -58,6 +59,8 @@ générateurs (escalier, garde-corps, cuisine, banquette, mur-rideau…).
 - `regenerer(doc, obj, crv)` — `(True, id)` ou `(False, message)`.
 - `mettre_a_jour(doc, curve_ids=None)` — régénère ce qui a changé ; renvoie les comptes (régénérés, refus, orphelins).
 - Pour brancher un générateur, il suffit d'une ligne dans `GENERATEURS` (id de spec → module). Le module fournit `relire_courbe(doc, crv, values) -> (values, origine)`, qui lève `Refus(message)` si l'objet est impossible, et `spec_lien(values)`. Branchés : `escalier`, `gdl_garde_corps`, `gdl_fenetre_courbe`.
+- `gdl_suivi.py` fait ce travail pour les objets à plusieurs supports (végétation, disposition dans une emprise, parterre) : liens, copies, objet déplacé seul, bloc refait sur place pour que Ctrl+Z retrouve l'état d'avant.
+- Un objet en plusieurs pièces qui ne porte pas `GDL_ID` se fait reconnaître par `identifiant(obj)` : le mur-rideau y rend « MUR-RIDEAU ». `etat`, `regenerer` et `mettre_a_jour` passent par elle.
 - Un module qui a `prendre_lien(doc, curve_ids)` traite lui-même tous ses objets : la fenêtre s'en sert pour que la courbe la suive et que Ctrl+Z ne compte qu'un pas.
 - Plugin (`plugin/Curiosity.cs`) :
   - `LienCourbes` écoute `RhinoDoc.ReplaceRhinoObject`. Si l'objet est dans l'index, il est noté, puis `gdl_lien_maj.py` tourne au premier moment libre, enregistrement d'annulation coupé.

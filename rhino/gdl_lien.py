@@ -54,7 +54,15 @@ GENERATEURS = {
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
     "TAPIS": "gdl_tapis",
+    "VEGETATION": "gdl_vegetation",     # ces trois-là ont plusieurs supports, points et maillages compris (gdl_suivi)
+    "CURIOSITY-Emprise": "gdl_disposer",
+    "CURIOSITY-Parterre": "gdl_parterre",
+    "BANQUETTE": "gdl_banquette",
+    "MUR-RIDEAU": "gdl_mur_rideau",     # en plusieurs pièces, reconnues à MARQUE_MUR (identifiant) ; il s'occupe lui-même de ses murs
 }
+MARQUE_MUR = "Curiosity Mur-rideau"
+# ceux-là reconnaissent eux-mêmes leurs copies : plusieurs supports (gdl_suivi), plusieurs pièces (gdl_mur_rideau.separer), un trou (gdl_fenetre_courbe)
+COPIES_A_PART = ("FENETRE-COURBE", "VEGETATION", "CURIOSITY-Emprise", "CURIOSITY-Parterre", "MUR-RIDEAU")
 
 
 class Refus(Exception):
@@ -64,6 +72,12 @@ class Refus(Exception):
 def _module(spec_id):
     nom = GENERATEURS.get(spec_id)
     return importlib.import_module(nom) if nom else None
+
+
+def identifiant(obj):
+    """Générateur d'un objet : son GDL_ID, sauf pour une pièce de mur-rideau, qui porte celui de son composant, ou rien."""
+    a = obj.Attributes
+    return "MUR-RIDEAU" if a.GetUserString(MARQUE_MUR) else a.GetUserString(core.USER_ID)
 
 
 def _suivable(g):
@@ -194,7 +208,7 @@ def _place(obj):
 def noter(doc, oid):
     """L'objet vient d'être posé ou refait : son identifiant, sa place et la forme de ce qu'il suit. Une copie n'est pas prise pour l'original."""
     obj = doc.Objects.FindId(oid)
-    if obj is None or not obj.Attributes.GetUserString(CLE_EMPREINTE):
+    if obj is None or not obj.Attributes.GetUserString(CLE_EMPREINTE) or not _copies_ici(obj):
         return oid
     a, avant = obj.Attributes.Duplicate(), _place(obj)
     ident = str(oid)
@@ -229,11 +243,16 @@ def renoter(doc, ancien, nouveau):
 # ----------------------------------------------------------------------------
 # Copies
 # ----------------------------------------------------------------------------
+def _copies_ici(obj):
+    i = identifiant(obj)
+    return i in GENERATEURS and i not in COPIES_A_PART
+
+
 def copie_possible(obj, ident=None):
     """Rapide, pour la veille : un objet lié qui n'est pas celui que son lien nomme."""
     a = obj.Attributes
-    if not a.GetUserString(CLE_EMPREINTE) or a.GetUserString(core.USER_ID) not in GENERATEURS or a.GetUserString(core.USER_ID) == "FENETRE-COURBE":
-        return False                           # la fenêtre s'occupe des siennes (gdl_fenetre_courbe.suivre)
+    if not a.GetUserString(CLE_EMPREINTE) or not _copies_ici(obj):
+        return False
     return (_place(obj) or {}).get("id") != str(ident or obj.Id)
 
 
@@ -253,7 +272,7 @@ def _copies(doc):
     groupes, eps = {}, 0.001 * core.unit_factor(doc)
     for o, lien in objets_lies(doc):
         a = o.Attributes
-        if not a.GetUserString(CLE_EMPREINTE) or a.GetUserString(core.USER_ID) not in GENERATEURS or a.GetUserString(core.USER_ID) == "FENETRE-COURBE":
+        if not a.GetUserString(CLE_EMPREINTE) or not _copies_ici(o):
             continue
         p = _place(o)
         cle = p["id"] if p else (lien, a.GetUserString(core.USER_ID), a.GetUserString(core.USER_PARAMS), a.GetUserString(CLE_EMPREINTE))
@@ -405,7 +424,7 @@ def objets_lies(doc, curve_ids=None):
 
 def etat(doc, obj, lien):
     """« ok », « modifiée », « supprimée » (courbe introuvable) ou « inconnu » (générateur non branché)."""
-    if _module(obj.Attributes.GetUserString(core.USER_ID)) is None:
+    if _module(identifiant(obj)) is None:
         return "inconnu", None
     if not obj.Attributes.GetUserString(CLE_EMPREINTE):
         return "inconnu", None             # posé avant le lien (même clé que « Curiosity Courbe »), ou meuble d'une cuisine : son plan suit pour lui
@@ -448,7 +467,7 @@ def _inverse(xf):
 
 def regenerer(doc, obj, crv):
     """Recalcule l'objet d'après sa courbe. Renvoie (True, id) ou (False, message)."""
-    spec_id = obj.Attributes.GetUserString(core.USER_ID)
+    spec_id = identifiant(obj)
     mod = _module(spec_id)
     if mod is None:
         return False, "générateur %s non branché sur le lien de courbe" % spec_id
@@ -485,7 +504,7 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
     seuls = set()
     separer_copies(doc, bavard)
     for obj, lien in objets_lies(doc, curve_ids):
-        spec_id = obj.Attributes.GetUserString(core.USER_ID)
+        spec_id = identifiant(obj)
         if spec_id in seuls:
             continue
         if hasattr(_module(spec_id), "prendre_lien"):
@@ -505,8 +524,8 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
             ok, info = regenerer(doc, obj, crv)
             if ok:
                 res["regeneres"] += 1
-                if hasattr(_module(obj.Attributes.GetUserString(core.USER_ID)), "apres_lien"):
-                    suites.add(GENERATEURS[obj.Attributes.GetUserString(core.USER_ID)])
+                if hasattr(_module(identifiant(obj)), "apres_lien"):
+                    suites.add(GENERATEURS[identifiant(obj)])
             else:
                 res["refus"].append(info)
                 if bavard:

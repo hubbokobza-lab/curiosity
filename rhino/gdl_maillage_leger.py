@@ -17,6 +17,7 @@ import gdl_quads
 _dit = []
 PLI = math.radians(1.0)
 REPETE = 20       # faces : à partir de là, chercher si le même solide a déjà été maillé coûte moins que de le refaire
+LOIN = 50         # m : au-delà, mailler près de l'origine
 _FAITS = {}       # (unité, faces, arêtes, sommets) -> [(points, maillages)] des derniers solides maillés
 
 
@@ -66,6 +67,21 @@ def _deplacement(P, Q, tol):
     return d if all((q - p - d).MaximumCoordinate < tol for p, q in zip(P, Q)) else None
 
 
+def _mailles(b, p, k):
+    """Maillages des faces. Loin de l'origine, les sommets d'un maillage perdent leur précision et Rhino découpe sans fin les pièces cintrées
+    (à 130 m : 48 s au lieu de 0,8 s pour un mur ondulé) : on maille près de l'origine, puis on remet en place."""
+    c = b.GetBoundingBox(False).Center
+    if max(abs(c.X), abs(c.Y), abs(c.Z)) < LOIN * k:
+        return rg.Mesh.CreateFromBrep(b, p)
+    d = rg.Vector3d(c)
+    b = b.DuplicateBrep()
+    b.Translate(-d)
+    ms = rg.Mesh.CreateFromBrep(b, p)
+    for m in ms or ():
+        m.Translate(d)
+    return ms
+
+
 def _mailler(doc, b, attr):
     if attr.CustomMeshingParameters is None:
         maillage_leger(doc, attr)
@@ -88,7 +104,7 @@ def _mailler(doc, b, attr):
             return
     if P and all(f.IsPlanar(1e-5 * k) for f in b.Faces) and all(e.IsLinear(1e-5 * k) for e in b.Edges):
         p.JaggedSeams = True      # que des facettes planes à bords droits : rien à raccorder d'une face à l'autre, deux fois plus rapide
-    ms = rg.Mesh.CreateFromBrep(b, p)
+    ms = _mailles(b, p, k)
     if not ms or len(ms) != n:      # une face n'a pas pris : à Rhino de juger
         return
     for f, m in zip(b.Faces, ms):
