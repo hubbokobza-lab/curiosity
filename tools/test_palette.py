@@ -113,7 +113,7 @@ def demos(bs):
         verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
         verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
         ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
-        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor", "cases"))
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor", "cases", "grille", "puis", "isos"))
         verifier(all(l[0] in v for l in ls if l), "demos/%s.txt : ligne inconnue" % k)
         n = len(v["courbe"])
         verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)
@@ -121,6 +121,10 @@ def demos(bs):
         verifier(x >= 0 and y >= 0 and x + l <= D.L and y + h <= D.H, "demos/%s : l'image sort de la carte" % k)
         verifier(all(0 <= int(v["tire"][0][0]) < len(p) // 2 for p in v["points"]), "demos/%s : point tiré inconnu" % k)
         verifier(all(0 <= float(a) <= m for s in v["courbe"] + v["points"] for a, m in zip(s, [D.L, D.H] * len(s))), "demos/%s : courbe hors de la carte" % k)
+        if v["puis"]:
+            verifier(0 <= int(v["puis"][0][0]) < len(v["points"][0]) // 2 and 0 < int(v["puis"][0][1]) < n - 1, "demos/%s : second geste impossible" % k)
+        if v["grille"]:
+            verifier(len(v["points"][0]) == 2 * int(v["grille"][0][0]) * int(v["grille"][0][1]) and len(v["isos"]) == 1, "demos/%s : grille de points incomplète" % k)
         cases = n + len(v["type"])
         if v["cases"]:                                       # des étapes partagent leur case (objet refait par paliers)
             c2 = [int(a) for a in v["cases"][0]]

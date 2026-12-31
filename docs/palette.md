@@ -75,7 +75,7 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Outil | Ce que le curseur trace, puis tire | Ce qui change ensuite |
 |---|---|---|
 | Garde-corps | une courbe | panneaux, lisses, fonte |
-| Mur-rideau | une surface plane, qu'il courbe | travées alternées, trame décalée, boiseries |
+| Mur-rideau | une surface libre, par sa grille de points de contrôle : il tire un point du milieu, puis un coin du haut | travées alternées, trame décalée, facettes planes |
 | Escalier | le rectangle d'une trémie, qu'il agrandit | quart tournant balancé, demi-tour balancé, hélicoïdal |
 | Fenêtre | une courbe fermée sur un mur | deux vantaux, trois vantaux, rectangle |
 | Moulure | une courbe | corniche à gradins, plinthe, cimaise |
@@ -98,7 +98,7 @@ Ce que RhinoCommon ne fait pas hors de Rhino est remplacé, par la même forme :
 - l'assemblage des volumes de l'escalier : les maillages de son aperçu ;
 - la moulure reste en morceaux mis bout à bout, dont les joints ne sont pas dessinés ; les angles du mur-rideau ne sont pas coupés d'onglet.
 
-**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet, `cases`, case de chaque étape quand plusieurs partagent la même). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
+**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet, `cases`, case de chaque étape quand plusieurs partagent la même ; pour une surface libre, `grille`, taille de sa grille de points de contrôle, `isos`, ses lignes intérieures, et `puis`, second geste : le point et l'étape où il commence). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
 
 **Format retenu** : l'objet en images, la courbe, les points et le curseur dessinés par la carte (`plugin/PaletteDemo.cs`), avec un `UITimer` à 30 images par seconde.
 

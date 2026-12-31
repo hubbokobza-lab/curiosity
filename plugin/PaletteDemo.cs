@@ -20,6 +20,9 @@ namespace Curiosity
         public readonly List<PointF[]> Courbes = new List<PointF[]>(), Points = new List<PointF[]>();
         public readonly List<string> Types = new List<string>();    // autres types sur la dernière courbe : une case chacun, à la suite
         public string Titre = "Changer de type";                    // ce qu'on lit devant leur nom
+        public PointF[][] Isos;                                     // surface libre : ses lignes intérieures, avant que l'objet les cache
+        public int Rangee;                                          // surface libre : nombre de points de contrôle par rangée de leur grille, 0 sinon
+        public int Tire2 = -1, Geste;                               // second geste : son point (-1 : aucun) et l'étape où il commence
         public int[] Cases;                                         // case de chaque étape puis de chaque type ; null : une chacun, dans l'ordre
         public int Decor = -1;                                      // case de ce qui est là avant l'objet (le mur d'une fenêtre), ou -1
         public bool Plein, Dessus;                                  // surface tracée teintée ; courbe dessinée par-dessus l'objet
@@ -36,13 +39,19 @@ namespace Curiosity
                 var v = t.Skip(1).Select(x => float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
                 if (t[0] == "image") { d.Place = new RectangleF(v[0], v[1], v[2], v[3]); d.Colonnes = (int)v[4]; }
                 else if (t[0] == "tire") d.Tire = (int)v[0];
+                else if (t[0] == "grille") d.Rangee = (int)v[1];
+                else if (t[0] == "puis") { d.Tire2 = (int)v[0]; d.Geste = (int)v[1]; }
+                else if (t[0] == "isos")
+                    d.Isos = Enumerable.Range(0, (v.Length - 1) / 2).Select(i => new PointF(v[2 * i + 1], v[2 * i + 2])).Select((p, i) => new { p, i })
+                        .GroupBy(q => q.i / (int)v[0], q => q.p).Select(q => q.ToArray()).ToArray();
                 else if (t[0] == "cases") d.Cases = v.Select(x => (int)x).ToArray();
                 else if (t[0] == "decor") d.Decor = (int)v[0];
                 else if (t[0] == "plein") d.Plein = v[0] > 0;
                 else if (t[0] == "dessus") d.Dessus = v[0] > 0;
                 else (t[0] == "courbe" ? d.Courbes : d.Points).Add(Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray());
             }
-            if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count || (d.Cases != null && d.Cases.Length != d.Courbes.Count + d.Types.Count)) throw new FormatException("démonstration illisible");
+            if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count || (d.Cases != null && d.Cases.Length != d.Courbes.Count + d.Types.Count)
+                || (d.Rangee > 0 && d.Isos == null)) throw new FormatException("démonstration illisible");
             return d;
         }
     }
@@ -60,7 +69,9 @@ namespace Curiosity
         readonly Color _encre;
 
         /// Une boucle : les types défilent, le dernier reste un peu plus longtemps.
-        float Part0 => Type0 + _d.Types.Count * UnType + 0.35f;
+        const float Second = 1.3f;                                  // durée du second geste, quand il y en a un
+        float Types0 => Type0 + (_d.Tire2 >= 0 ? Second : 0);
+        float Part0 => Types0 + _d.Types.Count * UnType + 0.35f;
         public float Duree => Part0 + Efface + 0.15f;
 
         /// texte : le fichier « .txt », les planches à côté. Lève une exception si l'une manque.
@@ -104,8 +115,10 @@ namespace Curiosity
         {
             t %= Duree;
             var n = _d.Courbes.Count;
-            var etape = (int)Math.Round(Doux(t, Tire0, Tire1) * (n - 1));
-            var type = Math.Min(_d.Types.Count, (int)Math.Floor((t - Type0) / UnType) + 1);      // 0 ou moins : celui du départ
+            var deux = _d.Tire2 >= 0;
+            var etape = !deux ? (int)Math.Round(Doux(t, Tire0, Tire1) * (n - 1)) : (int)Math.Round(Doux(t, Tire0, Tire1) * _d.Geste
+                + Doux(t, Tire0 + Second, Tire1 + Second) * (n - 1 - _d.Geste));
+            var type = Math.Min(_d.Types.Count, (int)Math.Floor((t - Types0) / UnType) + 1);      // 0 ou moins : celui du départ
             var image = type > 0 ? n - 1 + type : etape;
             if (_d.Cases != null) image = _d.Cases[image];
             var courbe = _d.Courbes[etape];
@@ -119,12 +132,16 @@ namespace Curiosity
             if (!_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
             if (pose > 0) Case(g, x0, y0, image, 0, pose);      // l'objet apparaît du départ vers l'arrivée de la courbe
             if (_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
+            if (_d.Rangee > 0) Grille(g, x0, y0, etape, trace, pose);
             var bout = ligne[ligne.Count - 1];
-            var tenu = t >= Tire0 - 0.1f && t < Tire1 + 0.1f;
+            var tire = deux && t >= Tire1 + 0.1f ? _d.Tire2 : _d.Tire;
+            var depart = tire == _d.Tire ? 0 : Second;
+            var tenu = t >= Tire0 + depart - 0.1f && t < Tire1 + depart + 0.1f;
             for (int i = 0; i < points.Length; i++)
-                if (trace >= 1 || (t > Trace0 && Passe(courbe, points[i], ligne)))
-                    Point(g, ici(points[i]), i == _d.Tire && tenu);
+                if (trace >= 1 || (_d.Rangee == 0 && t > Trace0 && Passe(courbe, points[i], ligne)))
+                    Point(g, ici(points[i]), i == tire && tenu);
             var curseur = t < Va0 ? bout : t < Va1 ? Entre(bout, points[_d.Tire], Doux(t, Va0, Va1)) : points[_d.Tire];
+            if (depart > 0) curseur = Entre(curseur, points[tire], Doux(t, Tire1 + 0.1f, Tire0 + Second - 0.1f));
             Curseur(g, ici(curseur));
             if (type > 0) g.DrawText(SystemFonts.Default(), _encre, x0, y0, _d.Titre + " : " + _d.Types[type - 1]);
             var part = Doux(t, Part0, Part0 + Efface);
@@ -137,6 +154,23 @@ namespace Curiosity
             float net = DonneesDemo.Net, x = _d.Place.Width * de, l = _d.Place.Width * a - x, h = _d.Place.Height;
             g.DrawImage(_planche, new RectangleF((n % _d.Colonnes * _d.Place.Width + x) * net, n / _d.Colonnes * h * net, l * net, h * net),
                 new RectangleF(x0 + _d.Place.X + x, y0 + _d.Place.Y, l, h));
+        }
+
+        /// Une surface libre : ses lignes, cachées par l'objet dès qu'il est posé, puis la grille de ses points de contrôle, comme avec F10.
+        void Grille(Graphics g, float x0, float y0, int etape, float trace, float pose)
+        {
+            if (trace < 1) return;
+            Func<PointF, PointF> ici = p => new PointF(x0 + p.X, y0 + p.Y);
+            if (pose <= 0)
+                using (var p = new Pen(new Color(Bleu, 0.5f), 0.8f))
+                    foreach (var l in _d.Isos) g.DrawLines(p, l.Select(ici).ToArray());
+            var q = _d.Points[etape];
+            using (var p = new Pen(new Color(Bleu, 0.6f), 0.8f) { DashStyle = new DashStyle(0, 3, 3) })
+                for (int i = 0; i < q.Length; i++)
+                {
+                    if ((i + 1) % _d.Rangee > 0) g.DrawLine(p, ici(q[i]), ici(q[i + 1]));
+                    if (i + _d.Rangee < q.Length) g.DrawLine(p, ici(q[i]), ici(q[i + _d.Rangee]));
+                }
         }
 
         /// La courbe tracée, et la surface qu'elle entoure une fois refermée.

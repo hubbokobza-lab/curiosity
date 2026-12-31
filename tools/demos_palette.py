@@ -38,7 +38,7 @@ COLONNES = 4
 # clé du bouton : outil et réglages (curiosity.poser) ; types montrés à la fin [(outil, nom affiché, ses réglages s'ils changent)] ;
 # forme de la courbe (tools/hors_rhino/demos.py, entree ; « spline » si rien n'est dit) et ses points de passage, en mètres ; point qu'on tire et
 # de combien ; regard (tour et hauteur, en degrés). Au besoin : titre (phrase des types, « Changer de type » sinon), plein (1 : la surface tracée est
-# teintée), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
+# teintée), puis (second geste : autre point, son déplacement), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
 # "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), paliers (l'objet n'est refait que tant de fois pendant
 # qu'on tire : un semis est tiré à nouveau à chaque pose, il clignoterait) et tons (transparences, pas des clartés) pour alléger.
 LE_LONG = "emprise:luminaires_ligne"
@@ -51,12 +51,12 @@ DEMOS = {
                         types=[("garde-corps:Panneaux", "Panneaux"), ("garde-corps:Lisses", "Lisses"), ("garde-corps:Fonte", "Fonte")],
                         points=[(0, 0, 0), (1.25, -0.55, 0), (2.7, 0.35, 0), (4.0, -0.25, 0)], tire=1, de=(0.1, -1.0, 0),
                         regard=(-18, 32)),
-    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "900, 2100"}, forme="surface", haut=3.0, plein=1,
+    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "1400", "analyse": 0}, forme="nappe", plein=1, poses=10, tons=(4, 9),
                        titre="Changer le mur",
-                       types=[("mur-rideau:Mur-rideau", "travées alternées", {"largeurs": "1500, 500", "hauteurs": "3000"}),
-                              ("mur-rideau:Mur-rideau", "trame décalée", {"largeurs": "1200", "hauteurs": "1000", "decalage_u": 0.5}),
-                              ("mur-rideau:Boiseries", "boiseries", {})],
-                       points=[(0, 0, 0), (2.0, 0, 0), (4.0, 0, 0), (6.0, 0, 0)], tire=1, de=(0, -1.1, 0), regard=(-24, 20)),
+                       types=[("mur-rideau:Mur-rideau", "travées alternées", {"largeurs": "1500, 500", "hauteurs": "1400", "analyse": 0}),
+                              ("mur-rideau:Mur-rideau", "trame décalée", {"largeurs": "1200", "hauteurs": "900", "decalage_u": 0.5, "analyse": 0}),
+                              ("mur-rideau:Mur-rideau", "facettes planes", {"largeurs": "1000", "hauteurs": "1050", "mode": 0, "forme": 0, "analyse": 0})],
+                       points=[(2.7 * i, 0, 1.4 * j) for i in range(4) for j in range(4)], tire=6, de=(0.9, -3.0, 0.3), puis=(15, (0.2, 2.6, 0.2)), regard=(-26, 17)),
     "escalier": dict(outil="escalier:tremie", reglages={}, forme="fermee",
                      types=[("escalier:tremie", "Quart tournant balancé", {"type_tremie": "quart_balance"}), ("escalier:tremie", "Demi-tour balancé", {"type_tremie": "demi_jour"}),
                             ("escalier:tremie", "Hélicoïdal à noyau", {"type_tremie": "helice_noyau"})],
@@ -119,6 +119,11 @@ def etapes(d):
         for k, v in de.items():
             P[k] = [a + b * t for a, b in zip(P[k], v)]
         out.append(dict(plus, outil=d["outil"], reglages=d["reglages"], points=P))
+    for i in range(1, n if "puis" in d else 0):      # second geste : un autre point, tiré à son tour
+        k, v = d["puis"]
+        P = [list(p) for p in out[n - 1]["points"]]
+        P[k] = [a + b * i / (n - 1.0) for a, b in zip(P[k], v)]
+        out.append(dict(out[0], points=P))
     return out + [dict(plus, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
 
 
@@ -146,7 +151,7 @@ def geometrie(cles, tmp):
             g = json.load(f)
         for m in sorted(set(m for e in g["etapes"] for m in e["messages"])):
             print("  %s : %s" % (cle, m))
-        return cle, k, [{"courbe": e["courbe"], "pieces": [(g["blocs"][c], x) for c, x in e["pieces"]]} for e in g["etapes"] + ([{"courbe": [], "pieces": g["decor"]}] if g["decor"] and k == 0 else [])]
+        return cle, k, [{"courbe": e["courbe"], "isos": e.get("isos"), "pieces": [(g["blocs"][c], x) for c, x in e["pieces"]]} for e in g["etapes"] + ([{"courbe": [], "pieces": g["decor"]}] if g["decor"] and k == 0 else [])]
     out, decor = {c: [None] * len(etapes(DEMOS[c])) for c in cles}, {}
     with concurrent.futures.ThreadPoolExecutor(FILS) as ex:
         for cle, k, es in ex.map(lot, [(c, k) for c in cles for k in range(min(FILS, len(out[c])))]):
@@ -364,7 +369,7 @@ def planche(cle, es, sortie):
         poses = sorted(set(int(round(k * (n - 1.0) / d["paliers"])) for k in range(d["paliers"] + 1)))
         cases = [sum(p <= i for p in poses) - 1 if i < n else len(poses) + i - n for i in range(len(es))]
         es = [es[p] for p in poses] + es[n:]
-    tout = [p for e in courbes for p in e["courbe"]]
+    tout = [p for e in courbes for p in e["courbe"] + (e["points"] if e.get("isos") else [])]
     for e in es:
         for m, x in e["pieces"]:
             x = np.array(x).reshape(3, 4)
@@ -407,12 +412,18 @@ def planche(cle, es, sortie):
         for k in ("titre", "plein", "dessus"):
             if k in d:
                 f.write("%s %s\n" % (k, d[k]))
+        if "puis" in d:
+            f.write("puis %d %d\n" % (d["puis"][0], min(ETAPES, d.get("poses", ETAPES)) - 1))
+        if courbes[0].get("isos"):
+            f.write("grille %d %d\n" % (4, 4))
         if len(es) < len(courbes):
             f.write("cases %s\n" % " ".join(map(str, cases)))
         pas = 4 if d.get("forme", "spline") == "spline" else 1
         for e in courbes:
             f.write("decor %d\n" % (len(es) - 1) if "decor" in e else "type %s\n" % e["type"] if "type" in e else
                     "courbe %s\npoints %s\n" % (nb(e["courbe"][::pas]), nb(e["points"])))
+            if e.get("isos") and e is courbes[0]:       # cachées ensuite par l'objet
+                f.write("isos %d %s\n" % (len(e["isos"][0][::3]), nb([p for l in e["isos"] for p in l[::3]])))
     print("%s : %d étapes, %d Ko" % (cle, len(courbes), sum(os.path.getsize(os.path.join(sortie, cle + x)) for x in ("-clair.png", "-sombre.png", ".txt")) // 1024))
 
 

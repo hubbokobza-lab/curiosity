@@ -177,9 +177,24 @@ def serree(c, n=160):
     return rg.PolylineCurve(P)
 
 
+GRILLE = (4, 4)                 # points de contrôle d'une surface libre, en largeur puis en hauteur ; degré 2, comme après « Reconstruire »
+
+
+def nappe(P):
+    """Surface libre d'après sa grille de points de contrôle, son contour, et ses lignes intérieures."""
+    nu, nv = GRILLE
+    s = rg.NurbsSurface.CreateFromPoints([rg.Point3d(*[v * K for v in p]) for p in P], nu, nv, 2, 2)
+    q = lambda a, b: s.PointAt(s.Domain(0).ParameterAt(a), s.Domain(1).ParameterAt(b))
+    T = [i / 24 for i in range(25)]
+    tour = [q(t, 0) for t in T] + [q(1, t) for t in T[1:]] + [q(1 - t, 1) for t in T[1:]] + [q(0, 1 - t) for t in T[1:]]
+    return s, tour, [[q(a, t) for t in T] for a in (0.25, 0.5, 0.75)] + [[q(t, b) for t in T] for b in (0.25, 0.5, 0.75)]
+
+
 def entree(e):
     """(objet à donner à l'outil, points de la courbe à dessiner) d'une étape."""
     P, forme = e["points"], e["forme"]
+    if forme == "nappe":
+        return nappe(P)[:2]
     if forme in ("polyligne", "fermee"):
         c = O["courbe"]({"type": "polyligne", "points": P + (P[:1] if forme == "fermee" else [])})
         return c, [c.Point(i) for i in range(c.PointCount)]
@@ -239,6 +254,8 @@ def main():
         reglages = dict((str(k), v) for k, v in e["reglages"].items())
         c, E = entree(e)
         r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
+        if e["forme"] == "nappe":
+            r["isos"] = [[[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in l] for l in nappe(e["points"])[2]]
         if e["forme"] == "mur":
             ids = fenetre(c, reglages)
             r["pieces"].append(mur(E))
