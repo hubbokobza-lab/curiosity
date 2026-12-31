@@ -3,7 +3,7 @@
 
     python3 -B tools/controle_objet.py travail/etagere
 
-1. Le code : encodage, écritures refusées par Rhino 7 (IronPython 2.7), calcul sans Rhino, événements protégés, blocs, noms déjà pris.
+1. Le code : encodage, écritures refusées par IronPython 2.7, calcul sans Rhino, événements protégés, blocs, noms déjà pris.
 2. La fiche : ce que lit le moteur, sortes de réglages, valeurs par défaut ; la vraie fenêtre d'options s'ouvre (contrôles factices).
 3. La forme, à chaque borne et à chaque choix : maillages fermés, tournés vers l'extérieur, en quadrilatères, à l'échelle du mètre.
 4. Le vrai RhinoCommon, si Rhino 9 est installé sur ce Mac (il n'est ni ouvert ni touché, voir tools/hors_rhino.py) : pose dans un
@@ -95,16 +95,16 @@ def code(fichiers):
             out.append((ou % 1) + "mention « %s » absente de l'en-tête (LICENCE.md)" % MENTION)
         futurs = [a.name for n in arbre.body if isinstance(n, ast.ImportFrom) and n.module == "__future__" for a in n.names]
         if "division" not in futurs and any(isinstance(n, ast.Div) for n in ast.walk(arbre)):
-            out.append((ou % 1) + "division sans « from __future__ import division » : 1 / 2 vaut 0 dans Rhino 7")
+            out.append((ou % 1) + "division sans « from __future__ import division » : 1 / 2 vaut 0 sous IronPython")
         if "print_function" not in futurs and any(isinstance(n, ast.Name) and n.id == "print" for n in ast.walk(arbre)):
             out.append((ou % 1) + "print() sans « from __future__ import print_function »")
         for n in ast.walk(arbre):
             quoi = _trop_recent(n)
             if quoi:
-                out.append((ou % getattr(n, "lineno", 1)) + "refusé par Rhino 7 : " + quoi)
+                out.append((ou % getattr(n, "lineno", 1)) + "refusé par IronPython : " + quoi)
         for ligne, m in _importes(arbre):
             if m in ("pathlib", "typing", "dataclasses", "enum", "csv"):
-                out.append((ou % ligne) + "module %s : absent de Rhino 7, ou incapable d'y lire des accents" % m)
+                out.append((ou % ligne) + "module %s : absent d'IronPython, ou incapable d'y lire des accents" % m)
             if nom.endswith("_plan.py") and m in SANS_RHINO:
                 out.append((ou % ligne) + "un module de calcul (*_plan.py) n'importe pas %s" % m)
         out += [(ou % l) + "gestionnaire d'événement sans protege() : %s" % t for l, t in test_gestionnaires.controler(texte, f)]
@@ -293,7 +293,7 @@ def controler(dossier, moteur=RACINE, dire=print):
         total.extend(fautes)
     fautes = code(fichiers)
     fautes += ["%s : il manque essayer.py, à copier de modeles/objet" % os.path.basename(dossier)] if "essayer" not in noms else []
-    bilan("Code", fautes, "%d fichiers, lisibles par Rhino 7, 8 et 9" % len(fichiers))
+    bilan("Code", fautes, "%d fichiers, lisibles par Rhino 8 et 9" % len(fichiers))
     if any("ne se lit pas" in f for f in fautes):
         return len(total)
 

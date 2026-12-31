@@ -88,7 +88,7 @@ namespace Curiosity
             }
             if (parts.Count > 1)
             {
-                Environment.SetEnvironmentVariable(Variable, string.Join("|", parts));
+                System.Environment.SetEnvironmentVariable(Variable, string.Join("|", parts));
                 Planifier();
             }
             return null;

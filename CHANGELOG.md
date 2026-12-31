@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.4 (en préparation)
+
+- **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
