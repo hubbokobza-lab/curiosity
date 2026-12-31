@@ -953,7 +953,7 @@ def commande(choisis=None):
             return
     rs.UnselectAllObjects()
     base = dict((c, v) for c, v in (sc.sticky.get(DERNIERS) or {}).items() if c in ("cadre", "retrait", "chassis", "percement", "mat_cadre", "mat_vitrage", "bavette", "debord", "mat_appui",
-        "coul_cadre", "mat_dehors", "coul_dehors", "angle_int", "angle_ext", "appui_plat", "encadrement", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement",
+        "coul_cadre", "mat_dehors", "coul_dehors", "angle_int", "angle_ext", "appui_plat", "encadrement", "enc_place", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement",
         "mat_paroi_int", "mat_paroi_ext", "coul_parois"))
     poses, refus = [], []
     for c in courbes:

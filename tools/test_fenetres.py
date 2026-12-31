@@ -928,7 +928,7 @@ def rang_onglet(d, titre):
     return [i for i, p in enumerate(d.pages) if p[0] == titre][0]
 
 
-TOUT = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "imposte": 0.4, "allege_vitree": 0.3, "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "mat_cadre": "chene",
+TOUT = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "enc_place": "dans", "imposte": 0.4, "allege_vitree": 0.3, "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "mat_cadre": "chene",
         "mat_dehors": "libre", "mat_encadrement": "noyer"}
 d = fenetre({})
 i = rang_onglet(d, u"Matières")
@@ -936,7 +936,7 @@ dans(d, d._ouvrir, i)
 vus = set(n for n in d.pages[i][3] if d.rangs[n].Visible)
 controle(set(("mat_cadre", "mat_dehors", "mat_paroi_int", "mat_paroi_ext")) <= vus and not vus & set(("mat_encadrement", "coul_cadre", "coul_parois")), "Fenêtre, matières montrées : %s" % sorted(vus))
 for n in sorted(FC.TEINTES):
-    d = fenetre({"encadrement": "deux"})
+    d = fenetre({"encadrement": "deux", "enc_place": "autour"})
     c = d.ctrl[n]
     for j, (code, lab, _rgb) in enumerate(FC.MATIERES[n]):
         x, y = j % c.PAR_LIGNE * (c.LARGE + c.ECART) + 5, j // c.PAR_LIGNE * (c.HAUT + c.ECART) + 5
@@ -966,6 +966,20 @@ for forme, _lab in FC.F.FORMES:
             if set(("angle_int", "angle_ext")) <= set(q):               # l'intérieur est du côté de la courbe (en haut) quand la fenêtre est retournée
                 controle((q["angle_int"][4] < q["angle_ext"][4]) == tourne, nom + " : embrasures du mauvais côté")
             controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+for place in ("dans", "autour"):                    # l'encadrement dans la baie habille le trou de son côté : la matière des parois n'y sert plus
+    for cote in ("int", "ext", "deux"):
+        d = fenetre({"encadrement": cote, "enc_place": place})
+        caches = set(n for n in ("mat_paroi_int", "mat_paroi_ext") if n in d.sans)
+        controle(caches == (set("mat_paroi_" + c for c in ("int", "ext") if cote in (c, "deux")) if place == "dans" else set()), "Fenêtre, encadrement %s %s : parois cachées %s" % (place, cote, sorted(caches)))
+        controle("enc_place" not in d.sans, "Fenêtre : place de l'encadrement cachée")
+        dans(d, d._ouvrir, rang_onglet(d, u"Autour"))
+        dans(d, d._refresh, None, None)
+        q = cotes_de(d)
+        controle(set(("enc_largeur", "enc_saillie")) <= set(q), "Fenêtre, encadrement %s %s : cotes %s" % (place, cote, sorted(q)))
+        if place == "dans" and set(("enc_largeur", "enc_saillie")) <= set(q):
+            l = dict((n, math.hypot(p[3] - p[5], p[4] - p[6])) for n, p in q.items())
+            controle(abs(l["enc_largeur"] / l["enc_saillie"] - 4.0) < 0.02, "Fenêtre, encadrement dans la baie %s : cotes fausses %s" % (cote, l))
+controle("enc_place" in fenetre({}).sans, "Fenêtre sans encadrement : sa place est demandée")
 d = fenetre({"allege": 0.5})
 regler(d, "allege_vitree", 80.0)
 dans(d, d._refresh, None, None)
