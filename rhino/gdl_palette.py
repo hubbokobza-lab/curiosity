@@ -27,6 +27,7 @@ OUTILS = {
     "garde-corps": (u"GARDE-CORPS:Panneaux", (u"GARDE-CORPS",)),
     "escalier": (u"MAIN:GDL_Escalier|droit", (u"GDL_Escalier",)),
     "moulure": (u"MOULURE:corniche_doucine", (u"MOULURE", u"CORNICHE")),
+    "tour": (u"TOUR:poire", (u"TOUR",)),
     "banquette": (u"BANQUETTE:Art déco cannelée", (u"BANQUETTE",)),
     "coussins": (u"COUSSIN:Décor", (u"COUSSIN",)),
     "cuisine": (u"CUISINE:Complète", (u"CUISINE",)),
@@ -45,7 +46,7 @@ FAMILLES = {"cadres": (OUTILS_CAT["CADRE"][0],), "tapis": (OUTILS_CAT["TAPIS"][0
             "vegetation": (OUTILS_CAT["VEGETATION"][0],)}
 ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escalier|tremie"
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
-BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
+BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure", "tour": "tour",
           "corniche": "moulure", "banquette": "banquette", "coussin": "coussins", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres", "tapis": "tapis", "tapis-superposes": "tapis",
           "vegetation": "vegetation", "rideau": "rideau", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
           "mobilier": "mobilier"}

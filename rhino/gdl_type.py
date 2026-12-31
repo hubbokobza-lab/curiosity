@@ -23,14 +23,14 @@ import math
 # identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
 OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
-    "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "TOUR": "TOUR", "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "TAPIS": "TAPIS", "TAPIS-ENSEMBLE": "TAPIS-ENSEMBLE",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
     "FENETRE-COURBE": "FENETRE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
-TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele"}
+TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele", "TOUR": "modele"}
 TAPIS = ("TAPIS", "TAPIS-ENSEMBLE")
 FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
 # réglages de même sens d'un outil à l'autre
@@ -158,6 +158,8 @@ def essai(doc, entree, face, nature, o, variante):
         return None
     if o == "MOULURE":
         return _mod("gdl_corniches").decrire(g, _mod("gdl_core").unit_factor(doc))[1]
+    if o == "TOUR":
+        return _mod("gdl_tour").refus(g, doc) if variante == "courbe" else u"se pose en un point"
     if o == "BANQUETTE":
         return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
     if o == "CUISINE":
@@ -220,7 +222,7 @@ class Changeur(object):
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
                 "Curiosity Support", "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN)) if t), [])
         if not liens:
-            if self.outil in ("MAIN", "CADRE") + TAPIS:
+            if self.outil in ("MAIN", "CADRE", "TOUR") + TAPIS:
                 return POINT, None
             s = self.valeurs.get("supports") or []
             seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1
@@ -301,6 +303,8 @@ class Changeur(object):
         if o == "MOULURE" and meme and variante in ("dessine", "element") and self.entree is None:
             if not self.valeurs.get("profil_libre" if variante == "dessine" else "element"):
                 return u"la courbe d'origine n'existe plus"
+        if o == "TOUR" and meme and variante == "courbe" and not self.valeurs.get("profil"):
+            return u"demande une courbe : la sélectionner, puis lancer l'outil"
         if meme and not self._autre_entree(o, variante) and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
         sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", "COUSSIN", "RIDEAU", MUR) \

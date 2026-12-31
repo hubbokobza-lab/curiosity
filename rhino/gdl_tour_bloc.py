@@ -69,26 +69,32 @@ def _maillage(S, F, rgb):
     return m
 
 
+def _prisme_libre(profil, L):
+    n = len(profil)
+    bout = rg.Mesh.CreateFromClosedPolyline(rg.Polyline([rg.Point3d(0, y, z) for y, z in profil + profil[:1]]))
+    S = [(x, y, z) for x in (0.0, L) for y, z in profil]
+    rang = lambda q: min(range(n), key=lambda i: abs(profil[i][0] - q.Y) + abs(profil[i][1] - q.Z))
+    ou = [rang(q) for q in bout.Vertices.ToPoint3dArray()]
+    direct = sum((profil[a][0] * profil[(a + 1) % n][1] - profil[(a + 1) % n][0] * profil[a][1]) for a in range(n)) > 0
+    F = [(i, i + n, (i + 1) % n + n, (i + 1) % n) if not direct else (i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
+    for a, b, c in [(ou[f.A], ou[f.B], ou[f.C]) for f in bout.Faces]:
+        (y0, z0), (y1, z1), (y2, z2) = profil[a], profil[b], profil[c]
+        if (y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0) < 0:
+            b, c = c, b                          # sens direct dans le plan (y, z) : face tournée vers +x
+        F += [(a, c, b), (a + n, b + n, c + n)]
+    return S, F
+
+
 def _prisme(profil, rgb):
     """Morceau de moulure en maillage fermé : x le long du mur, y = saillie, z = hauteur."""
     import gdl_fil
     import gdl_matieres
     import gdl_quads
-    n, L = len(profil), ECHANTILLON
-    ligne = rg.Polyline([rg.Point3d(0, y, z) for y, z in profil + profil[:1]])
-    bout = rg.Mesh.CreateFromClosedPolyline(ligne)
-    S = [(x, y, z) for x in (0.0, L) for y, z in profil]
-    rang = lambda q: min(range(n), key=lambda i: abs(profil[i][0] - q.Y) + abs(profil[i][1] - q.Z))
-    ou = [rang(q) for q in bout.Vertices.ToPoint3dArray()]
-    tri = [(ou[f.A], ou[f.B], ou[f.C]) for f in bout.Faces]
-    aire = sum((profil[a][0] * profil[(a + 1) % n][1] - profil[(a + 1) % n][0] * profil[a][1]) for a in range(n))
-    direct = aire > 0
-    F = [(i, i + n, (i + 1) % n + n, (i + 1) % n) if not direct else (i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
-    for a, b, c in tri:
-        (y0, z0), (y1, z1), (y2, z2) = profil[a], profil[b], profil[c]
-        if (y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0) < 0:
-            b, c = c, b                          # sens direct dans le plan (y, z) : face tournée vers +x
-        F += [(a, c, b), (a + n, b + n, c + n)]
+    L = ECHANTILLON
+    if all(q[1] >= p[1] - 1e-9 for p, q in zip(profil[1:-1], profil[2:])):
+        S, F = T.prisme(profil, L)                    # le cas courant : des quadrilatères seuls
+    else:                                              # un dessin en contre-dépouille : les bouts sont triangulés par Rhino
+        S, F = _prisme_libre(profil, L)
     S2, F2, UV = gdl_fil.poser(S, gdl_quads.reunir_faces(S, F), gdl_fil.COUCHE)
     m = rg.Mesh()
     for q in S2:
@@ -105,13 +111,13 @@ def geometrie(r, hauteur=None):
     """[(géométrie en mètres, couleur, "tour")]."""
     rgb = tuple(r["bois"])
     if r["usage"] == EXTRUSION:
-        return [(_prisme(T.profil_extrude(piece(r, hauteur, "intermediaire")), rgb), rgb, "tour")]
+        return [(_prisme(T.profil_mur(piece(r, hauteur, "intermediaire")), rgb), rgb, "tour")]
     return [(_maillage(S, F, rgb), rgb, "tour") for S, F in morceaux(r, hauteur)]
 
 
 def contour(r, hauteur=None):
     """Profil fermé d'une moulure, à plat : x = saillie, y = hauteur, dos en x = 0. Une courbe lisse par galbe, une droite par plat."""
-    pts = [rg.Point3d(x, y, 0) for x, y in T.profil_extrude(piece(r, hauteur, "intermediaire"))]
+    pts = [rg.Point3d(x, y, 0) for x, y in T.profil_mur(piece(r, hauteur, "intermediaire"))]
     runs, q = [], [pts[0], pts[1]]
     for a, b, c in zip(pts, pts[1:], pts[2:]):
         if rg.Vector3d.VectorAngle(b - a, c - b) > VIF:

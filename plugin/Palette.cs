@@ -543,6 +543,13 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
+    public class TourCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityTour";
+        protected override string Cle => "tour";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
     public class LuminairesCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityLuminaires";

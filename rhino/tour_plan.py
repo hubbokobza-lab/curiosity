@@ -640,6 +640,30 @@ def profil_extrude(p, dos=0.006):
     return out
 
 
+def profil_mur(p):
+    """Contour fermé [(saillie, hauteur)] d'une moulure : le demi-diamètre de chaque élément est sa saillie, le mur est en x = 0."""
+    out = [(0.0, p.contour[0][1])]
+    for q in p.contour + [(0.0, p.contour[-1][1])]:
+        if abs(q[0] - out[-1][0]) > 1e-7 or abs(q[1] - out[-1][1]) > 1e-7:
+            out.append(q)
+    return out
+
+
+def prisme(profil, L):
+    """(sommets, faces) d'une moulure de longueur L (x le long du mur, y la saillie, z la hauteur), tout en quadrilatères : chaque segment du profil
+    est relié au mur à la même hauteur. Le profil de profil_mur ne doit pas redescendre."""
+    q = profil[1:-1]
+    n = len(q)
+    S = [(x, y, z) for x in (0.0, L) for y, z in q] + [(x, 0.0, z) for x in (0.0, L) for _y, z in q]      # nez en x = 0 et L, puis mur
+    F = []
+    for i in range(n - 1):
+        a, b, m, o = i, i + 1, 2 * n + i, 2 * n + i + 1
+        F += [(a, b, b + n, a + n), (m, m + n, o + n, o), (a, m, o, b), (a + n, b + n, o + n, m + n)]
+    F += [(0, n, 3 * n, 2 * n), (n - 1, 3 * n - 1, 4 * n - 1, 2 * n - 1)]                                   # dessous et dessus
+    S, F = souder(S, F)
+    return (S, F) if volume(S, F) > 0 else (S, [tuple(reversed(f)) for f in F])
+
+
 # ----------------------------------------------------------------------------
 # Modèles déjà faits, dessinés pour Curiosity. Section brute 45 à 60 mm pour un balustre, 90 cm de haut.
 # ----------------------------------------------------------------------------
@@ -706,8 +730,27 @@ MODELES = _modeles()
 NOMS = dict((c, n) for c, n, _x in MODELES)
 
 
+def _moulures():
+    """Moulures : ici d et d2 valent deux fois la saillie, comptée depuis le mur."""
+    m = lambda t, h, a, b=None: _e(t, h, 2 * a, 2 * (a if b is None else b))
+    corniche = [e for c, _n, es in MODELES if c == "corniche" for e in es]
+    recul = min(min(e["d"], e["d2"]) for e in corniche) - 0.012
+    return [
+        ("m_corniche", u"Corniche", [dict(e, d=e["d"] - recul, d2=e["d2"] - recul) for e in corniche]),
+        ("m_corniche_simple", u"Petite corniche", [m("filet", .008, .008), m("conge", .045, .012, .055), m("filet", .006, .060), m("quart", .014, .074, .062),
+                                                   m("filet", .008, .078)]),
+        ("m_cimaise", u"Cimaise", [m("filet", .006, .008), m("talon", .018, .010, .022), m("tore", .016, .030), m("talon", .018, .022, .010), m("filet", .006, .008)]),
+        ("m_plinthe", u"Plinthe", [m("filet", .095, .016), m("filet", .004, .012), m("doucine", .024, .015, .005), m("filet", .004, .005)]),
+        ("m_encadrement", u"Architrave", [m("filet", .035, .014), m("filet", .030, .020), m("talon", .018, .022, .036), m("filet", .010, .038)]),
+    ]
+
+
+MOULURES = _moulures()
+NOMS.update((c, n) for c, n, _x in MOULURES)
+
+
 def modele(cle):
-    for c, _n, es in MODELES:
+    for c, _n, es in MODELES + MOULURES:
         if c == cle:
             return [dict(e) for e in es]
     raise ValueError(u"modèle inconnu : %s" % cle)

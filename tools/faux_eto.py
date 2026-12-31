@@ -27,7 +27,7 @@ class Evenement(object):
             f(*a)
 
 
-EVENEMENTS = ("Paint", "MouseDown", "MouseMove", "MouseUp", "MouseLeave", "Click", "GotFocus", "SelectedIndexChanged", "CheckedChanged",
+EVENEMENTS = ("Paint", "MouseDown", "MouseMove", "MouseWheel", "MouseUp", "MouseLeave", "Click", "GotFocus", "SelectedIndexChanged", "CheckedChanged",
               "ValueChanged", "TextChanged", "KeyDown", "MouseDoubleClick", "Shown", "Scroll", "SizeChanged", "LoadComplete", "UnLoad", "Elapsed", "SelectedValueChanged")
 PROPRES = {"Text": "", "Visible": True, "Enabled": True, "Width": -1, "Height": -1, "Content": None, "Font": None, "TextColor": None,
            "BackgroundColor": None, "Padding": None, "Spacing": None, "Checked": False, "Wrap": None}

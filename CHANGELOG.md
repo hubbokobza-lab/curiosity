@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Version suivante (en préparation)
+
+- **Tour** (nouvel outil) : on compose un balustre, un poteau, un pied de table ou une moulure en empilant des éléments (dé, tore, gorge, poire, fût…), ou d'après une courbe dessinée. Les points de l'élévation se tirent à la souris. « Enregistrer comme bloc » propose la pièce au garde-corps, aux pieds de meuble et à la moulure ; un balustre plus haut garde ses dés. Note : [docs/generateur-tour.md](docs/generateur-tour.md).
+
 ## Plugin 0.5.4 (en préparation)
 
 - **On part de ce qu'on a dessiné.** Lancer `Curiosity` avec une courbe, un rectangle, une surface, un mur ou des points sélectionnés ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, une par outil, seulement ce qui peut s'y poser. Un clic pose l'outil. Si un outil est écarté pour une raison simple (courbe trop courte, pas à plat), une ligne le dit ; si rien ne convient, la page dit pourquoi et quoi dessiner. « Tout le catalogue » reste à un clic. Sans sélection, rien ne change.
