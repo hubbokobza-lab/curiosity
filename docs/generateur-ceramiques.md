@@ -26,7 +26,7 @@ Pied, talon, panse, épaule, col, lèvre, anse : voir les [céramiques antiques]
 
 - Le liquide, la bougie, l'abat-jour et la douille d'une lampe.
 - Une pièce non ronde (plat ovale, vase carré).
-- Une pièce d'après une courbe dessinée : pour cela, voir le [tour](generateur-tour.md), qui fait des pièces pleines.
+- Une pièce d'après une courbe dessinée : pour cela, voir le [tour](generateur-profil.md), qui fait des pièces pleines.
 
 ## Où est quoi
 

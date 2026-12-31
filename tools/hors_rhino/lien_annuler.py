@@ -158,7 +158,7 @@ def _banquette(c):
 def _tour(c):
     import curiosity
     p = doc.Objects.FindId(c).Geometry.PointAtStart
-    return System.Guid(str(curiosity.poser("tour:courbe", str(c), axe=(p.X - .03 * k, p.Y, p.Z))[0]))
+    return System.Guid(str(curiosity.poser("profil:courbe", str(c), axe=(p.X - .03 * k, p.Y, p.Z))[0]))
 
 
 SOL = []

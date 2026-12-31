@@ -192,12 +192,12 @@ Les animations : on trace, l'objet se pose, on tire un point, il se refait, puis
 - **Après coup** : tous les réglages ; rouvrir la banquette relit sa courbe.
 - Note : [docs/generateur-banquette.md](docs/generateur-banquette.md).
 
-### Tour
+### Profil
 
 - **On part d'** un modèle prêt, ou d'une courbe et d'un point de l'axe.
 - **Il pose** une pièce tournée (balustre, poteau, pied) ou une moulure, composée d'éléments empilés.
 - **Il enregistre** la pièce comme bloc, aussitôt proposé au garde-corps, aux pieds de meuble et à la moulure.
-- Note : [docs/generateur-tour.md](docs/generateur-tour.md).
+- Note : [docs/generateur-profil.md](docs/generateur-profil.md).
 
 ### Céramiques et verres
 

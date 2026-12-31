@@ -581,7 +581,7 @@ def _poser_tour(d):
         with d.avec(points=[p, d.direction(p)]):
             return TO.creer(d.spec, False)
     if d.extras.get("axe") is None:
-        raise Erreur(u"« tour:courbe » demande axe=(x, y, z) : un point de l'axe de la pièce, ou du mur pour une moulure.")
+        raise Erreur(u"« profil:courbe » demande axe=(x, y, z) : un point de l'axe de la pièce, ou du mur pour une moulure.")
     cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
     with d.avec(points=[_point(d.extras["axe"], "axe")]):
         return TO.creer(d.spec, cid)
@@ -910,7 +910,7 @@ OUTILS = {
                     variantes=lambda: [(u"Complète", u"Complète"), (u"Sans hauts", u"Sans hauts"), (u"Îlot", u"Îlot")]),
     "ceramique": dict(module="gdl_terre", entree=u"un point (le centre du pied)", poser=_poser_point, extras=[DIRECTION],
                       variantes=lambda: list(_mod("gdl_terre").E.MODELES)),
-    "tour": dict(module="gdl_tour", entree=u"un point (le pied de l'axe) ; variante « courbe » : une courbe ouverte, le demi-profil", poser=_poser_tour,
+    "profil": dict(module="gdl_tour", entree=u"un point (le pied de l'axe) ; variante « courbe » : une courbe ouverte, le demi-profil", poser=_poser_tour,
                  variantes=lambda: _mod("gdl_tour").variantes(),
                  extras=[DIRECTION, ("axe", u"point", u"Variante « courbe » : un point de l'axe, ou du mur pour une moulure", None)]),
     "pieds": dict(module="gdl_pieds", entree=u"une courbe fermée horizontale (dessous du meuble)", poser=_poser_courbe,
@@ -925,7 +925,7 @@ OUTILS = {
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
 ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "vegetation", "cadre", "tapis", "tapis-superposes", "disposition",
-         "emprise", "parterre", "rideau", "cuisine", "pieds", "tour", "ceramique", "corniche", "mobilier", "ifc")
+         "emprise", "parterre", "rideau", "cuisine", "pieds", "profil", "ceramique", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
                     ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
@@ -1113,9 +1113,9 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "coussin", "vegetation", "cadre", "tapis", "tapis-superposes", "emprise", "parterre", "rideau", "pieds", "tour", "ceramique", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "coussin", "vegetation", "cadre", "tapis", "tapis-superposes", "emprise", "parterre", "rideau", "pieds", "profil", "ceramique", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
-            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme"), "tapis": vals.get("modele"), "tour": vals.get("modele"), "ceramique": vals.get("modele")}.get(n)
+            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme"), "tapis": vals.get("modele"), "profil": vals.get("modele"), "ceramique": vals.get("modele")}.get(n)
             m = _mod(OUTILS[n]["module"])
             return n, v or "", m.spec(None, vals) if n == "emprise" else m.spec(v), vals
     raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
@@ -1196,7 +1196,7 @@ def modifier(objet, **reglages_):
         G = _mod(OUTILS[nom]["module"])
         with rep:
             r = G.modifier(oid)
-    elif nom in ("vegetation", "banquette", "cadre", "coussin", "tour"):
+    elif nom in ("vegetation", "banquette", "cadre", "coussin", "profil"):
         with rep:
             r = _mod(OUTILS[nom]["module"]).modifier(oid)
     else:

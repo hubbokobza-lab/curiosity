@@ -154,10 +154,10 @@ if os.path.isfile(fichier):
     ids = curiosity.poser("ifc", fichier, par_etage=True)
 ```
 
-Tour et céramiques (`axe` : un point de l'axe, avec « tour:courbe ») :
+Profil et céramiques (`axe` : un point de l'axe, avec « profil:courbe ») :
 
 ```python
-ids = curiosity.poser("tour:poire", (0, 0, 0), hauteur=0.90)
+ids = curiosity.poser("profil:poire", (0, 0, 0), hauteur=0.90)
 ids = curiosity.poser("ceramique:pichet", (100, 0, 0), matiere="celadon", irregularites=0.5)
 ```
 

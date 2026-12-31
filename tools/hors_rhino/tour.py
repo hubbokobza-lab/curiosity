@@ -122,7 +122,7 @@ try:
             dit(False, nom)
             continue
         tous = enfants(oid)
-        bal = [o for o in tous if (o.InstanceDefinition.Name.startswith(u"Curiosity élément Tour Balustre") if "tour" in nom else o.InstanceDefinition.Name == u"Barre dessinée")]
+        bal = [o for o in tous if (o.InstanceDefinition.Name.startswith(u"Curiosity élément Profil Balustre") if "tour" in nom else o.InstanceDefinition.Name == u"Barre dessinée")]
         ech = [o.InstanceXform[2, 2] for o in bal]
         zs = [o.Geometry.GetBoundingBox(True) for o in bal]
         if "tour" in nom:
@@ -142,7 +142,7 @@ try:
     v = PI.contraindre(dict(core.defaults_of(s["tabs"], s["general"]), **dict(vals, pied_source=u"bloc:Pied de table à poire")), "pied_source")
     dit(v["pied_modele"] == "bloc" and v["pied_hauteur"] == 0.75, u"choisir un bloc garde la hauteur de la table")
     table, v = poser(s, v)
-    pieds = enfants(table, u"Curiosity élément Tour Pied")
+    pieds = enfants(table, u"Curiosity élément Profil Pied")
     b = [o.InstanceDefinition for o in pieds]
     dit(len(pieds) == 4 and all(abs(o.InstanceXform[2, 2] - 1.0) < 1e-6 for o in pieds), u"%d pieds, à la hauteur sans étirer" % len(pieds))
     bb = rg.BoundingBox.Empty
@@ -161,9 +161,9 @@ try:
     o = doc.Objects.FindId(garde)
     dit(src and o is not None and o.InstanceDefinition.Name != avant[0] and u"1 objet refait" in m, u"garde-corps refait : %s" % m)
     dit(doc.Objects.FindId(table).InstanceDefinition.Name == avant[1], u"la table, qui ne l'emploie pas, n'a pas bougé")
-    noms = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and (d.Name or u"").startswith(u"Curiosity élément Tour Balustre à poire")]
+    noms = [d.Name for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and (d.Name or u"").startswith(u"Curiosity élément Profil Balustre à poire")]
     dit(len(noms) == 1, u"les anciennes tailles sont retirées (%d reste)" % len(noms))
-    dit(len(enfants(garde, u"Curiosity élément Tour Balustre")) > 15, u"les nouveaux balustres sont là")
+    dit(len(enfants(garde, u"Curiosity élément Profil Balustre")) > 15, u"les nouveaux balustres sont là")
 
     print(u"== Ce qui appartient à l'utilisateur est gardé")
     src, m = B.enregistrer(doc, u"Barre dessinée", B.recette(es))

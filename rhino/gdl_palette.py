@@ -47,7 +47,7 @@ FAMILLES = {"ceramiques": (OUTILS_CAT["TERRE"][0],), "cadres": (OUTILS_CAT["CADR
             "vegetation": (OUTILS_CAT["VEGETATION"][0],)}
 ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escalier|tremie"
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
-BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure", "tour": "tour", "ceramique": "ceramiques",
+BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure", "profil": "tour", "ceramique": "ceramiques",
           "corniche": "moulure", "banquette": "banquette", "coussin": "coussins", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres", "tapis": "tapis", "tapis-superposes": "tapis",
           "vegetation": "vegetation", "rideau": "rideau", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
           "mobilier": "mobilier"}

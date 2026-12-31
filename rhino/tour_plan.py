@@ -13,7 +13,7 @@ Une pièce est une pile d'éléments, du bas vers le haut, comme un tourneur lit
     p.message     ce qui s'est allongé ou resserré                     mailler(p)  [(sommets, faces)] fermés, en quadrilatères
 
 Quand la hauteur change, seuls les éléments souples (SOUPLES : fûts, balustres, fuseaux, torsades) s'allongent. Bagues, perles et dés
-gardent leur forme. Sources des termes : docs/generateur-tour.md.   Essai : python3 -B tools/test_tour.py
+gardent leur forme. Sources des termes : docs/generateur-profil.md.   Essai : python3 -B tools/test_tour.py
 """
 from __future__ import division, print_function, absolute_import
 import math

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Générateur « Tour » : pièces tournées (balustre, poteau, pied de table) et moulures, faites d'éléments empilés ou d'une courbe dessinée.
+"""Générateur « Profil » : pièces tournées (balustre, poteau, pied de table) et moulures, faites d'éléments empilés ou d'une courbe dessinée.
 
 On choisit d'abord « Pièce tournée » ou « Moulure ». La pièce se pose en un point ; avec un nom, elle devient aussi un bloc que le garde-corps, les
 pieds de meuble et la moulure emploient à leur taille (gdl_tour_bloc). D'après une courbe, la pièce la suit (gdl_suivi_courbe).
-Calcul : tour_plan.py, tour_edit.py. Fenêtre : gdl_tour_options.py. Note : docs/generateur-tour.md. Essai : tools/test_tour.py."""
+Calcul : tour_plan.py, tour_edit.py. Fenêtre : gdl_tour_options.py. Note : docs/generateur-profil.md. Essai : tools/test_tour.py."""
 from __future__ import division, print_function, absolute_import
 import math
 import sys
@@ -126,7 +126,7 @@ def apres_options(v, doc):
             source, dit = B.enregistrer(doc, v["nom"], r)
             Rhino.RhinoApp.WriteLine(u"Curiosity : " + dit)
             if not source:
-                rs.MessageBox(u"Le bloc n'a pas été enregistré : " + dit, 0, u"Tour")
+                rs.MessageBox(u"Le bloc n'a pas été enregistré : " + dit, 0, u"Profil")
     return v
 
 
@@ -155,14 +155,14 @@ def spec(modele=None):
     P = core.P
     general = [P("usage", u"Que faire ?", "choice", usage, options=[(E.TOURNEE, u"Pièce tournée"), (E.MOULURE, u"Moulure")]),
                P("modele", u"Partir de", "choice", v["modele"], options=E.MODELES)]
-    return {"id": ID, "name": u"Tour", "dialog_title": u"Tour", "general": general, "tabs": _tabs(v), "constrain": constrain, "build": build, "creer": creer,
+    return {"id": ID, "name": u"Profil", "dialog_title": u"Profil", "general": general, "tabs": _tabs(v), "constrain": constrain, "build": build, "creer": creer,
             "habiller": MA.habiller, "habillage": habillage, "apres_options": apres_options, "changer_type": changer_type, "version": VERSION,
-            "meta": {"source": u"Générateur Tour de Curiosity"}}
+            "meta": {"source": u"Générateur Profil de Curiosity"}}
 
 
 def familles():
     vs = lambda L: [(n, PREFIX + c, None, "Essentiel", u"Générateurs") for c, n in L]
-    return {u"Pièces tournées": {u"Tour à bois": vs(E.SUR[E.TOURNEE]) + [(u"D'après votre courbe", PREFIX + E.COURBE, None, "Essentiel", u"Générateurs")]},
+    return {u"Pièces tournées": {u"Profil tourné": vs(E.SUR[E.TOURNEE]) + [(u"D'après votre courbe", PREFIX + E.COURBE, None, "Essentiel", u"Générateurs")]},
             u"Moulures et boiseries": {u"Moulures à composer": vs(E.SUR[E.MOULURE])}}
 
 
@@ -323,7 +323,7 @@ def creer(spec_, cid=None, values=None):
                 raise gdl_lien.Refus(non)
             v["profil"], pied = lire_courbe(crv, rg.Point3d(axe[0], axe[1], axe[2]), doc)
         except gdl_lien.Refus as ex:
-            rs.MessageBox(u"Cette courbe ne donne pas de pièce : %s.\nRien n'a été posé." % (u"%s" % ex).rstrip(u"."), 0, u"Tour")
+            rs.MessageBox(u"Cette courbe ne donne pas de pièce : %s.\nRien n'a été posé." % (u"%s" % ex).rstrip(u"."), 0, u"Profil")
             return None
         v.update(modele=E.COURBE, depart_courbe=_bouts(crv, pied, core.unit_factor(doc)))
         cote = _repere(crv, pied, doc)[0]
@@ -346,7 +346,7 @@ def creer(spec_, cid=None, values=None):
             angle = math.atan2(p2[1] - pied.Y, p2[0] - pied.X)
     idx, _nom = core.ensure_definition(doc, spec_, v)
     if idx < 0:
-        rs.MessageBox(u"La pièce n'a pas pu être construite avec ces réglages.", 0, u"Tour")
+        rs.MessageBox(u"La pièce n'a pas pu être construite avec ces réglages.", 0, u"Profil")
         return None
     xf = _transform(pied) * rg.Transform.Rotation(angle, rg.Vector3d.ZAxis, rg.Point3d.Origin)
     attr = rdo.ObjectAttributes()

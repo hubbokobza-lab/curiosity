@@ -10,7 +10,7 @@
 
 La recette est écrite dans le texte utilisateur du premier objet du bloc : elle suit le bloc d'un fichier à l'autre. Une signature de la
 géométrie y est jointe. Si quelqu'un modifie le bloc à la main, elle ne correspond plus : le bloc est alors traité comme n'importe quel bloc
-dessiné, et sa retouche est gardée. Calcul : tour_plan.py. Note : docs/generateur-tour.md."""
+dessiné, et sa retouche est gardée. Calcul : tour_plan.py. Note : docs/generateur-profil.md."""
 from __future__ import division, print_function, absolute_import
 import json
 import math
@@ -19,7 +19,7 @@ import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
 import tour_plan as T
 
-CLE = "Curiosity Tour"
+CLE = "Curiosity Profil"
 REVOLUTION, EXTRUSION = "revolution", "extrusion"
 VERSION = "1"
 FACES_MAX = 8000              # au-delà, la pièce est faite un cran moins fine
@@ -253,7 +253,7 @@ def enregistrer(doc, nom, r):
     geoms, attrs = _contenu(doc, r)
     d = doc.InstanceDefinitions.Find(nom)
     if d is None or d.IsDeleted:
-        i = doc.InstanceDefinitions.Add(nom, u"Pièce du tour de Curiosity", rg.Point3d.Origin, geoms, attrs)
+        i = doc.InstanceDefinitions.Add(nom, u"Pièce de l'outil Profil de Curiosity", rg.Point3d.Origin, geoms, attrs)
         return (R.BLOC + nom, u"Bloc « %s » enregistré." % nom) if i >= 0 else ("", u"Rhino n'a pas pu créer le bloc.")
     if not doc.InstanceDefinitions.ModifyGeometry(d.Index, geoms, attrs):
         return "", u"Rhino n'a pas pu remplacer le bloc."
@@ -269,7 +269,7 @@ def enregistrer(doc, nom, r):
 
 def _nom_taille(nom):
     import gdl_repartition as R
-    return u"%sTour %s " % (R.PREFIXE_DEF, nom)
+    return u"%sProfil %s " % (R.PREFIXE_DEF, nom)
 
 
 def a_hauteur(doc, defn, hauteur):
@@ -282,5 +282,5 @@ def a_hauteur(doc, defn, hauteur):
     h = round(float(hauteur), 4)
     if abs(h - piece(r, None, "silhouette").hauteur) < 5e-5:
         return defn
-    return R.definition(doc, R.GDL + u"Tour " + defn.Name, lambda _n: geometrie(r, h), [VERSION, json.dumps(r, sort_keys=True), h],
+    return R.definition(doc, R.GDL + u"Profil " + defn.Name, lambda _n: geometrie(r, h), [VERSION, json.dumps(r, sort_keys=True), h],
                         gdl_matieres.habiller)

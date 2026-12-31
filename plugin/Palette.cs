@@ -550,9 +550,9 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
-    public class TourCommand : OutilCommand
+    public class ProfilCommand : OutilCommand
     {
-        public override string EnglishName => "CuriosityTour";
+        public override string EnglishName => "CuriosityProfil";
         protected override string Cle => "tour";
     }
 

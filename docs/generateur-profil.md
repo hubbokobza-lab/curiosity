@@ -1,6 +1,6 @@
-# Tour : pièces tournées et moulures à composer
+# Profil : pièces tournées et moulures à composer
 
-On empile des éléments, du bas vers le haut, comme on les taillerait au tour. La pièce sert de balustre, de poteau, de pied de table, ou de profil de moulure. Au catalogue, « Construire », « Pièces tournées », et « Moulures et boiseries » pour les profils ; bouton « Tour » de la palette, commande `CuriosityTour` ; par script, `curiosity.poser("tour:poire", (0, 0, 0))`.
+On empile des éléments, du bas vers le haut, comme on les taillerait au tour. La pièce sert de balustre, de poteau, de pied de table, ou de profil de moulure. Au catalogue, « Construire », « Pièces tournées », et « Moulures et boiseries » pour les profils ; bouton « Profil » de la palette, commande `CuriosityProfil` ; par script, `curiosity.poser("profil:poire", (0, 0, 0))`.
 
 ## On choisit d'abord
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Planche de l'outil Tour et de la ferronnerie, sans Rhino (Blender en arrière-plan) : balustres, céramiques et verres, grilles.
+"""Planche de l'outil Profil et de la ferronnerie, sans Rhino (Blender en arrière-plan) : balustres, céramiques et verres, grilles.
 
     python3 -B tools/planche_tour.py bois|terre|fer|elements [--sortie DOSSIER] [--apercu]"""
 from __future__ import print_function

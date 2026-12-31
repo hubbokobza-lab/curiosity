@@ -179,7 +179,7 @@ class Atelier(ef.Drawable):
             self.menu.Show(self)
         except Exception:                     # Mac : pas de menu si le clic ne vient pas de la souris (voir gdl_fenetre)
             import rhinoscriptsyntax as rs
-            n = rs.ListBox([m for _t, m in self.types()], u"Élément à ajouter au-dessus de celui qui est choisi", u"Tour")
+            n = rs.ListBox([m for _t, m in self.types()], u"Élément à ajouter au-dessus de celui qui est choisi", u"Profil")
             for t, m in self.types():
                 if m == n:
                     self._changer(E.ajouter(self.pile, t))

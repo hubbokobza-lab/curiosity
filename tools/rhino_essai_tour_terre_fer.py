@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tour, céramiques et ferronnerie dans Rhino 9 : balustrade et table à pieds tournés, corniche tirée du profil, étagère de céramiques et de verres,
+"""Profil, céramiques et ferronnerie dans Rhino 9 : balustrade et table à pieds tournés, corniche tirée du profil, étagère de céramiques et de verres,
 garde-corps en fer droit, courbe, en pente et d'après des courbes. Document NEUF, laissé ouvert, étiqueté ; les autres documents ne sont pas touchés.
 
 À lancer par _-RunPythonScript. sc.sticky["curiosity_ttf"] = {"sortie": dossier}. Aucune question, aucune fenêtre : chaque erreur va au journal."""
@@ -86,7 +86,7 @@ def scene(doc, curiosity):
         note(u"       %s : hauteur %.3f, module %.3f, %s" % (quoi, v["hauteur"], v["fer_pas"], GN.phrase(b).replace(u"\n", u" ")))
     vues = []
     vue = lambda nom, c, o: vues.append((nom, pt(*c), pt(*o)))
-    texte(u"Tour, céramiques et ferronnerie - %s" % time.strftime("%d/%m/%Y"), 0, -5.2, 0.35)
+    texte(u"Profil, céramiques et ferronnerie - %s" % time.strftime("%d/%m/%Y"), 0, -5.2, 0.35)
     texte(u"A regarder : balustres et des, table, corniche, étagère ; fer droit, courbe, en pente, mes courbes. Tirer un point des courbes rouges : l'objet suit.", 0, -5.7, 0.16)
     boite(-1, -5, -0.05, 27, 5, -0.001, mur)
     for cle, nom, usage in (("poire", u"Essai balustre", B.REVOLUTION), ("poteau", u"Essai poteau", B.REVOLUTION), ("table", u"Essai pied de table", B.REVOLUTION),
@@ -106,7 +106,7 @@ def scene(doc, curiosity):
     boite(8, 1.2, 0, 11, 1.3, 2.7, mur)
     boite(11, -1.2, 0, 11.1, 1.3, 2.7, mur)
     poser(u"corniche tirée du profil", "moulure:element", ligne((8, 1.2, 2.5), (11, 1.2, 2.5), (11, -1.2, 2.5)), element=u"bloc:Essai corniche")
-    texte(u"Corniche d'après un profil du tour", 8, -1.7)
+    texte(u"Corniche d'après un bloc de l'outil Profil", 8, -1.7)
     vue("tour_corniche", (10.5, 0.8, 2.5), (8.7, -1.0, 1.7))
     # 4. étagère
     for z in (0.40, 0.95, 1.50):

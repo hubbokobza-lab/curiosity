@@ -6,7 +6,7 @@ mur-rideau | CuriosityMurRideau | Mur-rideau et boiseries | sur une surface | Mu
 escalier | CuriosityPoserEscalier | Escalier | dans un rectangle, sur une courbe ouverte, ou en un point | Escaliers
 fenetre | CuriosityFenetre | Fenêtre dans un mur | d'après une courbe fermée posée sur un mur | Murs-rideaux et fenêtres
 moulure | CuriosityMoulure | Moulure : corniche, plinthe, cimaise | sur une courbe | Moulures et boiseries
-tour | CuriosityTour | Tour : balustre, pied, moulure à composer | en un point, ou d'après un demi-profil dessiné | Pièces tournées
+tour | CuriosityProfil | Profil : balustre, pied, moulure à composer | en un point, ou d'après un demi-profil dessiné | Pièces tournées
 cuisine | CuriosityCuisine | Cuisine | sur le pied du mur, une courbe | Cuisines
 banquette | CuriosityBanquette | Banquette | sur une courbe, côté mur | Banquettes
 coussins | CuriosityCoussins | Coussins | sur des formes planes, puis l'élément qui les reçoit | Coussins
