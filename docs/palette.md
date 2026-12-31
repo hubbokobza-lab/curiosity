@@ -70,7 +70,7 @@ Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic 
 
 ## Démonstrations au survol
 
-Toujours la même histoire, en six secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait, puis change plusieurs fois sur la même courbe : de type (« Changer de type… » dans ses options), ou d'un réglage qui se voit autant. Les douze outils en ont une. Importer, le catalogue, Modifier, Régénérer et la mise à jour ne tracent rien : leur carte n'a que le nom et la phrase.
+Toujours la même histoire, en six secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait, puis change plusieurs fois sur la même courbe : de type (« Changer de type… » dans ses options), ou d'un réglage qui se voit autant. Les quinze outils en ont une. Importer, le catalogue, Modifier, Régénérer et la mise à jour ne tracent rien : leur carte n'a que le nom et la phrase.
 
 | Outil | Ce que le curseur trace, puis tire | Ce qui change ensuite |
 |---|---|---|
@@ -85,9 +85,14 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Mobilier | le contour d'une pièce, qu'il agrandit | salons, le long des murs, bibliothèques |
 | Luminaires | une courbe au plafond | disque, papier, verre opale |
 | Pieds | le contour d'une table | sabre, croix, tulipe |
+| Coussins | la forme à plat, qu'il allonge | à passepoil, à bouton, galette capitonnée |
+| Rideau | une surface verticale, qu'il courbe (sans embrasse) | entrouvert, un seul vantail, tuyaux d'orgue |
+| Tapis | un rectangle au sol, qu'il agrandit | kilim à bandes, berbère à poils, art déco à éventails |
 | Végétation | un contour fermé au sol, que les plantes remplissent (semis dans l'emprise) | bouleau, palmier, cyprès, chacun avec ses arbustes ; le semis est refait trois fois pendant qu'il tire le point, pas à chaque étape : il clignoterait |
 
-**Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
+**Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche ; et plusieurs outils ne suivent pas encore leur courbe (liste `PAS_ENCORE` de `tools/test_demos.py`).
+
+**L'animation dit-elle vrai ?** `python3 -B tools/test_demos.py` (sans ouvrir Rhino) relit `DEMOS` et vérifie, pour chaque outil : que l'objet posé, une fois sa courbe changée et `CuriosityRegenerer` passé, est le même que posé à neuf, à 1 mm près ; que chaque type de la fin est proposé par « Changer de type… », ou chaque réglage présent dans la fenêtre, et donne l'objet de l'image ; et quels réglages de la démonstration ne sont pas ceux d'une pose ordinaire. Avec `--exiger` et un nom d'outil, « pas encore » devient un défaut : c'est le critère pour une branche qui ajoute le lien.
 
 **Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (une minute par outil, sans ouvrir Rhino ; sans nom, tous ; `--rapide --sortie DOSSIER` pour régler). L'outil est posé par `curiosity.poser` (par `gdl_fenetre_courbe.poser_sur_courbe` pour la fenêtre) sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Pour un autre outil : une entrée dans `DEMOS`.
 
@@ -96,6 +101,7 @@ Ce que RhinoCommon ne fait pas hors de Rhino est remplacé, par la même forme :
 - le cintrage des panneaux : la même règle, appliquée aux maillages ;
 - le percement du mur de la fenêtre : le mur est redessiné avec son trou ;
 - l'assemblage des volumes de l'escalier : les maillages de son aperçu ;
+- le dessin d'un tapis ras, qui est une image dans Rhino : la clarté de chaque laine, là où l'outil l'a nouée ;
 - la moulure reste en morceaux mis bout à bout, dont les joints ne sont pas dessinés ; les angles du mur-rideau ne sont pas coupés d'onglet.
 
 **Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet, `cases`, case de chaque étape quand plusieurs partagent la même ; pour une surface libre, `grille`, taille de sa grille de points de contrôle, `isos`, ses lignes intérieures, et `puis`, second geste : le point et l'étape où il commence). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.

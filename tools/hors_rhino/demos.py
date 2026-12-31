@@ -99,8 +99,26 @@ def pieces(geo, xf, out):
         cle = "%s/%d" % (d.Id, i)
         if cle not in blocs:
             blocs[cle] = maillage(o.Geometry)
+            if laines and blocs[cle]:
+                laine(blocs[cle], o)
         if blocs[cle]:
             out.append([cle, matrice(x)])
+
+
+laines = {}                     # dessin du tapis dont on lit les pièces
+
+
+def laine(m, o):
+    """Clarté des laines d'une pièce de tapis : son image, nouée par l'outil ("U" : où chaque sommet y tombe), ou sa couleur ("C")."""
+    gris = lambda c: round((0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255.0, 3)
+    if o.Attributes.Name == "Tapis":
+        d = laines["dessin"]
+        T = o.Geometry.TextureCoordinates
+        m["U"] = [[round(T[i].X, 5), round(T[i].Y, 5)] for i in range(T.Count)]
+        m["T"] = [d.nx, d.ny, [gris(c) for c in d.laines], "".join("%x" % c for c in d.cases)]
+    else:
+        c = o.Attributes.ObjectColor
+        m["C"] = gris((c.R, c.G, c.B))
 
 
 class Cintrage(object):
@@ -227,7 +245,7 @@ def mur(trou=None):
 
 
 def fenetre(c, reglages):
-    """La fenêtre du produit sur un vrai mur ; la recherche de la face est remplacée (tools/hors_rhino/fenetre_courbe.py)."""
+    """c : la courbe, ou l'identifiant de celle du document. La fenêtre du produit sur un vrai mur ; la recherche de la face est remplacée (tools/hors_rhino/fenetre_courbe.py)."""
     import gdl_fenetre_courbe as G
     import gdl_mur
     l, ep, h = [v * K for v in MUR]
@@ -235,12 +253,11 @@ def fenetre(c, reglages):
     G.face_sous = lambda b, _c: min(((plan(f), i, f) for i, f in G._faces(b)), key=lambda q: q[:2])[::2]
     gdl_mur.mur_solide = lambda b, p: (p, rg.Vector3d(0, -1, 0), ep)
     m = sc.doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(l, ep, h))).ToBrep())
-    return [G.poser_sur_courbe(sc.doc, sc.doc.Objects.AddCurve(c), dict(G.M.DEFAUTS, **reglages), [m])]
+    return [G.poser_sur_courbe(sc.doc, c if isinstance(c, B["System"].Guid) else sc.doc.Objects.AddCurve(c), dict(G.M.DEFAUTS, **reglages), [m])]
 
 
-def main():
-    with io.open(DEMANDE, encoding="utf-8") as f:
-        dem = json.loads(f.read())
+def preparer():
+    """Les doublures de ce qui ne marche pas hors de Rhino."""
     B["SOUDER"] = False
     B["preparer"]()
     O["suivi_droit"]()
@@ -248,28 +265,48 @@ def main():
     gdl_garde_corps_courbe.Cintrage = Cintrage
     import escalier
     escalier._corps = escalier._facettes        # les volumes de l'aperçu, les mêmes : JoinBreps, hors de Rhino, en perd des faces
-    curiosity = B["curiosity"]
+
+
+def poser(e, c):
+    """L'outil de l'étape posé sur c, géométrie ou identifiant d'un objet du document. Rend les identifiants posés."""
+    reglages = dict((str(k), v) for k, v in e["reglages"].items())
+    return fenetre(c, reglages) if e["forme"] == "mur" else B["curiosity"].poser(e["outil"], c, **reglages)
+
+
+def pieces_de(i):
+    """Pièces d'un objet du document : [clé dans blocs, matrice]."""
+    o, out = sc.doc.Objects.FindId(i), []
+    if isinstance(o.Geometry, rg.InstanceReferenceGeometry):
+        import gdl_tapis
+        laines.clear()
+        if o.Attributes.GetUserString("GDL_ID") == gdl_tapis.ID:
+            laines["dessin"] = gdl_tapis.dessin(gdl_tapis.calcul(gdl_tapis.lire(o)))
+        pieces(o.Geometry, rg.Transform.Identity, out)
+    elif maillage(o.Geometry):
+        blocs[str(i)] = maillage(o.Geometry)
+        out.append([str(i), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]])
+    return out
+
+
+def main():
+    with io.open(DEMANDE, encoding="utf-8") as f:
+        dem = json.loads(f.read())
+    preparer()
     etapes = []
     for e in dem["etapes"]:
-        reglages = dict((str(k), v) for k, v in e["reglages"].items())
         c, E = entree(e)
         r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
         if e["forme"] == "nappe":
             r["isos"] = [[[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in l] for l in nappe(e["points"])[2]]
         if e["forme"] == "mur":
-            ids = fenetre(c, reglages)
             r["pieces"].append(mur(E))
-        else:
-            ids = curiosity.poser(e["outil"], c, **reglages)
+        ids = poser(e, c)
         for i in ids:
-            o = sc.doc.Objects.FindId(i)
-            if isinstance(o.Geometry, rg.InstanceReferenceGeometry):
-                pieces(o.Geometry, rg.Transform.Identity, r["pieces"])
-            elif maillage(o.Geometry):
-                blocs[str(i)] = maillage(o.Geometry)
-                r["pieces"].append([str(i), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]])
+            r["pieces"] += pieces_de(i)
         r["messages"] = [u"%s" % m for m in getattr(ids, "messages", ())][-4:]
         etapes.append(r)
+        for o in list(sc.doc.Objects):               # le coussin ou le tapis suivant se poserait dessus
+            sc.doc.Objects.Delete(o.Id, True)
     decor = [mur()] if dem["etapes"][0]["forme"] == "mur" else []
     texte = (u"%s" % json.dumps({"decor": decor, "blocs": blocs, "etapes": etapes}, ensure_ascii=False)).encode("utf-8")
     with io.open(SORTIE, "wb") as f:
