@@ -262,8 +262,8 @@ déplacer, tourner, agrandir la courbe : la banquette est refaite avec ses régl
 | Banquette d'avant | Elle ne bouge pas ; elle reçoit le lien quand on valide ses options, si sa courbe existe encore. |
 | **Coussins de l'outil Coussins posés dessus** | Ils ne bougent pas : ils ne suivent que leur forme de départ. Après un changement de la banquette ils peuvent flotter ou s'y enfoncer ; les refaire par leurs options. Les coussins du réglage « Coussins posés » font partie de la banquette et suivent. |
 
-Annulation : courbe et banquette reviennent ensemble quand la mise à jour est dans le même pas. Avec le plugin, elle se
-fait après le geste : le défaut du socle est corrigé à part (branche `lien-annuler`).
+Un seul Ctrl+Z rend la courbe et la banquette, un seul Ctrl+Maj+Z les refait : tenu par le socle, vérifié par
+`tools/test_lien_annuler.py banquette`. Tirée, une banquette est identique à une pose neuve avec les mêmes réglages.
 
-Temps, Rhino 9.2, Python 3, U de 9 à 11 m : de 0,02 à 0,55 s selon le modèle ; courbe libre de 7 m : 0,06 à 0,6 s.
+Temps, Rhino 9.2, Python 3 : de 0,02 à 0,53 s par changement selon le modèle (U de 9 à 11 m) ; courbe libre de 7 m : 0,26 s.
 Essais : `tools/test_banquette_suit.py` (hors de Rhino) et `tools/rhino_essai_banquette_suit.py` (dans Rhino).
