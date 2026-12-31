@@ -6,7 +6,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>Curiosity</AssemblyName>
     <RootNamespace>Curiosity</RootNamespace>
-    <Version>0.5.3</Version>
+    <Version>0.5.4</Version>
     <Company>Bouchaud Architectes</Company>
     <Product>Curiosity</Product>
     <Description>Bibliothèque d’objets paramétriques pour Rhino</Description>
