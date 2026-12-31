@@ -215,6 +215,8 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     if arret[0]:
         return mur_id, {}, []
     releve = BS.texte(BS.releve_sources(doc, MR.blocs_sources(opt)))
+    if mur_id:
+        MR.supprimer(doc, mur_id)      # comme le vrai : l'ancien mur laisse la place au nouveau
     pieces = [Instance(doc.InstanceDefinitions[0], {}), Piece({}), Piece({}), Instance(doc.InstanceDefinitions[1], {})]
     pieces[2].masque = True
     for p in pieces:

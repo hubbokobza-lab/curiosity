@@ -27,7 +27,11 @@ import gdl_lien
 doc = sc.doc
 ids = [i for i in (doc.Strings.GetValue(gdl_lien.SECTION, gdl_lien.MODIFIEES) or "").split(";") if i]
 doc.Strings.SetString(gdl_lien.SECTION, gdl_lien.MODIFIEES, "")
-res = gdl_lien.mettre_a_jour(doc, ids or None)
+if ids:                 # une courbe vient de changer : un pas d'annulation à nous, enchaîné sur celui de l'utilisateur
+    import gdl_menuiserie
+    gdl_menuiserie.suivre_courbes(doc, ids)
+else:
+    res = gdl_lien.mettre_a_jour(doc)
 if not ids and not (res["regeneres"] or res["refus"] or res["orphelins"]):
     print("Curiosity : %d objet(s) lié(s) à une courbe, tous à jour." % res["ok"])
 if not ids:   # commande CuriosityRegenerer : aussi les objets dont un bloc source a été retouché

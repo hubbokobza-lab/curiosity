@@ -11,7 +11,9 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.4 (en préparation)
 
 - **On part de ce qu'on a dessiné.** Lancer `Curiosity` avec une courbe, un rectangle, une surface, un mur ou des points sélectionnés ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, une par outil, seulement ce qui peut s'y poser. Un clic pose l'outil. Si un outil est écarté pour une raison simple (courbe trop courte, pas à plat), une ligne le dit ; si rien ne convient, la page dit pourquoi et quoi dessiner. « Tout le catalogue » reste à un clic. Sans sélection, rien ne change.
+- **Annuler.** Quand un objet suit sa courbe (escalier, garde-corps, îlot, tapis, coussin, rideau), un seul Ctrl+Z rend la courbe et l'objet, un seul Ctrl+Maj+Z les refait, sans rien recalculer. Un objet pouvait rester en double, ou seul après avoir annulé sa pose.
 - **Végétation : l'emprise d'abord.** « Végétation dans une emprise » ouvre le catalogue des plantes : on dessine une courbe fermée, arbres, arbustes et plantes se répartissent dedans.
+- **Végétation, dispositions et parterre suivent leur contour.** Tirer un point, déplacer ou tourner la courbe refait l'objet avec ses réglages, sans redistribuer les plantes : celles qui sont encore dedans restent en place. Une forme impossible laisse l'objet comme il est et dit pourquoi. Un objet posé avant suit dès qu'on rouvre et valide ses options.
 - **Éléments d'une disposition : les familles se replient.** Un clic sur leur nom les ouvre ou les ferme, « Tout replier » les ferme toutes ; repliée, une famille dit combien d'éléments elle a et combien sont cochés.
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
 - **La palette montre ce que fait chaque outil.** Laisser la souris une demi-seconde sur un bouton ouvre une petite démonstration animée : la courbe tracée, l'objet posé dessus, refait quand on tire un point, puis changé de type. Les quinze outils en ont une. Clic droit sur la palette, « Démonstrations au survol », pour les couper.
@@ -25,6 +27,17 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
 - Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
 - **Plus de jour autour des ouvrants.** Le dormant recouvre le vantail de 12 mm sur tout le tour ; on voyait au travers par un jeu de 6 mm. Une fenêtre déjà posée est corrigée quand elle est refaite.
+
+### Mur-rideau et boiseries
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 8, ni sous Windows.
+
+- **Le mur suit sa surface.** Tirer un point, déplacer, tourner, étirer ou plier la surface, ou le volume dont il suit une face : le mur est refait avec ses réglages. Ctrl+Z ramène la surface, et le mur avec elle.
+- **Les cases réglées à la main gardent leur rang**, compté depuis la gauche et le bas. Si la surface raccourcit, une case sans travée disparaît ; elle revient quand la surface rallonge.
+- **Une forme impossible ne casse rien** : le mur reste tel quel et une ligne dit pourquoi. Il se refait dès que la surface redevient bonne. Échap pendant le calcul garde aussi l'ancien mur.
+- **Un mur copié devient un mur à part.** Copié avec sa surface, il suit la sienne après une ouverture de ses options ou la commande `CuriosityRegenerer`.
+- Un mur posé avant cette version ne bouge pas ; il suit sa surface une fois ses options ouvertes et validées.
+- **Loin de l'origine, plus d'attente.** À 130 m de l'origine, un mur ondulé de 6 x 3 m demandait 48 secondes ; il en demande une, comme à l'origine. La correction est dans le maillage commun à tous les outils ; seul le mur-rideau a été mesuré.
 
 ### Coussins
 

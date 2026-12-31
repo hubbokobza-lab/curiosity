@@ -63,14 +63,9 @@ Textes non lus à la source : aucune valeur n'est dans le code, l'outil ne signa
 
 Pour ajouter une règle : la lire, l'inscrire dans `parterre_plan.REGLES` avec son article, la signaler dans `constat`, et la retirer de `A_VERIFIER`.
 
-## À faire : suivre ses courbes
+## Le parterre suit ses courbes
 
-`gdl_lien.py` (complété sur la branche `fenetres-portes`) refait un objet quand **sa** courbe change. Le parterre pourra s'en servir une fois les branches réunies, avec deux manques à combler :
-
-- **Plusieurs objets d'entrée.** Le lien ne garde qu'une courbe (`CLE_COURBE`) et son empreinte ; le parterre en a deux au moins, plus les poteaux. Il faut une liste d'identifiants et une empreinte par objet, tous inscrits dans l'index que lit le plugin.
-- **Une salle qui n'est pas une courbe.** `etat` et `lier` refusent une surface ou un volume : il leur faut une empreinte pour ces objets, ou s'en tenir aux salles tracées en contour.
-
-Le reste est prêt : l'objet porte ses liens (`liens` dans ses réglages, « Curiosity Emprise » et « Curiosity Scène » dans son texte), et `apres_options` relit déjà le tout. `relire_courbe` et `spec_lien` tiendraient en une dizaine de lignes. D'ici là, rouvrir les réglages et valider refait le parterre.
+Salle, ligne de scène et poteaux sont tous suivis : en modifier un refait le parterre avec ses réglages. Les rangs sont recalculés, aucun siège n'est « gardé » : c'est le calcul qui décide des places. Une forme impossible (scène fermée, salle trop petite) ou une scène effacée laisse le parterre comme il est, et une ligne dit pourquoi. Le reste (annulation, copies, parterre posé avant) est commun avec la végétation : voir « La plantation suit son contour » dans `generateur-vegetation.md`. Essai : `tools/test_suivi.py`.
 
 ## Fichiers et essais
 
