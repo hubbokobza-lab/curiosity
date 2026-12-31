@@ -20,6 +20,12 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
 - Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
 - **Plus de jour autour des ouvrants.** Le dormant recouvre le vantail de 12 mm sur tout le tour ; on voyait au travers par un jeu de 6 mm. Une fenêtre déjà posée est corrigée quand elle est refaite.
+### Coussins
+
+- **Un outil nouveau, « Coussins »** : on dessine une ou plusieurs formes fermées à plat (carré, rond, haricot) ou des surfaces planes, on désigne ce qui les reçoit (canapé, banquette, bloc, sol), et chaque forme devient un coussin cousu, gonflé, tombé sur son support. Une forme dressée contre un dossier donne un coussin adossé. Les coussins se posent aussi les uns sur les autres.
+- **Un coussin après l'autre**, affiché dès qu'il est prêt ; Échap arrête et garde ceux qui sont finis. Environ 2, 6 ou 10 secondes par coussin selon la finesse.
+- Gonflage, fermeté, épaisseur, fronces, plis de coin, passepoil, bouton ou capiton, matière de chaque face. Changer une matière ne relance pas le calcul.
+- Vu dans Rhino 9 (Mac), posé par script. La fenêtre et la désignation à la souris n'ont pas été essayées à la main ; ni Rhino 8, ni Windows.
 
 ## Plugin 0.5.3 (30 décembre 2026)
 

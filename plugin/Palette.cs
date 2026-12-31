@@ -500,6 +500,13 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
+    public class CoussinsCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityCoussins";
+        protected override string Cle => "coussins";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
     public class CadresCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityCadres";

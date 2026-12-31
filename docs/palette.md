@@ -32,6 +32,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Moulure (corniche, plinthe, cimaise) | `CuriosityMoulure` | sur une courbe |
 | Cuisine | `CuriosityCuisine` | sur le pied du mur, une courbe |
 | Banquette | `CuriosityBanquette` | sur une courbe, côté mur |
+| Coussins | `CuriosityCoussins` | sur des formes fermées à plat, puis l'élément qui les reçoit |
 | Cadres | `CuriosityCadres` | un à un (rectangle, ou point au mur), ou en accrochage sur un mur |
 | Mobilier | `CuriosityMobilier` | un à un, ou en disposition dans une pièce |
 | Luminaires | `CuriosityLuminaires` | un à un, alignés sur une courbe, en trame, en grappe, ou en rangée sur un mur |
@@ -143,7 +144,7 @@ Un effet du chargement au démarrage : un objet lié à une courbe suit sa courb
 
 Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans option, puis l'installer depuis un dossier local ajouté aux sources du Gestionnaire de paquets. Noter la version de Rhino et la plateforme à chaque passage.
 
-1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 17 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
+1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 18 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
 4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.

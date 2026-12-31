@@ -575,6 +575,20 @@ def _poser_banquette(d):
         return _mod("gdl_banquette").poser(d.doc, cid, d.spec)
 
 
+def _poser_coussin(d):
+    """Une ou plusieurs formes planes, et ce qui les reçoit."""
+    CO = _mod("gdl_coussin")
+    L = d.brut if isinstance(d.brut, (list, tuple)) else [d.brut]
+    formes = [d.objet(("courbe", "surface"), OUTILS[d.outil]["entree"], x) for x in L]
+    s = d.extras.get("supports")
+    if s is None or s in (CO.SOL, CO.SANS):
+        s = s or CO.SOL
+    else:
+        s = [_objet(x, u"un support").Id for x in (s if isinstance(s, (list, tuple)) else [s])]
+    with d.avec():
+        return CO.creer(d.spec, formes, None, s)
+
+
 def _poser_point(d):
     """Objets posés en un point : bibliothèque, escalier par sa forme, dispositions de mobilier."""
     p = _point(d.brut, d.outil)
@@ -785,6 +799,10 @@ OUTILS = {
                             ("accroche", u"point", u"Forme « dessine » : point du profil posé sur la courbe", None)]),
     "banquette": dict(module="gdl_banquette", entree=u"une courbe horizontale (le fond, côté mur)", poser=_poser_banquette,
                       variantes=lambda: [(n, n) for n in _mod("gdl_banquette").MODELES]),
+    "coussin": dict(module="gdl_coussin", entree=u"une courbe fermée plane ou une surface plane, ou une liste", poser=_poser_coussin,
+                    variantes=lambda: [(n, n) for n in _mod("gdl_coussin").ORDRE_PRESETS],
+                    extras=[("supports", u"liste", u"Objets du dessin qui reçoivent les coussins ; « sol » : z = 0 ; « sans » : ils restent "
+                             u"où ils sont dessinés", "sol")]),
     "escalier": dict(module="escalier", entree=u"un point ; variante « courbe » : une courbe ouverte, du bas vers le haut ; "
                                                 u"variante « tremie » : un rectangle",
                      poser=_poser_escalier, spec=_spec_escalier, variantes=lambda: _mod("escalier_plan").FORMES,
@@ -832,7 +850,7 @@ OUTILS = {
                 extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
-ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
+ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "vegetation", "cadre", "disposition",
          "emprise", "parterre", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
@@ -1021,7 +1039,7 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "parterre", "pieds", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "coussin", "vegetation", "cadre", "emprise", "parterre", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
             v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
             m = _mod(OUTILS[n]["module"])
@@ -1098,7 +1116,7 @@ def modifier(objet, **reglages_):
         with rep:
             ME.modifier(oid)
         r = oid
-    elif nom in ("vegetation", "banquette", "cadre"):
+    elif nom in ("vegetation", "banquette", "cadre", "coussin"):
         with rep:
             r = _mod(OUTILS[nom]["module"]).modifier(oid)
     else:

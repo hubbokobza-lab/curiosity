@@ -55,6 +55,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Fenêtre dans un mur](#fenêtre-dans-un-mur) | une courbe fermée posée sur un mur | une fenêtre et son trou |
 | [Moulure](#moulure) | une courbe | corniche, plinthe ou cimaise |
 | [Banquette](#banquette) | une courbe | une banquette continue |
+| [Coussins](docs/generateur-coussins.md) | des formes fermées à plat, et ce qui les reçoit | des coussins gonflés, posés ou adossés |
 | [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
 | [Cuisine](#cuisine) | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
 | [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
