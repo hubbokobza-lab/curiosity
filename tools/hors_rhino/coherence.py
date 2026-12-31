@@ -118,6 +118,15 @@ def poser(e):
     return cid
 
 
+def tirer(cid, e):
+    """La courbe du document prend la forme de l'étape e. Cachée par l'outil (coussins), elle est d'abord réaffichée, comme il faut le faire pour la tirer."""
+    o = doc.Objects.FindId(cid)
+    if o.IsHidden:
+        doc.Objects.Show(cid, True)
+    if not doc.Objects.Replace(cid, D["entree"](e)[0]):
+        raise RuntimeError("courbe non remplacée")
+
+
 def neuve(e):
     poser(e)
     return signature()
@@ -126,17 +135,17 @@ def neuve(e):
 def rester(e0, milieu, e):
     """Un semis qui suit son contour n'est pas celui d'une pose neuve : ses plantes restent en place. Quand le contour s'agrandit : aucune n'a bougé, il y en
     a autant qu'à neuf à un quart près, et passer par une étape intermédiaire ne change rien."""
-    def tirer(*etapes):
+    def passer(*etapes):
         cid = poser(e0)
         s = [signature()]
         for x in etapes:
-            doc.Objects.Replace(cid, D["entree"](x)[0])
+            tirer(cid, x)
             r = gdl_lien.mettre_a_jour(doc, None, False)
             if r["refus"] or not r["regeneres"]:
                 return None, u" ; ".join(u"%s" % q for q in r["refus"])
             s.append(signature())
         return s, None
-    s, faute = tirer(e)
+    s, faute = passer(e)
     if s is None:
         return {"etat": "refus" if faute else "pas encore", "dit": faute}
     parties = [n for n, v in s[0] if not any(n == m and max(abs(x - y) for x, y in zip(v, w)) <= ECART for m, w in s[1])]
@@ -145,7 +154,7 @@ def rester(e0, milieu, e):
     n = len(neuve(e))
     if abs(len(s[1]) - n) > 0.25 * n:
         return {"etat": "different", "dit": u"%d pièces, une pose neuve en a %d" % (len(s[1]), n)}
-    t, faute = tirer(milieu, e)
+    t, faute = passer(milieu, e)
     x = ecart(t[-1], s[1]) if t else faute
     return {"etat": "different" if x else "ok", "dit": u"par une étape intermédiaire : " + x if x else None}
 
@@ -155,7 +164,7 @@ def suivre(e0, e):
     voulu = neuve(e)
     cid = poser(e0)
     avant = signature()
-    doc.Objects.Replace(cid, D["entree"](e)[0])
+    tirer(cid, e)
     r = gdl_lien.mettre_a_jour(doc, None, False)       # comme CuriosityRegenerer ; avec la courbe, une fenêtre attend le prochain repos de Rhino
     apres = signature()
     if r["refus"]:
