@@ -159,6 +159,16 @@ class Zone(object):
 SERRE = (1.0, 0.6, 0.35)   # emprise trop étroite pour le rayon : on l'essaie réduit, et les sujets le seront
 
 
+def nombres(cible, parts, rayons):
+    """{type: sujets} : la cible partagée selon les parts ; l'arrondi va aux plus grandes, à égalité aux plus larges."""
+    ordre = sorted([t for t in range(len(parts)) if parts[t] > 0], key=lambda t: (-parts[t], -rayons[t]))
+    total = sum(parts[t] for t in ordre)
+    out = dict((t, int(cible * parts[t] / total)) for t in ordre)
+    for t in ordre[:cible - sum(out.values())]:
+        out[t] += 1
+    return out
+
+
 def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=0.0, rayons=None, parts=None):
     """Semis dans une emprise (contours fermés : le bord, puis les trous), « densite » sujets par m².
     dmin : distance minimale entre deux sujets. marge : retrait depuis le bord.
@@ -229,13 +239,7 @@ def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=
     candidats = 6 if cible <= 3000 else (3 if cible <= 10000 else 2)
     # une passe par type, du plus grand rayon au plus petit, chacun pour sa part
     ordre = sorted([t for t in range(len(rayons)) if parts[t] > 0], key=lambda t: -rayons[t])
-    nombres = dict((t, int(cible * parts[t] / total)) for t in ordre)
-    reste = cible - sum(nombres.values())
-    for t in sorted(ordre, key=lambda t: -parts[t]):
-        if reste <= 0:
-            break
-        nombres[t] += 1
-        reste -= 1
+    voulus = nombres(cible, [parts[t] if t in ordre else 0.0 for t in range(len(rayons))], rayons)
     out = []
 
     def ajouter(x, y, a, t, b):
@@ -264,7 +268,7 @@ def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=
         ecart = max(dmin, min(case, 1.25 * min(besoins[t] for t in bordure)), 1e-6)
         tour = sum(E.aire(c) and sum(math.hypot(q[0] - o[0], q[1] - o[1]) for q, o in zip(c, c[1:] + c[:1]))
                    for c in zone.bords)
-        budget = 0.6 * sum(nombres[t] for t in bordure)
+        budget = 0.6 * sum(voulus[t] for t in bordure)
         if budget < 1:
             tour = 0.0
         elif tour / ecart > budget:
@@ -273,7 +277,7 @@ def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=
 
         def au_bord(x, y, t):
             """Pose un sujet du rang en (x, y) s'il est dans l'emprise, à son rayon du bord."""
-            if len(out) >= MAXIMUM or faits[t] >= nombres[t] or not zone.dedans(x, y):
+            if len(out) >= MAXIMUM or faits[t] >= voulus[t] or not zone.dedans(x, y):
                 return False
             b = zone.bord(x, y)
             if b < besoins[t] - 1e-7 or proche(x, y) < proche2:
@@ -334,8 +338,8 @@ def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=
     for t in ordre:
         besoin = besoins[t]
         fait, tirages, echecs = faits[t], 0, 0
-        limite = (40 + 12 * candidats) * nombres[t] + 2000
-        while fait < nombres[t] and len(out) < MAXIMUM and tirages < limite and echecs < 40:
+        limite = (40 + 12 * candidats) * voulus[t] + 2000
+        while fait < voulus[t] and len(out) < MAXIMUM and tirages < limite and echecs < 40:
             meilleur = None
             for _c in range(candidats):
                 for _e in range(12):
@@ -413,8 +417,11 @@ def poursuivre(bords, depart, cale, densite, dmin, graine=1, facteur=None, marge
     zone.loin = 3.0 * max(rayons)
     dmin = max(0.0, dmin or 0.0)
     besoins = tenir(zone, rayons, max(0.0, marge or 0.0), graine)
-    gardes, neufs = C.suite(zone, zone0, [(q[0], q[1], q[5]) for q in base], besoins, lambda a, b: dmin, graine, cale,
-                            [t for t in besoins if rayons[t] > 0], None if z_de is None else lambda x, y: z_de(x, y) is not None, MAXIMUM, densite)
+    demande = lambda z: min(MAXIMUM, int(round(E.borner("densite", densite) * z.aire())))
+    p = [max(0.0, v) for v in (parts or [1.0] * len(rayons))][:len(rayons)]
+    gardes, neufs = C.suite(zone, [(q[0], q[1], q[5]) for q in base], besoins, lambda a, b: dmin, graine, cale,
+                            [t for t in besoins if rayons[t] > 0], None if z_de is None else lambda x, y: z_de(x, y) is not None, MAXIMUM,
+                            nombres(demande(zone), p, rayons), max(math.sqrt(zone0.aire() / max(1, demande(zone0))), dmin))
     out = []
     for i, q in enumerate(base):
         g = gardes.get(i)

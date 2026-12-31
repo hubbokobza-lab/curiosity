@@ -831,7 +831,7 @@ def _semes(values, rayons, parts):
                 suites[ns] = random.Random((graine * 131 + 3) * 1009 + ns)
             rnd = suites[ns]
         else:                      # sujet ajouté dans un vide : son allure ne dépend que de sa place
-            rnd = random.Random(int(C.hasard(graine, ns, *num) * 4294967296))
+            rnd = random.Random(int(C.hasard(graine, ns, *num) * 2147483647))    # sous 2^31 : au-delà, IronPython change de graine à chaque lancement
         if x is None:              # sorti du contour : ses tirages sont faits quand même, les suivants gardent leur allure
             for _t in range(3 if values.get("rotation", 1) else 2):
                 rnd.random()

@@ -235,14 +235,12 @@ def completer(zone, presents, quotas, besoins, case, durs, graine, cale=None, bo
                     if q is not None:
                         s = 1.0 if zone.dedans(x, y) else -1.0
                         rang.append((q[0] + s * q[2] * besoins[t], q[1] + s * q[3] * besoins[t], (i, j)))
-            permis = reste + int(math.ceil(0.2 * reste)) if reste else 0
             for f in (1.0, 0.8, 0.64, 0.5):
                 for x, y, num in rang:
-                    if permis <= 0:
+                    if reste <= 0:
                         break
                     if libre(x, y, t, f * ecart) and ajouter(x, y, t, num):
                         reste -= 1
-                        permis -= 1
         for f in (0.92, 0.8, 0.7, 0.6, 0.5):
             for _p, x, y, i, j in reseau:
                 if reste <= 0:
@@ -252,25 +250,21 @@ def completer(zone, presents, quotas, besoins, case, durs, graine, cale=None, bo
     return out
 
 
-def suite(zone, zone_depart, depart, besoins, durs, graine, cale=None, bordure=(), accepter=None, maximum=20000, densite=0.0):
+def suite(zone, depart, besoins, durs, graine, cale=None, bordure=(), accepter=None, maximum=20000, nombres=None, case=0.0):
     """Le semis de départ reporté dans le contour actuel. depart : [(x, y, type)] dans le contour de départ.
-    densite, maximum : ceux du semis de départ ; un semis arrêté par son maximum (une grappe de 7 suspensions) le garde.
+    nombres : {type: sujets demandés dans le contour actuel}, comptés comme pour un semis neuf. Ce sont les proportions demandées, pas celles
+    qui ont été obtenues au départ : un arbre trop large pour le premier contour arrive quand on l'agrandit. case : écart moyen du semis
+    demandé au départ (il ne change pas avec le contour, sinon le réseau de places changerait à chaque geste).
     Rend (gardés {indice: (x, y, distance au bord)}, ajoutés (voir completer))."""
-    gardes, presents, compte = {}, [], {}
+    gardes, presents, la = {}, [], {}
     for i, (x, y, t) in enumerate(depart):
-        compte[t] = compte.get(t, 0) + 1
         X, Y, _z = placer(cale, (x, y)) if cale else (x, y, 0.0)
         b = zone.libre(X, Y, max(0.0, besoins[t] - 1e-6)) if t in besoins else None
         if b is not None and (accepter is None or accepter(X, Y)):
             gardes[i] = (X, Y, b)
             presents.append((X, Y, t))
-    A, A0 = zone.aire(), zone_depart.aire()
-    if A <= 0 or A0 <= 0 or not depart:
+            la[t] = la.get(t, 0) + 1
+    if zone.aire() <= 0 or not depart:
         return gardes, []
-    # même densité que le semis de départ, telle qu'elle a été obtenue
-    la = {}
-    for _x, _y, t in presents:
-        la[t] = la.get(t, 0) + 1
-    rapport = min(maximum, densite * A) / min(maximum, densite * A0) if densite > 0 else A / A0
-    quotas = dict((t, int(round(compte[t] * rapport)) - la.get(t, 0)) for t in compte)
-    return gardes, completer(zone, presents, quotas, besoins, math.sqrt(A0 / len(depart)), durs, graine, cale, bordure, accepter, maximum)
+    quotas = dict((t, n - la.get(t, 0)) for t, n in (nombres or {}).items())
+    return gardes, completer(zone, presents, quotas, besoins, case, durs, graine, cale, bordure, accepter, maximum)

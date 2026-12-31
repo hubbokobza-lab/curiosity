@@ -397,6 +397,30 @@ def emprise():
     if doc.Objects.FindId(o2).Attributes.GetUserString("Curiosity Emprise").lower() != str(c2).lower():
         faute(u"emprise copiée avec sa courbe : elle n'a pas pris la courbe copiée")
     faits.append(u"emprise copiée")
+    # palmier, arbuste et graminée dans un haricot : le palmier n'y tient pas, il arrive quand on l'agrandit, sans déplacer les autres
+    import gdl_disposer as GD
+    haricot = [(0.5 * i, 0.0 if i < 8 or i > 32 else 6.0 * math.sin(math.pi * (0.5 * i - 4) / 12.0)) for i in range(41)] + [(20, 12), (0, 12)]
+    noms = sorted(GD.registre())
+    trois = [[GD.GEN + next(x for x in noms if e in x.lower()), part] for e, part in (("palmier", 1.0), ("olivier", 2.0), ("stipa", 4.0))]
+    c = courbe(haricot)
+    o = poser("emprise:vegetation", str(c), coches=trois, densite=0.25, graine=5)
+    av = sujets(o)
+    par = lambda L: [len([p for p in L if e in p[5].lower()]) for e in ("palmier", "olivier", "stipa")]
+    c3 = courbe([(1.8 * x, 1.8 * y) for x, y in haricot])
+    neuf = par(sujets(poser("emprise:vegetation", str(c3), coches=trois, densite=0.25, graine=5)))
+
+    def arrive():
+        ap = sujets(o)
+        print("haricot", par(av), "->", par(ap), "neuf", neuf)
+        if par(av)[0]:
+            return u"l'essai suppose que le palmier ne tient pas au départ"
+        if not par(ap)[0] or any(abs(a - b) > max(1, 0.15 * b) for a, b in zip(par(ap), neuf)):
+            return u"%s, une pose neuve donne %s" % (par(ap), neuf)
+    grandir = lambda f: lambda: doc.Objects.Transform(c, rg.Transform.Scale(rg.Plane(rg.Point3d(0, 0, 0), rg.Vector3d.ZAxis), f, f, 1), True)
+    essai(u"haricot agrandi", o, [c], grandir(1.8), verifier=arrive)
+    grand = sujets(o)
+    essai(u"haricot rétréci", o, [c], grandir(1 / 1.8), verifier=lambda: None if restes(av, sujets(o)) == len(av) == len(sujets(o)) else u"le premier semis n'est pas revenu")
+    essai(u"haricot agrandi de nouveau", o, [c], grandir(1.8), verifier=lambda: None if restes(grand, sujets(o)) == len(grand) == len(sujets(o)) else u"le résultat a changé")
 
 
 def parterre():

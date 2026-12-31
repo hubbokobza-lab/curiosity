@@ -1165,14 +1165,19 @@ def _semis(values, poly, o, ex, ey, n, proportions, densite, distance, marge, gr
     depart = [ici((b[1], b[2])) + (b[0],) for b in base]
     dmin = max(0.01, distance)
     besoins = dict((t, max(marge, rayons[t])) for t in range(len(proportions)) if proportions[t] > 0)
-    gardes, neufs = C.suite(S.Zone([poly]), S.Zone([[ici(q) for q in poly0]]), depart, besoins,
-                            lambda a, b: max(dmin, (rayons[a] + rayons[b]) * (1.0 - recouvrement)), graine, maximum=int(maximum or 0) or 20000, densite=densite)
+    borne = int(maximum or 0) or 20000
+    cible, cible0 = [min(borne, int(round(E.borner("densite", densite) * abs(E.aire(q))))) for q in (poly, poly0)]
+    tot = sum(max(0.0, p) for p in proportions) or 1.0
+    nombres = dict((t, int(round(cible * p / tot))) for t, p in enumerate(proportions) if p > 0)       # comme E.semis
+    gardes, neufs = C.suite(S.Zone([poly]), depart, besoins,
+                            lambda a, b: max(dmin, (rayons[a] + rayons[b]) * (1.0 - recouvrement)), graine, maximum=borne, nombres=nombres,
+                            case=math.sqrt(abs(E.aire(poly0)) / max(1, cible0)))
     out, nums = [], []
     for i in sorted(gardes):
         out.append((base[i][0], gardes[i][0], gardes[i][1]) + tuple(base[i][3:]))
         nums.append(i)
     for x, y, t, _b, num in neufs:
-        rng = random.Random(int(C.hasard(graine, *num) * 4294967296))
+        rng = random.Random(int(C.hasard(graine, *num) * 2147483647))    # sous 2^31 : au-delà, IronPython change de graine à chaque lancement
         s = E.borner("taille", 1.0 + (rng.uniform(-1, 1) * var_taille if var_taille else 0.0))
         out.append((t, x, y, E.borner("rotation", rotation + (rng.uniform(-1, 1) * var_rotation if var_rotation else 0.0)), s))
         nums.append(100000 + int(C.hasard(graine, 5, *num) * 1e6))
