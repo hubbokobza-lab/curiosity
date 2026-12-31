@@ -23,7 +23,7 @@ MAISON = u"Dessinés par Curiosity"
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
     (u"Éclairer", [u"Luminaires"]),
@@ -51,6 +51,7 @@ COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
 
 SALLE = u"dans une salle, face à une ligne de scène"
+PLANS = u"sur des surfaces planes ou des courbes fermées, puis l'élément qui les reçoit"
 PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
 # disposition qui se pose autrement que dans une emprise
 POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
@@ -65,6 +66,7 @@ OUTILS = {
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
     "PIEDS": (u"Pieds de meuble", FERMEE, u"Pieds répartis sous le contour d'un meuble."),
+    "COUSSIN": (u"Coussins", PLANS, u"Coussin gonflé et posé par le calcul ; plusieurs formes, plusieurs coussins, l'un après l'autre."),
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),

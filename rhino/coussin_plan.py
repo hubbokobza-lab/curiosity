@@ -12,7 +12,7 @@ from __future__ import division
 import math
 import tissu
 
-FINESSES = {"legere": (130, 1), "moyenne": (330, 1), "fine": (256, 2)}       # mailles par face pendant la pose, puis divisions en quatre
+FINESSES = {"legere": (130, 1), "moyenne": (330, 1), "fine": (256, 2), "apercu": (80, 1)}       # mailles par face pendant la pose, puis divisions en quatre
 PORTEE = 0.025
 APPROCHE = 0.12            # hauteur d'où l'on descend vers le plan dessiné pour chercher le support
 PAS_FIN = 1.0 / 900
@@ -557,13 +557,13 @@ def calculer(C, repere, r, obstacle, res, tranche=0.04):
         t.pression, t.fermete, t.gravite, t.volume_vise, t.contact = p0, f0, g0, vise, obstacle
         # pas court : poids et pression tirent quinze fois moins par pas, le tissu ne s'étire plus. Un tissu qui s'étire ne plisse pas.
         t.pas, t.seuil, t.amorti, t.cadence = PAS_FIN, 0.02, 0.12, 8
-        for q in suite(PAS_PLIS[k], 0.5 + 0.25 * k, 1.0 if k == divisions - 1 else 0.75, u"plis"):
+        for q in suite(PAS_PLIS[k] if r["finesse"] != "apercu" else 90, 0.5 + 0.25 * k, 1.0 if k == divisions - 1 else 0.75, u"plis"):
             yield q
     P = t.points()
     if obstacle is not None:
         P = sortir(P, s["dessus"] + s["dessous"], obstacle)
     res.update(points=P, dessus=s["dessus"], dessous=s["dessous"], plat=s["plat"], couture=couture(s), volume=tissu.volume(P, s["dessus"] + s["dessous"]),
-               repos=t.au_repos, vitesse=t.vitesse, chute=chute, sens=sens, contour=contour)
+               repos=t.au_repos, vitesse=t.vitesse, chute=chute, sens=sens, contour=contour, axe=s["axe"])
     if sens < 0:
         res["dessus"], res["dessous"] = res["dessous"], res["dessus"]       # le dessus est celui qui regarde vers le haut
     yield 1.0, u"fini"
@@ -670,6 +670,37 @@ def passepoil(P, bord, rayon=0.004, cotes=6):
             m = e if i == n - 1 else 0
             F.append((a, k + (j + m) % cotes, k + (j + 1 + m) % cotes, c))
     return S, F
+
+
+def boutons_en_relief(res, r, rayon=0.012, haut=0.005, cotes=12):
+    """(points, faces) des boutons, une calotte de chaque côté ; None s'il n'y en a pas."""
+    S, F = [], []
+    P, plat = res["points"], res["plat"]
+    for c in centres(res["contour"], r):
+        for face in (res["dessus"], res["dessous"]):
+            i = min(sorted(set(q for f in face for q in f)), key=lambda q: (round(_long(plat[q], c), 7), q))
+            n = [0.0, 0.0, 0.0]
+            for f in face:
+                if min(_long(plat[q], c) for q in f) < 0.02:
+                    m = tissu._produit(P, f)
+                    n = [n[k] + m[k] for k in range(3)]
+            n = _unite(n)
+            u = _unite([n[1], -n[0], 0.0]) if abs(n[2]) < 0.9 else _unite([n[2], 0.0, -n[0]])
+            v = tuple(n[(k + 1) % 3] * u[(k + 2) % 3] - n[(k + 2) % 3] * u[(k + 1) % 3] for k in range(3))
+            # posé sur le tissu qui l'entoure : au fond du creux, on ne le verrait pas
+            m = max([0.0] + [sum((P[q][k] - P[i][k]) * n[k] for k in range(3)) for f in face for q in f if tissu._dist(P[q], P[i]) < 1.1 * rayon])
+            o = [P[i][k] + (m + 0.0005) * n[k] for k in range(3)]
+            d = len(S)
+            for a, h in ((1.0, 0.0), (0.92, 0.55), (0.55, 0.92)):
+                for j in range(cotes):
+                    w = 2.0 * math.pi * j / cotes
+                    S.append(tuple(o[k] + rayon * a * (math.cos(w) * u[k] + math.sin(w) * v[k]) + haut * h * n[k] for k in range(3)))
+            S.append(tuple(o[k] + haut * n[k] for k in range(3)))
+            for j in range(cotes):
+                e = (j + 1) % cotes
+                F += [(d + q * cotes + j, d + q * cotes + e, d + (q + 1) * cotes + e, d + (q + 1) * cotes + j) for q in (0, 1)]
+                F.append((d + 2 * cotes + j, d + 2 * cotes + e, d + 3 * cotes))
+    return (S, F) if S else None
 
 
 def _unite(v):

@@ -122,6 +122,9 @@ import gdl_fenetre_options
 _reload(gdl_fenetre_options)
 import gdl_fenetre_courbe
 _reload(gdl_fenetre_courbe)
+import tissu, coussin_plan, gdl_coussin
+for _m in (tissu, coussin_plan, gdl_coussin):
+    _reload(_m)
 import gdl_type
 _reload(gdl_type)
 import gdl_palette
@@ -174,6 +177,8 @@ def _spec_du_choix(choix):
         return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith(gdl_cadre.PREFIX):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
+    if choix.startswith(gdl_coussin.PREFIX):
+        return gdl_coussin.spec(choix[len(gdl_coussin.PREFIX):])
     if choix.startswith(gdl_mur_rideau.PREFIX):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith(gdl_fenetre_courbe.PREFIX):
@@ -216,7 +221,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_banquette, gdl_coussin, gdl_cadre,
                 gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
@@ -321,6 +326,9 @@ def main():
             return
         if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
             gdl_cadre.modifier(oid, changeur(oid))
+            return
+        if nom == gdl_coussin.ID:  # coussins : ce qui est changé vaut pour tous ceux qui sont sélectionnés
+            gdl_coussin.modifier(oid, changeur(oid))
             return
         if nom in (gdl_menuiserie.ID, gdl_fenetre_courbe.ID):  # fenêtre dans un mur : le trou suit ; chacune garde son moteur
             (gdl_menuiserie if nom == gdl_menuiserie.ID else gdl_fenetre_courbe).modifier(oid)

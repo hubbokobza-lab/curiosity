@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Calcul des coussins (rhino/coussin_plan.py), sans Rhino : couture fermée, volume, épaisseur, tissu qui ne s'étire pas, aucune
-traversée du support ni d'un autre coussin, répétition au nombre près, contours refusés.
+traversée du support ni d'un autre coussin, répétition au nombre près, contours refusés ; puis pose des coussins avec le vrai
+RhinoCommon (tools/hors_rhino/coussins.py) : blocs, supports imbriqués, recalcul, forme modifiée, matières.
 
     python3 -B tools/test_coussins.py              tout, plusieurs cas à la fois (1 min) ; IronPython compris si Rhino 9 est là
     python3 -B tools/test_coussins.py --court      les cas en finesse « légère » seulement (15 s)
@@ -183,7 +184,9 @@ def tout():
     faux, t0 = 0, time.time()
     iron = None
     if os.path.exists("/Applications/Rhino 9.app") or os.path.exists("/Applications/RhinoWIP.app"):
-        iron = subprocess.Popen([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.abspath(__file__)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        lancer = [sys.executable, "-B", os.path.join(ICI, "hors_rhino.py")]
+        iron = subprocess.Popen(lancer + [os.path.abspath(__file__)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        pose = subprocess.Popen(lancer + [os.path.join(ICI, "hors_rhino", "coussins.py")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     bassin = mp.Pool(min(5, max(1, mp.cpu_count() // 2)))
     rep = bassin.apply_async(repetition)
     for nom, ko, dit, t in bassin.imap_unordered(controler, noms):
@@ -200,6 +203,14 @@ def tout():
         ligne(u"IronPython : NON ESSAYÉ (Rhino 9 absent)")
         code = 2
     else:
+        s = pose.communicate()[0].decode("utf-8", "replace")
+        L = [l for l in s.splitlines() if l.startswith(("OK ", "FAUX "))]
+        for l in L:
+            ligne(u"  pose  " + l)
+        faux += len([l for l in L if l.startswith("FAUX")])
+        if not L or not L[-1].endswith("FIN"):
+            ligne(u"FAUX pose interrompue\n" + s[-900:])
+            faux += 1
         s = iron.communicate()[0].decode("utf-8", "replace")
         m = [l.split(" ", 1)[1].strip() for l in s.splitlines() if l.startswith("SIGNATURE ")]
         if not m:

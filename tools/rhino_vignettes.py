@@ -108,6 +108,8 @@ def scene(choix):
         if var.startswith(u"Fer à cheval") or var.startswith("Fosse"):
             return "banquette:" + var, ligne((0, 0), (0, 2.4), (3.0, 2.4), (3.0, 0)), {}, REGARD, False
         return "banquette:" + var, ligne((2.6, 0), (0, 0)), {}, REGARD, False
+    if outil == "COUSSIN":               # se font aussi sans Rhino : tools/vignettes_coussins.py
+        return "coussin:" + var, rectangle(0.45, 0.45, 0.1), {}, REGARD, False
     if outil == "PIEDS":
         return "pieds:" + var, rectangle(0.9, 0.45, 0), {}, REGARD, True
     if outil == "CADRE":
@@ -372,7 +374,7 @@ def importer_familles():
     fams = {}
     esc = importlib.import_module("escalier").SPEC
     fams["Escaliers"] = {"Escalier": [(l, "MAIN:GDL_Escalier|%s" % v if v else "MAIN:GDL_Escalier", None) for l, v in esc["variantes"]]}
-    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
+    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_coussin", "gdl_cadre",
             "gdl_vegetation", "gdl_mur_rideau", "gdl_fenetre_courbe", "gdl_mobilier_pieces")
     for n in noms:
         for c, f in importlib.import_module(n).familles().items():
