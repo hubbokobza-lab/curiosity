@@ -58,6 +58,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 - `gdl_maillage_leger.py` : le maillage de rendu des solides (Brep). `finir(doc, geoms, attrs)` le fait faire par Rhino, le passe en quadrilatères et le donne au solide par `BrepFace.SetMesh` ; à appeler juste avant `InstanceDefinitions.Add` ou `Objects.Add` (`gdl_core.geometries` et `gdl_repartition.definition` le font déjà). Rhino garde ce maillage, enregistrement compris ; `CreateMeshes` l'efface, et l'ajout d'un solide à faces pliées aussi : d'où `SplitKinkyFaces` avant. `gdl_quads.VERSION` entre dans le nom des blocs : la changer quand le maillage change, un objet posé n'en profite qu'à sa réouverture. Les blocs et les murs dessinés par l'utilisateur ne sont pas touchés.
 - `gdl_fenetre.py` : composants Eto communs des fenêtres d'options.
 - La fenêtre d'options est la même pour tous les outils (`gdl_core.OptionsDialog`) : aperçu fixe à gauche, toujours visible, contrôle (norme, règlement) dessous ; à droite, onglets à icônes et champs avec leur unité ; en haut, le type en vignettes. `gdl_habillage.py` (ce qu'elle montre, sans Rhino) et `gdl_options.py` (ses contrôles dessinés) y ajoutent, pour un outil habillé, un schéma coté par onglet (même lettre sur la cote et sur le champ) et la pièce qu'on règle en bleu dans l'aperçu (clé `volume`). `garde_corps_habillage.py` et `escalier_habillage.py` sont les habillages de ces deux outils. `gdl_plan.py` (plan coté des dispositions et de la végétation) et `outils_habillage.py` (coupes et élévations des autres outils) font les dessins, sans Rhino. `gdl_blocs_fenetre.py` (sans Rhino ni Eto) met le bouton « Mettre à jour depuis le bloc » dans la fenêtre de tout générateur inscrit dans `gdl_bloc_source.GENERATEURS` ou `MARQUES` ; il refait l'objet tout de suite, « Annuler » ne le défait pas. Voir `docs/fenetre-options.md`.
+- `gdl_propositions.py` (règles, sans Rhino), `gdl_selection.py` (lecture) : lancée avec une sélection, la commande ouvre le sélecteur sur « Avec cette courbe », huit cartes au plus, une par outil, ce qui peut vraiment s'y poser. Un outil nouveau y entre par une ligne de `REGLES`. Voir `docs/propositions.md`.
 - `gdl_type.py` : « Changer de type… », ce qui peut remplacer un objet posé et le remplacement (voir §5).
 - `gdl_repartition.py` : répartition d'éléments le long d'une courbe ou sur une trame, cœur commun des générateurs.
 - `gdl_bloc_source.py` : le lien « l'objet suit ses blocs » : empreinte de chaque bloc du dessin employé (sa géométrie, pas seulement sa boîte), mise à jour par `CuriosityRegenerer`, par le bouton de la fenêtre ou par script. Branchés : banquette, garde-corps, moulure (`GENERATEURS`) et mur-rideau (`MARQUES`, objet en plusieurs pièces). Un générateur s'y branche par `blocs_sources` (ou `ROLES_BLOCS`) et `refaire_blocs` (mode d'emploi en tête du module) ; essais : `tools/test_bloc_source.py`, `tools/test_blocs_generateurs.py`.
@@ -135,6 +136,7 @@ Un générateur est un module `rhino/gdl_<nom>.py` qui expose :
 - `familles()` : ses entrées de sélecteur, `{catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}` ;
 - `spec(nom)` : la fiche de l'objet. Si elle contient `"creer"`, le sélecteur appelle `spec["creer"](spec)` au lieu de poser en un point ;
 - au besoin, dans la fiche, `"habillage"` : onglets, images, schéma coté et contrôle de sa fenêtre (`docs/fenetre-options.md`) ;
+- une ligne dans `gdl_propositions.REGLES`, pour être proposé d'après la sélection (`docs/propositions.md`) ;
 - au besoin `modifier(oid)` pour rouvrir un objet posé, et `DISPOSABLES` pour que ses éléments soient proposés par la disposition dans une emprise (champs décrits dans `docs/disposition-interface.md`).
 
 Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégorie, façon de poser, phrase), sa scène dans `tools/rhino_vignettes.py` et sa vignette ; `tools/test_vignettes.py` le rappelle. Un outil nouveau a aussi son bouton dans la palette : une ligne dans `rhino/palette/boutons.txt`, une icône, une ligne dans `gdl_palette.OUTILS` et une commande dans `plugin/Palette.cs` ; `tools/test_palette.py` dit ce qui manque.
@@ -144,7 +146,7 @@ Une nouvelle entrée demande aussi sa ligne dans `gdl_catalogue.OUTILS` (catégo
 **Changer de type.** « Changer de type… » est dans les options de tout objet posé (`gdl_type.py`), et le sélecteur n'y montre que ce qui est possible. Règle : un objet se change en tout ce qui se pose sur la même géométrie d'entrée (courbe, rectangle, surface, point) ; s'il a perdu la sienne, ou s'il a été tourné à part d'elle, seulement en un autre type du même outil. Pour un générateur nouveau :
 
 - `creer(spec, cid=None, values=None)` accepte l'entrée et des réglages déjà connus, au lieu de les demander ;
-- `gdl_type.OUTILS` reçoit son identifiant et son préfixe, `Changeur._essai` la question « cette entrée te convient-elle ? » (une fonction de refus du module, sans boîte de message), `Changeur._origine` le point où il pose son objet ;
+- `gdl_type.OUTILS` reçoit son identifiant et son préfixe, `essai` la question « cette entrée te convient-elle ? » (une fonction de refus du module, sans boîte de message), `Changeur._origine` le point où il pose son objet ;
 - au besoin, la fiche porte `"changer_type"` : `f(réglages d'avant, réglages d'après)` remet d'accord ceux qui dépendent les uns des autres (pieds : ceinture dans l'axe ; escalier : perron quitté) ;
 - s'il a son propre `modifier(oid, choisir_type=None)`, il ouvre ses options par `gdl_core.options_ou_type`.
 
@@ -178,6 +180,7 @@ python3 tools/verif_py27.py                      # encodage déclaré (IronPytho
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_fenetres.py                # toutes les fenêtres d'options, ouvertes et manipulées sans Rhino (--page dossier : à regarder)
 python3 -B tools/test_reglages.py                # « Réglages avancés » : groupe déplié à l'ouverture, aucun réglage perdu
+python3 -B tools/test_propositions.py            # « Avec cette courbe » : règles, page, puis chaque proposition posée avec le vrai RhinoCommon, formes types et au hasard (2 min ; --calcul : sans pose) ; rend 2 si la pose n'est pas essayée
 python3 -B tools/test_type.py                    # « Changer de type… » : types reconnus, réglages repris
 python3 -B tools/test_blocs.py                   # aucun bloc de l'utilisateur effacé
 python3 -B tools/test_bloc_source.py             # empreinte des blocs sources : inchangé, modifié, disparu
@@ -229,7 +232,7 @@ python3 -B tools/test_ifc.py                     # lecture IFC : demande IfcOpen
 ~/.dotnet/dotnet build plugin/Curiosity.csproj -c Release -o plugin/bin   # seulement si plugin/ change
 ```
 
-`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon et IronPython sans ouvrir Rhino (Mac, Rhino 9 installé, `~/.dotnet` ; géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages, ni maillage des solides ; `banc.py` remplace les balayages). Son lanceur et ses quatre bancs sont dans `tools/hors_rhino/` : `Program.cs`, `banc.py` (lancé par `test_quads.py`), `mobilier.py` (lancé par `test_mobilier.py`), `mur_rideau.py` (lancé par `test_mur_rideau_trame.py`), `ouvertes.py` (lancé par `test_courbes_ouvertes.py`). Les coupes d'onglet n'y sont pas faites non plus : deux cadres se recouvrent aux angles, et un rendu tiré du banc y montre des taches noires. Les doublures des autres essais sont `tools/faux_rhino.py` (géométrie du mobilier) et `tools/faux_eto.py` (fenêtres) : elles ne disent rien de ce que Rhino fera.
+`tools/hors_rhino.py` lance un script avec le vrai RhinoCommon et IronPython sans ouvrir Rhino (Mac, Rhino 9 installé, `~/.dotnet` ; géométrie et pose par `curiosity.poser`, mais ni fenêtres, ni booléens, ni balayages, ni maillage des solides ; `banc.py` remplace les balayages). Son lanceur et ses bancs sont dans `tools/hors_rhino/` : `Program.cs`, `banc.py` (lancé par `test_quads.py`), `mobilier.py` (lancé par `test_mobilier.py`), `mur_rideau.py` (lancé par `test_mur_rideau_trame.py`), `ouvertes.py` (lancé par `test_courbes_ouvertes.py`), `propositions.py` (lancé par `test_propositions.py`). Les coupes d'onglet n'y sont pas faites non plus : deux cadres se recouvrent aux angles, et un rendu tiré du banc y montre des taches noires. Les doublures des autres essais sont `tools/faux_rhino.py` (géométrie du mobilier) et `tools/faux_eto.py` (fenêtres) : elles ne disent rien de ce que Rhino fera.
 
 Trois fichiers nommés `test_` se lancent **dans Rhino** : `tools/test_cuisine_rhino.py`, `test_cuisine_fenetre.py`, `test_cuisine_module.py`.
 
@@ -276,5 +279,5 @@ La fusion dans `main`, la publication du paquet Rhino et des objets ([PUBLIER.md
 - [README.md](README.md) : ce que voit l'utilisateur.
 - `diag.html` : l'état de chaque objet et le journal daté des décisions.
 - [docs/piloter-curiosity.md](docs/piloter-curiosity.md) : poser, lire et modifier tout objet par script, sans fenêtre (`rhino/curiosity.py`), et l'essai de tous les outils (`tools/rhino_fumee.py`).
-- `docs/` : une note par générateur (`generateur-*.md`), les revues (`revue-*.md`) et les interfaces communes (`fenetre-options.md`, `palette.md`, `socle-courbe.md`, `disposition-interface.md`, `pieds-corniches-interface.md`, `moulure.md`, `normes-garde-corps.md`).
+- `docs/` : une note par générateur (`generateur-*.md`), les revues (`revue-*.md`) et les interfaces communes (`fenetre-options.md`, `propositions.md`, `palette.md`, `socle-courbe.md`, `disposition-interface.md`, `pieds-corniches-interface.md`, `moulure.md`, `normes-garde-corps.md`).
 - [CHANGELOG.md](CHANGELOG.md) : ce qui a changé d'une version à l'autre.

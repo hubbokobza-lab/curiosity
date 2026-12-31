@@ -282,6 +282,7 @@ VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines"
 # ----------------------------------------------------------------------------
 SEP = "__"
 TABLES = ("table_rect", "table_ronde")
+TAILLE_GROUPE = {"table_rect": (2.773, 1.773, 0.878)}      # m : encombrement aux réglages de départ, pour compter sans fabriquer (tools/test_propositions.py le vérifie)
 ONGLETS = {"canape": "Salon", "lit": "Lit", "chaises": "Rangs", "sieges": "Rangs", "poste": "Bureaux", "ilot": "Bureaux", "lineaire": "Bureaux"}
 # réglages d'abord, par titre ; le reste suit sous « Réglages fins »
 TETE = {"table_rect": [("Chaises", ["chaise", "par_cote", "par_bout"]), ("Table", ["table", "longueur", "largeur"])],
@@ -604,7 +605,8 @@ PAS_UN_MUR = "Une rangée se pose sur un mur : désignez sa face, ou un contour 
 _dernier = {"n": 0, "t": 0.0, "msg": "", "plan": None}   # plan : gdl_plan, pour la fenêtre d'options
 
 
-def build(values):
+def build(values, compter=False):
+    """compter : rend seulement les places trouvées, sans fabriquer aucun bloc (refus_pose)."""
     t0 = time.time()
     doc = sc.doc
     k = core.unit_factor(doc)
@@ -658,6 +660,8 @@ def build(values):
             tl = [(g.X, g.Y, g.Z)]
         if nat == "gen" and not tl:
             tl = list((registre().get(_gen(src)) or {}).get("tailles") or [])
+        if compter and nat == "groupe" and _groupe(src) in TAILLE_GROUPE:
+            tl = [TAILLE_GROUPE[_groupe(src)]]
         if nat in ("gdl", "groupe") and not tl:
             # encombrement tiré de l'objet : exécuté à ses réglages par défaut, boîte mesurée
             d = _ensemble(doc, _groupe(src), values) if nat == "groupe" else _definition(doc, src, {})
@@ -827,6 +831,8 @@ def build(values):
             else:
                 gardees.append(pl_)
         places = gardees
+    if compter:
+        return places
     _dernier["plan"] = gdl_plan.plan_emprise(values, poly, trous, [
         (ke, w * s, h * s, x, y, rot) for ke, dims, x, y, rot, s in places for w, h in (_empreinte(dims, debout),)])
     out = []
@@ -1012,6 +1018,18 @@ def refus(doc, oid, face, mode):
     except E.Refus as ex:
         return str(ex)
     return None
+
+
+def refus_pose(doc, oid, face, variante):
+    """Comme refus, et les places sont comptées avec les réglages de départ : None s'il en tient au moins une."""
+    s = spec(variante)
+    v = core.defaults_of(s["tabs"], s["general"])
+    non = refus(doc, oid, face, v.get("mode"))
+    if non:
+        return non
+    pts, trous, _f2 = lire_emprise(doc, oid, face, v.get("mode") == "ligne")
+    v.update(emprise=[list(p) for p in pts], trous=[list(t) for t in trous], ouverte=int(courbe_ouverte(doc, oid)))
+    return None if build(v, True) else u"rien n'y tient avec les passages habituels"
 
 
 def famille(values):

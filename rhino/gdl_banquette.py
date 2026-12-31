@@ -719,6 +719,18 @@ def _dire(texte, fenetre=True):
 # ----------------------------------------------------------------------------
 # Pose, modification, régénération
 # ----------------------------------------------------------------------------
+def refus_pose(doc, crv, nom):
+    """Comme lire_courbe, et l'assise est calculée avec les réglages de départ : ce qui empêcherait de la poser, ou None."""
+    trace, origine, refus = lire_courbe(doc, crv)
+    if refus:
+        return refus
+    s = spec(nom)
+    v = core.defaults_of(s["tabs"], s["general"])
+    v.update(s.get("valeurs_initiales") or {})
+    v["trace"], v["origine"], v["courbe_id"] = trace, origine, ""
+    return u"un angle ou un arc est trop serré pour sa profondeur" if _plan(constrain(v), False)["refus"] else None
+
+
 def creer(spec_, cid=None, values=None):
     cid = cid or rs.GetObject("Courbe déjà tracée : le fond de la banquette, côté mur", rs.filter.curve, preselect=True)
     if not cid:

@@ -225,9 +225,11 @@ _reload(gdl_etagere)
     # dans refus() : ajouter "CLAIRE-VOIE" au tuple sur_courbe
         if self.outil == "CLAIRE-VOIE":                                 # dans _origine()
             return _mod("gdl_claire_voie").lire_courbe(doc, g)[1]
-        if o == "CLAIRE-VOIE":                                          # dans _essai(), après le test « nature != COURBE »
-            return _mod("gdl_claire_voie").lire_courbe(doc, g)[2] or None
+    if o == "CLAIRE-VOIE":                                              # dans essai(), après le test « nature != COURBE »
+        return _mod("gdl_claire_voie").lire_courbe(doc, g)[2] or None
 ```
+
+**`rhino/gdl_propositions.py`**, courbe ou surface seulement : une ligne dans `REGLES`, pour que l'objet soit proposé d'après la sélection ([propositions.md](propositions.md)).
 
 **`rhino/curiosity.py`**, le pilotage par script : une entrée dans `OUTILS`, le nom dans `ORDRE`, et la reconnaissance dans `_outil_de`.
 
@@ -257,12 +259,12 @@ _reload(gdl_etagere)
 Puis les essais, qui peuvent se lancer en même temps :
 
 ```bash
-for t in verif_py27 test_gestionnaires test_blocs test_document test_vignettes test_fenetres test_reglages test_type test_palette test_quads; do
+for t in verif_py27 test_gestionnaires test_blocs test_document test_vignettes test_fenetres test_reglages test_type test_palette test_propositions test_quads; do
   ( python3 -B tools/$t.py > /tmp/$t.log 2>&1; echo "$t : $?" ) &
 done; wait
 ```
 
-Attendu : `0` partout en une à deux minutes, sauf `test_vignettes` tant que la vignette manque (« pas de vignette »), et rien d'autre dans sa liste. `test_quads` pose l'objet avec le vrai RhinoCommon, sur un Mac avec Rhino 9 ; ailleurs il dit « non passé ».
+Attendu : `0` partout en deux à trois minutes, sauf `test_vignettes` tant que la vignette manque (« pas de vignette »), et rien d'autre dans sa liste. `test_quads` pose l'objet avec le vrai RhinoCommon, sur un Mac avec Rhino 9 ; ailleurs il dit « non passé ».
 
 Pour essayer le résultat dans Rhino sans reconstruire le paquet : commande `CuriosityDev`, option `Autre`, et le dossier du dépôt ; `Paquet` pour revenir au plugin installé. C'est à la personne de le faire, le réglage reste d'une séance à l'autre.
 

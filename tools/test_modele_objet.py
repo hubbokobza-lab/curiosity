@@ -113,7 +113,8 @@ def tutoriel():
         out.append("catégories : le tutoriel dit « %s », le catalogue « %s »" % (ligne, ", ".join(vraies)))
     for f, reperes in (("gdl.py", ("def _spec_du_choix", "def _familles", "for gen in (", "if nom == gdl_menuiserie.ID", "import gdl_type\n",
                                    "if choix.startswith(gdl_mur_rideau.PREFIX)")),
-                       ("gdl_type.py", ("OUTILS = {", "sur_courbe = o in (", "def _origine(", "def _essai(", "if self.nature != COURBE")),
+                       ("gdl_type.py", ("OUTILS = {", "sur_courbe = o in (", "def _origine(", "def essai(", "if nature != COURBE")),
+                       ("gdl_propositions.py", ("REGLES = [",)),
                        ("gdl_catalogue.py", ("OUTILS = {", "POINT", "COURBE")),
                        ("curiosity.py", ("OUTILS = {", "ORDRE = (", "def _outil_de(", "GDL_Fauteuil2", "def _poser_point(", "def _poser_courbe(")),
                        ("../tools/rhino_vignettes.py", ("def scene(", "def importer_familles(", "noms = ("))):

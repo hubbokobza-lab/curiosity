@@ -384,7 +384,8 @@ def trouver_mur(doc, crv, choisis=()):
         if o is not None and gdl_mur_hote._brep(o.Geometry) is not None:
             lus.append((o, True))
     if not lus:
-        lus = [(o, False) for o in gdl_mur_hote._solides(doc) if rg.BoundingBox.Intersection(boite, o.Geometry.GetBoundingBox(True)).IsValid]
+        # la boîte approchée d'abord : dans un gros dessin, la boîte exacte de chaque volume prendrait des secondes
+        lus = [(o, False) for o in gdl_mur_hote._solides(doc) if all(rg.BoundingBox.Intersection(boite, o.Geometry.GetBoundingBox(x)).IsValid for x in (False, True))]
     for o, force in lus:
         d = gdl_mur_hote.lire(o) if o.Id in suivis else None
         b = gdl_mur_hote._brep(d["origine"] if d else o.Geometry)      # sans nos trous : la courbe entoure peut-être déjà l'un d'eux

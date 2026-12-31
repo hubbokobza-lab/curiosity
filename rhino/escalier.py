@@ -942,6 +942,16 @@ def refus_courbe(crv):
     return None
 
 
+def refus_pose(doc, crv):
+    """Comme refus_courbe, et l'escalier est calculé avec ses réglages de départ : ce qui empêcherait de le poser, ou None."""
+    refus = refus_courbe(crv)
+    if refus:
+        return refus
+    v = core.defaults_of(TABS_COURBE, GENERAL_COURBE)
+    v.update(forme=ep.COURBE, _foulee=lire_foulee(doc, crv)[1])
+    return constrain(v, "").get("_bloque") or None
+
+
 def poser_sur_courbe(doc, curve_id):
     """Fenêtre d'options puis bloc posé au départ de la courbe. Renvoie l'id de l'objet, ou None."""
     import Rhino.DocObjects as rdo

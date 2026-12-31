@@ -4,6 +4,7 @@
 Commande « Curiosity » (raccourci « GDL ») :
   - un objet Curiosity est sélectionné -> ouvre ses options et le régénère
     (modèle figé : propose directement un autre type) ;
+  - une courbe, une surface… est sélectionnée -> propose ce qui peut s'y poser (gdl_propositions) ;
   - rien n'est sélectionné        -> propose la liste des objets et en crée un.
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
@@ -126,6 +127,10 @@ import gdl_type
 _reload(gdl_type)
 import gdl_palette
 _reload(gdl_palette)
+import gdl_propositions
+_reload(gdl_propositions)
+import gdl_selection
+_reload(gdl_selection)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -254,6 +259,19 @@ def _famille_disposition(oid):
         return None
 
 
+def _propositions(dem, entrees):
+    """Ce qui peut se poser sur la sélection (gdl_selection) ; None sans sélection, ou quand un bouton de la palette demande autre
+    chose. Si la lecture échoue, le catalogue s'ouvre comme sans elle."""
+    if dem:
+        return None
+    try:
+        derniers = dict((c.partition(":")[0], c) for c in gdl_palette.lire_derniers().values())
+        return gdl_selection.pour(sc.doc, entrees, derniers)
+    except Exception:
+        gdl_garde.signaler_erreur(muet=True)
+        return None
+
+
 def main():
     dem = gdl_palette.demande()        # bouton de la palette : outil à poser, ou catégorie à montrer ; {} sinon
     sc.sticky[gdl_cuisine.STICKY_COURBE] = None
@@ -351,11 +369,17 @@ def main():
         return
     choix = gdl_palette.choix_direct(dem, courbe, entrees=_entrees)
     if not choix:
-        choix = gdl_picker.pick(gdl_palette.reduites(dem, _entrees()), gdl_lib.vignette, categorie=dem.get("catalogue"),
-                                 choix=gdl_palette.dernier(dem))
+        entrees = _entrees()
+        props = _propositions(dem, entrees)
+        choix = gdl_picker.pick(gdl_palette.reduites(dem, entrees), gdl_lib.vignette, categorie=dem.get("catalogue"),
+                                 choix=gdl_palette.dernier(dem), propositions=props)
         if not choix:
             return
-        gdl_palette.retenir(choix)
+        if not (props and props.get("pris")):      # une proposition a été choisie pour l'utilisateur : elle ne change pas son dernier type
+            gdl_palette.retenir(choix)
+        elif props["ignores"]:                     # textes, cotes et blocs pris avec la courbe : l'outil ne doit voir qu'elle
+            rs.UnselectAllObjects()
+            rs.SelectObjects(props["objets"])
     if choix.endswith("|courbe"):
         # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
         if not rs.Command("_CuriosityEscalier", False):
