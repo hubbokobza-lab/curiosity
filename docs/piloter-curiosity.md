@@ -205,6 +205,10 @@ Réglages ajoutés en 0.5.2 (vérifiés hors Rhino, par les essais `tools/test_e
 ids = curiosity.poser("escalier:droit", pt(0, 70), mc_jour="garde_corps", mc_mur="mur", h_mc=0.9)
 # Banquette : coussins réguliers (défaut d'une banquette neuve) ou garnissage continu.
 ids = curiosity.poser("banquette:Art déco cannelée", ligne((0, 80), (4, 80)), coussins_decoupe="continu")
+# Garde-corps en ferronnerie, et d'après des courbes (un module, debout ou à plat).
+curiosity.poser("garde-corps:fer_volutes_c", courbe, fer_rythme="repete")
+curiosity.poser("garde-corps:fer_libre", courbe, motif=[c1, c2])
+
 # Garde-corps : retirer un élément, ici la main courante (« <rôle>_src »).
 ids = curiosity.poser("garde-corps:Barreaux", ligne((0, 90), (4, 90)), main_courante_src="aucun")
 # Après avoir retouché un bloc du dessin : refaire ce qui en dépend.

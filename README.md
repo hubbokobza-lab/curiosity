@@ -128,6 +128,7 @@ Les animations : on trace, l'objet se pose, on tire un point, il se refait, puis
 
 - **On part d'** une courbe : droite, polyligne, arc ou courbe libre, à plat ou en pente.
 - **Il pose** des poteaux, puis selon le type des panneaux, des lisses ou des barreaux, et une main courante. Quatre types au catalogue : à panneaux, à lisses, à barreaux, en fonte ornée.
+- **Ferronnerie** : quatorze motifs, ou un module dessiné par vous, répétés dans chaque travée, avec frises haute et basse. Ils suivent la courbe et la pente ; leurs vides sont mesurés et comparés à la norme. Note : [docs/generateur-ferronnerie.md](docs/generateur-ferronnerie.md).
 - **Réglages principaux** : bâtiment (habitation, établissement recevant du public, lieux de travail, ou sans contrôle), hauteur, écart maximal entre poteaux, un poteau à chaque angle, nombre de lisses, écart entre barreaux, garde au sol des panneaux.
 - **Contrôle contre la norme** : la hauteur et l'écart des barreaux et des lisses sont calculés d'après l'usage du bâtiment, un muret ou une marche proche ; un chiffre tapé à la main est toujours gardé. Sous l'aperçu, un encadré dit si la hauteur, les vides et les appuis vont avec la NF P01-012 (édition de novembre 2024) et, sinon, quoi corriger et pourquoi. Rien n'est bloqué. Les quatre types sont conformes par défaut.
 - **Retirer un élément** : « Aucun » pour les poteaux, les barreaux, les panneaux, la main courante ou les lisses ; le contrôle tient compte de ce qui manque.

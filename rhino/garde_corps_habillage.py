@@ -2,17 +2,21 @@
 """Fenêtre du garde-corps : onglets, lettres, élévation cotée, contrôle (Python pur ; voir gdl_habillage)."""
 from __future__ import division, print_function, absolute_import
 import re
+import ferronnerie_edit as FE
 import gdl_catalogue as cat
 import gdl_finitions as FI
 import gdl_habillage as H
 
-COTES, ELEMENTS = "Cotes", "Éléments"
+COTES, ELEMENTS, MOTIF = "Cotes", "Éléments", "Motif"
 ROLES = ("poteau", "barreau", "panneau", "main_courante", "lisse")
 ONGLETS = [
     (COTES, "cotes", [
         ("Garde-corps", ["hauteur_mode", "hauteur", "entraxe", "poteaux_sommets", "sur_courbe", "aide_courbe"]),
         ("Remplissage", ["repartition", "espacement", "nb_lisses", "z_lisses", "panneau_bas", "panneau_retrait"]),
         ("Autour", ["support", "marche_h", "marche_d"])]),
+    (MOTIF, "trace", [
+        ("", ["fer_modele", "fer_autres", "fer_aide"]), ("Module", ["fer_rythme", "fer_pas", "fer_miroir", "fer_milieu"]),
+        ("Frises", ["fer_haut", "fer_h_haut", "fer_bas", "fer_h_bas"]), ("Fer", ["fer_f", "fer_w"])]),
     (ELEMENTS, "elements", [
         ("Ce qui est posé", [r + "_src" for r in ("main_courante", "poteau", "barreau", "panneau", "lisse")] + ["vitrage"]),
         ("Composants par défaut", ["main_courante", "poteau", "barreau", "panneau", "lisse"]),
@@ -26,15 +30,16 @@ COURTS = {
     "main_courante": "Main courante", "poteau": "Poteaux", "barreau": "Barreaux", "panneau": "Panneaux", "lisse": "Lisses",
     "lisse_src": "Lisses", "vitrage": "Verre des panneaux", "bloc_hauteur": "Poteau ou barreau", "ajustement": "Panneau",
 }
-LETTRES = {"hauteur": "A", "entraxe": "B", "espacement": "C", "z_lisses": "D", "panneau_retrait": "E", "panneau_bas": "F"}
+LETTRES = {"hauteur": "A", "entraxe": "B", "espacement": "C", "z_lisses": "D", "panneau_retrait": "E", "panneau_bas": "F", "fer_pas": "G", "fer_h_haut": "H", "fer_h_bas": "I"}
 PARTIES = {"hauteur": "main_courante", "entraxe": "poteau", "poteaux_sommets": "poteau", "espacement": "barreau",
            "repartition": "barreau", "nb_lisses": "lisse", "z_lisses": "lisse", "panneau_bas": "panneau", "panneau_retrait": "panneau"}
 # les mêmes pièces dans l'aperçu en volume, et l'élément choisi dans l'onglet Éléments
 VOLUME = dict((n, (p,)) for n, p in PARTIES.items())
+VOLUME.update((n, ("panneau",)) for n in FE.CHAMPS)
 VOLUME.update((r + s, (r,)) for r in ("poteau", "main_courante", "lisse", "panneau", "barreau") for s in ("", "_src"))
-TYPES = [("Barreaux", "Barreaux"), ("Lisses", "Lisses"), ("Panneaux", "Panneaux"), ("Fonte", "Fonte")]
+TYPES = [("Barreaux", "Barreaux"), ("Lisses", "Lisses"), ("Panneaux", "Panneaux"), ("Fonte", "Fonte"), ("fer_volutes_c", "Ferronnerie")]
 # faute de garde_corps_normes.bilan -> champ où la dire, d'après le début de la phrase ; le premier champ visible est pris
-_CHAMPS = [(r"hauteur ", ("hauteur",)), (r"vide de .* entre barreaux", ("espacement",)),
+_CHAMPS = [(r"hauteur ", ("hauteur",)), (r"vide de .* entre barreaux", ("espacement",)), (r"vide de .* dans le motif", ("fer_pas",)),
            (r"vide de .* entre ", ("nb_lisses", "z_lisses", "panneau_bas", "panneau_retrait")), (r"escalier", ("main_courante_src",))]
 
 
@@ -72,7 +77,9 @@ def sans_effet(v, G):
         out.add("panneau_bas")
     if not (p["panneau"] and v.get("sur_courbe") == G.SUIVRE):
         out.add("aide_courbe")
-    if not p["barreau"] and not p["lisse"]:
+    fer = G.ferronne(v)
+    out |= FE.sans_effet(v, fer)
+    if not p["barreau"] and not p["lisse"] and not fer:
         out.add("repartition")
     if not float(v.get("marche_h") or 0.0):
         out.add("marche_d")
@@ -175,6 +182,16 @@ def schema(v, W, Ht, G):
     return out
 
 
+def motif(v, W, Ht, G):
+    """Une travée de ferronnerie, de face."""
+    if not G.ferronne(v):
+        return []
+    s = G._sections(v, G.sc.doc)[0]
+    h = max(0.2, float(v.get("hauteur") or 1.0) - G._retrait_haut(v) - float(v.get("panneau_bas") or 0.0))
+    L = (G._longueurs(v, G._points(v))[0] or [float(v.get("entraxe") or 1.5)])[0] - 2 * G._jeu(v, s)
+    return FE.schema(v, W, Ht, h, max(0.2, L), LETTRES)
+
+
 def habillage(G, defauts):
     """G : module gdl_garde_corps ; defauts : valeurs d'un garde-corps sans type, pour repartir d'un type à l'autre."""
     clefs = set(c for p in G.PRESETS.values() for c in p)
@@ -191,14 +208,15 @@ def habillage(G, defauts):
         """Le type dont le remplissage est celui des réglages, ou None."""
         p = dict((r, bool(G.source(vals, r))) for r in ROLES)
         if p["panneau"]:
-            return "Panneaux"
+            return "fer_volutes_c" if G.ferronne(vals) else "Panneaux"
         if p["barreau"]:
             return "Fonte" if "fer coul" in str(G.source(vals, "barreau")) else "Barreaux"
         return "Lisses" if est_pose(vals, "lisse", G) else None
 
     return {"onglets": ONGLETS, "courts": COURTS, "lettres": LETTRES, "parties": PARTIES, "volume": VOLUME, "caches": ("constat",), "regle": "usage",
-            "schemas": {COTES: lambda v, w, h: schema(v, w, h, G)},
+            "schemas": {COTES: lambda v, w, h: schema(v, w, h, G), MOTIF: lambda v, w, h: motif(v, w, h, G)},
+            "vides": {MOTIF: "Pas de ferronnerie dans ce garde-corps. Elle se choisit parmi les types, en haut, ou dans l'onglet Éléments, à la ligne Panneaux."},
             "images": {"nom": None, "courant": courant, "valeurs": valeurs,
                        "choix": [(t, lab, cat.image(G.PREFIX + t), None) for t, lab in TYPES]},
-            "images_dans": {"vitrage": FI.pastilles(FI.GARDE_CORPS)},
+            "images_dans": {"vitrage": FI.pastilles(FI.GARDE_CORPS), "fer_modele": [(m, lab, cat.image(G.PREFIX + "fer_" + m), None) for m, lab in FE.NOMS]},
             "sans_effet": lambda v: sans_effet(v, G), "controle": lambda v: controle(v, G)}

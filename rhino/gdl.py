@@ -55,6 +55,9 @@ import gdl_modulation
 _reload(gdl_modulation)
 import gdl_modulation_fenetre
 _reload(gdl_modulation_fenetre)
+import tour_plan, ferronnerie_plan, garde_corps_normes, ferronnerie_edit, gdl_ferronnerie, garde_corps_habillage
+for _m in (tour_plan, ferronnerie_plan, garde_corps_normes, ferronnerie_edit, gdl_ferronnerie, garde_corps_habillage):
+    _reload(_m)
 import gdl_garde_corps
 _reload(gdl_garde_corps)
 import gdl_matieres
@@ -436,7 +439,8 @@ def main():
         if not rs.Command("_CuriosityEscalier", False):
             print("Curiosity : commande CuriosityEscalier indisponible (plugin Curiosity à mettre à jour).")
         return
-    if choix.startswith((gdl_garde_corps.PREFIX, gdl_cuisine.PREFIX, gdl_mur_rideau.PREFIX)) and choix != gdl_cuisine.PREFIX + gdl_cuisine.ILOT:
+    if choix.startswith((gdl_garde_corps.PREFIX, gdl_cuisine.PREFIX, gdl_mur_rideau.PREFIX)) and choix != gdl_cuisine.PREFIX + gdl_cuisine.ILOT \
+            and not choix.startswith(gdl_garde_corps.PREFIX + gdl_ferronnerie.PREFIXE):      # la ferronnerie est dessinée par Curiosity
         absentes = gdl_lib.pieces_absentes()   # seuls outils qui assemblent encore des pièces d'Archicad
         if absentes:
             rs.MessageBox(absentes, 0, "Curiosity")

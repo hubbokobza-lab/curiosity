@@ -157,6 +157,8 @@ for preset in sorted(GC.PRESETS):
             verifie("constat" not in v and v["hauteur_mode"] == v["repartition"] == GC.NORME, "%s : réglages" % preset)
             if BAVARD and usage == N.HABITATION:
                 print("%-9s %-18s %s" % (preset, nom, t.replace("\n", " | ")))
+        if GC.ferronne(v):           # ses pièces, sans composant d'Archicad, sont mesurées par test_ferronnerie.py
+            continue
         # mesure sur ce qui est posé
         lisses, debout = releve(v)
         mc = N.MAINS_COURANTES["Lisse profilée 27" if preset == "Fonte" else "Lisse 27"][0]

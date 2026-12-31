@@ -529,7 +529,17 @@ def _poser_courbe(d):
     """Garde-corps, pieds, corniche, disposition dans une emprise : une courbe (ou une surface), puis les options."""
     admis = ("courbe", "surface") if d.outil == "emprise" else ("courbe",)
     cid = d.objet(admis, OUTILS[d.outil]["entree"])
+    motif = None
+    if d.outil == "garde-corps" and d.extras.get("motif"):
+        FE = _mod("gdl_ferronnerie")
+        try:
+            motif = FE.lire_courbes(d.doc, [rs.coercecurve(d.entree.objet(c, ("courbe",), d.outil, u"une courbe du motif")) for c in d.extras["motif"]])
+        except FE.Refus as ex:
+            raise Erreur(u"Motif : %s." % ex)
     with d.avec(objets=[cid]):
+        if motif:
+            return d.spec["creer"](d.spec, None, _mod("gdl_garde_corps").avec_courbes(
+                dict(_mod("gdl_core").defaults_of(d.spec["tabs"], d.spec["general"])), motif))
         if d.outil == "emprise":   # désignée ici : la disposition ne repose pas la question (face d'un volume : face=n)
             return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face")))
         return d.spec["creer"](d.spec)
@@ -833,7 +843,9 @@ DIRECTION = ("direction", u"nombre", u"Direction de l'objet, en degrés (0 : ver
 # extras : réglages de pose propres à l'entrée commune (nom, type, libellé, défaut)
 OUTILS = {
     "garde-corps": dict(module="gdl_garde_corps", entree=u"une courbe", poser=_poser_courbe,
-                        variantes=lambda: [(n, n) for n in ("Panneaux", "Lisses", "Barreaux", "Fonte")]),
+                        variantes=lambda: [(n, n) for n in ("Panneaux", "Lisses", "Barreaux", "Fonte")] + [("fer_" + m, u"Ferronnerie, " + n[:1].lower() + n[1:])
+                                                                                                           for m, n in _mod("gdl_ferronnerie").E.NOMS],
+                        extras=[("motif", u"liste", u"Ferronnerie « fer_libre » : courbes d'un module, à plat ou debout", None)]),
     "mur-rideau": dict(module="gdl_mur_rideau", entree=u"une surface (ou (polysurface, numéro de face))",
                        poser=_poser_mur_rideau, spec=_spec_mur_rideau,
                        variantes=lambda: [(n, n) for n in ("Mur-rideau", "Boiseries")]),
@@ -1025,7 +1037,7 @@ def poser(outil, entree, **reglages_):
     """Pose l'outil sur son entrée, sans fenêtre. Rend les Identifiants des objets posés."""
     doc = _doc()
     nom, var, s, f, extras = _trouver(outil)
-    absentes = _mod("gdl_lib").pieces_absentes() if nom in AVEC_PIECES else None
+    absentes = _mod("gdl_lib").pieces_absentes() if nom in AVEC_PIECES and not (var or u"").startswith("fer_") else None
     if absentes:
         raise Erreur(absentes)
     noms = [e[0] for e in extras]

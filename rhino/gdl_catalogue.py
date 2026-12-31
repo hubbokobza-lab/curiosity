@@ -86,6 +86,7 @@ PRECISIONS = {
     u"TOUR:courbe": (None, u"Votre courbe est le demi-profil ; la pièce tourne autour de l'axe, et suit la courbe."),
     u"GARDE-CORPS:Panneaux": (u"À panneaux", None), u"GARDE-CORPS:Lisses": (u"À lisses", None),
     u"GARDE-CORPS:Barreaux": (u"À barreaux", None), u"GARDE-CORPS:Fonte": (u"En fonte ornée", None),
+    u"GARDE-CORPS:fer_libre": (u"Mes courbes", u"Un module dessiné par vous, répété dans chaque travée ; ses vides sont mesurés."),
     u"MAIN:GDL_Escalier|droit": (u"Droit", u"Une volée droite."),
     u"MAIN:GDL_Escalier|palier": (u"Droit à palier", u"Deux volées dans l'axe et un palier intermédiaire."),
     u"MAIN:GDL_Escalier|quart": (u"Quart tournant à palier", u"Deux volées à angle droit et un palier carré."),
@@ -202,7 +203,7 @@ def entrees(fams, pieces=None, extra=None):
                 elif prefixe in OUTILS:
                     e["categorie"], e["pose"], e["phrase"] = OUTILS[prefixe]
                     e["section"] = u""
-                    if prefixe in (u"VEGETATION", u"TERRE"):
+                    if prefixe in (u"VEGETATION", u"TERRE") or choix.startswith(u"GARDE-CORPS:fer_"):
                         e["section"] = _u(fam)
                     elif prefixe in (u"DISPOSITION", u"PARTERRE"):
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES

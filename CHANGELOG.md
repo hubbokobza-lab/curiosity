@@ -12,6 +12,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 - **Tour** (nouvel outil) : on compose un balustre, un poteau, un pied de table ou une moulure en empilant des éléments (dé, tore, gorge, poire, fût…), ou d'après une courbe dessinée. Les points de l'élévation se tirent à la souris. « Enregistrer comme bloc » propose la pièce au garde-corps, aux pieds de meuble et à la moulure ; un balustre plus haut garde ses dés. Note : [docs/generateur-tour.md](docs/generateur-tour.md).
 - **Céramiques et verres** (nouvel outil) : 22 pièces creuses réglables (vases, vaisselle, bougeoir, pied de lampe, verres), en terre, en émail ou en verre, avec anse, bec, couvercle, coulure et légères irrégularités. Elles se posent en un point ou par une disposition. Note : [docs/generateur-ceramiques.md](docs/generateur-ceramiques.md).
+- **Garde-corps en ferronnerie** : quatorze motifs (arceaux, ogives, anneaux, volutes, cœurs, lyres, losanges, barreaux ondulés ou torsadés…) répétés dans chaque travée, avec frises haute et basse, ou un module dessiné par vous. Le motif suit la courbe et la pente ; ses vides sont mesurés et comparés à la norme. Note : [docs/generateur-ferronnerie.md](docs/generateur-ferronnerie.md).
 
 ## Plugin 0.5.4 (en préparation)
 

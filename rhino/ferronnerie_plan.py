@@ -273,6 +273,10 @@ BARREAUDAGES = ["droits", "courts", "ondules", "torsades", "arceaux", "entrecroi
                 "lyres"]
 
 # clé, nom, (frise haute, sa hauteur), barreaudage, (frise basse, sa hauteur), pas de la frise haute, du barreaudage, de la frise basse
+RYTHMES = [("repete", u"Répété, un module après l'autre"), ("intercale", u"Répété, un barreau entre deux modules"),
+           ("centre", u"Un seul au milieu, barreaux de part et d'autre")]
+DROITS = ("droits", "courts", "ondules", "torsades", "arceaux", "entrecroises", "ogives")          # des barreaux : jamais plus écartés que demandé
+
 MODELES = [
     ("simple", u"Barreaux droits", ("", 0), "droits", ("", 0), .11),
     ("pointes", u"Barreaux courts à pointes", ("", 0), "courts", ("", 0), .115),
@@ -299,7 +303,7 @@ def reglages(cle, **k):
         if m[0] == cle:
             r = {"modele": cle, "hauteur": 0.86, "haut": m[2][0], "h_haut": m[2][1] or 0.12, "milieu": m[3], "bas": m[4][0],
                  "h_bas": m[4][1] or 0.12, "pas": m[5], "f": "carre", "w": 0.014, "e": 0.014, "wv": 0.008, "ev": 0.016, "traverse": 0.010,
-                 "traverse_e": 0.030, "miroir": 1, "courbes": None}
+                 "traverse_e": 0.030, "miroir": 1, "courbes": None, "rythme": "repete", "rives": 0, "pas_droits": 0.115}
             r.update(k)
             return r
     raise ValueError(u"modèle inconnu : %s" % cle)
@@ -331,39 +335,80 @@ class Travee(object):
 
 
 def travee(r, longueur):
+    """La travée entre deux poteaux, de x = 0 à longueur. « rives » : un fer à chaque bout, quand il n'y a pas de poteau."""
     t = Travee(longueur, r["hauteur"])
     ban, trav = bandes(r)
     for z in trav:
         t.fers.append(fer([(0, z), (longueur, z)], r["traverse"], r["traverse_e"], "plat", traverse=1))
     for nom, motif, z0, H, pas in ban:
-        libre = nom == "milieu" and r.get("courbes")
+        libre = nom == "milieu" and bool(r.get("courbes"))
+        rythme = r["rythme"] if nom == "milieu" and (libre or motif not in DROITS) else "repete"
+        cote = (longueur - min(pas, longueur)) / 2.0
+        if rythme == "centre" and cote > 0.02:
+            for x in (0.0, longueur - cote):
+                n = max(1, int(math.ceil(cote / r["pas_droits"] - 0.02)))
+                _repeter(t, r, "droits", z0, H, x, cote, n, False, "repete")
+            t.fers += [dict(_b(x, z0, z0 + H, r)) for x in (cote, longueur - cote)]
+            _repeter(t, r, motif, z0, H, cote, longueur - 2 * cote, 1, libre, "repete")
+            t.modules[nom] = (1, longueur - 2 * cote)
+            continue
         n = max(1, int(round(longueur / pas)))
-        if motif in ("arceaux", "entrecroises", "ogives", "droits", "courts", "ondules", "torsades") and not libre:
+        if motif in DROITS and not libre:
             n = max(1, int(math.ceil(longueur / pas - 0.02)))        # jamais plus ouvert que le pas demandé
-        L = longueur / n
-        t.modules[nom] = (n, L)
-        for i in range(-1, n + 1):
-            f, o = libre_module(r["courbes"], L, H, r) if libre else MOTIFS[motif][1](L, H, r)
-            retourne = bool(r["miroir"]) and i % 2 == 1 and (motif in ("volutes_s",) or libre)
-            for x in f:
-                p = [((L - a if retourne else a) + i * L, b + z0) for a, b in x["p"]]
-                if x.get("large") or libre:
-                    if not 0 <= i < n and libre:
-                        continue
-                    if x.get("ferme") and 0.0 <= min(a for a, _b in p) and max(a for a, _b in p) <= longueur:
-                        t.fers.append(dict(x, p=p))
-                        continue
-                    for q in couper(p + p[:1] if x.get("ferme") else p, 0.0, longueur):
-                        t.fers.append(dict(x, p=q, ferme=0))
+        t.modules[nom] = (n, longueur / n)
+        _repeter(t, r, motif, z0, H, 0.0, longueur, n, libre, rythme)
+    if r["rives"]:
+        t.fers += [_b(x, 0.0, r["hauteur"], r) for x in (r["w"] / 2.0, longueur - r["w"] / 2.0)]
+    vus, seuls = set(), []                   # deux modules en miroir dessinent chacun le fer de leur jonction : un seul reste
+    for f in t.fers:
+        b = sorted([tuple(round(c, 4) + 0.0 for c in f["p"][0]), tuple(round(c, 4) + 0.0 for c in f["p"][-1])])
+        cle = (tuple(b), len(f["p"]), round(sum(p[0] for p in f["p"]) / len(f["p"]), 4), round(sum(p[1] for p in f["p"]) / len(f["p"]), 4))
+        if cle not in vus:
+            vus.add(cle)
+            seuls.append(f)
+    t.fers = seuls
+    return t
+
+
+def _repeter(t, r, motif, z0, H, x0, longueur, n, libre, rythme):
+    """n modules côte à côte dans la case qui part de x0. Le fer de rive du premier est le poteau, ou le barreau d'avant."""
+    L, x1 = longueur / n, x0 + longueur
+    for i in range(-1, n + 1):
+        f, o = libre_module(r["courbes"], L, H, r) if libre else MOTIFS[motif][1](L, H, r)
+        retourne = bool(r["miroir"]) and i % 2 == 1 and (motif in ("volutes_s",) or libre)
+        if rythme == "intercale" and 0 < i < n and not any(abs(x["p"][0][0]) < 1e-9 and abs(x["p"][-1][0]) < 1e-9 and abs(x["p"][-1][1] - x["p"][0][1]) > 0.9 * H
+                                                           for x in f):
+            t.fers.append(_b(x0 + i * L, z0, z0 + H, r))
+        for x in f:
+            p = [((L - a if retourne else a) + i * L + x0, b + z0) for a, b in x["p"]]
+            if x.get("large") or libre:
+                if not 0 <= i < n and libre:
                     continue
-                if not 0 <= i < n:
-                    continue             # seuls les arcs larges dun module voisin débordent dans la travée
-                if abs(x["p"][0][0]) < 1e-9 and abs(x["p"][-1][0]) < 1e-9 and i == 0:
-                    continue             # le barreau de rive du premier module est le poteau
-                t.fers.append(dict(x, p=p))
-            for x in o if 0 <= i < n else []:
-                xx = (L - x["x"] if retourne else x["x"]) + i * L
-                t.ornements.append(dict(x, x=xx, z=x["z"] + z0))
+                if x.get("ferme") and x0 - 1e-9 <= min(a for a, _b_ in p) and max(a for a, _b_ in p) <= x1 + 1e-9:
+                    t.fers.append(dict(x, p=p))
+                    continue
+                for q in couper(p + p[:1] if x.get("ferme") else p, x0, x1):
+                    t.fers.append(dict(x, p=q, ferme=0))
+                continue
+            if not 0 <= i < n:
+                continue             # seuls les arcs larges d'un module voisin débordent dans la travée
+            if abs(x["p"][0][0]) < 1e-9 and abs(x["p"][-1][0]) < 1e-9 and i == 0:
+                continue
+            t.fers.append(dict(x, p=p))
+        for x in o if 0 <= i < n else []:
+            xx = (L - x["x"] if retourne else x["x"]) + i * L + x0
+            t.ornements.append(dict(x, x=xx, z=x["z"] + z0))
+
+
+def subdiviser(t, pas=0.03):
+    """Longs fers couchés coupés en morceaux, pour qu'ils se cintrent avec la courbe. Rend la travée."""
+    for f in t.fers:
+        p = f["p"] + ([f["p"][0]] if f.get("ferme") else [])
+        q = [p[0]]
+        for a, b in zip(p, p[1:]):
+            k = max(1, int(math.ceil(abs(b[0] - a[0]) / pas)))
+            q += [(a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k) for i in range(1, k + 1)]
+        f["p"] = q[:-1] if f.get("ferme") else q
     return t
 
 
@@ -396,7 +441,11 @@ def libre_module(courbes, L, H, r):
     """« Mes courbes » : {"l": largeur, "h": hauteur du dessin, "p": [[(x, z)…]…]} mis à la case ; étiré, puisque c'est un dessin libre."""
     kx, kz = L / courbes["l"], H / courbes["h"]
     f = r["f"]
-    return [fer([(x * kx, z * kz) for x, z in p], r["w"], r["e"] if f == "plat" else r["w"], f) for p in courbes["p"]], []
+    out = []
+    for p in courbes["p"]:
+        boucle = len(p) > 3 and math.hypot(p[0][0] - p[-1][0], p[0][1] - p[-1][1]) < 1e-6
+        out.append(fer([(x * kx, z * kz) for x, z in (p[:-1] if boucle else p)], r["w"], r["e"] if f == "plat" else r["w"], f, ferme=int(boucle)))
+    return out, []
 
 
 # ----------------------------------------------------------------------------
@@ -406,6 +455,8 @@ def _segments(t, pente=0.0):
     out = []
     for f in t.fers:
         p = f["p"] + ([f["p"][0]] if f.get("ferme") else [])
+        if len(p) > 60:            # une volute au double du pas s'écarte de moins de 0,2 mm : la mesure va deux fois plus vite
+            p = p[::2] + ([p[-1]] if len(p) % 2 == 0 else [])
         for a, b in zip(p, p[1:]):
             out.append((a[0], a[1] + pente * a[0], b[0], b[1] + pente * b[0], f["w"] / 2.0))
     for o in t.ornements:      # une pointe ne compte que pour son fil : elle s'amincit
