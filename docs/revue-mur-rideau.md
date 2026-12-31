@@ -286,5 +286,14 @@ Les plus longs temps des deux grands murs sont mesurés sous profileur, machine 
 - `tools/test_mur_rideau_suit.py` (hors de Rhino, 20 s) : suivi, refus et reprise, copies, coller, Échap, face de volume, annuler et refaire.
 - Dans Rhino, par script : les cas du tableau, annuler et refaire deux fois de suite, géométrie identique à chaque fois.
 - La chaîne complète n'a pas été vue : le script appelait lui-même la mise à jour que le plugin lance. Ni souris, ni Ctrl+Z au clavier, ni fenêtre d'options, ni Rhino 8, ni Windows.
-- Annuler la **pose** après un suivi laisse le mur dans le dessin ; le garde-corps fait de même. Défaut du lien commun, non corrigé.
+- Annuler : tenu par le socle (`gdl_menuiserie.suivre_courbes`) ; `tools/test_lien_annuler.py mur-rideau` va jusqu'avant la pose.
 - Grand mur plat, coin monté de 1 m : deux cadres de bord sur 841 solides sont invalides (écart de 0,03 à 0,04 mm entre une face et son arête). Cause non cherchée.
+
+### Surface libre, tirée dans l'espace
+
+Surface de 8,1 x 4,2 m à 4 x 4 points de contrôle, celle de la démo de la palette.
+
+- **Même mur qu'une pose neuve** sur la forme obtenue : mêmes pièces, mêmes sommets, mêmes calques. Essayé avec les réglages d'origine, ceux de la démo et les facettes planes, sur cinq formes : point du milieu tiré de 1 m, puis un coin du haut, surface vrillée, bord du haut décalé, gestes de la démo.
+- **Calque.** Une pièce refaite gardait le calque de l'ancienne, or un vitrage cintré n'est pas sur le même calque qu'un vitrage plan. Elle ne garde plus que le calque où l'utilisateur l'a rangée.
+- **Panneaux gauches.** Réglages d'origine : cadres et vitrages suivent la surface, donc un vitrage cintré, à double courbure s'il le faut (produit sur mesure). Les vitrages plans se demandent par « Facettes planes », coupées en triangles au-delà de l'écart admis.
+- **Couleurs d'écart de planéité** : éteintes d'origine. Elles n'existent que pour les facettes.
