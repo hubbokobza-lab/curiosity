@@ -15,6 +15,7 @@ Pour brancher un générateur : une entrée dans GENERATEURS, et dans son module
     relire_courbe(doc, crv, values) -> (values, origine)   # origine : Point3d (unités du document), ou Transform si l'objet est orienté
 qui recalcule les réglages tirés de la courbe et lève Refus(message) si l'objet est impossible ;
 Un module qui a prendre_lien(doc, curve_ids) s'occupe lui-même de tous ses objets (la fenêtre : courbe et trou en un seul pas d'annulation).
+L'annulation est tenue par gdl_menuiserie.suivre_courbes : un générateur n'ouvre pas de pas et ne coupe pas l'enregistrement.
 et spec_lien(values) -> spec ; au besoin apres_lien(doc), appelé une fois tous les objets refaits. À la pose, appeler lier(doc, attr, curve_id) avant AddInstanceObject.
 
 Python 2.7 (Rhino 7) et 3 (Rhino 8/9).
