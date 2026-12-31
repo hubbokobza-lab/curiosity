@@ -16,5 +16,6 @@ mobilier | Tables et chaises | emprise:tables | {}
 mobilier | Salons | emprise:salons | {}
 luminaires | Suspensions au pas de 1 m | emprise:luminaires_ligne | {"pas": 1.0}
 luminaires | Rangée d'appliques | emprise:appliques | {}
+vegetation | Semis dans une emprise | emprise:vegetation | {}
 vegetation | Alignement de tilleuls | vegetation:tilleul_rue | {}
 vegetation | Pelouse | vegetation:pelouse | {}

@@ -28,7 +28,7 @@ class Evenement(object):
 
 
 EVENEMENTS = ("Paint", "MouseDown", "MouseMove", "MouseUp", "MouseLeave", "Click", "GotFocus", "SelectedIndexChanged", "CheckedChanged",
-              "ValueChanged", "TextChanged", "LoadComplete", "UnLoad", "Elapsed", "SelectedValueChanged")
+              "ValueChanged", "TextChanged", "KeyDown", "MouseDoubleClick", "Shown", "Scroll", "SizeChanged", "LoadComplete", "UnLoad", "Elapsed", "SelectedValueChanged")
 PROPRES = {"Text": "", "Visible": True, "Enabled": True, "Width": -1, "Height": -1, "Content": None, "Font": None, "TextColor": None,
            "BackgroundColor": None, "Padding": None, "Spacing": None, "Checked": False, "Wrap": None}
 
@@ -172,6 +172,14 @@ class Controle(object):
     def Invalidate(self):
         pass
 
+    @property
+    def Parent(self):
+        return None                # la place vient de Size, pas du parent
+
+    @property
+    def Children(self):
+        return list(self.tous())
+
     def Focus(self):
         self.GotFocus(self, None)
 
@@ -300,6 +308,19 @@ class TextBox(Controle):
         return '<span class="num" style="text-align:left;%s">%s</span>' % (self.boite(), html.escape(self.Text)) if self.Visible else ""
 
 
+class SearchBox(TextBox):
+    """Comme Eto : changer le texte prévient."""
+    @property
+    def Text(self):
+        return self.__dict__.get("_t", "")
+
+    @Text.setter
+    def Text(self, t):
+        avant, self._t = self.Text, t
+        if t != avant:
+            self.TextChanged(self, None)
+
+
 class TextArea(Controle):
     def page(self):
         return '<div class="zone" style="%s">%s</div>' % (self.boite(), html.escape(self.Text).replace("\n", "<br>")) if self.Visible else ""
@@ -377,6 +398,8 @@ class Expander(Controle):
 
 
 class Scrollable(Controle):
+    ClientSize, ScrollPosition = Size(600, 600), None
+
     def dedans(self):
         return self.Content.page()
 
@@ -405,6 +428,10 @@ class Dialog(Controle):
     @property
     def ClientSize(self):
         return Size(0, 0)          # pas affichée
+
+    @ClientSize.setter
+    def ClientSize(self, s):
+        pass
 
 
 class _Tout(type):
@@ -441,16 +468,17 @@ def installer():
     """Remplace les modules Eto déjà doublés par ceux d'ici."""
     ef, ed = types.ModuleType("Eto.Forms"), types.ModuleType("Eto.Drawing")
     ici = sys.modules[__name__]
-    for n in ("Panel", "Label", "Drawable", "NumericStepper", "DropDown", "CheckBox", "ColorPicker", "TextBox", "TextArea", "Button", "LinkButton", "TableCell",
+    for n in ("Panel", "Label", "Drawable", "NumericStepper", "DropDown", "CheckBox", "ColorPicker", "TextBox", "SearchBox", "TextArea", "Button", "LinkButton", "TableCell",
               "TableRow", "TableLayout", "DynamicLayout", "StackLayout", "StackLayoutItem", "Expander", "Scrollable", "ImageView", "UITimer", "Dialog"):
         setattr(ef, n, getattr(ici, n))
-    ef.WrapMode = ef.VerticalAlignment = ef.HorizontalAlignment = ef.BorderType = ef.Orientation = Enumeration
+    ef.Keys = ef.Cursors = ef.WrapMode = ef.VerticalAlignment = ef.HorizontalAlignment = ef.BorderType = ef.Orientation = Enumeration
     for n in ("Size", "Padding", "Color", "Pen", "GraphicsPath", "Bitmap", "RectangleF", "Font"):
         setattr(ed, n, getattr(ici, n))
     ed.SizeF = Size
     ed.FontStyle = types.SimpleNamespace(Bold="gras")
     ed.Fonts = types.SimpleNamespace(Sans=lambda c, s=None: Font(c, s == "gras"))
-    ed.SystemFonts = types.SimpleNamespace(Default=lambda c=11: Font(c))
+    ed.SystemFonts = types.SimpleNamespace(Default=lambda c=11: Font(c), Bold=lambda c=11: Font(c, True))
+    ed.ImageInterpolation, ed.Point = Enumeration, lambda x, y: types.SimpleNamespace(X=x, Y=y)
     ed.SystemColors = types.SimpleNamespace(ControlText=Color.FromArgb(40, 40, 40), ControlBackground=Color.FromArgb(250, 250, 250))
     import importlib
     eto = importlib.import_module("Eto")

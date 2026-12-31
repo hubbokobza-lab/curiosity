@@ -10,7 +10,7 @@ Règle : un objet se change en tout ce qui se pose sur la même géométrie d'en
 Un remplacement d'outil à outil pose d'abord le nouvel objet sur la même entrée, puis efface l'ancien : annuler
 la fenêtre ne change rien. L'annulation (Ctrl+Z) est celle de la commande, en un seul pas.
 
-Un générateur nouveau ajoute son préfixe à OUTILS (identifiant posé -> préfixe de ses choix) et, dans refus(),
+Un générateur nouveau ajoute son préfixe à OUTILS (identifiant posé -> préfixe de ses choix) et, dans essai(),
 la question « cette courbe te convient-elle ? ». Son creer(spec, cid=None, values=None) accepte l'entrée toute prête.
 
 Python 2.7 (Rhino 7) et 3 (Rhino 8 et 9).
@@ -124,6 +124,54 @@ def type_actuel(outil, valeurs, fiches):
 # ----------------------------------------------------------------------------
 def _mod(nom):
     return importlib.import_module(nom)
+
+
+def essai(doc, entree, face, nature, o, variante):
+    """L'outil o (préfixe de ses choix) accepte-t-il cet objet du dessin ? Rend son refus, ou None. nature : COURBE ou SURFACE ;
+    face : numéro de la face d'un volume. Sert à « Changer de type… » et aux propositions (gdl_selection)."""
+    g, oid = entree.Geometry, entree.Id
+    if o == "VEGETATION":
+        if face is not None:
+            return u"se pose sur l'objet entier, pas sur une de ses faces"
+        s, refus = _mod("gdl_vegetation").lire_supports(doc, [entree])
+        return None if s else u" ; ".join(refus) or u"rien à planter"
+    if o == "COUSSIN":
+        return _mod("gdl_coussin").refus(doc, g) if face is None else u"se pose sur une surface seule"
+    if o == "RIDEAU":
+        return _mod("gdl_rideau_tissu").refus(doc, oid, face) if nature == SURFACE else u"se pose sur une surface verticale"
+    if o in TAPIS:
+        return _mod("gdl_tapis").refus(g, doc, face)
+    if o == "PARTERRE":
+        return u"demande aussi une ligne de scène"
+    if o == "EMPRISE":
+        D = _mod("gdl_disposer")
+        return D.refus(doc, oid, face, D.PRESETS[variante]["mode"])
+    if o == MUR:
+        if nature != SURFACE:
+            return u"se pose sur une surface"
+        return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
+    if nature != COURBE:
+        return u"se pose sur une courbe"
+    if o == "GARDE-CORPS":
+        _mod("gdl_garde_corps").relire_courbe(doc, g, {})
+        return None
+    if o == "MOULURE":
+        return _mod("gdl_corniches").decrire(g, _mod("gdl_core").unit_factor(doc))[1]
+    if o == "BANQUETTE":
+        return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
+    if o == "CUISINE":
+        C = _mod("gdl_cuisine")
+        return C.refus_ilot(g, doc) if variante == C.ILOT else C.refus_courbe(g, doc)
+    if o == "PIEDS":
+        return _mod("gdl_pieds").refus_contour(g, doc)
+    if o == "CADRE":
+        plan, raison = _mod("gdl_cadre").rectangle(g, doc)
+        return raison if plan is None else None
+    E = _mod("escalier")
+    if variante == "tremie":
+        E.lire_tremie(doc, g)
+        return None
+    return E.refus_courbe(g)
 
 
 class Changeur(object):
@@ -283,51 +331,7 @@ class Changeur(object):
 
     def _essai(self, o, variante):
         """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
-        doc, g, oid = self.doc, self.entree.Geometry, self.entree.Id
-        if o == "VEGETATION":
-            if self.face is not None:
-                return u"se pose sur l'objet entier, pas sur une de ses faces"
-            s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
-            return None if s else u" ; ".join(refus) or u"rien à planter"
-        if o == "COUSSIN":
-            return _mod("gdl_coussin").refus(doc, g) if self.face is None else u"se pose sur une surface seule"
-        if o == "RIDEAU":
-            return _mod("gdl_rideau_tissu").refus(doc, oid, self.face) if self.nature == SURFACE else u"se pose sur une surface verticale"
-        if o == "PARTERRE":
-            return u"demande aussi une ligne de scène"
-        if o == "EMPRISE":
-            D = _mod("gdl_disposer")
-            return D.refus(doc, oid, self.face, D.PRESETS[variante]["mode"])
-        if o == MUR:
-            if self.nature != SURFACE:
-                return u"se pose sur une surface"
-            return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
-        if o == "TAPIS":
-            return _mod("gdl_tapis").refus(g, doc, self.face)
-        if self.nature != COURBE:
-            return u"se pose sur une courbe"
-        if o == "GARDE-CORPS":
-            _mod("gdl_garde_corps").relire_courbe(doc, g, {})
-            return None
-        if o == "MOULURE":
-            return _mod("gdl_corniches").decrire(g, self.k)[1]
-        if o == "BANQUETTE":
-            return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
-        if o == "CUISINE":
-            C = _mod("gdl_cuisine")
-            return C.refus_ilot(g, doc) if variante == C.ILOT else C.refus_courbe(g, doc)
-        if o == "PIEDS":
-            return _mod("gdl_pieds").refus_contour(g, doc)
-        if o == "CADRE":
-            plan, raison = _mod("gdl_cadre").rectangle(g, doc)
-            return raison if plan is None else None
-        if o in TAPIS:
-            return _mod("gdl_tapis").refus(g, doc)
-        E = _mod("escalier")
-        if variante == "tremie":
-            E.lire_tremie(doc, g)
-            return None
-        return E.refus_courbe(g)
+        return essai(self.doc, self.entree, self.face, self.nature, o, variante)
 
     def possibles(self):
         """Entrées du sélecteur qui peuvent prendre la place de l'objet, type actuel compris."""

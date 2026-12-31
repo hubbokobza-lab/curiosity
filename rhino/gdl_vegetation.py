@@ -897,7 +897,7 @@ def poser(doc, spec_, values, origine, ids=()):
 FILTRE = None
 
 
-INVITE = ("Où planter : points (un sujet), courbes (alignement), courbes fermées ou surfaces (massif) ; "
+INVITE = ("Où planter : courbe fermée ou surface à remplir, courbe à longer, ou points (un sujet chacun) ; "
           "sur un volume, cliquez la face à planter")
 ADMIS = (rg.Point, rg.Curve, rg.Brep, rg.Surface, rg.Mesh)
 
@@ -950,7 +950,7 @@ def creer(spec_, cid=None, values=None):
     doc = sc.doc
     ids = (cid if isinstance(cid, list) else [cid]) if cid else designer(doc)
     if not ids:
-        print("Végétation : rien à planter. Tracez d'abord un point, une courbe ou une surface, puis relancez "
+        print("Végétation : rien à planter. Tracez d'abord une courbe fermée à remplir, une courbe à longer ou un point, puis relancez "
               "la commande et désignez-les.")
         return None
     supports, refus = lire_supports(doc, ids)

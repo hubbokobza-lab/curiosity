@@ -15,7 +15,7 @@ cadres | CuriosityCadres | Cadres | un à un, ou en accrochage sur un mur | Cadr
 mobilier | CuriosityMobilier | Mobilier | un à un, ou en disposition dans une pièce | Sélection Boîte à Part
 luminaires | CuriosityLuminaires | Luminaires | un à un, alignés, en trame, en grappe ou en rangée | Luminaires
 pieds | CuriosityPieds | Pieds de meuble | sous une courbe fermée | Pieds de meuble
-vegetation | CuriosityVegetation | Végétation | une à une, en alignement, en massif ou en semis | Végétation
+vegetation | CuriosityVegetation | Végétation | dans une emprise, le long d'une courbe, ou une à une | Végétation
 ifc | CuriosityIFC | Importer un fichier IFC | Rhino 8 et 9 |
 ---
 catalogue | Curiosity | Catalogue | tous les objets |

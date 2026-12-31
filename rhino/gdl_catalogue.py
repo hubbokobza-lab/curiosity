@@ -49,7 +49,7 @@ DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "lum
 PAN = u"sur une surface verticale, puis le sol"
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
-    u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
+    u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"dans une courbe fermée ou sur une surface, le long d'une courbe, ou en un point", u"sur un rectangle, ou en un point au mur")
 
 TAPIS = u"dans une courbe fermée, ou en un point du sol"
 SALLE = u"dans une salle, face à une ligne de scène"
@@ -114,7 +114,7 @@ PRECISIONS = {
     u"EMPRISE:luminaires_ligne": (u"Alignement le long d'une courbe", u"Luminaires à pas régulier le long d'une courbe tracée au plafond, ouverte ou fermée."),
     u"EMPRISE:luminaires_grappe": (u"Grappe de suspensions", u"Suspensions groupées, câbles de longueurs variées. Le contour se trace au plafond."),
     u"EMPRISE:appliques": (u"Rangée d'appliques", u"Appliques à la même hauteur et à pas régulier sur un mur, hors des ouvertures."),
-    u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
+    u"EMPRISE:vegetation": (u"Végétation dans une emprise", u"Dessinez une courbe fermée : arbres, arbustes et plantes se répartissent dedans."),
     u"EMPRISE:tables": (u"Tables et chaises dans une salle", u"Remplit une salle de tables ; la chaise, la table et leur nombre se choisissent."),
     u"DISPOSITION:table_rect": (None, u"Chaise, table et nombre de places au choix."),
     u"DISPOSITION:table_ronde": (None, u"Chaise, table et nombre de places au choix."),
@@ -224,7 +224,7 @@ def entrees(fams, pieces=None, extra=None):
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
     sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
-                            99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
+                            (-1 if e["choix"] == u"EMPRISE:vegetation" else 99) if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
                             e["section"], 0 if e.get("tete") else 1,
                             sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e.get("format") is not None or e["archicad"] else e["rang"]))
     for e in out:
