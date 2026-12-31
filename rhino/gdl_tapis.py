@@ -467,9 +467,15 @@ def spec(modele=None):
     for p in general + [q for _t, ps in tabs for q in ps]:
         if p.name in r:
             p.default = r[p.name]
-    nom = MO.MODELES[modele]["nom"] if modele in MO.MODELES else u"Mon image"
-    return {"id": ID, "name": u"Tapis : " + nom, "dialog_title": u"Options du tapis", "general": general, "tabs": tabs, "constrain": contraindre, "build": build,
+    return {"id": ID, "name": u"Tapis : " + nom(modele), "dialog_title": u"Options du tapis", "general": general, "tabs": tabs, "constrain": contraindre, "build": build,
             "creer": creer, "version": "tapis" + VERSION, "habillage": _habillage, "meta": {"source": u"Générateur de tapis de Curiosity"}}
+
+
+CHOIX = MO.ORDRE + [IMAGE]
+
+
+def nom(modele):
+    return MO.MODELES[modele]["nom"] if modele in MO.MODELES else u"D'après une image"
 
 
 def _habillage(s):

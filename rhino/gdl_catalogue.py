@@ -23,7 +23,7 @@ MAISON = u"Dessinés par Curiosity"
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Tapis", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
     (u"Éclairer", [u"Luminaires"]),
@@ -50,6 +50,7 @@ COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
 
+TAPIS = u"dans une courbe fermée, ou en un point du sol"
 SALLE = u"dans une salle, face à une ligne de scène"
 PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
 # disposition qui se pose autrement que dans une emprise
@@ -66,6 +67,8 @@ OUTILS = {
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
     "PIEDS": (u"Pieds de meuble", FERMEE, u"Pieds répartis sous le contour d'un meuble."),
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
+    "TAPIS": (u"Tapis", TAPIS, u"Tapis noué ou tissé, de la forme que vous voulez."),
+    "TAPIS-ENSEMBLE": (u"Tapis", TAPIS, u"Plusieurs tapis qui se chevauchent, chacun posé sur l'épaisseur des autres."),
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
     "DISPOSITION": (None, POINT, u"Un ensemble dont chaque pièce se choisit et se règle."),
@@ -93,6 +96,7 @@ PRECISIONS = {
     u"BANQUETTE:Vague (modulée)": (u"Vague", None),
     u"CADRE:Toile sans cadre": (None, u"Toile tendue sur châssis, sans cadre."),
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),
+    u"TAPIS:image": (u"D'après une image", u"N'importe quelle image devient un tapis noué."),
     u"EMPRISE:cadres": (u"Accrochage de cadres", u"Plusieurs cadres serrés sur un mur. Le contour se dessine sur le mur."),
     u"EMPRISE:vitrines": (u"Bibliothèques en rangées", u"Bibliothèques serrées dans une pièce, avec le passage entre elles."),
     u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires pendus à un plafond, sur une trame régulière."),

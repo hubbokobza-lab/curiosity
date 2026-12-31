@@ -271,8 +271,9 @@ class ApercuPlein(ef.Panel):
         traits_de = {}                # le troisième terme d'un élément est le nom de sa pièce : « poteau », « marches »…
         images = {}                   # nom de pièce -> image plaquée dessus (tapis)
         for geo, rgb, genre in items:
-            if isinstance(geo, rg.Mesh) and geo.GetUserString("Curiosity image"):
-                images[genre] = geo.GetUserString("Curiosity image")
+            lu = getattr(geo, "GetUserString", None)
+            if lu and lu("Curiosity image"):
+                images[genre] = lu("Curiosity image")
             if geo is not None and genre != "guide":
                 posees.extend(p + (genre,) for p in _posees(geo, tuple(int(x) for x in rgb[:3])))
         for m, _r, _xf, c, genre in posees:

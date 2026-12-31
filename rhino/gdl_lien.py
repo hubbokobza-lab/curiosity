@@ -38,6 +38,7 @@ GENERATEURS = {
     "GARDE-CORPS": "gdl_garde_corps",
     "CUISINE_PIECE": "gdl_cuisine",     # îlot d'après une courbe : seul son plan de travail porte l'empreinte
     "FENETRE-COURBE": "gdl_fenetre_courbe",
+    "TAPIS": "gdl_tapis",
 }
 
 

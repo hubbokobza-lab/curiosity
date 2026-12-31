@@ -700,6 +700,20 @@ def _poser_cadre(d):
         return CA.creer(d.spec)
 
 
+def _poser_tapis(d):
+    """Tapis, ou tapis superposés : une courbe fermée, ou un point du sol. « direction » : sens de la longueur."""
+    T, G = _mod("gdl_tapis"), _mod(OUTILS[d.outil]["module"])
+    p = _nombres(d.brut)
+    if p is None and _guid(d.brut) is not None and isinstance(_objet(d.brut).Geometry, rg.Point):
+        p = _point(d.brut, d.outil)
+    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"]) if p is None else None
+    a = math.radians(float(90.0 if d.extras.get("direction") is None else d.extras["direction"]))
+    plan = None if p is None else rg.Plane(p, rg.Vector3d(math.sin(a), -math.cos(a), 0), rg.Vector3d(math.cos(a), math.sin(a), 0))
+    with d.avec(autres=[(_mod("gdl_cadre"), "designer_rectangle", lambda *x, **k: (cid, True)), (T, "_point_au_sol", lambda *x: plan),
+                        (G, "_alleger", lambda v: v)]):
+        return G.creer(d.spec)
+
+
 def _poser_cuisine(d):
     CU = _mod("gdl_cuisine")
     cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
@@ -805,6 +819,12 @@ OUTILS = {
                   variantes=lambda: [(n, n) for n in _mod("gdl_cadre").ORDRE_PRESETS],
                   extras=[("direction", u"nombre", u"Posé en un point : direction du regard du cadre vers la pièce, en "
                            u"degrés (défaut : -90, vers le sud)", None)]),
+    "tapis": dict(module="gdl_tapis", entree=u"une courbe fermée à plat, ou un point du sol (le centre)", poser=_poser_tapis,
+                  variantes=lambda: [(c, _mod("gdl_tapis").nom(c)) for c in _mod("gdl_tapis").CHOIX],
+                  extras=[("direction", u"nombre", u"Posé en un point : sens de la longueur, en degrés", 90)]),
+    "tapis-superposes": dict(module="gdl_tapis_ensemble", entree=u"une courbe fermée à plat (l'emprise), ou un point du sol (le centre)", poser=_poser_tapis,
+                             variantes=lambda: [(c, _mod("gdl_tapis_ensemble").MODELES_ENSEMBLE[c][0]) for c in _mod("gdl_tapis_ensemble").ORDRE],
+                             extras=[("direction", u"nombre", u"Posés en un point : sens de la longueur, en degrés", 90)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
     "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n) ; "
@@ -832,7 +852,7 @@ OUTILS = {
                 extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
-ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
+ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "tapis", "tapis-superposes", "disposition",
          "emprise", "parterre", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),

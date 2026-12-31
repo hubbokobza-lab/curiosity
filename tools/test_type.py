@@ -15,7 +15,7 @@ import gdl_type as T
 from importlib import import_module as mod
 
 MODULES = {"GARDE-CORPS": "gdl_garde_corps", "MOULURE": "gdl_moulure", "BANQUETTE": "gdl_banquette", "PIEDS": "gdl_pieds",
-           "CADRE": "gdl_cadre", "EMPRISE": "gdl_disposer", "PARTERRE": "gdl_parterre", "VEGETATION": "gdl_vegetation"}
+           "CADRE": "gdl_cadre", "TAPIS": "gdl_tapis", "TAPIS-ENSEMBLE": "gdl_tapis_ensemble", "EMPRISE": "gdl_disposer", "PARTERRE": "gdl_parterre", "VEGETATION": "gdl_vegetation"}
 
 
 def fiche(choix):
