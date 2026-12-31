@@ -10,7 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.6 (à l'essai)
 
-- **Des calculs bien plus courts**, pour les mêmes formes. Mesuré dans Rhino 9 sur Mac, avant puis après : garde-corps en ferronnerie sur une courbe de 8 m, 5,7 s puis 0,9 s ; moulure à ornement répété sur 7,70 m et six angles, 10,5 s puis 2,1 s ; banquette faite d'un bloc répété, 4,1 s puis 1,2 s ; coussin, 4,0 s puis 0,8 s ; rideau qui traîne, 5,7 s puis 2,5 s ; rideau retenu par une embrasse, 11,8 s puis 3,2 s.
+- **Des calculs bien plus courts**, pour les mêmes formes. Mesuré dans Rhino 9 sur Mac, avant puis après : garde-corps en ferronnerie sur une courbe de 8 m, 5,7 s puis 0,9 s ; moulure à ornement répété sur 7,70 m et six angles, 10,5 s puis 2,1 s ; banquette faite d'un bloc répété, 4,1 s puis 1,2 s ; coussin, 4,0 s puis 0,8 s ; rideau qui traîne, 5,7 s puis 2,5 s ; rideau retenu par une embrasse, 11,8 s puis 3,2 s. Les plus gros gains suivants : rideau courbe de 5 m qui traîne, 83 s puis 13 s ; tapis posés les uns sur les autres, 5,5 s puis 1,9 s.
 - **Moulure et banquette** : valider après l'aperçu, ou rouvrir les options, ne recalcule plus les motifs s'ils n'ont pas changé.
 
 ## Plugin 0.5.5 (31 décembre 2026)

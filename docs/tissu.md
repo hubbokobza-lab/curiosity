@@ -72,7 +72,7 @@ Essai : `python3 -B tools/test_tissu.py` (5 s) ; `--temps` pour la mesure.
 
 ## Le même calcul dans le plugin
 
-`plugin/Tissu.cs` (`MoteurTissu`, `CordeTissu`, `ObstacleTissu`) refait le pas de `tissu.py` dans le même ordre d'opérations : les deux donnent les mêmes nombres, à l'égalité exacte. `rhino/natif.py` va le chercher ; sans plugin, ou avec un plugin plus ancien, le Python calcule, plus lentement. `CURIOSITY_SANS_NATIF=1` force le Python.
+`plugin/Tissu.cs` (`MoteurTissu`, `CordeTissu`, `ObstacleTissu`), avec `MurTissu` de `plugin/Formes.cs` pour le sol et le mur d'un rideau courbe, refait le pas de `tissu.py` dans le même ordre d'opérations : les deux donnent les mêmes nombres, à l'égalité exacte. `rhino/natif.py` va le chercher ; sans plugin, ou avec un plugin plus ancien, le Python calcule, plus lentement. `CURIOSITY_SANS_NATIF=1` force le Python.
 
 - **Changer une formule, c'est la changer des deux côtés**, dans le même ordre, puis lancer `python3 -B tools/test_natif.py` (30 s), qui compare les deux à l'égalité exacte. Si le C# change de façon incompatible, augmenter `Version` dans la classe et dans l'appel à `natif.moteur`.
 - Un `contact` écrit en Python (une fonction quelconque) marche toujours, mais fait repasser chaque contact par Python.
