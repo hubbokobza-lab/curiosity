@@ -334,6 +334,8 @@ def sections(dossier):
         return out
     droite = lambda k: hote.lisse([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], k)
     for nom, (bas, haut, prof) in N.LISSES.items():
+        if nom.startswith("fer_"):       # ferronnerie : dessinée par Curiosity, sans pièce d'Archicad (test_ferronnerie.py)
+            continue
         (_x, y, z), = bornes(nom, droite(hote.RAILING_RAIL))
         verifie(all(abs(a - b) < 1e-3 for a, b in ((-z[0], bas), (z[1], haut), (y[1] - y[0], prof))), "section de %s : %s" % (nom, z))
         (_x, y, z), = bornes(nom, droite(hote.RAILING_TOPRAIL))

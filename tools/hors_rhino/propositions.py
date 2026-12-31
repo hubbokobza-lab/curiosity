@@ -55,7 +55,7 @@ def mur_droit(brep, pt):
 G.face_sous, S._est_un_mur, G.gdl_mur.mur_solide = face_plane, mur_mince, mur_droit
 doc = sc.doc
 k = curiosity.core.unit_factor(doc)
-NOMS = {u"MAIN": u"escalier", u"CADRE": u"cadre"}
+NOMS = {u"TOUR": u"profil", u"MAIN": u"escalier", u"CADRE": u"cadre"}
 
 
 def pts(l, ferme=False):
