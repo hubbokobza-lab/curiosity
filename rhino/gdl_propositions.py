@@ -157,6 +157,10 @@ REGLES = [
       {"genre": COURBE, "plane": True, "dressee": True, "longueur": (0.3, None)}, 40),
     R(u"EMPRISE:luminaires_ligne", u"Luminaires alignés", u"Des suspensions à pas régulier sous la courbe, tracée au plafond.",
       _avec(OUVERTE, en_plan=(1.0, None), z=(PLAFOND, None)), 14),
+    R(u"TOUR:courbe", u"Pièce tournée", u"La courbe est le demi-profil d'un balustre, d'un pied ou d'un pot ; un clic donne l'axe.",
+      {"genre": COURBE, "fermee": False, "plane": True, "recoupe": False, "a_plat": False, "longueur": (0.02, 3.0)}, 58, [({"longueur": (None, 1.4)}, 12)]),
+    R(u"TOUR:courbe", u"Pièce tournée", u"La courbe, dessinée à plat comme une élévation, est le demi-profil ; un clic donne l'axe.",
+      {"genre": COURBE, "fermee": False, "plane": True, "recoupe": False, "a_plat": True, "petit": (0.003, 0.6), "longueur": (0.02, 3.0)}, 58),
     # -- dans une courbe fermée
     R(u"PIEDS:fuseau", u"Table ou meuble sur pieds", u"Un plateau au contour de la courbe, et ses pieds dessous.",
       _avec(CONTOUR, petit=(0.15, 3.0), grand=(0.2, 5.0)), 12, [({"grand": (3.0, None)}, 42)], dernier=True),

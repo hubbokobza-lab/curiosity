@@ -1040,6 +1040,8 @@ regler(d, "alternance_suite", "A, B, C")
 dans(d, d._refresh, None, None)
 controle("coul_3" not in d.sans, "Tapis : la troisième laine reste masquée")
 
+controle("aide_courbe" in ouvrir(E["GARDE-CORPS:fer_coeurs"], None).sans and "aide_courbe" not in ouvrir(E["GARDE-CORPS:Panneaux"], None).sans, "Garde-corps : la phrase sur le verre cintré ne parle pas de ferronnerie")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -1093,6 +1095,7 @@ if "--page" in sys.argv:
         dans(d, d._ouvrir, rang_onglet(d, titre))
         dans(d, d._refresh, None, None)
         P["fenetre2"].append((d, titre))
+    P["ferronnerie"] = [(etat(E["GARDE-CORPS:fer_" + m], o), n) for m, o, n in (("volutes_c", 0, u"Volutes en C"), ("coeurs", 0, u"Cœurs"), ("ogives", 1, u"Éléments"))]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
             h.write(FE.page(f))

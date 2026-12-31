@@ -382,7 +382,7 @@ def importer_familles():
     fams = {}
     esc = importlib.import_module("escalier").SPEC
     fams["Escaliers"] = {"Escalier": [(l, "MAIN:GDL_Escalier|%s" % v if v else "MAIN:GDL_Escalier", None) for l, v in esc["variantes"]]}
-    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_rideau_tissu", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_coussin", "gdl_cadre", "gdl_tapis", "gdl_tapis_ensemble",
+    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_rideau_tissu", "gdl_pieds", "gdl_moulure", "gdl_tour", "gdl_terre", "gdl_banquette", "gdl_coussin", "gdl_cadre", "gdl_tapis", "gdl_tapis_ensemble",
             "gdl_vegetation", "gdl_mur_rideau", "gdl_fenetre_courbe", "gdl_mobilier_pieces")
     for n in noms:
         for c, f in importlib.import_module(n).familles().items():

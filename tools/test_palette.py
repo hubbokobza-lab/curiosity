@@ -168,6 +168,7 @@ def outils(G):
     pose = set(P._u(e["choix"]) for e in liste if P._u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:", u"PARTERRE:")))
     attendu = {"cadres": (u"CADRE:Baguette chêne", u"EMPRISE:cadres"), "tapis": (u"TAPIS:berbere_losanges", u"TAPIS:image", u"TAPIS-ENSEMBLE:berberes"), "vegetation": (u"VEGETATION:pelouse", u"EMPRISE:vegetation"),
                "mobilier": (u"MOBILIER2:chaise_coque", u"EMPRISE:tables", u"EMPRISE:salons", u"EMPRISE:contour", u"EMPRISE:vitrines", u"DISPOSITION:table_rect", u"DISPOSITION:lit", u"PARTERRE:parterre"),
+               "ceramiques": (u"TERRE:bol", u"TERRE:vase_epaule", u"TERRE:photophore"),
                "luminaires": (u"MOBILIER2:rivage_22", u"MOBILIER2:lanterne_papier|plafonnier", u"EMPRISE:luminaires",
                               u"EMPRISE:luminaires_ligne", u"EMPRISE:luminaires_grappe", u"EMPRISE:appliques")}
     verifier(set(attendu) == set(montre), "familles de la palette : %s" % sorted(montre))

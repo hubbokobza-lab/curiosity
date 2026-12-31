@@ -234,6 +234,14 @@ TEXTURES = {
 }
 import cuisine_facades
 MATERIAUX.update((k, f) for k, f in cuisine_facades.MATERIAUX.items() if k not in MATERIAUX)   # laques, pierres et caisson de la cuisine
+import terre_plan
+for _c, _n, _rgb, _r, _o in terre_plan.MATIERES:                    # terres, émaux et verres (gdl_terre) ; le verre clair et le fumé existent déjà
+    if _rgb:
+        MATERIAUX.setdefault(_rgb, (_n, 0.0, _r, _o, 0.0))
+        if _o < 1:
+            VERRES[_rgb] = (1.5, _r if _r > 0.1 else 0.0)
+for _c, _n, _rgb, _r in terre_plan.COULURES[1:]:
+    MATERIAUX.setdefault(_rgb, (u"Coulure, " + _n.lower(), 0.0, _r, 1.0, 0.0))
 TEXTURES.update(cuisine_facades.TEXTURES)      # placages à l'échelle réelle
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
 

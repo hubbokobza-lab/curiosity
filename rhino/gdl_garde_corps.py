@@ -34,7 +34,9 @@ import garde_corps_plan as GP
 import garde_corps_normes as GN
 import garde_corps_pieces as GF
 import garde_corps_habillage
+import gdl_matieres as GM
 import gdl_finitions as FI
+import gdl_ferronnerie as FE
 from gdl_maillage_leger import maillage_leger
 from gdl import hote
 
@@ -57,12 +59,14 @@ VERSION = "9"
 # Composants Archicad (nom de l'objet -> libellé). Poteau profilé et garde-corps profilé demandent
 # un profil complexe Archicad (REQUEST « Profile_default_boundingbox ») : non proposés.
 POTEAUX = [("Poteau de garde-corps 27", "Poteau de garde-corps"), ("Poteau fer coulé 27", "Poteau fer coulé"),
-           ("Poteau par révolution 27", "Poteau par révolution"), ("Pilastre 27", "Pilastre")]
-LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée")]
-PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur")]
+           ("Poteau par révolution 27", "Poteau par révolution"), ("Pilastre 27", "Pilastre"),
+           (FE.POTEAU, "Fer carré")]
+LISSES = [("Lisse 27", "Lisse"), ("Lisse profilée 27", "Lisse profilée"), (FE.MAIN, "Fer plat mouluré")]
+PANNEAUX = [("Panneau de garde-corps 27", "Panneau de garde-corps"), ("Panneau de mur 27", "Panneau de mur"),
+            (FE.MOTIF, "Ferronnerie")]
 AUCUN = ""
 SANS = R.SANS       # « Aucun » dans la liste d'un élément : retiré, quel que soit le composant par défaut
-COMPOSANTS = set(n for n, _l in POTEAUX + LISSES + PANNEAUX)
+COMPOSANTS = set(n for n, _l in POTEAUX + LISSES + PANNEAUX if n not in FE.NOMS)       # pièces d'Archicad
 ROLES = ("poteau", "main_courante", "lisse", "panneau", "barreau")
 # N'importe quel bloc à la place du composant : réglage « <rôle>_src » (Par défaut, un bloc du fichier,
 # ou « Bloc du dessin… »). Par défaut : le composant réglé sous « <rôle> » (type choisi, avancé).
@@ -82,6 +86,7 @@ PRESETS = {
     "Fonte": {"poteau": G + "Poteau fer coulé 27", "main_courante": G + "Lisse profilée 27", "panneau": AUCUN,
               "barreau": G + "Poteau fer coulé 27", "nb_lisses": 1, "entraxe": 1.2, "espacement": 0.115},
 }
+PRESETS.update(FE.presets(G))
 VIGNETTE = {"Panneaux": "Panneau de garde-corps 27", "Lisses": "Lisse 27", "Barreaux": "Poteau de garde-corps 27",
             "Fonte": "Poteau fer coulé 27"}
 
@@ -200,6 +205,7 @@ def _tabs():
               options=[(ETIRER_Z, "Étiré à la hauteur du garde-corps"), (TEL_QUEL, "Gardé à sa taille")]),
             P("ajustement", "Bloc de panneau dans sa travée", "choice", AB.ETIRER, options=list(AB.MODES)),
         ]]),
+        ("Motif", FE.champs()),
         ("Finitions", [
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.05, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
@@ -285,6 +291,8 @@ def lois(values):
 def _run(nom, ctx, parametres=None):
     """Exécute un composant avec son contexte d'hôte -> [(géométrie, couleur, kind)] en mètres.
     parametres : valeurs imposées à des paramètres du composant (loi de variation)."""
+    if nom in FE.NOMS:
+        return FE.executer(nom, ctx, parametres)
     lib = gdl_lib.library()
     part = lib.find(nom)
     if part is None:
@@ -389,12 +397,19 @@ def _sections(values, doc):
         t, nom = R.nature(source(values, role))
         if not t or (role == "lisse" and not int(values.get("nb_lisses") or 0)):
             continue
+        if t == "gdl" and nom == FE.MOTIF:
+            out[role] = (0.0, 0.03)
+            continue
         if t == "gdl" and (nom in table or role == "panneau"):
             out[role] = table.get(nom) or (0.0, GN.PROFONDEUR_PANNEAU)
             continue
         d = R.definition(doc, R.BLOC + nom) if t == "bloc" else None
         bb = _boite_m(d, core.unit_factor(doc)) if d is not None else None
         x, y, z = (bb.Diagonal.X, bb.Diagonal.Y, bb.Diagonal.Z) if bb is not None else (0.04, 0.04, 0.04)
+        if role in ("poteau", "barreau") and d is not None:       # pièce du tour : le vide se mesure à son endroit le plus mince
+            import gdl_tour_bloc
+            mince = gdl_tour_bloc.largeur_mini(d)
+            x, y = (mince, mince) if mince else (x, y)
         e = min(x, z)      # lisse en bloc : l'autre dimension devient la longueur
         out[role] = {"lisse": (e / 2.0, e / 2.0, y), "main_courante": (e, y)}.get(role, (x, y))
         blocs.append(dict(SOURCES)[role].lower())
@@ -448,9 +463,29 @@ def _longueurs(values, pts):
     return [b - a for a, b in GP.troncons(posts, coupes)], (min(pentes), max(pentes))
 
 
+def ferronne(values):
+    """Vrai si la travée est remplie d'un motif de ferronnerie."""
+    return R.nature(source(values, "panneau")) == ("gdl", FE.MOTIF)
+
+
+def _jeu(values, sections):
+    """De l'axe du poteau au bord du motif."""
+    return sections.get("poteau", (0.0,))[0] / 2.0
+
+
+def _motif(values, h, sections, longueurs, pentes, pas=False):
+    """Le motif mesuré sur ses fers (ferronnerie_edit.mesure), ou le plus grand pas admis ; None s'il n'y a rien à mesurer."""
+    bas, haut = float(values.get("panneau_bas") or 0.0), h - _retrait_haut(values)
+    jeu = _jeu(values, sections)
+    L = [x - 2 * jeu for x in longueurs or [1.5] if x - 2 * jeu > 0.05]
+    if not ferronne(values) or haut - bas < 0.1 or not L:
+        return None
+    return (FE.E.pas_admis if pas else FE.E.mesure)(values, haut - bas, bas, L, pentes, float(values.get("support") or 0.0), int(not jeu))
+
+
 def mesurer(values, h=None):
     """garde_corps_normes.Mesures du garde-corps réglé."""
-    h = float(values.get("hauteur") or 1.0) if h is None else h
+    h = h0 = float(values.get("hauteur") or 1.0) if h is None else h
     s, reserves = _sections(values, sc.doc)
     longueurs, pentes = _longueurs(values, _points(values))
     mc, poteau, barreau = s.get("main_courante"), s.get("poteau", (0.0, 0.04)), s.get("barreau")
@@ -473,7 +508,8 @@ def mesurer(values, h=None):
         h, values.get("usage", GN.HABITATION), mc, [(z - s["lisse"][0], z + s["lisse"][1]) for z in zl],
         (bas, haut) if "panneau" in s and haut > bas else None, b,
         epaisseur=(mc or s.get("panneau") or poteau)[1], support=float(values.get("support") or 0.0),
-        marche=(float(values.get("marche_h") or 0.0), float(values.get("marche_d") or 0.0)), pentes=pentes, reserves=reserves)
+        marche=(float(values.get("marche_h") or 0.0), float(values.get("marche_d") or 0.0)), pentes=pentes, reserves=reserves,
+        motif=_motif(values, h0, s, longueurs, pentes))
 
 
 def _calcules(values):
@@ -489,6 +525,13 @@ def _calcules(values):
         sol = float(v.get("support") or 0.0)
         for _i in range(2):      # la hauteur change la place des lisses, donc les appuis
             out["hauteur"] = v["hauteur"] = max(0.3, round(GN.exigence(mesurer(v))[0] - sol, 3))
+    if v.get("repartition") == NORME and ferronne(v):
+        longueurs, pentes = _longueurs(v, _points(v))
+        p = _motif(v, float(v.get("hauteur") or 1.0), s, longueurs, pentes, True)
+        if p:
+            out["fer_pas"] = v["fer_pas"] = p
+            if v.get("hauteur_mode") == NORME:         # un motif resserré n'offre plus d'appui : la hauteur peut redescendre
+                out["hauteur"] = max(0.3, round(GN.exigence(mesurer(v))[0] - float(v.get("support") or 0.0), 3))
     if v.get("repartition") == NORME and _seules(v):
         out["nb_lisses"] = len(hauteurs_lisses(v, float(v.get("hauteur") or 1.0), s))
     return out
@@ -504,6 +547,8 @@ def appliquer_norme(values, changed=""):
         v.pop(c, None)               # affichage, pas des réglages
     if changed in ("poteau", "main_courante") and not v.get(changed) and not v.get(changed + "_src"):
         v[changed + "_src"] = SANS       # « Aucun » choisi dans les réglages avancés : même effet que dans la liste
+    if changed == "fer_modele":
+        v.update(FE.E.depart(v["fer_modele"]))
     avant, k = v.get(CALCULE) or {}, core.unit_factor(sc.doc)
     departs = [p for p in PRESETS.values()]
 
@@ -514,10 +559,10 @@ def appliquer_norme(values, changed=""):
         if abs(x - avant[c]) < 5e-4 or (c != "nb_lisses" and abs(d - round(d, 1)) < 1e-6 and abs(d - avant[c] * k) <= 0.05 + 1e-9):
             return True
         return c != changed and any(abs(x - p[c]) < 5e-4 for p in departs if c in p)     # type changé : son départ
-    for mode, champs in (("hauteur_mode", ("hauteur",)), ("repartition", ("espacement", "nb_lisses"))):
+    for mode, champs in (("hauteur_mode", ("hauteur",)), ("repartition", ("espacement", "nb_lisses", "fer_pas"))):
         if v.get(mode) == NORME and changed != mode:
             utiles = [c for c in champs if c in avant and (c != "espacement" or R.nature(source(v, "barreau"))[0])
-                      and (c != "nb_lisses" or _seules(dict(v, nb_lisses=1)))]
+                      and (c != "nb_lisses" or _seules(dict(v, nb_lisses=1))) and (c != "fer_pas" or ferronne(v))]
             if not all(calcule(c) for c in utiles):
                 v[mode] = MAIN
     v[CALCULE] = _calcules(v)
@@ -581,7 +626,7 @@ class _Pose(object):
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
         self.vitrage = vitrage
         self.loi = loi
-        self.compte = {}
+        self.compte, self.tours = {}, {}
         self.courbe = rg.PolylineCurve(pts)
         self.L = max(1e-9, self.courbe.GetLength())
 
@@ -594,15 +639,24 @@ class _Pose(object):
         dom = self.courbe.Domain
         return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
 
+    def tournee(self, source, d, h):
+        """La pièce du tour à la hauteur h, ou None pour un bloc dessiné (gdl_tour_bloc)."""
+        cle = (source, round(h, 4))
+        if cle not in self.tours:
+            import gdl_tour_bloc
+            self.tours[cle] = gdl_tour_bloc.a_hauteur(self.doc, d, h)
+        return self.tours[cle]
+
     def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None, bloc=None,
-              cintrage=None):
+              cintrage=None, debout=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
         cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation.
         taille : dimensions GDL (A, B, ZZYZX) imposées à un objet Curiosity qui n'est pas un composant
         de garde-corps. bloc : bloc Rhino quelconque, fonction (boîte du bloc en mètres) -> transformation
         vers le repère de l'élément (gdl_ajuste_bloc) ; prioritaire sur cellule.
         cintrage : gdl_garde_corps_courbe.Cintrage ; l'élément, droit dans son repère, est déformé sur la
-        courbe (xf est alors cintrage.pose). Lève GC.Echec si Rhino n'y arrive pas."""
+        courbe (xf est alors cintrage.pose). Lève GC.Echec si Rhino n'y arrive pas.
+        debout : hauteur demandée à un poteau ou un barreau ; une pièce du tour y est refaite au lieu d'être étirée."""
         i = self.compte.get(role, 0)
         self.compte[role] = i + 1
         vals = {}
@@ -620,12 +674,13 @@ class _Pose(object):
                 param.setdefault(n, v)
         if self.gdl(source):
             executer = lambda nom: _run(nom, ctx, param)
+            fer = R.nature(source)[1] in FE.NOMS
             cle = [VERSION, cle, sorted(param.items())] if param else [VERSION, cle]
             if cintrage is not None:
                 droit = executer
-                executer = lambda nom: cintrage.pieces(droit(nom))
+                executer = lambda nom: (FE.cintrer(droit(nom), cintrage) if fer else cintrage.pieces(droit(nom)))
                 cle = [cle, cintrage.cle]
-            habiller = _maillage_cintre if cintrage is not None else maillage_leger
+            habiller = GM.habiller if fer else _maillage_cintre if cintrage is not None else maillage_leger
             if self.vitrage and role == "panneau" and R.nature(source)[1] == VITRE:
                 sans, mailler = executer, habiller
                 executer = lambda nom: _vitrer(sans(nom), self.vitrage)
@@ -644,6 +699,10 @@ class _Pose(object):
         d = R.definition(self.doc, source)
         if d is None:
             return
+        if debout and cintrage is None:      # pièce du tour : refaite à la hauteur, dés et bagues gardent leur forme
+            tournee = self.tournee(source, d, debout)
+            if tournee is not None:
+                d, bloc, cellule = tournee, None, None
         bb = _boite_m(d, self.k) if bloc is not None else None
         if cintrage is not None and bb is not None:
             d, bloc = cintrage.bloc(self.doc, d, bloc(bb), self.k), None   # déjà ajusté
@@ -804,7 +863,7 @@ def _build(values, pts, tr):
         for p, d in posts:
             hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
-                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer))
+                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer), debout=hp if etirer else None)
 
     nommer("poteau")
 
@@ -835,11 +894,21 @@ def _build(values, pts, tr):
             if _ferme(pts) and q and q[0] != q[-1]:
                 q.append(q[0])
             if pose.gdl(source):
-                pose.poser(nom, source, rg.Transform.Identity, hote.lisse(q, kind),
+                pose.poser(nom, source, rg.Transform.Identity, {"ligne": q} if R.nature(source)[1] == FE.MAIN else hote.lisse(q, kind),
                            (nom, [[round(c, 4) for c in t] for t in q]))
                 return
             for a, b in zip(q, q[1:]):  # bloc : un par travée, d'un haut de poteau à l'autre
                 lisse_bloc(source, nom, rg.Point3d(*a), rg.Point3d(*b))
+            return
+        if R.nature(source) == ("gdl", FE.MAIN):
+            if tr is not None:
+                pl = tr.courbe.ToPolyline(0.0005, math.radians(3.0), 0.0, 0.0)
+                q = [(p.X, p.Y, p.Z) for p in (pl.ToPolyline() if pl is not None else pts)]
+            else:
+                q = [(p.X, p.Y, p.Z) for p in ligne]
+            d = R.definition(doc, source, lambda nom_: _run(nom_, {"ligne": q}), [nom, FE.VERSION, [[round(c, 4) for c in t] for t in q]], GM.habiller)
+            if d is not None:
+                out.append(R.reference(d, rg.Transform.Translation(0, 0, z), pose.k))
             return
         if pose.gdl(source):
             # la pièce est faite à la hauteur 0, puis montée : changer la hauteur ne la refait pas
@@ -888,6 +957,15 @@ def _build(values, pts, tr):
     travees = [(t.a, t.b, t) for t in tr.troncons()] if tr is not None else \
         [(a, b, None) for a, b in _travees(pts, posts)]
     src = source(values, "panneau")
+    fer = ferronne(values)
+
+    def contexte(L, cintre_=False):
+        """(contexte, clé) d'un panneau large de L, d'axe en axe des poteaux."""
+        if not fer:
+            return hote.panneau(L, zb, zh), ("panneau", L, zb, zh)
+        jeu = _jeu(values, _sections(values, doc)[0])
+        c = {"r": FE.E.reglages(values, zh - zb, int(not jeu)), "jeu": jeu, "cintre": cintre_}
+        return c, ("panneau", FE.VERSION, L, sorted(c["r"].items()), jeu, cintre_)
     if R.nature(src)[0] and zh > zb:
         def panneau_cintre(f, milieu):
             """Le panneau droit, large comme la portion de courbe est longue, déformé sur elle."""
@@ -895,7 +973,7 @@ def _build(values, pts, tr):
             if pose.gdl(src):
                 composant = R.nature(src)[1] in COMPOSANTS
                 xf = f.pose if composant else rg.Transform.Multiply(rg.Transform.Translation(0, 0, zb), f.pose)
-                pose.poser("panneau", src, xf, hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu,
+                pose.poser("panneau", src, xf, *contexte(L, True), p=milieu,
                            taille={"A": L, "ZZYZX": zh - zb}, cintrage=f)
             else:
                 pose.poser("panneau", src, rg.Transform.Multiply(rg.Transform.Translation(0, 0, zb), f.pose), p=milieu,
@@ -919,7 +997,7 @@ def _build(values, pts, tr):
             if pose.gdl(src):
                 xf = R.repere(a + rg.Vector3d(0, 0, 0 if R.nature(src)[1] in COMPOSANTS else zb), v)
                 pose.poser("panneau", src, rg.Transform.Multiply(xf, pente),
-                           hote.panneau(L, zb, zh), ("panneau", L, zb, zh), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
+                           *contexte(L), p=milieu, taille={"A": L, "ZZYZX": zh - zb})
             else:
                 xf = R.repere(a + rg.Vector3d(0, 0, zb), v)
                 pose.poser("panneau", src, rg.Transform.Multiply(xf, pente), p=milieu,
@@ -953,7 +1031,7 @@ def _build(values, pts, tr):
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp},
-                               bloc=_bloc_debout(hbp, etirer))
+                               bloc=_bloc_debout(hbp, etirer), debout=hbp if etirer else None)
     nommer("barreau")
     msg = M.message_bornes()
     if rates:
@@ -1011,6 +1089,11 @@ def apres_options(values, doc):
             if src is None:
                 return None
             values[role + "_src"] = src
+    if ferronne(values) and values.get("fer_modele") == FE.E.LIBRE and (values.pop("fer_autres", 0) or not values.get("fer_courbes")):
+        c = FE.designer(doc)
+        if c is None and not values.get("fer_courbes"):
+            return None
+        values = avec_courbes(values, c)
     if values.get("sur_courbe") == SUIVRE and "courbe_exacte" not in values:
         retrouver_courbe(doc, values)
     values = R.resoudre_selections(doc, values, ROLES)
@@ -1019,6 +1102,15 @@ def apres_options(values, doc):
         if b["fautes"]:            # rien n'empêche de poser hors norme : on le dit
             print("Garde-corps : " + GN.phrase(b).replace("\n", " "))
     return values
+
+
+def avec_courbes(values, courbes):
+    """Réglages avec ces courbes de motif (gdl_ferronnerie.lire_courbes), leur largeur prise pour pas."""
+    if not courbes:
+        return values
+    v = dict(values, fer_courbes=courbes)
+    v["fer_pas"] = FE.E.pas_libre(courbes, v, max(0.2, float(v.get("hauteur") or 1.0) - _retrait_haut(v) - float(v.get("panneau_bas") or 0.0)))
+    return appliquer_norme(v, "")
 
 
 def retrouver_courbe(doc, values):
@@ -1084,7 +1176,8 @@ def spec(preset=None):
 def familles():
     """Entrées du sélecteur : {catégorie: {famille: [(variante, choix, dossier, niveau, provenance)]}}"""
     return {CATEGORIE: {"Garde-corps": [(nom, PREFIX + nom, gdl_lib.dossier_piece(VIGNETTE[nom]), "Essentiel", "Curiosity")
-                                        for nom in ("Panneaux", "Lisses", "Barreaux", "Fonte")]}}
+                                        for nom in ("Panneaux", "Lisses", "Barreaux", "Fonte")],
+                        "Ferronnerie": [(lab, PREFIX + FE.PREFIXE + m, None, "Essentiel", "Curiosity") for m, lab in FE.E.NOMS]}}
 
 
 # ----------------------------------------------------------------------------
@@ -1124,6 +1217,11 @@ def creer(spec_, cid=None, values=None):
         return None
     o = pts[0]
     values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    if ferronne(values) and values.get("fer_modele") == FE.E.LIBRE and not values.get("fer_courbes"):
+        c = FE.designer(doc)                 # avant la fenêtre : l'aperçu montre le motif
+        if c is None:
+            return None
+        values = avec_courbes(values, c)
     _ranger_courbe(values, crv, pts, core.unit_factor(doc))
     values = core.ask_options(spec_, values, doc)
     if values is None or values == core.SWAP:

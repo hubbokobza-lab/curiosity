@@ -180,7 +180,11 @@ def poser(s, choix, geo):
         return u"non posé ici"
     t1 = time.time()
     try:
-        ids = curiosity.poser(outil(choix), e)
+        plus = {}
+        if choix == u"TOUR:courbe":                # l'axe se clique : ici, à 3 cm de la courbe
+            import gdl_tour
+            plus["axe"] = gdl_tour.axe_pres(s["objets"][0].Geometry, doc, 0.03)
+        ids = curiosity.poser(outil(choix), e, **plus)
         for i in ids:
             doc.Objects.Delete(i, True)
         if choix.startswith(u"EMPRISE") and not D._dernier["n"]:

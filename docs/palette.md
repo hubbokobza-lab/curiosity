@@ -196,7 +196,7 @@ Un effet du chargement au démarrage : un objet lié à une courbe suit sa courb
 
 Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans option, puis l'installer depuis un dossier local ajouté aux sources du Gestionnaire de paquets. Noter la version de Rhino et la plateforme à chaque passage.
 
-1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 20 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
+1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 22 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
 4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.

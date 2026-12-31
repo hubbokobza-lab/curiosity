@@ -45,10 +45,10 @@ EPS = 1e-6
 
 # Sections des composants (m), relevées sur les pièces : largeur la plus étroite sur la hauteur (c'est là que le vide est le
 # plus grand), profondeur. L'essai les compare aux pièces.
-MONTANTS = {"Poteau de garde-corps 27": (0.04, 0.04), "Poteau fer coulé 27": (0.01, 0.03), "Pilastre 27": (0.10, 0.16)}
+MONTANTS = {"Poteau de garde-corps 27": (0.04, 0.04), "Poteau fer coulé 27": (0.01, 0.03), "Pilastre 27": (0.10, 0.16), "fer_poteau": (0.03, 0.03)}
 # lisse intermédiaire : dessous et dessus par rapport à sa ligne, profondeur ; main courante : dessous, profondeur
-LISSES = {"Lisse 27": (0.02, 0.02, 0.04), "Lisse profilée 27": (0.05, 0.02, 0.07)}
-MAINS_COURANTES = {"Lisse 27": (0.04, 0.04), "Lisse profilée 27": (0.07, 0.07)}
+LISSES = {"Lisse 27": (0.02, 0.02, 0.04), "Lisse profilée 27": (0.05, 0.02, 0.07), "fer_main": (0.012, 0.0, 0.04)}
+MAINS_COURANTES = {"Lisse 27": (0.04, 0.04), "Lisse profilée 27": (0.07, 0.07), "fer_main": (0.012, 0.04)}
 PROFONDEUR_PANNEAU = 0.025
 
 
@@ -56,13 +56,14 @@ class Mesures(object):
     """Garde-corps mesuré, en mètres, hauteurs prises depuis le tracé.
     main_courante : (dessous, profondeur) ou None ; lisses : [(bas, haut)] ; panneau : (bas, haut) ou None ;
     barreaux : (vide, bas, haut) ou None ; support : muret ou seuil sous le tracé ; marche : (hauteur, distance) proche ;
-    pentes : (plus faible, plus forte) du tracé ; reserves : phrases ajoutées par l'appelant (bloc inconnu…)."""
+    pentes : (plus faible, plus forte) du tracé ; reserves : phrases ajoutées par l'appelant (bloc inconnu…) ;
+    motif : ferronnerie {"vides": [(diamètre, hauteur, admis)], "traverses": [dessus], "grimpe": bool}, mesurée sur ses fers."""
     def __init__(self, hauteur, usage=HABITATION, main_courante=None, lisses=(), panneau=None, barreaux=None, epaisseur=0.04,
-                 support=0.0, marche=(0.0, 0.0), pentes=(0.0, 0.0), reserves=()):
+                 support=0.0, marche=(0.0, 0.0), pentes=(0.0, 0.0), reserves=(), motif=None):
         self.hauteur, self.usage, self.main_courante = hauteur, usage, main_courante
         self.lisses, self.panneau, self.barreaux = sorted(lisses), panneau, barreaux
         self.epaisseur, self.support, self.marche, self.pentes = epaisseur, support, marche, pentes
-        self.reserves = list(reserves)
+        self.reserves, self.motif = list(reserves), motif
 
     escalier = property(lambda s: s.pentes[1] > PENTE_ESCALIER)              # une partie au moins du tracé
     tout_escalier = property(lambda s: s.pentes[0] > PENTE_ESCALIER)         # sans palier
@@ -131,12 +132,17 @@ def appuis(m):
     tops = [(h, "la lisse à %s") for _b, h in m.lisses]
     if m.panneau:
         tops.append((m.panneau[1], "le haut du panneau à %s"))
+    ajoure = m.motif and max([v[0] for v in m.motif["vides"]] or [0.0]) >= VIDE_PIED - EPS
+    if ajoure:                           # traverse au milieu d'un motif où le pied passe : un appui, comme une lisse entre des barreaux
+        tops += [(t, "la traverse à %s") for t in m.motif["traverses"]]
     for t, nom in tops:
         z = t + s
         if not APPUI_BAS - EPS <= z < APPUI_HAUT - EPS:
             continue
         ouvert = any(abs(a - t) < EPS and b - a >= VIDE_APPUI - EPS for a, b in jours)
         if m.barreaux and m.barreaux[0] >= VIDE_PIED - EPS and m.barreaux[1] - EPS <= t < m.barreaux[2]:
+            ouvert = True
+        if ajoure and t in m.motif["traverses"]:
             ouvert = True
         if ouvert:
             out.append((z, nom % metres(z)))
@@ -185,6 +191,11 @@ def bilan(m):
     if m.barreaux and m.barreaux[0] >= SPHERE - 1e-4:
         fautes.append("vide de %s entre barreaux, il faut moins de %s (%s, %s)" % (
             cm(m.barreaux[0]), cm(SPHERE), NF, "6.2" if m.escalier else "6.1"))
+    for g, z, lim in m.motif["vides"] if m.motif else ():
+        if g >= lim - 1e-4:
+            fautes.append("vide de %s dans le motif, à %s du sol, il faut moins de %s (%s, %s)" % (cm(g), metres(z), cm(lim), NF, art))
+    if m.motif and m.motif["grimpe"]:
+        reserves.append("volutes, anneaux ou fers en biais entre 10 et 60 cm du sol : ils peuvent servir d'appui pour grimper (%s, 5.1.2)" % NF)
     pires = {}
     for a, b in vides(m):
         g, z = (b - a) * pente, a + m.support

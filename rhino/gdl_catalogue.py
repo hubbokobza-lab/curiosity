@@ -22,8 +22,8 @@ MAISON = u"Dessinés par Curiosity"
 
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
-    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Rideaux", u"Tapis", u"Cadres et tableaux"]),
+    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries", u"Pièces tournées"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Rideaux", u"Tapis", u"Cadres et tableaux", u"Céramiques et verres"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
     (u"Éclairer", [u"Luminaires"]),
@@ -65,6 +65,8 @@ OUTILS = {
     "MUR-RIDEAU": (u"Murs-rideaux et fenêtres", SURFACE, u"Trame de montants, de traverses et de panneaux."),
     "FENETRE": (u"Murs-rideaux et fenêtres", MUR, u"Une courbe fermée posée sur un mur devient une fenêtre, de la forme que vous voulez ; ou une forme prête."),
     "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
+    "TOUR": (u"Pièces tournées", POINT, u"Éléments empilés, chacun réglable ; à enregistrer comme bloc pour un garde-corps ou un pied de table."),
+    "TERRE": (u"Céramiques et verres", POINT, u"Pièce creuse tournée, en terre, en émail ou en verre ; forme et matière réglables."),
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
     "RIDEAU": (u"Rideaux", PAN, u"Une surface verticale, même courbe ou découpée, devient un rideau plissé pendu à sa tringle."),
@@ -81,8 +83,10 @@ OUTILS = {
 }
 # choix -> (nom, phrase) quand la variante déclarée est trop longue ou ne dit pas assez
 PRECISIONS = {
+    u"TOUR:courbe": (None, u"Votre courbe est le demi-profil ; la pièce tourne autour de l'axe, et suit la courbe."),
     u"GARDE-CORPS:Panneaux": (u"À panneaux", None), u"GARDE-CORPS:Lisses": (u"À lisses", None),
     u"GARDE-CORPS:Barreaux": (u"À barreaux", None), u"GARDE-CORPS:Fonte": (u"En fonte ornée", None),
+    u"GARDE-CORPS:fer_libre": (u"Mes courbes", u"Un module dessiné par vous, répété dans chaque travée ; ses vides sont mesurés."),
     u"MAIN:GDL_Escalier|droit": (u"Droit", u"Une volée droite."),
     u"MAIN:GDL_Escalier|palier": (u"Droit à palier", u"Deux volées dans l'axe et un palier intermédiaire."),
     u"MAIN:GDL_Escalier|quart": (u"Quart tournant à palier", u"Deux volées à angle droit et un palier carré."),
@@ -131,6 +135,8 @@ PRECISIONS = {
 # rubriques dans une catégorie : (début du choix après le préfixe, rubrique)
 RUBRIQUES_MOULURE = [("corniche", u"Corniches"), ("plinthe", u"Plinthes"), ("cimaise", u"Cimaises"), ("", u"À partir de votre dessin")]
 BOISERIES = u"Panneaux"
+TERRES = [u"Vases et jarres", u"À table", u"Lumière"]
+A_COMPOSER = u"Moulures à composer"           # celles du tour : élément par élément
 
 
 def sans_accents(t):
@@ -197,7 +203,7 @@ def entrees(fams, pieces=None, extra=None):
                 elif prefixe in OUTILS:
                     e["categorie"], e["pose"], e["phrase"] = OUTILS[prefixe]
                     e["section"] = u""
-                    if prefixe == u"VEGETATION":
+                    if prefixe in (u"VEGETATION", u"TERRE") or choix.startswith(u"GARDE-CORPS:fer_"):
                         e["section"] = _u(fam)
                     elif prefixe in (u"DISPOSITION", u"PARTERRE"):
                         e["categorie"], e["section"] = DISPOSITIONS[choix.partition(u":")[2]], ENSEMBLES
@@ -206,10 +212,15 @@ def entrees(fams, pieces=None, extra=None):
                         e["pose"] = POSES.get(choix.partition(u":")[2], EMPRISE)
                     elif choix == u"MUR-RIDEAU:Boiseries":
                         e["categorie"], e["section"] = OUTILS["MOULURE"][0], BOISERIES
+                    elif prefixe == u"TOUR" and choix.startswith(u"TOUR:m_"):
+                        e["categorie"], e["section"] = OUTILS["MOULURE"][0], A_COMPOSER
+                        e["phrase"] = u"Un profil composé élément par élément ; à enregistrer comme bloc pour l'outil Moulure."
                     elif prefixe == u"MOULURE":
                         e["section"] = next(r for d, r in RUBRIQUES_MOULURE if choix.partition(u":")[2].startswith(d))
                     if choix.endswith(u"|courbe"):
                         e["pose"] = COURBE
+                    elif choix == u"TOUR:courbe":
+                        e["pose"] = u"d'après une courbe ouverte, puis un point de l'axe"
                     elif choix.endswith(u"|tremie"):
                         e["pose"] = RECTANGLE
                 else:                                  # bibliothèque d'Archicad (CURIOSITY_ARCHICAD=1)
@@ -222,7 +233,7 @@ def entrees(fams, pieces=None, extra=None):
         out.append({"choix": extra[nom], "nom": _u(nom), "categorie": u"Portés à la main", "section": u"", "phrase": u"",
                     "pose": POINT, "dims": u"", "selection": False, "image": None, "dossier": None, "rang": 0, "archicad": True})
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
-    sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
+    sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + TERRES + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [A_COMPOSER, BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
                             (-1 if e["choix"] == u"EMPRISE:vegetation" else 99) if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
                             e["section"], 0 if e.get("tete") else 1,

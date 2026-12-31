@@ -579,6 +579,20 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
+    public class CeramiquesCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityCeramiques";
+        protected override string Cle => "ceramiques";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
+    public class ProfilCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityProfil";
+        protected override string Cle => "tour";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
     public class LuminairesCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityLuminaires";

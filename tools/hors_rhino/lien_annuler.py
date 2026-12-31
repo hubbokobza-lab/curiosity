@@ -155,6 +155,12 @@ def _banquette(c):
     return Q.poser(doc, c, Q.spec(u"Art déco cannelée"), None, False)
 
 
+def _tour(c):
+    import curiosity
+    p = doc.Objects.FindId(c).Geometry.PointAtStart
+    return System.Guid(str(curiosity.poser("profil:courbe", str(c), axe=(p.X - .03 * k, p.Y, p.Z))[0]))
+
+
 SOL = []
 rect = lambda a, b: ligne((0, 0), (a, 0), (a, b), (0, b), (0, 0))
 SEMES = ("vegetation", "emprise", "parterre")
@@ -173,6 +179,7 @@ OUTILS = {
     "boiseries": (_boiseries, libre(), libre((6, 0, -1, 0), (15, .2, 1, .2)), pan((0, 0, 0), (.04, 0, 0), (.04, 0, 3), (0, 0, 3))),
     "vegetation": (_curiosity("vegetation:lavande"), rect(5, 3), ligne((0, 0), (5, 0), (7, 4), (0, 3), (0, 0)), ligne((0, 0), (5, 0), (5, 3))),
     "emprise": (_curiosity("emprise:tables"), rect(9, 7), ligne((0, 0), (9, 0), (12, 9), (0, 7), (0, 0)), rect(.3, .2)),
+    "tour": (_tour, ligne((.03, 0, 0), (.05, 0, .3), (.03, 0, .7)), ligne((.03, 0, 0), (.07, 0, .3), (.04, 0, .9)), ligne((.03, 0, 0), (.05, 0, .3), (.03, 0, .7), (.03, 0, 0))),
     "parterre": (_parterre, rect(12, 15), ligne((0, 0), (12, 0), (16, 19), (0, 15), (0, 0)), rect(1, .5)),
 }
 poser, DEPART, AUTRE, IMPOSSIBLE = OUTILS[OUTIL.partition("-deplace")[0]]

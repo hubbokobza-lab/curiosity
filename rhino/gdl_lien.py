@@ -59,7 +59,7 @@ GENERATEURS = {
     "CURIOSITY-Parterre": "gdl_parterre",
     "BANQUETTE": "gdl_banquette",
     "MUR-RIDEAU": "gdl_mur_rideau",     # en plusieurs pièces, reconnues à MARQUE_MUR (identifiant) ; il s'occupe lui-même de ses murs
-    "MOULURE": "gdl_moulure", "CORNICHE": "gdl_corniches", "PIEDS": "gdl_pieds", "CADRE": "gdl_cadre",     # par gdl_suivi_courbe
+    "MOULURE": "gdl_moulure", "CORNICHE": "gdl_corniches", "PIEDS": "gdl_pieds", "CADRE": "gdl_cadre", "TOUR": "gdl_tour",     # par gdl_suivi_courbe
 }
 MARQUE_MUR = "Curiosity Mur-rideau"
 # ceux-là reconnaissent eux-mêmes leurs copies : plusieurs supports (gdl_suivi), plusieurs pièces (gdl_mur_rideau.separer), un trou (gdl_fenetre_courbe)

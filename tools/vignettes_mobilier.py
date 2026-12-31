@@ -168,6 +168,16 @@ def rideau():
     return [(m, rgb) for m, rgb, _k in GR.build(v)]
 
 
+def tour(modele):
+    """Une pièce du tour, par le vrai outil. « courbe » : un demi-profil dessiné à la main."""
+    import gdl_tour as G
+    s = G.spec(modele)
+    v = dict((p.name, p.default) for _t, ps in [("", s["general"])] + s["tabs"] for p in ps)
+    if modele == G.E.COURBE:
+        v.update(modele=modele, profil=[[0.03 + 0.028 * math.sin(i / 40.0 * 5.2 + 0.5) + 0.012 * (1 - i / 40.0), 0.0175 * i] for i in range(41)])
+    return [(m, rgb) for m, rgb, _k in G.build(v)]
+
+
 def scene(cle):
     """Une disposition de luminaires : ([(pièce, réglages, x, y, z, rotation)], [ligne bleue], [pan de mur (4 coins)], regard).
     Places calculées par gdl_emprise, le calcul du vrai outil, sur une géométrie d'exemple."""
@@ -234,6 +244,21 @@ def _pose(pieces, x, y, z, rot):
             lambda p: (p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]))
 
 
+def ferronnerie(modele):
+    """Une travée d'un mètre, ses deux poteaux et sa main courante."""
+    import gdl_ferronnerie as FE
+    v, h, L = FE.E.depart(modele), 0.95, 1.05
+    if modele == "libre":                    # un module dessiné pour l'image : une vague, un rond, un brin
+        import math
+        v.update(fer_courbes={"l": 0.12, "h": 0.80, "p": [[(0.06 + 0.045 * math.sin(i * math.pi / 20.0), 0.80 * i / 80.0) for i in range(81)], [(0.0, 0.0), (0.0, 0.80)]] +
+                 [[(0.06 + 0.03 * math.cos(a * math.pi / 14), z + 0.03 * math.sin(a * math.pi / 14)) for a in range(29)] for z in (0.2, 0.4, 0.6)]}, fer_pas=0.13)
+    pose = lambda q, x, z: [(m, rgb, (lambda p: (p[0] + x, p[1], p[2] + z)), tuple) for m, rgb, _k in q]
+    out = pose(FE.executer(FE.MOTIF, {"r": FE.E.reglages(v, h - 0.09), "jeu": 0.015}, {"A": L}), -L / 2, 0.08)
+    for x in (-L / 2, L / 2):
+        out += pose(FE.executer(FE.POTEAU, None, {"ZZYZX": h}), x, 0.0)
+    return out + pose(FE.executer(FE.MAIN, {"ligne": [(-L / 2 - 0.03, 0.0, 0.0), (L / 2 + 0.03, 0.0, 0.0)]}, None), 0.0, h)
+
+
 def preparer(demandes, sortie):
     """demandes : [(clé, réglages, chemin)] -> dictionnaire lisible par Blender."""
     sys.path.insert(0, ICI)
@@ -247,7 +272,7 @@ def preparer(demandes, sortie):
     for cle, reg, chemin in demandes:
         sc_ = scene(cle)
         nue, _s, format_ = cle.partition("|")
-        places, filet, pans, regard = ([], [], [], (-0.45, 1.0, -0.22)) if cle.startswith("RIDEAU:") else sc_ or ([(nue, dict(reg, **({"format": format_} if format_ else {})), 0, 0, 0, None)], [], [], cat.REGARD)
+        places, filet, pans, regard = ([], [], [], (-0.45, 1.0, -0.22)) if cle.startswith("RIDEAU:") else ([], [], [], cat.REGARD) if cle.startswith(("TOUR:", "TERRE:", "GARDE-CORPS:")) else sc_ or ([(nue, dict(reg, **({"format": format_} if format_ else {})), 0, 0, 0, None)], [], [], cat.REGARD)
         geo, ms = [], []
         for c, r, x, y, z, rot in places:
             pieces = (mp if c in mp.PIECES else mo).construire(c, dict(r, detail=r.get("detail", "complet")))
@@ -255,6 +280,14 @@ def preparer(demandes, sortie):
             geo += [(m, rgb, place, normale) for m, rgb, _k in pieces]
         if cle.startswith("RIDEAU:"):
             geo = [(m, rgb, tuple, tuple) for m, rgb in rideau()]
+        if cle.startswith("GARDE-CORPS:"):
+            geo = ferronnerie(cle.partition("fer_")[2])
+        if cle.startswith("TERRE:"):
+            import gdl_terre
+            geo = [(m, rgb, tuple, tuple) for m, rgb, _k in gdl_terre.build(gdl_terre.E.accorder({"modele": cle[6:]}, "modele"))]
+        if cle.startswith("TOUR:"):
+            dos = cle.startswith("TOUR:m_")            # moulure : la saillie vers nous, et un bout court pour lire le profil
+            geo = [(m, rgb, (lambda p: (-0.4 * p[0], -p[1], p[2])) if dos else tuple, (lambda q: (-q[0], -q[1], q[2])) if dos else tuple) for m, rgb in tour(cle[5:])]
         for k, rgb, (v, f) in ([("filet", (31, 97, 196), _filet(filet))] if filet else []) + [
                 ("mur", (232, 230, 226), ([tuple(p) for p in q], [(0, 1, 2, 3)])) for q in pans]:
             lot["matieres"][k] = {"rgb": rgb, "metal": 0.0, "rugosite": 0.8, "opacite": 1.0, "lumiere": 0.0, "reflet": None, "image": None}
@@ -334,10 +367,16 @@ def main():
     toutes.update((GD.PREFIX + t, GD.PREFIX + t) for t, _n in GD.VARIANTES)      # « DISPOSITION:table_rect »
     toutes["PARTERRE:parterre"] = "PARTERRE:parterre"
     toutes["RIDEAU:rideau"] = "RIDEAU:rideau"
+    import gdl_tour
+    import gdl_terre
+    toutes.update((gdl_terre.PREFIX + c, gdl_terre.PREFIX + c) for c, _n in gdl_terre.E.MODELES)
+    import ferronnerie_edit
+    toutes.update(("GARDE-CORPS:fer_" + m, "GARDE-CORPS:fer_" + m) for m, _n in ferronnerie_edit.NOMS)
+    toutes.update((gdl_tour.PREFIX + c, gdl_tour.PREFIX + c) for c, _n in gdl_tour.variantes())
     chemin = lambda c: os.path.join(sortie or cat.VIGNETTES, cat.fichier(toutes[c]) + ".jpg")
     dem = []
     for n, a in enumerate(arg):              # « clé » ou « clé:réglage=valeur,… » : une seule ouverture de Blender pour tout
-        c, _s, r = a.partition(":") if not a.startswith(("DISPOSITION:", "PARTERRE:", "RIDEAU:")) else (a, "", "")
+        c, _s, r = a.partition(":") if not a.startswith(("DISPOSITION:", "PARTERRE:", "RIDEAU:", "TOUR:", "TERRE:", "GARDE-CORPS:")) else (a, "", "")
         fiche = mp.PIECES.get(c) or {}
         q = dict(reg)
         for k, v in (z.split("=") for z in r.split(",") if z):
