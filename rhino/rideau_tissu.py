@@ -922,7 +922,8 @@ def _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas):
     b = {"K": K, "bande": rideau_chute.Bande(place, a, L, K.U, K.n), "trop": trop, "toile": len(toile.V) - n}
     if int(v["doublure"]):
         R = [l for l in N if l > REGLES_TETE[v["tete"]][0] + 0.02] or N[-1:]
-        doublure.grille([[place(c, l, recul_doublure(K, fils[n // 2][0] + l)) for c in range(n)] for l in R], [[(u, l) for u in K.U] for l in R], envers=True)
+        reculs = [recul_doublure(K, fils[n // 2][0] + l) for l in R]
+        doublure.grille([[place(c, l, e) for c in range(n)] for l, e in zip(R, reculs)], [[(u, l) for u in K.U] for l in R], envers=True)
         b["doublure"] = len(doublure.V) - n
     bas.append(b)
 
@@ -931,7 +932,13 @@ def _poser_au_sol(G, sol, v, bas, toile, doublure, avance):
     """Simule ensemble le bas des vantaux, puis l'ajoute au tissu."""
     fond = min(min(min(d) for d in b["K"].D) for b in bas) - 0.02         # un mur juste derrière les plis
 
+    droite = len(G.P) == 2 and len(sol) == 1
+    a0, b0 = G.placer(0.0, fond), G.placer(0.0, 1.0 + fond)
+    mur = (a0[0], a0[1], 0.0, b0[0] - a0[0], b0[1] - a0[1], 0.0)
+
     def obstacle(x, y, z, monte):
+        if droite:                                                        # le cas courant : deux plans, sans projeter chaque point
+            return [(0.0, 0.0, sol[0][1] - monte, 0.0, 0.0, 1.0), mur]
         s, _e = G.projeter(x, y)
         a, b = G.placer(s, 0.0), G.placer(s, 1.0)
         nx, ny = b[0] - a[0], b[1] - a[1]

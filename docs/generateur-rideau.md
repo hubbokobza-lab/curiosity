@@ -4,7 +4,7 @@ Une surface verticale devient un rideau plissé, pendu à sa tringle. La surface
 
 Sans rapport avec le mur-rideau (`gdl_mur_rideau.py`), qui est une façade.
 
-**Étape A : les plis sont calculés, pas simulés.** Ils ont la bonne longueur de tissu et ne se traversent pas, mais la gravité n'y est pour rien. Un rideau trop long est seulement couché vers la pièce : sa vraie forme au sol, les embrasses et les anneaux qui coulissent viendront avec la simulation (dernière partie).
+**Les plis sont calculés, la traîne est simulée.** Les plis pendus ont la bonne longueur de tissu et ne se traversent pas, mais la gravité n'y est pour rien. Quand le rideau est plus long que le sol, son bas est vraiment posé par simulation : il descend, se casse et s'étale vers la pièce. Les embrasses et les anneaux qui coulissent restent à faire (dernière partie).
 
 ## Ce qu'on désigne
 
@@ -18,7 +18,7 @@ La pièce est du côté où regarde la surface ; « Pièce de l'autre côté » 
 | Onglet | Réglages |
 |---|---|
 | Tissu et plis | tissu (voilage, lin, coton, velours, occultant), couleur, doublure ; tête (plis pincés, plats, tuyaux d'orgue, œillets, passe-tringle, vague), ampleur de 1 à 3, profondeur des plis, irrégularité, variante |
-| Pose | un ou deux vantaux, côté où il se tire, ouverture de 0 (fermé) à 1 (tiré) ; tissu ajouté ou retiré en bas ; pièce de l'autre côté ; finesse |
+| Pose | un ou deux vantaux, côté où il se tire, ouverture de 0 (fermé) à 1 (tiré) ; tissu ajouté ou retiré en bas ; tissu au sol (simulé, ou simplement couché) ; pièce de l'autre côté ; finesse |
 | Tringle | ronde à embouts et anneaux, rail plat, rail encastré au plafond, aucune ; métal, diamètre, dépassement |
 
 - **L'ampleur** est la largeur de tissu divisée par la largeur couverte. Elle est tenue exactement, à toutes les hauteurs.
@@ -44,10 +44,19 @@ Un bloc de maillages en quadrilatères, avec les coordonnées du tissu en mètre
 
 Le lecteur de surface et la pose sont dans `gdl_rideau_tissu.py`, la fenêtre dans `rideau_tissu_habillage.py`.
 
+## Le rideau qui traîne
+
+`rideau_chute.py`, avec le moteur commun `tissu.py` ([tissu.md](tissu.md)). Seule la bande du bas est simulée : le tissu en trop et une cinquantaine de centimètres au-dessus. Elle pend d'abord droit, puis le sol monte jusqu'à sa place, ce qui revient à descendre le rideau. Un calcul grossier donne la forme, un second, deux fois plus fin, la termine. Les vantaux sont calculés ensemble.
+
+- Le tissu ne passe ni sous le sol, ni derrière un mur supposé à 2 cm derrière les plis. Il est retenu de se traverser lui-même : moins de 1 % des mailles le font encore dans le tissu entassé, 5 % sur un rideau tiré à fond.
+- Chaque fil garde sa longueur à 4 % près en « Normal » et « Fin », 6 % en « Léger ».
+- Pendant les réglages, l'aperçu couche simplement le tissu ; la simulation se fait à « OK », avec son avancement. Échap l'arrête et rien n'est posé. Elle se refait quand la surface ou le sol bouge.
+- 10 à 45 cm de tissu au sol donnent les plus belles cassures.
+
 ## Limites connues
 
 - **Rideau ouvert, surface découpée** : le tissu garde la coupe faite rideau fermé, donc son bord ne suit plus la surface. C'est ce que ferait un vrai rideau ; la fenêtre le dit.
-- **Tissu au sol** : mis en place, sans prétendre à la bonne forme. Il ne traverse pas le sol.
+- **Tissu au sol** : les meubles et les murs du dessin ne sont pas des obstacles, seul le sol désigné compte. Une surface trouée n'est pas simulée : son bas est couché.
 - **Trou dans la surface** : son bord suit la découpe à 2 mm près en finesse normale, 9 mm en « Léger ». Il n'a pas d'ourlet.
 - Dans l'arête d'une pince, juste sous la tête, le tissu et sa doublure peuvent se toucher.
 - Un sol en pente est suivi le long du rideau, pas dans la profondeur des plis.
@@ -55,14 +64,13 @@ Le lecteur de surface et la pose sont dans `gdl_rideau_tissu.py`, la fenêtre da
 
 ## Essais
 
-`tools/test_rideau_tissu.py` (30 s) : 85 rideaux (découpe retrouvée, longueur du tissu, plis sans croisement, doublure, répétabilité), puis lecture, pose, lien et modification avec le vrai RhinoCommon (`tools/hors_rhino/rideau.py`). `tools/rendu_rideau.py` : images par Blender. `tools/rhino_essai_rideau.py` : pose et captures dans Rhino.
+`tools/test_rideau_tissu.py` (30 s) : 85 rideaux (découpe retrouvée, longueur du tissu, plis sans croisement, doublure, répétabilité), puis lecture, pose, lien et modification avec le vrai RhinoCommon (`tools/hors_rhino/rideau.py`). `tools/test_rideau_chute.py` (1 min) : onze rideaux qui traînent (sol, mur, longueur, traversées, répétabilité, arrêt). `tools/rendu_rideau.py` : images par Blender. `tools/rhino_essai_rideau.py` : pose et captures dans Rhino.
 
 @@ETAT@@
 
-## Étape B : la simulation
+## Étape suivante
 
-Rien de ceci n'est fait. La place est gardée dans les réglages (`chute`, `embrasse_g`, `embrasse_d`, `rail_g`, `rail_d`), que rien ne lit encore :
+Rien de ceci n'est fait. La place est gardée dans les réglages (`embrasse_g`, `embrasse_d`, `rail_g`, `rail_d`), que rien ne lit encore :
 
-- la chute et la traîne simulées à partir de la forme d'aujourd'hui, avec le moteur de tissu commun ;
 - l'embrasse : un rectangle horizontal autour du rideau devient la corde, qui se resserre jusqu'à la longueur réglée ; son point fixe au mur se clique ;
 - le rail fixe ou coulissant, vantail par vantail.

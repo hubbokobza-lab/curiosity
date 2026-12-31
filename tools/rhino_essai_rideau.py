@@ -54,6 +54,9 @@ def essai(doc, sortie):
         sol = doc.Objects.AddBrep(rg.Brep.CreatePlanarBreps(rg.PolylineCurve([pt(*p) for p in ((-1, -4), (31, -4), (31, 1.6), (-1, 1.6), (-1, -4))]), 0.001 * k)[0], a)
         a_f = Rhino.DocObjects.ObjectAttributes()
         a_f.LayerIndex = calque(u"Rideau : meuble derrière le voilage", (70, 60, 52))
+        m = Rhino.DocObjects.Material()
+        m.Name, m.DiffuseColor = u"Rideau : meuble d'essai", System.Drawing.Color.FromArgb(52, 42, 36)
+        a_f.MaterialIndex, a_f.MaterialSource = doc.Materials.Add(m), Rhino.DocObjects.ObjectMaterialSource.MaterialFromObject
         a_s = Rhino.DocObjects.ObjectAttributes()
         a_s.LayerIndex = surfaces
 
@@ -78,9 +81,11 @@ def essai(doc, sortie):
             n = f.NormalAt(f.Domain(0).Mid, f.Domain(1).Mid)
             avant = n.Y * (-1 if f.OrientationIsReversed else 1) < 0
             GR._memoire[:] = []
+            cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds
             t = time.time()
             oid = GR.creer(GR.spec(), (sid, None, str(sol)), dict(reg, retourner=0 if avant else 1))
             t1 = time.time()
+            cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds - cpu
             if not oid:
                 note(u"%s : RIEN DE POSÉ" % nom)
                 continue
@@ -97,8 +102,8 @@ def essai(doc, sortie):
                 GR.spec()["apercu"](dict(v, graine=v["graine"] + i))
                 ts.append(time.time() - t2)
             bb, bs = o.Geometry.GetBoundingBox(True), b.GetBoundingBox(True)
-            note(u"%s : pose %.2f s, aperçu %.2f s ; %d faces, %d triangles, %.2f Mo, %s ; %s ; bas du tissu à %.1f cm, surface à %.1f cm" % (
-                nom, t1 - t, min(ts), faces, tri, poids, u"valide" if valide else u"NON VALIDE", o.Attributes.GetUserString("Rideau"), bb.Min.Z / k * 100, bs.Min.Z / k * 100))
+            note(u"%s : pose %.2f s (processeur %.2f s), aperçu %.2f s ; %d faces, %d triangles, %.2f Mo, %s ; %s ; bas du tissu à %.1f cm, surface à %.1f cm" % (
+                nom, t1 - t, cpu, min(ts), faces, tri, poids, u"valide" if valide else u"NON VALIDE", o.Attributes.GetUserString("Rideau"), bb.Min.Z / k * 100, bs.Min.Z / k * 100))
             poses[nom] = (sid, oid, x)
         doc.Objects.UnselectAll()
         # lien : la surface du plan droit s'élargit
