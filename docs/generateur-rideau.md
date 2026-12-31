@@ -4,12 +4,14 @@ Une surface verticale devient un rideau plissé, pendu à sa tringle. La surface
 
 Sans rapport avec le mur-rideau (`gdl_mur_rideau.py`), qui est une façade.
 
-**Les plis sont calculés, la traîne est simulée.** Les plis pendus ont la bonne longueur de tissu et ne se traversent pas, mais la gravité n'y est pour rien. Quand le rideau est plus long que le sol, son bas est vraiment posé par simulation : il descend, se casse et s'étale vers la pièce. Les embrasses et les anneaux qui coulissent restent à faire (dernière partie).
+**Les plis sont calculés, la traîne est simulée.** Les plis pendus ont la bonne longueur de tissu et ne se traversent pas, mais la gravité n'y est pour rien. Quand le rideau est plus long que le sol, son bas est vraiment posé par simulation : il descend, se casse et s'étale vers la pièce. Un rideau retenu par une embrasse est simulé en entier, de la tête au sol.
 
 ## Ce qu'on désigne
 
 1. **Une surface verticale**, plane ou courbe, découpée ou trouée, ou la face d'un volume. Refusées, avec la raison : surface horizontale, penchée de plus de 2°, faisant le tour complet, de moins de 20 cm, ou qui tourne trop court pour la profondeur des plis.
 2. **Le sol** : un objet (surface, volume, maillage), un point, ou une hauteur tapée ; Entrée prend le bas de la surface. Le bas du rideau au-dessus du sol : il est suspendu. Plus bas : il traîne.
+
+3. **Avec une embrasse**, après « OK » : un rectangle fermé et horizontal autour de chaque vantail à retenir, dessiné à la hauteur de la corde (toute courbe fermée horizontale convient), puis le **point fixe** de la corde au mur. Entrée au lieu du point : la corde s'accroche au bord du vantail.
 
 La pièce est du côté où regarde la surface ; « Pièce de l'autre côté » l'inverse.
 
@@ -19,6 +21,7 @@ La pièce est du côté où regarde la surface ; « Pièce de l'autre côté » 
 |---|---|
 | Tissu et plis | tissu (voilage, lin, coton, velours, occultant), couleur, doublure ; tête (plis pincés, plats, tuyaux d'orgue, œillets, passe-tringle, vague), ampleur de 1 à 3, profondeur des plis, irrégularité, variante |
 | Pose | un ou deux vantaux, côté où il se tire, ouverture de 0 (fermé) à 1 (tiré) ; tissu ajouté ou retiré en bas ; tissu au sol (simulé, ou simplement couché) ; pièce de l'autre côté ; finesse |
+| Pose, groupe « Embrasse » | sans ou avec ; tour serré (0 : automatique) ; tête fixe ou qui coulisse, vantail par vantail |
 | Tringle | ronde à embouts et anneaux, rail plat, rail encastré au plafond, aucune ; métal, diamètre, dépassement |
 
 - **L'ampleur** est la largeur de tissu divisée par la largeur couverte. Elle est tenue exactement, à toutes les hauteurs.
@@ -63,6 +66,21 @@ Le lecteur de surface et la pose sont dans `gdl_rideau_tissu.py`, la fenêtre da
 - Pendant les réglages, l'aperçu couche simplement le tissu ; la simulation se fait à « OK », avec son avancement. Échap l'arrête et rien n'est posé. Elle se refait quand la surface ou le sol bouge.
 - 10 à 45 cm de tissu au sol donnent les plus belles cassures.
 
+## L'embrasse et la tête qui coulisse
+
+`rideau_embrasse.py`, Python pur. Le rectangle est la corde ouverte. Elle se resserre jusqu'à une boucle reliée au point fixe, et le tissu glisse au travers ; ensuite le sol monte à sa place, si le rideau traîne. Une petite patère est dessinée au point fixe.
+
+- **Tête fixe** : les anneaux restent répartis, le tissu part en éventail et l'ourlet remonte du côté tiré.
+- **Tête qui coulisse** : les anneaux suivent la corde jusqu'à ce que le frottement les arrête. Des glisseurs de rail filent, des anneaux sur une tringle freinent, des œillets davantage, un passe-tringle froncé ne bouge presque pas. Sans tringle, la tête ne coulisse pas. Ces frottements sont réglés à l'œil, pas mesurés.
+- La tête n'est pas simulée : sa nouvelle largeur est calculée, puis de vrais plis cousus y sont refaits. Les anneaux ne peuvent donc pas se croiser, et une tringle courbe convient.
+- **L'objet suit** ses rectangles comme sa surface. Le point fixe est rangé par rapport à son rectangle et se déplace avec lui. Un rectangle effacé garde sa dernière place.
+- Refusés, avec la raison : courbe ouverte ou penchée, rectangle qui n'entoure aucun vantail ou en entoure deux, corde trop haute ou trop basse, deux cordes pour un vantail, surface trouée.
+- L'aperçu esquisse le tissu retenu ; le tour réellement obtenu est donné à la pose.
+
+Par script : `curiosity.poser("rideau", surface, sol=0, embrasses=[rectangle, (rectangle, point)])`.
+
+Précision, sur dix rideaux : les fils gardent leur longueur à 3 % près pour la moitié d'entre eux, 5 % pour le plus tiré. Près de la corde, jusqu'à 7 % des mailles se traversent encore, dans des plis presque cachés. En « Normal », la corde serre à moins d'un quart du tour voulu ; en « Léger », la maille est trop grosse pour un voilage, qui reste plus lâche (65 cm pour 41).
+
 ## Limites connues
 
 - **Rideau ouvert, surface découpée** : le tissu garde la coupe faite rideau fermé, donc son bord ne suit plus la surface. C'est ce que ferait un vrai rideau ; la fenêtre le dit.
@@ -74,17 +92,10 @@ Le lecteur de surface et la pose sont dans `gdl_rideau_tissu.py`, la fenêtre da
 
 ## Essais
 
-`tools/test_rideau_tissu.py` (30 s) : 85 rideaux (découpe retrouvée, longueur du tissu, plis sans croisement, doublure, répétabilité), puis lecture, pose, lien et modification avec le vrai RhinoCommon (`tools/hors_rhino/rideau.py`). `tools/test_rideau_chute.py` (1 min) : onze rideaux qui traînent (sol, mur, longueur, traversées, répétabilité, arrêt). `tools/rendu_rideau.py` : images par Blender. `tools/rhino_essai_rideau.py` : pose et captures dans Rhino.
+`tools/test_rideau_tissu.py` (30 s) : 85 rideaux (découpe retrouvée, longueur du tissu, plis sans croisement, doublure, répétabilité), puis lecture, pose, lien et modification avec le vrai RhinoCommon (`tools/hors_rhino/rideau.py`). `tools/test_rideau_chute.py` (1 min) : onze rideaux qui traînent (sol, mur, longueur, traversées, répétabilité, arrêt). `tools/test_rideau_embrasse.py` (2 min) : la corde, les refus, dix rideaux retenus. `tools/rendu_rideau.py` : images par Blender. `tools/rhino_essai_rideau.py` : pose et captures dans Rhino.
 
 État au 31/12/2026 :
 
 - **vu dans Rhino 9.2 (Mac), par script** : pose, valeurs, images et suivi de la surface pour les neuf rideaux du tableau ;
 - **vérifié hors de Rhino** : la fenêtre d'options (avec des doublures), « Changer de type… », la palette, le sélecteur ;
-- **pas essayé** : la fenêtre et la désignation à la souris, Échap pendant la simulation, Ctrl+Z à la main, Rhino 7 et 8, Windows.
-
-## Étape suivante
-
-Rien de ceci n'est fait. La place est gardée dans les réglages (`embrasse_g`, `embrasse_d`, `rail_g`, `rail_d`), que rien ne lit encore :
-
-- l'embrasse : un rectangle horizontal autour du rideau devient la corde, qui se resserre jusqu'à la longueur réglée ; son point fixe au mur se clique ;
-- le rail fixe ou coulissant, vantail par vantail.
+- **pas essayé** : la fenêtre et la désignation à la souris, Échap pendant la simulation, Ctrl+Z à la main, Rhino 8, Windows.

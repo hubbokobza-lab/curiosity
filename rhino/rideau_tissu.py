@@ -16,6 +16,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import random
 import rideau_chute
+import rideau_embrasse as EM
 from bisect import bisect_right
 
 PI = math.pi
@@ -28,6 +29,8 @@ VANTAUX = [(2, "Deux, qui s'ouvrent au milieu"), (1, "Un seul")]
 COTES = [("gauche", "À gauche"), ("droite", "À droite")]
 FINESSES = [("leger", "Léger"), ("normal", "Normal"), ("fin", "Fin")]
 CHUTES = [("simulee", "Posé au sol (simulé)"), ("calculee", "Simplement couché (immédiat)")]
+ATTACHES = [("", "Aucune"), ("oui", "Avec embrasse"), ("nouveau", "Avec embrasse, rectangle à redésigner")]
+RAILS = [("coulisse", "Coulisse"), ("fixe", "Fixe")]
 SUR_TRINGLE = ("oeillets", "passe")        # têtes traversées par la tringle : pas de rail possible
 
 # profondeur des plis, irrégularité, froissement fin, largeur d'un pli serré (rideau tiré), hauteur de l'ourlet
@@ -47,8 +50,8 @@ DEFAUT = {"tete": "pince", "tissu": "lin", "ampleur": 2.0, "profondeur": 0.095, 
           "tringle": "ronde", "diametre": 0.028, "depasse": 0.12, "metal": "laiton",
           "doublure": 0, "finesse": "normal",
           "chute": "simulee",
-          # étape suivante : la place est gardée, rien ne les lit encore
-          "embrasse_g": None, "embrasse_d": None, "rail_g": "coulisse", "rail_d": "coulisse"}
+          # attache : "oui" ou "" ; embrasses : [{"poly": [(x, y)], "z", "point": (x, y, z) ou None}], une par vantail au plus
+          "attache": "", "embrasses": [], "corde": 0.0, "rail_g": "coulisse", "rail_d": "coulisse"}
 JEU = 0.001                 # entre deux vantaux fermés
 SOL = 0.002                 # le tissu qui traîne est posé, pas enfoncé
 MAXI_COLONNES = 6000
@@ -113,6 +116,16 @@ class Ligne(object):
             if best is None or e < best[1]:
                 best = (self.S[i] + q * l, e)
         return best
+
+    def reperer(self, x, y):
+        """(s, d) d'un point quelconque, d compté vers la pièce ; au-delà des bouts, la ligne continue tout droit."""
+        s, _e = self.projeter(x, y)
+        for bout, sens in ((0.0, -1.0), (self.longueur, 1.0)):
+            if abs(s - bout) < 1e-9:
+                a, b = self.placer(bout), self.placer(bout + sens)
+                s = bout + sens * max(0.0, (x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1]))
+        a, b = self.placer(s), self.placer(s, 1.0)
+        return s, (x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])
 
     def rayon_mini(self):
         r = 1e9
@@ -654,7 +667,7 @@ class Coupes(object):
 # ----------------------------------------------------------------------------
 def _nombres(v):
     w = dict(DEFAUT, **v)
-    for c in ("ampleur", "profondeur", "irregularite", "ouverture", "allonge", "diametre", "depasse"):
+    for c in ("ampleur", "profondeur", "irregularite", "ouverture", "allonge", "diametre", "depasse", "corde"):
         w[c] = float(w[c])
     w["vantaux"], w["graine"] = int(w["vantaux"]), int(w["graine"])
     return w
@@ -718,6 +731,12 @@ class Maille(object):
         self.F.extend(tuple(reversed(f)) if envers else f for f in F)
 
 
+def _mini(v, l):
+    """Largeur d'un vantail tiré à fond."""
+    amp = max(1.0, v["ampleur"])
+    return min(0.9 * l, max(nombre_de_plis(l, amp, v["profondeur"]) * REGLES_TISSU[v["tissu"]][3], 0.125 * l * amp))
+
+
 def _vantaux(v, C):
     """[(côté, s0, s1 rideau fermé, largeur prise, graine)]"""
     a, b, g = C.s0, C.s1, v["graine"]
@@ -725,9 +744,7 @@ def _vantaux(v, C):
     out = []
     for i, (cote, x, y) in enumerate(bouts):
         l = y - x
-        amp, serre = max(1.0, v["ampleur"]), REGLES_TISSU[v["tissu"]][3]
-        n = nombre_de_plis(l, amp, v["profondeur"])
-        mini = min(0.9 * l, max(n * serre, 0.125 * l * amp))
+        mini = _mini(v, l)
         out.append((cote, x, y, l + (mini - l) * min(1.0, max(0.0, v["ouverture"])), 7919 * g + 101 * i))
     return out
 
@@ -784,26 +801,34 @@ def calculer(ligne, boucles, sol, reglages, avance=None):
         raise Refus(u"Le sol désigné est au niveau du haut du rideau, ou au-dessus.")
     if G.rayon_mini() < 0.5 * v["profondeur"] + 0.05:
         raise Refus(u"La surface tourne trop court (rayon %d cm) pour des plis de %d cm." % (round(G.rayon_mini() * 100), round(v["profondeur"] * 100)))
-    res = {"mailles": [], "ligne": G, "contour": C, "coupes": [], "vantaux": [], "fils": [], "reglages": v, "sol": sol}
+    res = {"mailles": [], "ligne": G, "contour": C, "coupes": [], "vantaux": [], "fils": [], "reglages": v, "sol": sol, "esquisse": v["chute"] != "simulee"}
     H = C.zmax - C.zmin
     toile, doublure = Maille("tissu"), Maille("doublure")
     accroches, bas = [], []
-    for cote, x, y, large, graine in _vantaux(v, C):
+    vantaux = _vantaux(v, C)
+    retenus = _retenus(v, G, C, vantaux, sol)
+    for rang, (cote, x, y, large, graine) in enumerate(vantaux):
+        e = retenus.get(rang)
+        s0 = x if cote == "gauche" else y - large
+        if e:
+            s0, large = EM.tete(s0, large, _mini(v, y - x), e["s"], e["rayon"], e["chute"], v["rail_g" if cote == "gauche" else "rail_d"] if v["tringle"] != "aucune" else "fixe", EM.glisse(v))
         K = Coupes(y - x, large, H, v, graine)
         F = K if abs(large - (y - x)) < 1e-9 or C.rectangle else Coupes(y - x, y - x, H, v, graine)
         fils = _coupe_des_fils(C, F, x, v["allonge"])
-        s0 = x if cote == "gauche" else y - large
-        _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, x, bas)
+        if e:
+            _embrasser(G, C, K, s0, fils, sol, v, toile, doublure, e, avance)
+        else:
+            _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, x, bas)
         accroches += [(s0 + K.lire(c, 0.0)[0], K.lire(c, 0.0)[1], K, c) for c in K.pinces()]
         res["coupes"].append(K)
         res["fils"].append(fils)
-        res["vantaux"].append({"cote": cote, "s0": s0, "largeur": large, "ferme": (x, y), "plis": K.n, "tissu": K.tissu})
+        res["vantaux"].append({"cote": cote, "s0": s0, "largeur": large, "ferme": (x, y), "plis": K.n, "tissu": K.tissu, "embrasse": e})
     if bas:
         _poser_au_sol(G, sol, v, bas, toile, doublure, avance)
     res["mailles"].append(toile)
     if doublure.F:
         res["mailles"].append(doublure)
-    for q in (_tringle(G, C, v), _accrocher(G, C, v, accroches), _fourreau(G, C, v, res)):
+    for q in (_tringle(G, C, v), _accrocher(G, C, v, accroches), _fourreau(G, C, v, res), _corde(G, retenus)):
         if q is not None and q.F:
             res["mailles"].append(q)
     res["plis"] = sum(k.n for k in res["coupes"])
@@ -906,11 +931,127 @@ def _derriere(K, c, h, recul):
     return s, d
 
 
-def _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas):
+def _retenus(v, G, C, vantaux, sol):
+    """Embrasses attribuées aux vantaux : {rang: {"z", "poly", "ancre", "s", "centre", "rayon", "chute"}}. Lève Refus."""
+    out = {}
+    if v["attache"] != "oui":
+        return out
+    for e in v["embrasses"]:
+        P, z = [(float(p[0]), float(p[1])) for p in e["poly"]], float(e["z"])
+        S = [G.reperer(*p)[0] for p in P]
+        a, b = min(S), max(S)
+        if C.troue:
+            raise Refus(u"Une surface trouée ne peut pas être retenue par une embrasse.")
+        prises = []
+        for i, (cote, x, y, large, _g) in enumerate(vantaux):
+            s0 = x if cote == "gauche" else y - large
+            prises.append(((min(b, s0 + large) - max(a, s0)) / large, i, s0, large, cote))
+        prises.sort(reverse=True)
+        part, i, s0, large, cote = prises[0]
+        if part < 0.5:
+            raise Refus(u"Le rectangle de l'embrasse n'entoure aucun vantail : il doit en faire le tour, vu de dessus.")
+        if len(prises) > 1 and prises[1][0] > 0.8:
+            raise Refus(u"Le rectangle de l'embrasse entoure les deux vantaux : dessinez-en un par vantail.")
+        if i in out:
+            raise Refus(u"Deux embrasses entourent le même vantail : une seule est possible.")
+        m = s0 + large / 2.0
+        chute, haut = C.rail(m) - z, z - _au_sol(sol, m)
+        if chute < 0.30:
+            raise Refus(u"L'embrasse est trop haute : il faut au moins 30 cm sous la tringle.")
+        if haut < 0.15 or z < C.bas(m) - v["allonge"] + 0.10:
+            raise Refus(u"L'embrasse est trop basse : il faut au moins 15 cm sous elle.")
+        amp = max(1.0, v["ampleur"])
+        largeur = (vantaux[i][2] - vantaux[i][1]) * amp
+        r = EM.serrage(v["tissu"], largeur, int(v["doublure"]), v["corde"]) / (2.0 * PI)
+        if e.get("point"):
+            sa, da = G.reperer(float(e["point"][0]), float(e["point"][1]))
+        else:                                       # au bord du vantail, au mur supposé derrière les plis
+            sa, da = (s0 - 0.04 if cote == "gauche" else s0 + large + 0.04), -(0.5 * v["profondeur"] + 0.05)
+        db = da + EM.PATERE
+        sens = 1.0 if m >= sa else -1.0
+        s = sa + sens * min(abs(m - sa), r + 0.03)
+        d = max(0.0, da + r + 0.008)
+        out[i] = {"z": z, "poly": P, "mur": da, "sa": sa, "ancre": G.placer(sa, db), "s": s, "centre": G.placer(s, d), "rayon": r, "chute": chute, "cote": cote}
+    return out
+
+
+def _embrasser(G, C, K, s0, fils, sol, v, toile, doublure, e, avance):
+    """Un vantail retenu par sa corde : simulé sur toute sa hauteur, ou seulement mis en place (aperçu, « immédiat »)."""
+    n, f0 = len(K.U), len(toile.F)
+    libres = [C.rail(s0 + K.lire(c, 0.0)[0]) - fils[c][0] - _au_sol(sol, s0 + K.lire(c, K.hauteur)[0]) for c in range(n)]
+    corde = EM.Corde(e["poly"], e["z"], e["ancre"], e["centre"], e["rayon"])
+    corde.sous_tete = e["chute"]
+    if v["chute"] == "simulee":
+        corde.etendre([G.placer(s0 + s, d) for s, d in (K.lire(c, e["chute"]) for c in range(n))])
+        bas = []
+        _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas, corde)
+        _poser_au_sol(G, sol, v, bas, toile, doublure, avance, corde, e["mur"])
+    else:
+        _retenir_vite(G, C, K, s0, fils, sol, v, toile, e)
+    q = EM.coupe(toile.V, toile.F[f0:], e["z"])
+    if len(q) < 3:
+        raise Refus(u"L'embrasse n'attrape pas le tissu à cette hauteur.")
+    e["coupe"] = q
+
+
+def _retenir_vite(G, C, K, s0, fils, sol, v, toile, e):
+    """Le même vantail sans simulation : tissu tendu de la tête à la corde, plis repris dessous."""
+    n, Dh = len(K.U), max(max(abs(d) for d in D) for D in K.D[1:])
+    tete, r, sc = REGLES_TETE[v["tete"]][0], e["rayon"] * 0.92, e["s"]
+    dc = G.reperer(*e["centre"])[1]
+    k = {"leger": 26, "normal": 40, "fin": 64}[v["finesse"]]
+    lignes, uv = [], []
+    for j in range(k + 1):
+        l_, t_ = [], []
+        for c in range(n):
+            haut, L = fils[c]
+            Z = C.rail(s0 + K.lire(c, 0.0)[0]) - haut
+            l = L * j / float(k)
+            a = (K.lire(c, tete)[0] / K.largeur) * 2.0 - 1.0
+            p = lambda h: K.lire(c, h)
+            b = max(-1.0, min(1.0, p(0.6 * K.hauteur)[1] / Dh))
+            sr, dr = sc + r * a * 0.95, dc + r * b * math.sqrt(max(0.02, 1.0 - 0.9 * a * a))
+            vert = max(0.05, Z - tete - e["z"])
+            biais = math.hypot(vert, s0 + p(tete)[0] - sr)
+            if l <= tete:
+                s, d = p(haut + l)
+                s, z = s0 + s, Z - l
+            elif l <= tete + biais:
+                q = (l - tete) / biais
+                s, d = p(haut + l)
+                s, d, z = s0 + p(tete)[0] * (1.0 - q) + (sr - s0) * q, d * (1.0 - q * q) + dr * q * q, Z - tete - vert * q
+            else:
+                x = l - tete - biais
+                q = _doux(x / 0.7)
+                s, d, z = sr + r * a * 1.2 * q, dr + (0.8 * p(haut + l)[1] - dr) * q, e["z"] - x
+                bas = _au_sol(sol, s) + SOL
+                if z < bas:
+                    d, z = d + min(0.6, bas - z), bas
+            l_.append(G.placer(s, d) + (z,))
+            t_.append((K.U[c], l))
+        lignes.append(l_)
+        uv.append(t_)
+    toile.grille(lignes, uv)
+
+
+def _corde(G, retenus):
+    """Les cordes et leurs patères."""
+    m = Maille("corde")
+    for e in retenus.values():
+        e["tour"], e["longueur"] = EM.dessiner(m, e["coupe"], e["ancre"], e["z"])
+        a, b = G.placer(e["sa"], e["mur"]), G.placer(e["sa"], e["mur"] + 1.0)
+        EM.patere(m, a, (b[0] - a[0], b[1] - a[1]), e["z"])
+    return m
+
+
+def _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas, corde=None):
     """Rideau qui traîne : le haut du tissu, jusqu'à une cinquantaine de centimètres du sol. La suite est mise de côté pour la simulation."""
     n, L = len(K.U), [f[1] for f in fils]
     trop = max(l - b for l, b in zip(L, libres))
     a = max(0.0, min(min(libres) - min(0.75, 0.42 + 0.5 * trop), 0.6 * min(L)))
+    if corde is not None:
+        a = min(REGLES_TETE[v["tete"]][0] + 0.02, 0.5 * min(L))
+        corde.sous_tete -= a
     Z = [C.rail(s0 + K.lire(c, 0.0)[0]) - fils[c][0] for c in range(n)]
 
     def place(c, l, recul=0.0):
@@ -928,9 +1069,10 @@ def _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas):
     bas.append(b)
 
 
-def _poser_au_sol(G, sol, v, bas, toile, doublure, avance):
+def _poser_au_sol(G, sol, v, bas, toile, doublure, avance, corde=None, au_mur=0.0):
     """Simule ensemble le bas des vantaux, puis l'ajoute au tissu."""
     fond = min(min(min(d) for d in b["K"].D) for b in bas) - 0.02         # un mur juste derrière les plis
+    fond = min(fond, au_mur)
 
     droite = len(G.P) == 2 and len(sol) == 1
     a0, b0 = G.placer(0.0, fond), G.placer(0.0, 1.0 + fond)
@@ -944,7 +1086,7 @@ def _poser_au_sol(G, sol, v, bas, toile, doublure, avance):
         nx, ny = b[0] - a[0], b[1] - a[1]
         return [(x, y, _au_sol(sol, s) - monte, 0.0, 0.0, 1.0), (a[0] + nx * fond, a[1] + ny * fond, z, nx, ny, 0.0)]
     m, q = G.placer(G.longueur / 2.0), G.placer(G.longueur / 2.0, 1.0)
-    lus = rideau_chute.tomber([b["bande"] for b in bas], obstacle, max(b["trop"] for b in bas), v["tissu"], v["finesse"], avance, (q[0] - m[0], q[1] - m[1]))
+    lus = rideau_chute.tomber([b["bande"] for b in bas], obstacle, max(b["trop"] for b in bas), v["tissu"], v["finesse"], avance, (q[0] - m[0], q[1] - m[1]), corde)
     pas, par_pli = {"leger": (0.045, 9), "normal": (0.028, 14), "fin": (0.018, 24)}[v["finesse"]]
     for b, lire in zip(bas, lus):
         B = b["bande"]
@@ -1235,7 +1377,9 @@ def au_sol(res):
 
 def annonce(res):
     m = lambda x: (u"%.2f" % x).replace(".", ",")
-    return u"%d plis de %s ; tissu à plat : %s × %s m, ourlets en plus" % (res["plis"], _cm(res["profondeur"]), m(res["tissu"]), m(res["hauteur"]))
+    tours = [va["embrasse"]["tour"] for va in res["vantaux"] if va.get("embrasse") and not res.get("esquisse")]      # l'aperçu n'a fait qu'esquisser le serrage
+    return u"%d plis de %s ; tissu à plat : %s × %s m, ourlets en plus" % (res["plis"], _cm(res["profondeur"]), m(res["tissu"]), m(res["hauteur"])) + (
+        u" ; serré à %s de tour" % u" et ".join(u"%.0f cm" % (100 * t) for t in tours) if tours else u"")
 
 
 def contraindre(v, change=""):
@@ -1254,6 +1398,12 @@ def contraindre(v, change=""):
 
 def sans_effet(v):
     s = set()
+    if v.get("attache") != "oui":
+        s.update(("corde", "rail_g", "rail_d"))
+    elif int(v.get("vantaux", 2)) == 1:
+        s.add("rail_d" if v.get("cote") == "gauche" else "rail_g")
+    if v.get("tringle") == "aucune" and v.get("tete") != "oeillets":
+        s.update(("rail_g", "rail_d"))
     if int(v.get("vantaux", 2)) == 2:
         s.add("cote")
     if v.get("tringle") != "ronde":

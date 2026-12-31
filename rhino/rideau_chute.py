@@ -13,6 +13,9 @@ FLEXION = {"voilage": 0.06, "lin": 0.14, "coton": 0.16, "velours": 0.30, "occult
 POIDS = {"voilage": 0.08, "lin": 0.25, "coton": 0.25, "velours": 0.45, "occultant": 0.40}
 MONTEE = 0.55                # m/s, vitesse à laquelle le sol vient au tissu
 EPAISSEUR = 0.003
+BIAIS = 0.02                 # raideur du tissu en biais, avec une embrasse
+CALME = 48                   # derniers pas, avec une embrasse
+GLISSANT, FROTTE = 0.0, 0.25       # frottement avec une embrasse : le tissu doit remonter à travers la corde, puis tenir au sol
 PENTE = 0.30                 # part du poids qui pousse vers la pièce pendant la descente : le tissu s'étale devant au lieu de s'entasser
 # colonnes par pli et hauteur de maille du calcul grossier, calcul fin ou non
 MAILLES = {"leger": (6, 0.045, False), "normal": (6, 0.042, True), "fin": (8, 0.032, True)}
@@ -91,6 +94,14 @@ def _proches(P, faces, e):
     return out
 
 
+def _tisser(t, w, h, flexion):
+    """Chaîne et trame tendues, biais souple : retenu de côté, un tissu se met de biais sans s'allonger."""
+    p = lambda j, c: j * w + c
+    t.lier([(p(j, c), p(j + 1, c)) for j in range(h - 1) for c in range(w)] + [(p(j, c), p(j, c + 1)) for j in range(h) for c in range(w - 1)], None, 1.0)
+    t.lier([(p(j, c), p(j + 1, c + 1)) for j in range(h - 1) for c in range(w - 1)] + [(p(j, c + 1), p(j + 1, c)) for j in range(h - 1) for c in range(w - 1)], None, BIAIS)
+    t.lier([(p(j, c), p(j + 2, c)) for j in range(h - 2) for c in range(w)] + [(p(j, c), p(j, c + 2)) for j in range(h) for c in range(w - 2)], None, flexion, -1)
+
+
 def _adoucir(X, etats, debuts, obstacle, tours=3, part=0.35):
     """Efface les pointes d'une maille ou deux, que le calcul laisse dans le tissu entassé ; le bord du haut ne bouge pas."""
     for _t in range(tours):
@@ -120,20 +131,37 @@ def _adoucir(X, etats, debuts, obstacle, tours=3, part=0.35):
     return out
 
 
-def tomber(bandes, obstacle, trop, nature, finesse="normal", avance=None, devant=(0.0, 0.0)):
+def _rangs(haut, maille, centre, bas):
+    """Rangs d'un vantail simulé sur toute sa hauteur : serrés autour de la corde et au sol, espacés ailleurs. Parts de la hauteur."""
+    x, out = 0.0, [0.0]
+    while x < haut - 0.3 * maille:
+        x += maille * (1.0 if abs(x - centre) < 0.22 or x > haut - bas else 1.7)
+        out.append(x)
+    return [q / out[-1] for q in out]
+
+
+def tomber(bandes, obstacle, trop, nature, finesse="normal", avance=None, devant=(0.0, 0.0), corde=None):
     """obstacle(x, y, z, monte) : plans du sol et du mur, le sol étant « monte » plus bas que sa place. trop : plus grande longueur de tissu en
-    trop. devant : direction de la pièce, en plan. avance(part) : appelée de temps en temps ; vraie, le calcul s'arrête (Arret). Rend, par bande, une fonction lire(T) : T, parts de
+    trop. devant : direction de la pièce, en plan. avance(part) : appelée de temps en temps ; vraie, le calcul s'arrête (Arret).
+    corde : embrasse (rideau_embrasse.Corde) d'un vantail seul, simulé de la tête au sol ; elle se resserre, puis le sol monte. Rend, par bande, une fonction lire(T) : T, parts de
     la hauteur de la bande (0 à 1) ; elle donne [rang][fil] pour tous les fils."""
     par_pli, maille, fin = MAILLES[finesse]
     haut = max(max(b.L) - b.a for b in bandes)
-    maille = max(maille, haut / 34.0)
-    n = max(5, int(math.ceil(haut / maille)))
-    etats = [(b.fils(par_pli * b.plis), [i / float(n) for i in range(n + 1)]) for b in bandes]
+    if corde is None:
+        maille = max(maille, haut / 34.0)
+        n = max(5, int(math.ceil(haut / maille)))
+        rangs = [i / float(n) for i in range(n + 1)]
+    else:
+        rangs = _rangs(haut, maille, corde.sous_tete, max(0.0, trop) + 0.3 if trop > 0.0 else 0.0)
+    etats = [(b.fils(par_pli * b.plis), rangs) for b in bandes]
+    trop = max(trop, -0.02)
     montee = int(math.ceil((trop + 0.02) / MONTEE * 240))
-    grilles = None
+    grilles, ferme = None, 0
+    if corde is not None:
+        rayon = corde.rayon
     for tour in range(2 if fin else 1):
         if tour:
-            neufs = [(b.fils(2 * par_pli * b.plis), [i / float(2 * n) for i in range(2 * n + 1)]) for b in bandes]
+            neufs = [(b.fils(2 * par_pli * b.plis), sorted(rangs + [(p + q) / 2.0 for p, q in zip(rangs, rangs[1:])])) for b in bandes]
             grilles = [_lire(g, [b.U[c] for c in f], r, [b.U[c] for c in F], R) for b, g, (f, r), (F, R) in zip(bandes, grilles, etats, neufs)]
             etats = neufs
         P, F, tenus, debuts = [], [], [], []
@@ -147,9 +175,14 @@ def tomber(bandes, obstacle, trop, nature, finesse="normal", avance=None, devant
                     q = (o + j * w + c, o + (j + 1) * w + c, o + (j + 1) * w + c + 1, o + j * w + c + 1)
                     F += [(q[0], q[1], q[2]), (q[0], q[2], q[3])] if (j + c) % 2 else [(q[0], q[1], q[3]), (q[1], q[2], q[3])]
         t = tissu.Tissu(P, F, masse=POIDS[nature], epaisseur=EPAISSEUR, frottement=0.5, amorti=0.08 if tour else 0.05)
-        t.tisser(1.0, FLEXION[nature])
+        if corde is None:
+            t.tisser(1.0, FLEXION[nature])
+        else:
+            _tisser(t, len(etats[0][0]), len(etats[0][1]), FLEXION[nature])
         A = tissu.aretes(F)[0]
         e = 0.8 * sum(t.distance(a, b) for a, b in A) / len(A)
+        if corde is not None:                                              # rangs espacés : l'écart se règle sur les colonnes, plus serrées
+            e = min(e, 0.8 * bandes[0].U[-1] / (len(etats[0][0]) - 1.0))
         serres = _proches(P, F, e)                                         # plis déjà plus serrés que cela : ils ne se rapprochent pas
         if serres:
             t.lier(serres, None, 1.0, -1)
@@ -157,23 +190,39 @@ def tomber(bandes, obstacle, trop, nature, finesse="normal", avance=None, devant
         for i in tenus:
             t.tenir(i)
         monte = [0.0 if tour else trop + 0.02]
-        t.contact = lambda i, x, y, z: obstacle(x, y, z, monte[0])
+        if corde is None:
+            t.contact = lambda i, x, y, z: obstacle(x, y, z, monte[0])
+        else:
+            t.contact = lambda i, x, y, z: obstacle(x, y, z, monte[0]) + corde.plans(x, y, z)
+            w = len(etats[0][0])
+            t.suspendre(range(w, 2 * w), [(bandes[0].U[c], 0.0, -(bandes[0].L[c] - bandes[0].a) * r) for r in etats[0][1] for c in etats[0][0]], 1.002)
+            corde.serrer(max(rayon, math.sqrt(0.80 * w * e * e / math.pi)))        # le tissu serré occupe de la place
+            depuis = None if not tour else [h for h in corde.h]
+            corde.fixer(0.0, depuis)
+            course = corde.course() if not tour else max(p - q for p, q in zip(depuis, corde.ferme))
+            ferme = int(math.ceil(max(0.0, course) / (0.4 if tour else 0.8) * 240))
         if tour:
             t.placer([p for g in grilles for r in g for p in r])
-        total, fait, base = (66, 0, 0.6) if tour else (montee + 170, 0, 0.0)
-        while fait < total and not (t.au_repos and fait > montee):
-            q = 9.81 * PENTE if fait < montee and not tour else 0.0
+        total, fait, base = (66 + ferme, 0, 0.6) if tour else (ferme + montee + (170 if corde is None else 300), 0, 0.0)
+        while fait < total and not (t.au_repos and fait > ferme + montee):
+            q = 9.81 * PENTE if ferme <= fait < ferme + montee and not tour else 0.0
             t.gravite = (devant[0] * q, devant[1] * q, -9.81)
+            if corde is not None:
+                t.frottement, t.amorti = (GLISSANT, 0.05) if fait < ferme else (GLISSANT if trop <= 0.0 else FROTTE, 0.05 if fait < ferme + montee + 120 else 0.12)
+                if fait >= total - CALME:                                  # le contact du tissu sur lui-même fait vibrer les points : on apaise
+                    t.amorti, t.contact_soi, t.iterations = 0.35, 0.6 * e, 2
             for _k in range(6):
+                if ferme:
+                    corde.fixer(min(1.0, (fait + _k + 1) / float(ferme)), depuis)
                 if not tour:
-                    monte[0] = max(0.0, (trop + 0.02) * (1.0 - (fait + _k) / float(montee)))
+                    monte[0] = max(0.0, (trop + 0.02) * (1.0 - max(0, fait + _k - ferme) / float(max(1, montee))))
                 t.avancer(1)
             fait += 6
             if avance and avance(base + (1.0 - base if tour or not fin else 0.6) * min(1.0, fait / float(total))):
                 raise Arret()
         X = t.points()
         if tour or not fin:
-            X = _adoucir(X, etats, debuts, obstacle)
+            X = _adoucir(X, etats, debuts, obstacle if corde is None else lambda x, y, z, m: obstacle(x, y, z, m) + corde.plans(x, y, z))
         grilles = [[X[o + j * len(f): o + (j + 1) * len(f)] for j in range(len(r))] for o, (f, r) in zip(debuts, etats)]
 
     def lecteur(b, g, fils, rangs):

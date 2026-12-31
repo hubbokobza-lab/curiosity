@@ -4,7 +4,7 @@ le rideau en place vu de face : son bord découpé se retrouve au bas du rideau.
 Calcul : rideau_tissu.py ; fenêtre : rideau_tissu_habillage.py ; mode d'emploi : docs/generateur-rideau.md.
 Sans rapport avec le mur-rideau (gdl_mur_rideau.py).
 
-L'objet suit sa surface et son sol (gdl_lien). Python 2.7 (Rhino 7) et 3 (Rhino 8 et 9)."""
+L'objet suit sa surface, son sol et les rectangles de ses embrasses (gdl_lien)."""
 from __future__ import division, print_function, absolute_import
 import json
 import math
@@ -24,7 +24,7 @@ from gdl_core import P
 ID = "CURIOSITY-Rideau"
 PREFIX = "RIDEAU:"
 NOM = "Rideau"
-VERSION = "2"
+VERSION = "3"
 PENCHE = 2.0                 # degrés : au-delà, la surface n'est plus verticale
 ECART = 0.005                # la surface doit être à plomb de sa ligne à 5 mm près
 TEINTES = [("", u"Celle du tissu", None), ("ecru", u"Toile écrue", mt.TOILE_ECRUE), ("blanc", u"Blanc", mt.LINGE), ("lin", u"Lin", mt.LIN),
@@ -206,7 +206,47 @@ def lire_sol(doc, sol, ligne, boucles):
     return out
 
 
-def _ranger(values, ligne, boucles, sol, o=None):
+def _contour_embrasse(doc, oid):
+    """([(x, y)], hauteur) en mètres d'un rectangle d'embrasse : une courbe fermée à l'horizontale."""
+    o, k = doc.Objects.FindId(gdl_lien._guid(str(oid))), core.unit_factor(doc)
+    c = o.Geometry if o is not None and not o.IsDeleted else None
+    if not isinstance(c, rg.Curve):
+        raise RT.Refus(u"Le rectangle de l'embrasse n'est pas une courbe.")
+    if not c.IsClosed:
+        raise RT.Refus(u"Le rectangle de l'embrasse doit être fermé.")
+    bb = c.GetBoundingBox(True)
+    if bb.Max.Z - bb.Min.Z > 0.01 * k:
+        raise RT.Refus(u"Le rectangle de l'embrasse doit être horizontal.")
+    return [(p[0], p[1]) for p in _points(c, k)], (bb.Max.Z + bb.Min.Z) / 2.0 / k
+
+
+def _reperer(ligne, P, point):
+    """Le point fixe, par rapport à la ligne du rideau : (décalage depuis le milieu du rectangle, distance), pour le suivre s'ils bougent."""
+    G = RT.Ligne(ligne)
+    S = [G.reperer(*p)[0] for p in P]
+    s, d = G.reperer(point[0], point[1])
+    return [s - (min(S) + max(S)) / 2.0, d]
+
+
+def lire_embrasses(doc, values, ligne):
+    """Embrasses telles qu'elles sont dans le dessin, en mètres. Un rectangle effacé garde sa dernière place."""
+    out, G, avant = [], RT.Ligne(ligne), values.get("embrasses") or []
+    for i, e in enumerate(values.get("embrasse_objets") or []):
+        o = doc.Objects.FindId(gdl_lien._guid(str(e["objet"])))
+        if (o is None or o.IsDeleted) and i < len(avant):
+            q = values["origine"]
+            P, z = [(x + q[0], y + q[1]) for x, y in avant[i]["poly"]], avant[i]["z"] + q[2]
+        else:
+            P, z = _contour_embrasse(doc, e["objet"])
+        p = None
+        if e.get("ancre"):
+            S = [G.reperer(*c)[0] for c in P]
+            p = G.placer((min(S) + max(S)) / 2.0 + e["ancre"][0], e["ancre"][1]) + (z,)
+        out.append({"poly": P, "z": z, "point": p})
+    return out
+
+
+def _ranger(values, ligne, boucles, sol, o=None, embrasses=()):
     """Géométrie lue -> réglages, dans le repère de l'objet : le début de la ligne, au bas de la surface."""
     if o is None:
         o = (ligne[0][0], ligne[0][1], min(p[1] for b in boucles for p in b))
@@ -214,6 +254,8 @@ def _ranger(values, ligne, boucles, sol, o=None):
     values["ligne"] = [[r(x - o[0]), r(y - o[1])] for x, y in ligne]
     values["contours"] = [[[r(s), r(z - o[2])] for s, z in b] for b in boucles]
     values["sol"] = [[r(s), r(z - o[2])] for s, z in sol]
+    values["embrasses"] = [{"poly": [[r(x - o[0]), r(y - o[1])] for x, y in e["poly"]], "z": r(e["z"] - o[2]),
+                            "point": [r(a - b) for a, b in zip(e["point"], o)] if e["point"] else None} for e in embrasses]
     values["origine"] = [round(c, 6) for c in o]
     return values
 
@@ -222,7 +264,7 @@ def relire(doc, values, o=None):
     """Réglages remis d'accord avec la surface et le sol tels qu'ils sont. o : origine à garder. Lève Refus."""
     oid, face = gdl_disposer.lire_lien(values.get("surface"))
     ligne, boucles = lire_surface(doc, gdl_lien._guid(oid), face)
-    return _ranger(dict(values), ligne, boucles, lire_sol(doc, values.get("sol_objet"), ligne, boucles), o)
+    return _ranger(dict(values), ligne, boucles, lire_sol(doc, values.get("sol_objet"), ligne, boucles), o, lire_embrasses(doc, values, ligne))
 
 
 # ----------------------------------------------------------------------------
@@ -235,7 +277,7 @@ class _Avance(object):
     def __call__(self, part):
         try:
             if not self.ouvert:
-                Rhino.UI.StatusBar.ShowProgressMeter(0, 100, u"Rideau posé au sol (Échap : arrêter)", True, True)
+                Rhino.UI.StatusBar.ShowProgressMeter(0, 100, u"Rideau : le tissu se pose (Échap : arrêter)", True, True)
                 self.ouvert = True
             Rhino.UI.StatusBar.UpdateProgressMeter(int(100 * part), True)
             return bool(sc.escape_test(False, True))
@@ -287,7 +329,7 @@ def _couleurs(v):
     t = DU_TISSU[v["tissu"]]
     if v["tissu"] != "voilage" and v.get("teinte"):
         t = dict((c, rgb) for c, _n, rgb in TEINTES).get(v["teinte"]) or t
-    return {"tissu": t, "doublure": mt.LINGE, "tringle": dict((c, rgb) for c, _n, rgb in METAUX).get(v["metal"], mt.LAITON_SATINE)}
+    return {"tissu": t, "doublure": mt.LINGE, "corde": mt.LIN if v["tissu"] != "lin" or v.get("teinte") else mt.VELOURS_TAUPE, "tringle": dict((c, rgb) for c, _n, rgb in METAUX).get(v["metal"], mt.LAITON_SATINE)}
 
 
 def _construire(values, finesse=None):
@@ -300,6 +342,7 @@ def _construire(values, finesse=None):
         _dernier["msg"] = u"%s" % ex
         return []
     _dernier["calcul"], _dernier["simule"] = res, values.get("chute", "simulee") == "simulee" and not res["contour"].troue
+    _dernier["attend"] = values.get("attache") == "nouveau" or (values.get("attache") == "oui" and not values.get("embrasses"))
     c = _couleurs(res["reglages"])
     return mt.plaquer_tout([(_maillage(q), c[q.partie], q.partie) for q in res["mailles"]])
 
@@ -341,6 +384,50 @@ def designer_sol(doc):
     return None if r == R.Nothing else False
 
 
+def designer_embrasses(doc, values):
+    """Après l'OK : un rectangle par vantail, puis son point fixe au mur. Rend les réglages ; sans rectangle, le rideau n'a pas d'embrasse."""
+    import Rhino.Input.Custom as ric
+    if values.get("attache") != "nouveau" and not (values.get("attache") == "oui" and not values.get("embrasse_objets")):
+        return values
+    v, pris, k, R = dict(values), [], core.unit_factor(doc), Rhino.Input.GetResult
+    ligne, _b = lire_surface(doc, gdl_lien._guid(gdl_disposer.lire_lien(v["surface"])[0]), gdl_disposer.lire_lien(v["surface"])[1])
+    for i in range(int(v["vantaux"])):
+        doc.Objects.UnselectAll()
+        go = ric.GetObject()
+        go.SetCommandPrompt(u"Rectangle horizontal autour d'un vantail" + (u" (Entrée : pas d'autre)" if i else u" (Entrée : sans embrasse)"))
+        go.GeometryFilter = rdo.ObjectType.Curve
+        go.EnablePreSelect(False, True)
+        go.SubObjectSelect = False
+        go.AcceptNothing(True)
+        if go.Get() != R.Object:
+            break
+        oid = str(go.Object(0).ObjectId)
+        P, z = _contour_embrasse(doc, oid)
+        gp = ric.GetPoint()
+        gp.SetCommandPrompt(u"Point fixe de la corde, sur le mur (Entrée : au bord du vantail)")
+        gp.AcceptNothing(True)
+        r = gp.Get()
+        e = {"objet": oid, "ancre": None}
+        if r == R.Point:
+            q = gp.Point()
+            e["ancre"] = _reperer(ligne, P, (q.X / k, q.Y / k))
+        elif r != R.Nothing:
+            break
+        pris.append(e)
+    v["embrasse_objets"], v["attache"] = pris, "oui" if pris else ""
+    return v
+
+
+def embrasses_script(doc, oid, face, paires):
+    """Réglages d'embrasse pour un script : paires [(identifiant du rectangle, Point3d ou None)]."""
+    k, (ligne, _b) = core.unit_factor(doc), lire_surface(doc, oid, face)
+    out = []
+    for c, p in paires:
+        P, _z = _contour_embrasse(doc, c)
+        out.append({"objet": c, "ancre": _reperer(ligne, P, (p.X / k, p.Y / k)) if p is not None else None})
+    return {"embrasse_objets": out, "attache": "oui"}
+
+
 def refus(doc, oid, face=None):
     """Raison pour laquelle cette surface ne peut pas devenir un rideau, ou None."""
     try:
@@ -354,7 +441,10 @@ def refus(doc, oid, face=None):
 def _lier(doc, attr, values):
     oid, _f = gdl_disposer.lire_lien(values["surface"])
     sol = values.get("sol_objet")
-    gdl_lien.lier(doc, attr, gdl_lien._guid(oid), [sol] if sol is not None and not isinstance(sol, (int, float)) else [])
+    autres = [sol] if sol is not None and not isinstance(sol, (int, float)) else []
+    if values.get("attache") == "oui":
+        autres += [e["objet"] for e in values.get("embrasse_objets") or [] if doc.Objects.FindId(gdl_lien._guid(str(e["objet"]))) is not None]
+    gdl_lien.lier(doc, attr, gdl_lien._guid(oid), autres)
 
 
 def creer(spec_, cid=None, values=None):
@@ -378,7 +468,7 @@ def creer(spec_, cid=None, values=None):
             if sol is False:
                 return None
         values["surface"], values["sol_objet"] = gdl_disposer.ecrire_lien(oid, face), sol
-        values = _ranger(values, ligne, boucles, lire_sol(doc, sol, ligne, boucles))
+        values = _ranger(values, ligne, boucles, lire_sol(doc, sol, ligne, boucles), None, lire_embrasses(doc, values, ligne))
         calcul(values, "leger")
     except RT.Refus as ex:
         rs.MessageBox(u"Rideau impossible : %s" % ex, 0, "Curiosity")
@@ -388,6 +478,8 @@ def creer(spec_, cid=None, values=None):
         return None
     values = RT.contraindre(values)
     try:
+        values = designer_embrasses(doc, values)
+        values = relire(doc, values)
         res = calcul(values)
     except RT.Refus as ex:
         rs.MessageBox(u"Rideau impossible : %s" % ex, 0, "Curiosity")
@@ -407,6 +499,7 @@ def apres_options(values, doc):
     """À l'OK d'un rideau posé : surface et sol relus, sans le déplacer."""
     v = RT.contraindre(values)
     try:
+        v = designer_embrasses(doc, v)
         v = relire(doc, v, v.get("origine"))
     except RT.Refus as ex:                    # surface effacée ou devenue impossible : la forme mémorisée sert encore
         print(u"Rideau : surface d'origine non relue, l'ancienne est gardée (%s)" % ex)
@@ -452,6 +545,8 @@ def _tabs():
         ("Pose", [P("vantaux", u"Vantaux", "choice", d["vantaux"], options=u(RT.VANTAUX)), P("cote", u"Tiré du côté", "choice", d["cote"], options=u(RT.COTES)),
                   P("ouverture", u"Ouverture (0 fermé, 1 tiré)", "real", d["ouverture"], 0.0, 1.0),
                   P("allonge", u"Tissu ajouté en bas (négatif : retiré)", L, d["allonge"], -1.0, 2.0), P("chute", u"Tissu au sol", "choice", d["chute"], options=u(RT.CHUTES)), P("retourner", u"Pièce de l'autre côté", "bool", d["retourner"]),
+                  P("attache", u"Embrasse", "choice", d["attache"], options=u(RT.ATTACHES)), P("corde", u"Tour serré (0 : automatique)", L, d["corde"], 0.0, 2.0),
+                  P("rail_g", u"Tête, vantail de gauche", "choice", d["rail_g"], options=u(RT.RAILS)), P("rail_d", u"Tête, vantail de droite", "choice", d["rail_d"], options=u(RT.RAILS)),
                   P("finesse", u"Finesse du maillage", "choice", d["finesse"], options=u(RT.FINESSES))]),
         ("Tringle", [P("tringle", u"Tringle", "choice", d["tringle"], options=u(RT.TRINGLES)), P("metal", u"Métal", "choice", d["metal"], options=deux(METAUX)),
                      P("diametre", u"Diamètre", L, d["diametre"], 0.010, 0.080), P("depasse", u"Dépassement de chaque côté", L, d["depasse"], 0.0, 0.60)]),

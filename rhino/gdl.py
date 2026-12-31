@@ -79,6 +79,8 @@ import tissu
 _reload(tissu)
 import rideau_chute
 _reload(rideau_chute)
+import rideau_embrasse
+_reload(rideau_embrasse)
 import rideau_tissu
 _reload(rideau_tissu)
 import rideau_tissu_habillage

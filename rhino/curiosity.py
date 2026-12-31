@@ -553,8 +553,14 @@ def _poser_rideau(d):
         sol = float(sol) / core.unit_factor(d.doc)
     elif sol is not None:
         sol = str(rs.coerceguid(sol))
+    emb = d.extras.get("embrasses") or ()
+    plus = None
+    if emb:                                            # rectangles, ou (rectangle, point fixe)
+        GR = _mod("gdl_rideau_tissu")
+        plus = GR.embrasses_script(d.doc, rs.coerceguid(cid), d.extras.get("face"),
+                                              [(str(rs.coerceguid(e[0])), rs.coerce3dpoint(e[1])) if isinstance(e, (list, tuple)) else (str(rs.coerceguid(e)), None) for e in emb])
     with d.avec():
-        return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face"), sol))
+        return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face"), sol), plus)
 
 
 def _poser_moulure(d):
@@ -831,7 +837,8 @@ OUTILS = {
     "rideau": dict(module="gdl_rideau_tissu", entree=u"une surface verticale, plane ou courbe, découpée ou non", poser=_poser_rideau,
                    variantes=lambda: [("", "")],
                    extras=[("sol", u"objet ou longueur", u"Objet du dessin, ou hauteur du sol ; sans lui, le bas de la surface", None),
-                           ("face", u"nombre", u"Surface prise sur un volume ou une polysurface : numéro de la face", None)]),
+                           ("face", u"nombre", u"Surface prise sur un volume ou une polysurface : numéro de la face", None),
+                           ("embrasses", u"liste", u"Rectangles horizontaux autour des vantaux, ou couples (rectangle, point fixe au mur)", None)]),
     "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur) ; Îlot : toute courbe horizontale, "
                     u"fermée (bord du plan de travail) ou ouverte (axe)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),

@@ -43,6 +43,12 @@ def elevation(res, W, Ht):
         if v["tringle"] == "ronde" and d > 0.01:
             a, b = f(P[-1][0], P[-1][1]), f(P[-1][0] + d, P[-1][1])
             out.append(("c", "depasse", "B", a[0], a[1], b[0], b[1], -13))
+    for va in res["vantaux"]:
+        e = va.get("embrasse")
+        if e:
+            r = e["rayon"]
+            out.append(("l", [f(e["s"] - r, e["z"]), f(e["s"] + r, e["z"])], "scene", "corde"))
+            out.append(("l", [f(e["sa"], e["z"] - 0.03), f(e["sa"], e["z"] + 0.03)], "scene", "corde"))
     if al:
         a, b = f(s[0], C.bas(s[0])), f(s[0], C.bas(s[0]) - al)
         out.append(("c", "allonge", "A", a[0], a[1], b[0], b[1], -13))
@@ -78,6 +84,11 @@ def controle(dernier):
         points.append({"champ": "chute", "nature": H.CONSEIL, "source": "",
                        "texte": u"L'aperçu couche simplement le tissu ; sa vraie forme au sol est calculée à OK, en quelques secondes"
                        if dernier.get("simule") else u"Le tissu est simplement couché vers la pièce"})
+    if dernier.get("attend"):
+        points.append({"champ": "attache", "nature": H.CONSEIL, "source": "",
+                       "texte": u"À OK, désignez un rectangle horizontal autour du vantail, puis le point fixe de la corde au mur"})
+    elif any(va.get("embrasse") for va in res["vantaux"]) and dernier.get("simule"):
+        points.append({"champ": "attache", "nature": H.CONSEIL, "source": "", "texte": u"L'aperçu esquisse le tissu retenu ; sa vraie forme est calculée à OK, en une vingtaine de secondes"})
     if v["ouverture"] > 0.0 and not res["contour"].rectangle:
         points.append({"champ": "ouverture", "nature": H.CONSEIL, "source": "",
                        "texte": u"Ouvert, le rideau garde la coupe faite rideau fermé : son bord ne suit plus la surface"})
@@ -88,10 +99,10 @@ def habillage(dernier):
     face = lambda v, W, Ht: elevation(dernier.get("calcul"), W, Ht)
     plis = lambda v, W, Ht: coupe(dernier.get("calcul"), W, Ht)
     onglets = [(u"Tissu et plis", "variation", [(u"Tissu", ["tissu", "teinte", "doublure"]), (u"Plis", ["tete", "ampleur", "profondeur", "irregularite", "graine"])]),
-               (u"Pose", "contour", [(u"Vantaux", ["vantaux", "cote", "ouverture"]), (u"Longueur", ["allonge", "chute", "retourner"]), (u"Dessin", ["finesse"])]),
+               (u"Pose", "contour", [(u"Vantaux", ["vantaux", "cote", "ouverture"]), (u"Longueur", ["allonge", "chute", "retourner"]), (u"Embrasse", ["attache", "corde", "rail_g", "rail_d"]), (u"Dessin", ["finesse"])]),
                (u"Tringle", "trace", [("", ["tringle", "metal", "diametre", "depasse"])])]
     return {"onglets": onglets, "lettres": LETTRES, "apres": True, "schemas": {onglets[0][0]: plis, onglets[1][0]: face, onglets[2][0]: face},
-            "parties": {"allonge": "rideau", "ouverture": "rideau", "vantaux": "rideau", "cote": "rideau", "tringle": "tringle", "diametre": "tringle",
+            "parties": {"attache": "corde", "corde": "corde", "rail_g": "rideau", "rail_d": "rideau", "allonge": "rideau", "ouverture": "rideau", "vantaux": "rideau", "cote": "rideau", "tringle": "tringle", "diametre": "tringle",
                         "depasse": "tringle", "metal": "tringle", "tete": "tete", "ampleur": "plis", "profondeur": "plis", "irregularite": "plis"},
-            "volume": dict((n, ("tringle",)) for n in ("tringle", "diametre", "depasse")),
+            "volume": dict([(n, ("tringle",)) for n in ("tringle", "diametre", "depasse")] + [("corde", ("corde",))]),
             "sans_effet": RT.sans_effet, "controle": lambda v: controle(dernier)}

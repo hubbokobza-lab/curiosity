@@ -39,7 +39,7 @@ def dans_blender(fichier):
             sc.collection.objects.link(bpy.data.objects.new(n, me))
         for q in c["mailles"]:
             p = q["partie"]
-            m = mat(p, c["rgb"] if p == "tissu" else (0.8, 0.78, 0.72), alpha=0.42 if c["tissu"] == "voilage" and p == "tissu" else 1.0) if p != "tringle" else mat(p, (0.75, 0.55, 0.26), 0.3, 1.0)
+            m = mat(p, c["rgb"] if p == "tissu" else (0.8, 0.78, 0.72), alpha=0.42 if c["tissu"] == "voilage" and p == "tissu" else 1.0) if p not in ("tringle", "corde") else mat(p, (0.75, 0.66, 0.5)) if p == "corde" else mat(p, (0.75, 0.55, 0.26), 0.3, 1.0)
             objet(p, q["V"], q["F"], m)
         x0, x1, y0, z1 = c["boite"]
         e = 6.0

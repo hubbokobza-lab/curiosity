@@ -165,5 +165,40 @@ nid = core.edit_object(GR.spec(), o.Id)
 o = doc.Objects.FindId(nid)
 v = json.loads(o.Attributes.GetUserString(core.USER_PARAMS))
 verifie(v["ouverture"] == 0.3 and o.InstanceXform.Equals(avant) and gdl_lien.etat(doc, o, str(sid))[0] == "ok", u"modifier : meme place, toujours lie")
+# embrasse : rectangle et point fixe suivis, rail fixe ou coulissant, rectangle deplace, refus
+sid = doc.Objects.AddBrep(pan((0, 0, 0.02), (2, 0, 0.02), (2, 0, 2.5), (0, 0, 2.5)))
+cadre = lambda x0, x1, z: rg.PolylineCurve([pt(x0, -0.2, z), pt(x1, -0.2, z), pt(x1, 0.12, z), pt(x0, 0.12, z), pt(x0, -0.2, z)])
+rid = doc.Objects.AddCurve(cadre(-0.05, 0.98, 1.05))
+devant = -1 if GR.RT.Ligne(GR.lire_surface(doc, sid)[0]).placer(0.0, 1.0)[1] < 0 else 1
+emb = GR.embrasses_script(doc, sid, None, [(str(rid), pt(-0.12, -0.12 * devant, 1.05))])
+GR._memoire[:] = []
+t = time.time()
+oid = GR.creer(GR.spec(), (sid, None, 0.0), dict(emb, finesse="leger", rail_g="fixe", rail_d="fixe"))
+t = time.time() - t
+o = doc.Objects.FindId(oid) if oid else None
+verifie(o is not None, u"embrasse : rien de pose (%s)" % messages[-1:])
+if o is not None:
+    v = json.loads(o.Attributes.GetUserString(core.USER_PARAMS))
+    ms = [g.Geometry for g in o.InstanceDefinition.GetObjects()]
+    print("embrasse                   pose %.2f s, %d faces, %d triangles" % (t, sum(m.Faces.Count for m in ms), sum(m.Faces.TriangleCount for m in ms)))
+    verifie(all(m.IsValid for m in ms), u"embrasse : maillage refuse")
+    verifie(str(rid) in o.Attributes.GetUserString(gdl_lien.CLE_AUTRES), u"embrasse : rectangle non suivi")
+    e = GR.calcul(v)["vantaux"]
+    e = [q["embrasse"] for q in e if q["embrasse"]][0]
+    verifie(abs(e["mur"] + 0.12) < 1e-3, u"embrasse : point fixe au mur (%s)" % e["mur"])
+    z0 = v["embrasses"][0]["z"]
+    doc.Objects.Replace(rid, cadre(-0.05, 0.98, 1.25))
+    v2 = GR.relire(doc, v, v["origine"])
+    verifie(abs(v2["embrasses"][0]["z"] - z0 - 0.20) < 1e-3 and abs(v2["embrasses"][0]["point"][2] - z0 - 0.20) < 1e-3, u"embrasse : rectangle remonte, point fixe compris")
+    verifie(gdl_lien.etat(doc, o, str(sid))[0] != "ok", u"embrasse : le rectangle deplace doit refaire le rideau")
+    doc.Objects.Delete(rid, True)
+    v3 = GR.relire(doc, v2, v2["origine"])
+    verifie(v3["embrasses"] == v2["embrasses"], u"embrasse : rectangle efface, place gardee")
+    for c, mot in ((rg.LineCurve(pt(0, 0, 1), pt(1, 0, 1)), u"ferm"), (rg.PolylineCurve([pt(0, 0, 1), pt(1, 0, 1), pt(1, 0, 1.5), pt(0, 0, 1)]), u"horizontal")):
+        try:
+            GR.embrasses_script(doc, sid, None, [(str(doc.Objects.AddCurve(c)), None)])
+            verifie(False, u"embrasse : pas de refus « %s »" % mot)
+        except RT.Refus as ex:
+            verifie(mot in u"%s" % ex, u"embrasse : refus « %s »" % ex)
 print("RhinoCommon : %d essais, %d echec(s)" % (essais[0], len(fautes)))
 System.Environment.Exit(1 if fautes else 0)

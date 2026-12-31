@@ -11,7 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.4 (en préparation)
 
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
-- **Rideau** (nouvel outil) : une surface verticale, plane ou courbe, découpée ou non, devient un rideau plissé pendu à sa tringle ; on désigne ensuite le sol. Cinq tissus, six têtes, ampleur, un ou deux vantaux plus ou moins tirés, doublure, tringle ou rail. Le rideau suit sa surface. Trop long, il traîne : le tissu se casse et s'étale au sol, par simulation. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
+- **Rideau** (nouvel outil) : une surface verticale, plane ou courbe, découpée ou non, devient un rideau plissé pendu à sa tringle ; on désigne ensuite le sol. Cinq tissus, six têtes, ampleur, un ou deux vantaux plus ou moins tirés, doublure, tringle ou rail. Le rideau suit sa surface. Trop long, il traîne : le tissu se casse et s'étale au sol, par simulation. Avec une embrasse, un rectangle horizontal devient la corde qui le serre, accrochée à un point du mur ; la tête reste fixe ou coulisse, plus librement sur un rail que sur une tringle. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
 
 ## Plugin 0.5.3 (30 décembre 2026)
 
