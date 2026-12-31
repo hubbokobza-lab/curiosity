@@ -296,6 +296,8 @@ class Changeur(object):
             if self.nature != SURFACE:
                 return u"se pose sur une surface"
             return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
+        if o == "TAPIS":
+            return _mod("gdl_tapis").refus(g, doc, self.face)
         if self.nature != COURBE:
             return u"se pose sur une courbe"
         if o == "GARDE-CORPS":
@@ -404,7 +406,7 @@ class Changeur(object):
             r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
         else:
             communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
-            r = spec["creer"](spec, (cid, self.face) if o == "EMPRISE" else cid, communs)
+            r = spec["creer"](spec, (cid, self.face) if o in ("EMPRISE", "TAPIS") else cid, communs)
         if not r:
             return None
         neufs = self._neufs(o, r)

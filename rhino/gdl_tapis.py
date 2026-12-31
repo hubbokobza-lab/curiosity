@@ -33,9 +33,8 @@ ID = "TAPIS"
 PREFIX = ID + ":"
 CATEGORIE = "Tapis"
 PROVENANCE = "Curiosity"
-VERSION = "2"
+VERSION = "3"
 APPUI = "Curiosity tapis dessous"      # empreinte de ce qui est sous et sur le tapis, à la dernière construction
-LOURD = PL.LOURD
 IMAGE = "image"                        # « modèle » : une image de l'utilisateur
 LIBRE = "libre"
 NB_COULEURS = 8
@@ -151,6 +150,22 @@ def tissage(v):
     return {"plat": "plat", "boucle": "boucle"}.get(v.get("poil"), "velours")
 
 
+def noeuds(v):
+    """(nœuds en largeur, en longueur) de l'image du tapis : la couleur d'une mèche est celle d'un nœud entier."""
+    b = PL.boite(PL.contour(v.get("forme"), _f(v, "largeur", 2.0), _f(v, "longueur", 3.0), v.get("points")))
+    return LA.grille(b[2] - b[0], b[3] - b[1], par_metre(v), MO.noeuds_max(v.get("modele")))
+
+
+def colorer(r, limite=None):
+    """Sous de vrais brins : donne le dessin au calcul, pour que chaque laine ait sa pièce, à sa couleur."""
+    if r.get("poil") in ("brins", "boucle") and r.get("affichage") != "ras":
+        D = dessin(r, limite)
+        r["_cases"], r["_laines"] = (D.nx, D.ny, D.cases), D.laines
+        if limite is None:
+            r["_dessin"] = D
+    return r
+
+
 def dessin(v, limite=None):
     """Grille de nœuds du tapis réglé. limite : nœuds au mètre au plus (aperçu)."""
     P = PL.contour(v.get("forme"), _f(v, "largeur", 2.0), _f(v, "longueur", 3.0), v.get("points"))
@@ -169,11 +184,12 @@ def dessin(v, limite=None):
     m = v.get("modele") if v.get("modele") in MO.MODELES else "uni"
     L = MO.MODELES[m]["laines"]
     return MO.dessin(m, larg, long_, d, [tuple(v.get("coul_%d" % (i + 1)) or L[i][1]) for i in range(len(L))],
-                     P if v.get("forme") in ("ovale", "courbe") else None, int(_f(v, "graine", 1)))
+                     P if v.get("forme") in ("ovale", "courbe") else None, int(_f(v, "graine", 1)),
+                     dict((c, v[c]) for c in MO.TR.CLES + ("_metre",) if v.get(c) is not None) if m in MO.TR.MOTIFS else None)
 
 
 CLES_IMAGE = ("modele", "fichier", "cadrage", "rotation", "zoom", "decal_x", "decal_y", "repetition", "miroir", "nouage", "laines", "melange",
-              "harmonie", "graine", "patine", "abrash", "forme", "largeur", "longueur", "points", "poil")
+              "harmonie", "graine", "patine", "abrash", "forme", "largeur", "longueur", "points", "poil", "_metre") + MO.TR.CLES
 
 
 def _dossier():
@@ -196,7 +212,7 @@ def images(v, limite=None, seule=False):
     besoin = ("velours",) if seule else ("poils", "fond") if v.get("poil") in ("brins", "boucle") and v.get("affichage") != "ras" else ("velours", "relief")
     if all(os.path.exists(out[c]) for c in besoin):
         return out
-    D = dessin(v, limite)
+    D = v.get("_dessin") if limite is None and v.get("_dessin") is not None else dessin(v, limite)
     t, g = tissage(v), int(_f(v, "graine", 1))
     fait = lambda f, c, **k: (f(D, c + ".part", **k), _remplacer_fichier(c + ".part", c))
     nu = dict(tissage=t, graine=g, abrash=_f(v, "abrash", 0.05), patine=_f(v, "patine", 0.0))
@@ -205,7 +221,7 @@ def images(v, limite=None, seule=False):
         if c == "relief":
             fait(LA.relief, out[c], tissage=t, graine=g)
         else:
-            fait(LA.texture, out[c], lumiere={"poils": CLARTE_POILS, "fond": 1.0}.get(c, 1.0), **nu)
+            fait(LA.texture, out[c], lumiere={"poils": CLARTE_POILS, "fond": CLARTE_FOND}.get(c, 1.0), **dict(nu, tissage="meche" if c == "poils" else "velours" if c == "fond" else t))
     return out
 
 
@@ -314,10 +330,10 @@ PCT = ("abrash", "patine", "poil_desordre", "frange_desordre")       # en pour c
 BORDS = {"persan_medaillon": 1, "persan_botehs": 2, "persan_anguleux": 1, "caucasien": 5, "turkmene": 1, "kilim_losanges": 4,
          "kilim_bandes": 0, "deco_eventails": 0, "deco_composition": 2, "annees70_arrondis": 0, "annees70_vagues": 1}
 POILS = [("ras", u"Ras (velours, le relief est dans la matière)"), ("plat", u"Tissé à plat (kilim)"), ("boucle", u"Bouclé"), ("brins", u"Poils (vrais brins)")]
-NUS = {"poil": "ras", "epaisseur": 0.012, "poil_hauteur": 0.03, "poil_densite": 120, "poil_largeur": 0.006, "poil_inclinaison": 14, "poil_direction": -90,
+NUS = {"poil": "ras", "epaisseur": 0.012, "poil_hauteur": 0.015, "poil_densite": 260, "poil_largeur": 0.005, "poil_inclinaison": 14, "poil_direction": -90,
        "poil_desordre": 60, "bord": "ourlet", "galon": 0.04, "franges": "aucune", "frange_type": "nouees", "frange_longueur": 0.08, "frange_desordre": 45,
        "irregularite": 0.0, "ondulation": 0.0, "abrash": 4, "patine": 0, "harmonie": "origine", "affichage": "complet"}
-PAR_POIL = {"brins": {"poil_hauteur": 0.025, "poil_densite": 120, "poil_largeur": 0.006}, "boucle": {"poil_hauteur": 0.008, "poil_densite": 120, "poil_largeur": 0.0045}}
+PAR_POIL = {"brins": {"poil_hauteur": 0.015, "poil_densite": 260, "poil_largeur": 0.005}, "boucle": {"poil_hauteur": 0.008, "poil_densite": 120, "poil_largeur": 0.0045}}
 
 
 def reglages_modele(modele):
@@ -337,8 +353,26 @@ def reglages_modele(modele):
     L = [list(c) for _n, c in M["laines"]]
     for i, c in enumerate(L):
         r["coul_%d" % (i + 1)] = c
+    r.update(MO.regles(modele))
+    for n in ("largeurs", "hauteurs"):         # en mètres dans la fiche, dans l'unité du dessin à l'écran
+        r[n] = _suite(r[n], 1.0 / _metre()) if r.get(n) else r.pop(n, None)
+        r.pop(n + "_m", None)
+        if r[n] is None:
+            del r[n]
     r.update({"nouage": M["densite"], "coul_bord": L[BORDS.get(modele, 0)], "coul_frange": list(ECRU)})
     return r
+
+
+def _metre():
+    """Mètres par unité du dessin (1 sans dessin : catalogue, essais)."""
+    try:
+        return 1.0 / float(core.unit_factor(sc.doc))
+    except (TypeError, AttributeError):
+        return 1.0
+
+
+def _suite(texte, k):
+    return ", ".join("%g" % round(x * k, 6) for x in MO.TR.MT.tailles(texte)) or texte
 
 
 def _format(largeur, longueur):
@@ -355,13 +389,19 @@ def calcul(v):
     r = dict(v)
     for n in PCT:
         r[n] = _f(v, n) / 100.0
-    r["poil_densite"] = _f(v, "poil_densite", 120) * 100.0      # brins au dm² -> au m²
+    r["poil_densite"] = _f(v, "poil_densite", 260) * 100.0      # brins au dm² -> au m²
+    r["_metre"] = _f(v, "metre") or _metre()
+    r["_noeuds"] = noeuds(r)
     r["_calcul"] = 1
     return r
 
 
 def contraindre(v, changed=""):
     v = dict(v)
+    if abs((_f(v, "metre") or _metre()) - _metre()) > 1e-9 * _metre():       # tapis venu d'un dessin dans une autre unité
+        for n in ("largeurs", "hauteurs"):
+            v[n] = _suite(v.get(n), v["metre"] / _metre())
+    v["metre"] = _metre()
     if changed == "modele":
         v.update(reglages_modele(v.get("modele")))
     elif changed == "poil" and v.get("poil") in PAR_POIL:
@@ -378,7 +418,7 @@ def contraindre(v, changed=""):
     elif changed.startswith("coul_") and changed[5:].isdigit():
         v["harmonie"] = LIBRE
     if v.get("points") and v.get("forme") != "courbe" and changed == "forme":
-        v["points"] = None               # la courbe n'est plus suivie, seule sa taille reste
+        v["points"] = v["trous"] = v["relief"] = None               # le dessin n'est plus suivi, seule sa taille reste
     if not v.get("points") and v.get("forme") == "courbe":
         v["forme"] = "rectangle"
     if v.get("forme") == "courbe":
@@ -398,9 +438,30 @@ class ChoixFichier(object):
         return c
 
 
+def _motif():
+    """La trame des motifs réglables : les réglages du mur-rideau, sous les mêmes noms."""
+    import gdl_mur_rideau as MR
+    P, MT, ul = core.P, MO.TR.MT, core.unit_label(sc.doc)
+    return [
+        P("permuter", u"Sens du motif", "choice", 0, options=[(0, u"Droit"), (1, u"Tourné d'un quart de tour")]),
+        P("largeurs", u"Largeurs (%s), suite qui se répète : ex. %s" % (ul, _suite("0.2, 0.1, 0.1", 1.0 / _metre())), "string", _suite("0.25", 1.0 / _metre())),
+        P("hauteurs", u"Hauteurs (%s), suite qui se répète" % ul, "string", _suite("0.25", 1.0 / _metre())),
+        P("marge", u"Marge au bord", "length", 0.0, 0.0, 100.0),
+        P("figure", u"Taille de la figure dans sa maille (%)", "int", 100, 20, 100),
+        P("pente", u"Pente des chevrons (%)", "int", 100, 0, 300),
+        P("filets", u"Nombre de filets", "int", 1, 1, 4),
+        P("filet_largeur", u"Largeur d'un filet", "length", 0.02, 0.003, 1.0),
+        P("filet_ecart", u"Écart entre deux filets", "length", 0.03, 0.0, 1.0),
+    ] + MR.params_rythme("u", "Largeurs", 0.05) + MR.params_rythme("v", "Hauteurs", 0.05) + MR.params_decalages() + [
+        P("alternance", u"Alternance des couleurs", "choice", MT.UN_SEUL, options=list(MT.ALTERNANCES)),
+        P("alternance_suite", u"Suite qui se répète : A, B ou A, A, B ou A, B, C", "string", "A, B"),
+    ]
+
+
 def _tabs():
     P, av = core.P, core.avance
     return [
+        ("Motif", _motif()),
         ("Dessin", [
             P("fichier", u"Image (JPEG, PNG…)", "widget", "", options=ChoixFichier.creer),
             P("cadrage", u"Cadrage", "choice", "remplir", options=[("remplir", u"Remplir le tapis"), ("etirer", u"Étirer"), ("repeter", u"Répéter")]),
@@ -422,13 +483,13 @@ def _tabs():
         ("Poil", [
             P("poil", u"Surface", "choice", "ras", options=POILS),
             P("epaisseur", u"Épaisseur", "length", 0.012, 0.003, 0.05),
-            P("poil_hauteur", u"Hauteur des poils", "length", 0.025, 0.004, 0.12),
-            P("poil_densite", u"Densité (brins au dm²)", "int", 120, 10, 2000),
+            P("poil_hauteur", u"Hauteur des poils", "length", 0.015, 0.004, 0.12),
+            P("poil_densite", u"Densité (brins au dm²)", "int", 260, 10, 2000),
             P("poil_inclinaison", u"Inclinaison (degrés)", "int", 14, 0, 65),
             P("poil_direction", u"Sens du poil (degrés)", "int", -90, -180, 180),
             P("poil_desordre", u"Désordre (%)", "int", 60, 0, 100),
             P("affichage", u"Montrer", "choice", "complet", options=[("complet", u"Tous les brins"), ("ras", u"Seulement le ras (fichier léger)")]),
-            av(P("poil_largeur", u"Grosseur d'un brin", "length", 0.006, 0.001, 0.03)),
+            av(P("poil_largeur", u"Grosseur d'un brin", "length", 0.005, 0.001, 0.03)),
         ]),
         ("Bord et franges", [
             P("bord", u"Bord", "choice", "ourlet", options=[("ourlet", u"Ourlet (fil enroulé)"), ("galon", u"Galon cousu"), ("coupe", u"Franc")]),
@@ -452,7 +513,7 @@ def _general():
     P = core.P
     return [
         P("modele", u"Modèle", "choice", MO.ORDRE[0], options=[(c, MO.MODELES[c]["nom"]) for c in MO.ORDRE] + [(IMAGE, u"Mon image")]),
-        P("forme", u"Forme", "choice", "rectangle", options=[("rectangle", u"Rectangle"), ("ovale", u"Ovale ou rond"), ("courbe", u"D'après la courbe")]),
+        P("forme", u"Forme", "choice", "rectangle", options=[("rectangle", u"Rectangle"), ("ovale", u"Ovale ou rond"), ("courbe", u"D'après le dessin (courbe ou surface)")]),
         P("format", u"Format", "choice", "200x300", options=[(c, l) for c, l, _a, _b in FORMATS] + [(LIBRE, u"Sur mesure")]),
         P("largeur", u"Largeur", "length", 2.0, 0.2, 20.0),
         P("longueur", u"Longueur", "length", 3.0, 0.2, 20.0),
@@ -510,22 +571,100 @@ def build(v):
     if c["faces"] > FACES_APERCU:
         r["poil_densite"] = c["densite"] * FACES_APERCU / float(c["faces"])
     im = images(r, 90 if core.IRONPYTHON else None, True)["velours"]
+    colorer(r, 90)
     out = []
     for p in PL.fabriquer(r):
         m = maillage(p)
         m.SetUserString("Curiosity lisse", "1")          # gdl_apercu : ni arêtes ni facettes
         if p["mat"] in ("velours", "fond"):
             m.SetUserString("Curiosity image", im)
-        out.append((m, (235, 235, 235) if p["mat"] in ("velours", "fond") else couleur(r, p["mat"]), p["nom"]))
+        out.append((m, (235, 235, 235) if p["mat"] in ("velours", "fond") else couleur(r, p["mat"]), p["nom"]) if p.get("laine") is None else (m, tuple(int(c) for c in r["_laines"][p["laine"]]), p["nom"]))
     return out
 
 
 # ----------------------------------------------------------------------------
-# Courbe d'entrée
+# Courbe ou surface d'entrée
 # ----------------------------------------------------------------------------
-def contour_de(crv, doc):
+PLANE = (u"Une surface de tapis se dessine à plat, ou ondule doucement.")
+
+
+def lire_entree(g, doc, face=None):
+    """Courbe fermée, surface, ou face d'un volume -> (plan, réglages de forme), ou (None, raison du refus). Le contour d'une
+    surface est gardé tel quel, avec ses trous ; si elle ondule doucement, son relief est relevé et le tapis la suit."""
+    if isinstance(g, rg.Curve):
+        plan, q = contour_de(g, doc)
+        return plan, (dict(q, trous=None, relief=None) if plan is not None else q)
+    k = core.unit_factor(doc)
+    b = g if isinstance(g, rg.Brep) else g.ToBrep() if isinstance(g, (rg.Extrusion, rg.Surface)) else None
+    if b is None or b.Faces.Count < 1:
+        return None, u"Cet objet ne fait pas un tapis : il faut une courbe fermée ou une surface."
+    if face is None and b.Faces.Count > 1:
+        return None, u"Cet objet a %d faces : désignez la face à couvrir." % b.Faces.Count
+    if int(face or 0) >= b.Faces.Count:
+        return None, u"La face désignée n'existe plus."
+    f = b.Faces[int(face or 0)]
+    ext = f.OuterLoop.To3dCurve() if f.OuterLoop is not None else None
+    if ext is None:
+        return None, u"Le bord de cette surface est illisible."
+    vides = [c for c in (l.To3dCurve() for l in f.Loops if l.LoopType == rg.BrepLoopType.Inner) if c is not None]
+    if f.IsPlanar(max(doc.ModelAbsoluteTolerance, 1e-4 * k)):
+        plan, q = contour_de(ext, doc, bool(vides))
+        if plan is None:
+            return None, q.replace(u"La courbe", u"La surface")
+        return plan, dict(q, trous=_a_plat(vides, plan, k) or None, relief=None)
+    # surface gauche : grille de points sur toute la surface porteuse, vue depuis son plan moyen
+    n = 41
+    U, V = f.Domain(0), f.Domain(1)
+    pts = [f.PointAt(U.ParameterAt(i / (n - 1.0)), V.ParameterAt(j / (n - 1.0))) for j in range(n) for i in range(n)]
+    bords = _a_plat([ext], None, k)[0]
+    ok, moyen = rg.Plane.FitPlaneToPoints([rg.Point3d(*p) for p in bords] + pts[::7])
+    if ok == rg.PlaneFitResult.Failure:
+        return None, u"La surface est illisible."
+    z = moyen.ZAxis if moyen.ZAxis.Z >= 0 else -moyen.ZAxis
+    if z.Z < 0.5:
+        return None, u"La surface est debout : un tapis se pose sur un sol."
+    x = rg.Vector3d.XAxis - z * (z.X)
+    x.Unitize()
+    P = _a_plat([ext], rg.Plane(moyen.Origin, x, rg.Vector3d.CrossProduct(z, x)), k)[0]
+    c = PL.boite(P)
+    plan = rg.Plane(moyen.Origin + x * (k * (c[0] + c[2]) / 2.0) + rg.Vector3d.CrossProduct(z, x) * (k * (c[1] + c[3]) / 2.0), x, rg.Vector3d.CrossProduct(z, x))
+    if min(c[2] - c[0], c[3] - c[1]) < 0.15 or max(c[2] - c[0], c[3] - c[1]) > 30.0:
+        return None, u"La surface est trop petite ou trop grande pour un tapis (de 15 cm à 30 m)."
+    P, T = _a_plat([ext], plan, k)[0], _a_plat(vides, plan, k)
+    G = []
+    for p in pts:
+        d = p - plan.Origin
+        G.append((d * plan.XAxis / k, d * plan.YAxis / k, d * plan.ZAxis / k))
+    relief, raison = PL.relever(G, n, P, T)
+    if relief is None:
+        return None, raison
+    return plan, {"forme": "courbe", "largeur": round(c[2] - c[0], 5), "longueur": round(c[3] - c[1], 5), "points": P, "trous": T or None, "relief": relief}
+
+
+def _a_plat(courbes, plan, k):
+    """Polygones des courbes, dans le repère d'un plan et en mètres ; sans plan : leurs points, tels quels."""
+    out = []
+    for crv in courbes:
+        ok, pl = crv.TryGetPolyline()
+        net = _sommets(pl) if ok else _points(crv, k)
+        if plan is None:
+            out.append([(p.X, p.Y, p.Z) for p in net])
+        else:
+            out.append([[round((p - plan.Origin) * plan.XAxis / k, 5), round((p - plan.Origin) * plan.YAxis / k, 5)] for p in net])
+    return out
+
+
+def _points(crv, k):
+    """Sommets d'une courbe fermée quelconque, à 3 mm près, 260 au plus."""
+    pc = crv.ToPolyline(0.003 * k, 0.12, 0.01 * k, 0.5 * k)
+    _ok, pl = pc.TryGetPolyline()
+    net = [pl[i] for i in range(pl.Count - 1)]
+    return net if len(net) <= 260 else [crv.PointAt(t) for t in crv.DivideByCount(260, True)]
+
+
+def contour_de(crv, doc, libre=False):
     """Courbe fermée -> (plan, {forme, largeur, longueur, points}), ou (None, raison du refus). Rectangle et ellipse sont
-    reconnus ; toute autre courbe devient un polygone, dans un repère centré sur sa boîte."""
+    reconnus, sauf si « libre » ; toute autre courbe devient un polygone, dans un repère centré sur sa boîte."""
     k = core.unit_factor(doc)
     if crv is None or not crv.IsClosed:
         return None, u"La courbe n'est pas fermée."
@@ -542,13 +681,13 @@ def contour_de(crv, doc):
     o, x, y, forme, dims, pts = None, None, None, "courbe", None, None
     ok, pl = crv.TryGetPolyline()
     net = _sommets(pl) if ok else []
-    if len(net) == 4:
+    if len(net) == 4 and not libre:
         e = [net[(i + 1) % 4] - net[i] for i in range(4)]
         if all(abs(rg.Vector3d.VectorAngle(e[i], e[(i + 1) % 4]) - math.pi / 2) < 0.01 for i in range(4)):
             a, b = e[0], e[1]
             forme, o = "rectangle", (net[0] + net[2]) / 2.0
             x, dims = (rg.Vector3d(a), (a.Length, b.Length)) if a.Length <= b.Length else (rg.Vector3d(b), (b.Length, a.Length))
-    if forme == "courbe":
+    if forme == "courbe" and not libre:
         ok, el = crv.TryGetEllipse(tol)
         if ok:
             forme, o = "ovale", el.Plane.Origin
@@ -564,12 +703,8 @@ def contour_de(crv, doc):
         x = -x
     y = rg.Vector3d.CrossProduct(n, x)
     if forme == "courbe":
-        if ok is False and not net:
-            pc = crv.ToPolyline(0.003 * k, 0.12, 0.01 * k, 0.5 * k)
-            _ok, pl = pc.TryGetPolyline()
-            net = [pl[i] for i in range(pl.Count - 1)]
-            if len(net) > 260:
-                net = [crv.PointAt(t) for t in crv.DivideByCount(260, True)]
+        if not net:
+            net = _points(crv, k)
         P = [((p - plan.Origin) * x, (p - plan.Origin) * y) for p in net]
         b = PL.boite(P)
         cx, cy = (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
@@ -597,7 +732,7 @@ def _sommets(pl):
 # ----------------------------------------------------------------------------
 # Pile : les tapis du document, et ce qu'ils ont dessous
 # ----------------------------------------------------------------------------
-CLES_FORME = ("forme", "largeur", "longueur", "points", "graine", "poil", "poil_hauteur", "epaisseur", "irregularite", "ondulation", "bord", "galon",
+CLES_FORME = ("forme", "largeur", "longueur", "points", "trous", "relief", "graine", "poil", "poil_hauteur", "epaisseur", "irregularite", "ondulation", "bord", "galon",
               "franges", "frange_longueur")
 HORS_BLOC = ("ordre", "format", "harmonie", "_calcul", "modulation")
 
@@ -637,6 +772,8 @@ def piles(doc, elements):
     for e in elements:
         for s in sols:
             p = s[0].plan
+            if e.v.get("relief") or s[0].v.get("relief"):
+                continue                     # sur une surface qui ondule, un tapis est seul
             if p.ZAxis * e.plan.ZAxis > 0.99999 and abs((e.plan.Origin - p.Origin) * p.ZAxis) < 0.004 * k:
                 s.append(e)
                 break
@@ -683,6 +820,7 @@ def definition(doc, e, signature, journal=None):
         c = PL.compte(e.r)
         journal(u"Tapis : %s" % (u"%s poils, %s faces…" % (milliers(c["brins"]), milliers(c["faces"])) if c["brins"] else u"construction…"))
     k, geoms, attrs = core.unit_factor(doc), [], []
+    colorer(e.r)
     for p in PL.fabriquer(e.r, e.pose, e.pose.dessus):
         m = maillage(p)
         m.Scale(k)
@@ -697,10 +835,12 @@ def attributs(doc, r, p, nom):
     mat = "poils" if p["nom"] in ("Poils", "Boucles") else p["mat"]
     a = rdo.ObjectAttributes()
     a.Name = nom
-    a.ObjectColor = Color.FromArgb(*[int(c) for c in couleur(r, mat)])
+    a.ObjectColor = Color.FromArgb(*[int(c) for c in (couleur(r, mat) if p.get("laine") is None else r["_laines"][p["laine"]])])
     a.ColorSource = rdo.ObjectColorSource.ColorFromObject
     a.MaterialIndex = materiau(doc, r, mat)
     a.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
+    if p["nom"] in ("Poils", "Boucles"):       # l'ombre d'une mèche sur l'autre ferait un pointillé ; celle du tapis sur le sol reste, par son tissu
+        a.CastsShadows = a.ReceivesShadows = False
     return a
 
 
@@ -777,17 +917,6 @@ def _journal(t):
     Rhino.RhinoApp.Wait()
 
 
-def _alleger(v):
-    """Tapis lourd : le dire avant de calculer, et proposer le ras."""
-    c = PL.compte(calcul(v))
-    if c["faces"] <= LOURD:
-        return v
-    r = rs.MessageBox(u"Ce tapis aura %s poils, soit %s faces : environ %d s de calcul, et un fichier plus lourd de %d Mo environ.\n\nMontrer tous les poils ?\n"
-                      u"Non : seulement le ras ; les réglages du poil sont gardés." % (milliers(c["brins"]), milliers(c["faces"]), max(1, round(secondes(c["faces"]))), max(1, round(mega(c["faces"])))),
-                      4 | 32, u"Tapis")
-    return v if r == 6 else dict(v, affichage="ras")
-
-
 def secondes(faces):
     """Durée de construction, d'après les mesures dans Rhino 9 (docs/generateur-tapis.md)."""
     return 0.3 + faces * SECONDES_PAR_FACE
@@ -797,8 +926,8 @@ def mega(faces):
     return faces * OCTETS_PAR_FACE / 1e6
 
 
-CLARTE_POILS = 1.15
-SECONDES_PAR_FACE, OCTETS_PAR_FACE = 1.5e-6, 90.0
+CLARTE_POILS, CLARTE_FOND = 1.15, 1.00         # la pointe des mèches, et le tissu qu'on devine entre elles
+SECONDES_PAR_FACE, OCTETS_PAR_FACE = 1.5e-6, 40.0
 
 
 def _point_au_sol(v):
@@ -872,24 +1001,40 @@ def _hauteur_sol(g, pt):
     return g.ClosestPoint(pt).Z if isinstance(g, rg.Brep) else pt.Z
 
 
-def refus(crv, doc):
-    """Raison pour laquelle cette courbe ne fait pas un tapis, ou None (gdl_type)."""
-    plan, q = contour_de(crv, doc)
+def refus(g, doc, face=None):
+    """Raison pour laquelle cette courbe ou cette surface ne fait pas un tapis, ou None (gdl_type)."""
+    plan, q = lire_entree(g, doc, face)
     return q if plan is None else None
 
 
+def designer(invite):
+    """((identifiant, face ou None), True) d'une courbe ou d'une surface désignée ou déjà sélectionnée ; (None, True) pour Entrée ;
+    (None, False) si la commande est annulée."""
+    import gdl_disposer
+    cid = sc.sticky.get("Curiosity cuisine courbe")   # courbe sélectionnée avant la commande (gdl.py)
+    sc.sticky["Curiosity cuisine courbe"] = None
+    if cid and sc.doc.Objects.FindId(System.Guid(str(cid))) is not None:
+        return (System.Guid(str(cid)), None), True
+    r = gdl_disposer.designer(sc.doc, invite, u"Cet objet a plusieurs faces : cliquez celle à couvrir d'un tapis", vide=True)
+    return (None, True) if r is False else (r, r is not None)
+
+
 def creer(spec_, cid=None, values=None):
-    """Pose : courbe fermée sélectionnée ou désignée (forme et place), sinon un point du sol."""
+    """Pose : courbe fermée ou surface, sélectionnée ou désignée (forme et place), sinon un point du sol. cid : un identifiant, ou
+    (identifiant, face)."""
     doc = sc.doc
     if cid is None:
-        import gdl_cadre
-        cid, ok = gdl_cadre.designer_rectangle(u"Courbe fermée du tapis (Entrée : poser en un point du sol)")
+        cid, ok = designer(u"Courbe fermée ou surface du tapis (Entrée : poser en un point du sol)")
         if not ok:
             return None
     v = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
-    plan = None
+    plan, face = None, None
     if cid:
-        plan, q = contour_de(rs.coercecurve(cid), doc)
+        if isinstance(cid, (tuple, list)):
+            cid, face = cid
+        cid = rs.coerceguid(cid)
+        o = doc.Objects.FindId(cid)
+        plan, q = lire_entree(o.Geometry if o is not None else None, doc, face)
         if plan is None:
             rs.MessageBox(q + u"\nRien n'a été posé.", 0, u"Tapis")
             return None
@@ -902,10 +1047,9 @@ def creer(spec_, cid=None, values=None):
         plan = _point_au_sol(v)
         if plan is None:
             return None
-    v = _alleger(v)
     attr = rdo.ObjectAttributes()
-    if cid and v.get("points") or cid and v.get("forme") in ("rectangle", "ovale"):
-        gdl_lien.lier(doc, attr, rs.coerceguid(cid))
+    if cid:
+        gdl_lien.lier(doc, attr, cid, face, True)
     v["ordre"] = au_dessus(doc, v, plan)
     oid = placer(doc, v, plan, None, attr, _journal)
     _annoncer(v)
@@ -919,7 +1063,9 @@ def _annoncer(v):
     c = PL.compte(calcul(v))
     if c["reduit"]:
         print("Tapis : densité ramenée à %d brins au dm² (%s faces au plus)." % (round(c["densite"] / 100.0), milliers(PL.PLAFOND)))
-    print("Le dessin se voit en mode d'affichage Rendu.")
+    if v.get("relief"):
+        print("Tapis : il suit la surface ; un tapis posé dessus ne tiendrait pas compte de lui.")
+    print("Le dessin se voit en mode d'affichage Rendu." if not c["brins"] else "Le dessin se voit en Ombré et en Rendu.")
 
 
 def modifier(oid, choisir_type=None):
@@ -934,8 +1080,6 @@ def modifier(oid, choisir_type=None):
     s, v, remplace = core.options_ou_type(s, avant, doc, choisir_type)
     if v is None:
         return remplace
-    if v.get("affichage") != "ras" and any(v.get(c) != avant.get(c) for c in ("poil", "poil_densite", "largeur", "longueur", "affichage")):
-        v = _alleger(v)
     attr = obj.Attributes.Duplicate()
     if attr.GetUserString(gdl_lien.CLE_COURBE) and any(v.get(c) != avant.get(c) for c in ("forme", "largeur", "longueur")):
         attr.SetUserString(gdl_lien.CLE_COURBE, None)          # taille choisie à la main : le tapis quitte sa courbe
@@ -950,9 +1094,9 @@ def modifier(oid, choisir_type=None):
 
 
 def regenerer_lien(doc, obj, crv):
-    """La courbe du tapis a changé : forme et place relues (gdl_lien)."""
+    """La courbe ou la surface du tapis a changé : forme et place relues (gdl_lien)."""
     obj = doc.Objects.FindId(obj.Id) or obj
-    plan, q = contour_de(crv, doc)
+    plan, q = lire_entree(crv, doc, gdl_lien.face(obj))
     if plan is None:
         return False, q
     v = contraindre(dict(lire(obj), **q))

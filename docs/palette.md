@@ -33,7 +33,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Cuisine | `CuriosityCuisine` | sur le pied du mur, une courbe |
 | Banquette | `CuriosityBanquette` | sur une courbe, côté mur |
 | Cadres | `CuriosityCadres` | un à un (rectangle, ou point au mur), ou en accrochage sur un mur |
-| Tapis | `CuriosityTapis` | dans une courbe fermée, ou en un point du sol ; seul ou superposés |
+| Tapis | `CuriosityTapis` | dans une courbe fermée, sur une surface, ou en un point du sol ; seul ou superposés |
 | Mobilier | `CuriosityMobilier` | un à un, ou en disposition dans une pièce |
 | Luminaires | `CuriosityLuminaires` | un à un, alignés sur une courbe, en trame, en grappe, ou en rangée sur un mur |
 | Pieds de meuble | `CuriosityPieds` | sous une courbe fermée |

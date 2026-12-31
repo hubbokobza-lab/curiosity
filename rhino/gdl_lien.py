@@ -53,6 +53,8 @@ def _module(spec_id):
 
 def empreinte(crv):
     """Empreinte de la géométrie de la courbe (degré, points de contrôle, nœuds), au micron près."""
+    if not isinstance(crv, rg.Curve):
+        return _empreinte_surface(crv)
     n = crv.ToNurbsCurve()
     parts = [str(n.Degree), str(int(n.IsRational))]
     for i in range(n.Points.Count):
@@ -60,6 +62,20 @@ def empreinte(crv):
         parts.append("%.6f,%.6f,%.6f,%.6f" % (p.Location.X, p.Location.Y, p.Location.Z, p.Weight))
     parts.append(",".join("%.6f" % n.Knots[i] for i in range(n.Knots.Count)))
     return hashlib.md5(";".join(parts).encode("utf-8")).hexdigest()
+
+
+def _empreinte_surface(g):
+    """Empreinte d'une surface ou d'un volume : points relevés sur ses faces et sur ses arêtes, au micron près."""
+    b = g if isinstance(g, rg.Brep) else g.ToBrep()
+    P = [f.PointAt(f.Domain(0).ParameterAt(i / 6.0), f.Domain(1).ParameterAt(j / 6.0)) for f in b.Faces for i in range(7) for j in range(7)]
+    P += [e.PointAt(e.Domain.ParameterAt(i / 7.0)) for e in b.Edges for i in range(8)]
+    return hashlib.md5(";".join("%.6f,%.6f,%.6f" % (p.X, p.Y, p.Z) for p in P).encode("utf-8")).hexdigest()
+
+
+def face(obj):
+    """Face du volume que suit l'objet, ou None."""
+    f = (obj.Attributes.GetUserString(CLE_COURBE) or "").partition("|")[2]
+    return int(f) if f.isdigit() else None
 
 
 def _guid(texte):
@@ -81,13 +97,14 @@ def _indexer(doc, curve_id):
         doc.Strings.SetString(SECTION, INDEX, ";".join(ids))
 
 
-def lier(doc, attr, curve_id):
-    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe (et l'ajoute à l'index)."""
+def lier(doc, attr, curve_id, face=None, surface=False):
+    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe (et l'ajoute à l'index). surface : une surface convient aussi,
+    ou la face d'un volume ; le lien s'écrit alors « identifiant|face »."""
     obj = doc.Objects.FindId(curve_id)
     crv = obj.Geometry if obj is not None else None
-    if not isinstance(crv, rg.Curve):
+    if not isinstance(crv, (rg.Curve, rg.Brep, rg.Extrusion, rg.Surface) if surface else rg.Curve):
         return False
-    attr.SetUserString(CLE_COURBE, str(curve_id))
+    attr.SetUserString(CLE_COURBE, str(curve_id) + ("" if face is None else "|%d" % face))
     attr.SetUserString(CLE_EMPREINTE, empreinte(crv))
     _indexer(doc, curve_id)
     return True
@@ -102,7 +119,7 @@ def objets_lies(doc, curve_ids=None):
     es.LockedObjects = True
     for o in doc.Objects.GetObjectList(es):
         lien = o.Attributes.GetUserString(CLE_COURBE)
-        if lien and (voulus is None or lien.lower() in voulus):
+        if lien and (voulus is None or lien.partition("|")[0].lower() in voulus):
             out.append((o, lien))
     return out
 
@@ -113,9 +130,9 @@ def etat(doc, obj, lien):
         return "inconnu", None
     if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
         return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
-    g = _guid(lien)
+    g = _guid(lien.partition("|")[0])
     c = doc.Objects.FindId(g) if g is not None else None
-    if c is None or not isinstance(c.Geometry, rg.Curve):
+    if c is None or not isinstance(c.Geometry, (rg.Curve, rg.Brep, rg.Extrusion, rg.Surface)):
         return "supprimée", None
     if obj.Attributes.GetUserString(CLE_EMPREINTE) == empreinte(c.Geometry):
         return "ok", c.Geometry

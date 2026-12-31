@@ -1045,10 +1045,10 @@ def ecrire_lien(oid, face=None):
     return "%s|%d" % (oid, face) if face is not None else str(oid)
 
 
-def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la face à remplir", courbes=True):
+def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la face à remplir", courbes=True, vide=False):
     """Désigne l'emprise : (id, face ou None), ou None si l'utilisateur renonce. Une courbe fermée ou une
     surface déjà sélectionnée est prise ; sur une polysurface ou un volume, on clique la face voulue
-    (ou Ctrl+Maj+clic avant de lancer la commande)."""
+    (ou Ctrl+Maj+clic avant de lancer la commande). vide : Entrée est acceptée, et rend False."""
     import Rhino.Input.Custom as ric
 
     def demander(texte, pre):
@@ -1059,7 +1059,11 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
         go.GroupSelect = False
         go.EnablePreSelect(pre, True)
         go.DeselectAllBeforePostSelect = False
-        if go.Get() != Rhino.Input.GetResult.Object or go.ObjectCount < 1:
+        go.AcceptNothing(vide)
+        r = go.Get()
+        if vide and r == Rhino.Input.GetResult.Nothing:
+            return False
+        if r != Rhino.Input.GetResult.Object or go.ObjectCount < 1:
             return None
         ref = go.Object(0)
         face = None
@@ -1072,8 +1076,8 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
         return ref.ObjectId, face
 
     r = demander(invite, True)
-    if r is None:
-        return None
+    if not r:
+        return r
     oid, face = r
     obj = doc.Objects.FindId(oid)
     g = obj.Geometry if obj is not None else None
@@ -1083,7 +1087,7 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
             doc.Objects.UnselectAll()
             doc.Views.Redraw()
             r = demander(plusieurs, False)
-            if r is None:
+            if not r:
                 return None
             oid, face = r
     return oid, face

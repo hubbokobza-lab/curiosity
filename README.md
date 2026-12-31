@@ -60,7 +60,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
 | [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
 | [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
-| [Tapis](#tapis) | une courbe fermée ou un point du sol | un tapis d'après un modèle ou votre image, ou plusieurs superposés |
+| [Tapis](#tapis) | une courbe fermée, une surface ou un point du sol | un tapis à motif réglable, d'après un modèle ou votre image, ou plusieurs superposés |
 | [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
 | [Luminaires](#luminaires) | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
 | [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
@@ -192,10 +192,10 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 
 ### Tapis
 
-- **On part d'** une courbe fermée à plat (rectangle, cercle, contour libre), ou d'un point du sol.
-- **Il pose** un tapis d'après un des 16 modèles dessinés en code (berbères, persans, kilims, art déco, années 70…), uni, ou d'après n'importe quelle image ; ou plusieurs tapis superposés, dont les épaisseurs s'additionnent.
-- **Réglages** : poil ras, tissé, bouclé ou vrais brins ; nombre de laines et finesse du nouage ; bord et franges.
-- **Après coup** : tous les réglages ; le tapis suit sa courbe. Le dessin se voit en mode Rendu.
+- **On part d'** une courbe fermée à plat (rectangle, cercle, contour libre), d'une surface, même trouée ou qui ondule doucement, ou d'un point du sol.
+- **Il pose** un tapis uni ou à motif réglable (damier, rayures, losanges, chevrons, cercles, filets), d'après un des 16 modèles dessinés en code (berbères, persans, kilims, art déco, années 70…), ou d'après n'importe quelle image ; ou plusieurs tapis superposés, dont les épaisseurs s'additionnent.
+- **Réglages** : trame du motif, comme celle du mur-rideau (tailles, rythme, décalages, alternance) ; poil ras, tissé, bouclé ou vrais brins ; nombre de laines et finesse du nouage ; bord et franges.
+- **Après coup** : tous les réglages ; le tapis suit sa courbe ou sa surface. Le dessin d'un tapis ras ne se voit qu'en mode Rendu.
 - Note : [docs/generateur-tapis.md](docs/generateur-tapis.md).
 
 ### Mobilier

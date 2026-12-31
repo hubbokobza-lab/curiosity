@@ -12,8 +12,9 @@ from __future__ import division, print_function, absolute_import
 import math
 import random
 import tapis_laine as LA
+import tapis_trame as TR
 
-VERSION = "1"
+VERSION = "2"
 PI = math.pi
 
 
@@ -1195,16 +1196,28 @@ def _m(nom, laines, densite, peindre=None, format=(2.0, 3.0), **reglages):
     return {"nom": nom, "laines": laines, "densite": densite, "peindre": peindre, "format": format, "reglages": reglages}
 
 
-POILU = dict(poil="brins", poil_hauteur=0.022, bord="ourlet", irregularite=0.012)
+POILU = dict(poil="brins", poil_hauteur=0.016, bord="ourlet", irregularite=0.012)
 KILIM = dict(poil="plat", epaisseur=0.005, bord="coupe", franges="deux", frange_type="nouees", frange_longueur=0.07, irregularite=0.004, abrash=0.06)
 PERSAN = dict(poil="ras", epaisseur=0.010, bord="ourlet", franges="deux", frange_type="nouees", frange_longueur=0.06, abrash=0.07, patine=0.10)
 MODERNE = dict(poil="ras", epaisseur=0.013, bord="coupe", franges="aucune", abrash=0.0, patine=0.0)
+def _motif(nom, cle, laines, **reglages):
+    return _m(nom, laines, "tres_fin", TR.peindre(cle), **dict(dict(MODERNE, bord="ourlet", epaisseur=0.012), **reglages))
+
+
+ABC = [(u"Couleur A", (226, 216, 196)), (u"Couleur B", (62, 58, 56)), (u"Couleur C", (176, 92, 62)), (u"Fond et marge", (206, 194, 172))]
+_abc = lambda *q: [(n, q[i]) for i, (n, _c) in enumerate(ABC)]
 MODELES = {
+    "damier": _motif(u"Damier", "damier", ABC, largeurs_m=[0.25], hauteurs_m=[0.25], alternance="damier"),
+    "rayures": _motif(u"Rayures", "rayures", _abc((228, 220, 204), (52, 74, 98), (188, 142, 84), (228, 220, 204)), largeurs_m=[0.10], alternance="u"),
+    "losanges": _motif(u"Losanges", "losanges", _abc((92, 112, 98), (196, 158, 104), (62, 58, 56), (228, 219, 200)), largeurs_m=[0.25], hauteurs_m=[0.40], alternance="damier"),
+    "chevrons": _motif(u"Chevrons", "chevrons", _abc((230, 222, 206), (120, 112, 104), (176, 92, 62), (230, 222, 206)), largeurs_m=[0.20], hauteurs_m=[0.06], alternance="v"),
+    "cercles": _motif(u"Cercles", "cercles", _abc((190, 96, 62), (62, 84, 96), (220, 170, 90), (230, 220, 200)), largeurs_m=[0.25], hauteurs_m=[0.25], figure=80),
+    "filets": _motif(u"Uni à filets", "filets", [(u"Champ", (216, 206, 186)), (u"Filet", (56, 62, 70)), (u"Second filet", (170, 96, 66))], marge=0.10),
     "uni": _m(u"Uni", [(u"Laine", (206, 194, 172))], "moyen", None, bord="ourlet", franges="aucune", abrash=0.03),
     "berbere_losanges": _m(u"Berbère à losanges", [(u"Fond", (229, 219, 198)), (u"Trait", (52, 42, 36))], "gros", berbere_losanges, **dict(POILU, franges="deux", frange_type="libres", frange_longueur=0.10)),
     "berbere_brisees": _m(u"Berbère à lignes brisées", [(u"Fond", (227, 217, 197)), (u"Trait", (50, 41, 37)), (u"Second trait", (150, 118, 86))], "gros", berbere_brisees, **dict(POILU, franges="aucune")),
     "berbere_signes": _m(u"Berbère aux signes de couleur", [(u"Fond", (230, 221, 202)), (u"Noir", (54, 45, 42)), (u"Garance", (178, 62, 48)), (u"Safran", (214, 152, 60)), (u"Indigo", (58, 86, 128)), (u"Rose", (206, 128, 122))],
-                         "gros", berbere_signes, (1.6, 2.6), **dict(POILU, poil_hauteur=0.016, franges="deux", frange_type="libres", frange_longueur=0.08)),
+                         "gros", berbere_signes, (1.6, 2.6), **dict(POILU, poil_hauteur=0.014, franges="deux", frange_type="libres", frange_longueur=0.08)),
     "persan_medaillon": _m(u"Persan à médaillon", [(u"Champ", (140, 36, 38)), (u"Médaillon", (28, 36, 66)), (u"Ivoire", (232, 218, 188)), (u"Bleu clair", (104, 138, 164)), (u"Or", (196, 150, 80)), (u"Vert", (92, 104, 72)), (u"Rose", (204, 134, 112))],
                            "tres_fin", persan_medaillon, **PERSAN),
     "persan_botehs": _m(u"Persan à semis de botehs", [(u"Champ", (30, 38, 64)), (u"Ivoire", (230, 216, 186)), (u"Rouge", (150, 46, 42)), (u"Or", (200, 156, 88)), (u"Bleu clair", (110, 144, 166)), (u"Vert", (104, 116, 82))],
@@ -1219,22 +1232,37 @@ MODELES = {
                          "moyen", kilim_losanges, **KILIM),
     "kilim_bandes": _m(u"Kilim à bandes", [(u"Terre cuite", (176, 80, 52)), (u"Écru", (230, 217, 190)), (u"Indigo", (52, 72, 104)), (u"Ocre", (212, 160, 84)), (u"Brun noir", (54, 43, 40)), (u"Rose passé", (212, 158, 138))],
                        "moyen", kilim_bandes, (1.6, 2.6), **KILIM),
-    "rayures": _m(u"Rayures", [(u"Écru", (226, 216, 196)), (u"Sable", (198, 176, 144)), (u"Brun", (96, 72, 56)), (u"Terre", (168, 96, 64)), (u"Bleu gris", (92, 110, 124))], "moyen", rayures, **dict(KILIM, frange_type="libres")),
-    "damier": _m(u"Damier", [(u"Clair", (230, 220, 200)), (u"Foncé", (78, 60, 48))], "gros", damier, **dict(POILU, poil_hauteur=0.018, franges="aucune")),
+    "kilim_rayures": _m(u"Kilim à rayures", [(u"Écru", (226, 216, 196)), (u"Sable", (198, 176, 144)), (u"Brun", (96, 72, 56)), (u"Terre", (168, 96, 64)), (u"Bleu gris", (92, 110, 124))], "moyen", rayures, **dict(KILIM, frange_type="libres")),
+    "berbere_damier": _m(u"Berbère à damier", [(u"Clair", (230, 220, 200)), (u"Foncé", (78, 60, 48))], "gros", damier, **dict(POILU, franges="aucune")),
     "deco_eventails": _m(u"Art déco à éventails", [(u"Noir bleuté", (26, 32, 42)), (u"Or", (190, 150, 86)), (u"Ivoire", (226, 212, 182)), (u"Vert canard", (30, 74, 78))], "fin", deco_eventails, **MODERNE),
     "deco_composition": _m(u"Art déco, composition", [(u"Sable", (212, 194, 162)), (u"Tabac", (142, 98, 60)), (u"Brun noir", (46, 36, 32)), (u"Ivoire", (234, 224, 202)), (u"Vert de gris", (118, 136, 122)), (u"Brique", (172, 82, 54))],
                            "fin", deco_composition, **MODERNE),
     "annees70_arrondis": _m(u"Années 70, carreaux arrondis", [(u"Brun", (78, 46, 32)), (u"Orange", (212, 108, 42)), (u"Crème", (238, 220, 180)), (u"Ocre", (222, 160, 62)), (u"Rouille", (158, 62, 34))], "moyen", annees70_arrondis, **dict(MODERNE, epaisseur=0.016)),
     "annees70_vagues": _m(u"Années 70, grande vague", [(u"Crème", (236, 220, 188)), (u"Brun", (84, 48, 34)), (u"Rouille", (170, 70, 38)), (u"Orange", (218, 118, 48)), (u"Miel", (228, 172, 84))], "moyen", annees70_vagues, **dict(MODERNE, epaisseur=0.016)),
 }
-ORDRE = ["berbere_losanges", "berbere_brisees", "berbere_signes", "damier", "persan_medaillon", "persan_botehs", "persan_anguleux", "caucasien", "turkmene",
-         "kilim_losanges", "kilim_bandes", "rayures", "deco_eventails", "deco_composition", "annees70_arrondis", "annees70_vagues", "uni"]
+REGLABLES = ["uni"] + list(TR.MOTIFS)                     # les plus simples d'abord
+ORDRE = REGLABLES + ["berbere_losanges", "berbere_brisees", "berbere_signes", "berbere_damier", "persan_medaillon", "persan_botehs", "persan_anguleux", "caucasien", "turkmene",
+         "kilim_losanges", "kilim_bandes", "kilim_rayures", "deco_eventails", "deco_composition", "annees70_arrondis", "annees70_vagues"]
 
 
-def dessin(modele, largeur, longueur, par_metre, laines=None, contour=None, graine=1):
+def noeuds_max(modele):
+    return LA.NOEUDS_MOTIF if modele in TR.MOTIFS else LA.NOEUDS_MAX
+
+
+def regles(modele):
+    """Réglages de trame que donne un motif réglable, tailles en mètres ({} pour un autre modèle)."""
+    if modele not in TR.MOTIFS:
+        return {}
+    r = dict({"alternance_suite": "A, B"}, **dict((c, x) for c, x in MODELES[modele]["reglages"].items() if c in TR.CLES))
+    for c in ("largeurs", "hauteurs"):
+        r[c] = ", ".join("%g" % x for x in MODELES[modele]["reglages"].get(c + "_m", [0.25]))
+    return r
+
+
+def dessin(modele, largeur, longueur, par_metre, laines=None, contour=None, graine=1, reglages=None):
     """Grille de nœuds d'un modèle. contour : polygone du tapis s'il n'est pas rectangulaire (les bordures le suivent)."""
     M = MODELES[modele]
-    nx, ny = LA.grille(largeur, longueur, par_metre)
+    nx, ny = LA.grille(largeur, longueur, par_metre, noeuds_max(modele))
     # contour quelconque : on dessine autour du centre de sa boîte
     P = contour
     if P:
@@ -1242,6 +1270,9 @@ def dessin(modele, largeur, longueur, par_metre, laines=None, contour=None, grai
         y0, y1 = min(p[1] for p in P), max(p[1] for p in P)
         P = [(p[0] - (x0 + x1) / 2.0, p[1] - (y0 + y1) / 2.0) for p in P]
     T = Toile(largeur, longueur, nx, ny, 0, P)
-    if M["peindre"]:
+    if getattr(M["peindre"], "reglable", False):
+        T.g = bytearray([0 if modele == "filets" else TR.FOND]) * (nx * ny)
+        M["peindre"](T, int(graine), dict(regles(modele), **(reglages or {})))
+    elif M["peindre"]:
         M["peindre"](T, int(graine))
     return LA.Dessin(nx, ny, T.g, laines or [c for _n, c in M["laines"]])

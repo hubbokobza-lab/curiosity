@@ -11,15 +11,18 @@ d'image de 0 à 1 sur la boîte du tapis, normales (ou None : à calculer). S, U
     fabriquer(reglages, appui)   toutes les pièces d'un tapis
 
 Pas de particules dans Rhino : un poil est un brin en maillage, dont les sommets ont tous pour coordonnées d'image le pied
-du brin. La couleur du dessin vient donc avec l'image, sans rien calculer brin par brin.
+du brin. La couleur du dessin vient donc avec l'image, sans rien calculer brin par brin. Ses normales sont celles du tapis, à
+peine penchées de son côté, comme pour l'herbe : il prend la lumière du tapis, pas celle de ses facettes, et de loin le dessin reste entier.
 Compatible IronPython 2.7."""
 from __future__ import division, print_function, absolute_import
 import math
 import random
 
-PLAFOND = 400000          # faces de brins au plus par tapis : au-delà, la densité est réduite
-LOURD = 300000            # au-delà, on propose de n'afficher que le ras
-FACES = {"brins": 4, "boucle": 3}
+PLAFOND = 600000          # faces de brins au plus par tapis : au-delà, la densité est réduite
+LOURD = 450000            # au-delà, la fenêtre conseille le ras seul
+FACES = {"brins": 6, "boucle": 3}
+LISSE = 0.20              # part du côté de la mèche dans sa normale ; le reste regarde vers le haut
+FAMILLES, PAR_FAMILLE = 48, 16     # brins tirés d'avance : seize sens, trois penchants
 JEU = 0.0015              # vide gardé entre deux tapis superposés
 RAMPE = 6.0               # longueur de la pente d'un bord qui retombe, en nombre de fois la hauteur franchie
 ECRASE = 0.25             # part de la hauteur des poils qui reste sous le poids d'un autre tapis
@@ -160,14 +163,93 @@ def _lignes(a, b, pas):
     return [a + (b - a) * i / float(n) for i in range(n)] + [b]
 
 
-def pavage(P, V, pas):
-    """Polygone P découpé par une grille. V : un vecteur par sommet, repris aux points ajoutés sur le bord.
-    -> (sommets, faces, bord : indices dans l'ordre, vecteurs du bord). Tout voisin partage ses sommets."""
+def _pont(A, B, autres):
+    """(i, j) : le plus court segment de A[i] à B[j] qui ne traverse aucun contour."""
+    C = sorted(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, i, j) for i, a in enumerate(A) for j, b in enumerate(B))
+    for _d, i, j in C:
+        a, b = A[i], B[j]
+        if not any(_coupe(a, b, L[k - 1], L[k]) or dedans_segment(a, b, L[k]) for L in autres for k in range(len(L))):
+            return i, j
+    return C[0][1], C[0][2]
+
+
+def dedans_segment(a, b, q):
+    """q est-il sur le segment ab, bouts exclus ?"""
+    ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], q[0] - a[0], q[1] - a[1]
+    l = ux * ux + uy * uy
+    s = ux * vx + uy * vy
+    return 1e-9 * l < s < l * (1 - 1e-9) and abs(ux * vy - uy * vx) < 1e-9 * max(1e-9, math.sqrt(l))
+
+
+def _nets(R, S, bx, by):
+    """Morceaux d'une maille de la grille, d'après les contours coupés à son cadre (R : suites d'indices dans S), qui y repassent
+    sur eux-mêmes. -> [suite d'indices], chacune un polygone simple, ses trous reliés par une fente."""
+    tous, E = set(k for I in R for k in I), {}
+    for I in R:
+        for q in range(len(I)):
+            suite = [I[q - 1], I[q]]
+            for axe, L in ((0, bx), (1, by)):
+                for c in L:
+                    a, b = S[suite[0]], S[suite[-1]]
+                    if len(suite) == 2 and abs(a[axe] - c) < 1e-9 and abs(b[axe] - c) < 1e-9:      # sur le cadre : coupé à chaque sommet
+                        u, v = a[1 - axe], b[1 - axe]
+                        m = [k for k in tous if abs(S[k][axe] - c) < 1e-9 and min(u, v) + 1e-9 < S[k][1 - axe] < max(u, v) - 1e-9]
+                        suite[1:1] = sorted(m, key=lambda k: abs(S[k][1 - axe] - u))
+            for a, b in zip(suite, suite[1:]):
+                if E.get((b, a), 0) > 0:           # aller et retour : rien entre les deux
+                    E[(b, a)] -= 1
+                else:
+                    E[(a, b)] = E.get((a, b), 0) + 1
+    sort = {}
+    for (a, b), n in E.items():
+        if n:
+            sort.setdefault(a, []).extend([b] * n)
+    pleins, vides = [], []
+    while sort:
+        a0 = a = min(sort)
+        I, d = [], None
+        while a in sort:
+            L = sort[a]
+            if len(L) > 1 and d is not None:       # carrefour : le plus à gauche, pour ne jamais se croiser
+                f = lambda b: math.atan2(d[0] * (S[b][1] - S[a][1]) - d[1] * (S[b][0] - S[a][0]), d[0] * (S[b][0] - S[a][0]) + d[1] * (S[b][1] - S[a][1]))
+                b = max(L, key=f)
+            else:
+                b = min(L)
+            L.remove(b)
+            if not L:
+                del sort[a]
+            I.append(a)
+            d, a = (S[b][0] - S[a][0], S[b][1] - S[a][1]), b
+            if a == a0:
+                break
+        if len(I) > 2:
+            s = aire([S[k] for k in I])
+            (pleins if s > 0 else vides).append(I)
+    for H in sorted(vides, key=lambda H: -max(S[k][0] for k in H)):
+        Q = [S[k] for k in H]
+        for n, I in enumerate(pleins):
+            C = [S[k] for k in I]
+            if dedans(C, *Q[0]):
+                i, j = _pont(C, Q, [C] + [[S[k] for k in h] for h in vides])
+                pleins[n] = I[:i + 1] + H[j:] + H[:j + 1] + I[i:]
+                break
+    return pleins
+
+
+def pavage(P, V, pas, trous=()):
+    """Polygone P découpé par une grille. V : un vecteur par sommet, repris aux points ajoutés sur le bord ; trous : [(polygone
+    tourné à l'inverse, vecteurs)]. -> (sommets, faces, [(indices du bord dans l'ordre, vecteurs)], le contour puis les trous).
+    Tout voisin partage ses sommets."""
     x0, y0, x1, y1 = boite(P)
     X, Y = _lignes(x0, x1, pas), _lignes(y0, y1, pas)
-    Q, W, n = [], [], len(P)
-    for i in range(n):                     # bord : un sommet de plus à chaque ligne de la grille franchie
-        a, b, va, vb = P[i], P[(i + 1) % n], V[i], V[(i + 1) % n]
+
+    def tour(P, V, ferme=True):            # bord : un sommet de plus à chaque ligne de la grille franchie
+        Q, W, n = [], [], len(P)
+        for i in range(n if ferme else n - 1):
+            cote(Q, W, P[i], P[(i + 1) % n], V[i], V[(i + 1) % n])
+        return Q, W
+
+    def cote(Q, W, a, b, va, vb):
         ts = [(0.0, None, None)]
         for axe, L in ((0, X), (1, Y)):
             d = b[axe] - a[axe]
@@ -182,6 +264,14 @@ def pavage(P, V, pas):
                 continue
             Q.append(tuple(q))
             W.append((va[0] + t * (vb[0] - va[0]), va[1] + t * (vb[1] - va[1])))
+
+    x_, y_ = X, Y
+    for essai in range(12):                # une ligne qui passe à moins de 0,03 mm d'un sommet ferait une face de largeur nulle dans Rhino : grille décalée
+        contours = [tour(P, V)] + [tour(H, U) for H, U in trous]
+        if min(math.hypot(C[i][0] - C[i - 1][0], C[i][1] - C[i - 1][1]) for C, _W in contours for i in range(len(C))) > 3e-5:
+            break
+        d = pas * 0.013 * (essai + 1)
+        X, Y = [x_[0]] + [x + d for x in x_[1:-1]] + [x_[-1]], [y_[0]] + [y + 0.7 * d for y in y_[1:-1]] + [y_[-1]]
     S, F, cle = [], [], {}
 
     def sommet(q):
@@ -192,29 +282,26 @@ def pavage(P, V, pas):
         cle[k] = len(S)
         S.append(q)
         return cle[k]
-    bord = [sommet(q) for q in Q]
+    bords = [([sommet(q) for q in C], W) for C, W in contours]
     for j in range(len(Y) - 1):
-        bande = _couper(_couper(Q, 1, Y[j], False), 1, Y[j + 1], True)
-        if len(bande) < 3:
-            continue
+        bandes = [B for B in (_couper(_couper(C, 1, Y[j], False), 1, Y[j + 1], True) for C, _W in contours) if len(B) > 2]
         for i in range(len(X) - 1):
-            c = _couper(_couper(bande, 0, X[i], False), 0, X[i + 1], True)
             R = []
-            for q in c:
-                k = sommet(q) if len(c) > 2 else 0
-                if len(c) > 2 and (not R or R[-1] != k):
-                    R.append(k)
-            if len(R) > 1 and R[0] == R[-1]:
-                R.pop()
-            if len(R) < 3:
-                continue
-            coins = [S[k] for k in R]
-            if len(R) == 4 and all((coins[t][0] - coins[t - 1][0]) * (coins[(t + 1) % 4][1] - coins[t][1]) -
-                                   (coins[t][1] - coins[t - 1][1]) * (coins[(t + 1) % 4][0] - coins[t][0]) > 1e-13 for t in range(4)):
-                F.append(tuple(R))
-            else:
-                F.extend(tuple(R[k] for k in t) for t in _oreilles(coins))
-    return S, F, bord, W
+            for B in bandes:
+                c = _couper(_couper(B, 0, X[i], False), 0, X[i + 1], True)
+                I = [sommet(q) for q in c] if len(c) > 2 else []
+                I = [k for q, k in enumerate(I) if k != I[q - 1]]
+                if len(I) > 2:
+                    R.append(I)
+            if len(R) == 1 and len(R[0]) == 4 and len(set(R[0])) == 4:
+                coins = [S[k] for k in R[0]]
+                if all((coins[t][0] - coins[t - 1][0]) * (coins[(t + 1) % 4][1] - coins[t][1]) -
+                       (coins[t][1] - coins[t - 1][1]) * (coins[(t + 1) % 4][0] - coins[t][0]) > 1e-13 for t in range(4)):
+                    F.append(tuple(R[0]))
+                    continue
+            for I in _nets(R, S, (X[i], X[i + 1]), (Y[j], Y[j + 1])):
+                F.extend(tuple(I[k] for k in t) for t in _oreilles([S[k] for k in I]))
+    return S, F, bords
 
 
 # ----------------------------------------------------------------------------
@@ -257,9 +344,10 @@ def ondulation(ampleur, graine):
 # ----------------------------------------------------------------------------
 class Pose(object):
     """Un tapis posé : son contour en place, ce qu'il ajoute en épaisseur, et ce qu'il y a dessous."""
-    def __init__(self, P, epaisseur, x=0.0, y=0.0, angle=0.0, franges=None, rampe=RAMPE):
+    def __init__(self, P, epaisseur, x=0.0, y=0.0, angle=0.0, franges=None, rampe=RAMPE, trous=()):
         self.x, self.y, self.c, self.s = x, y, math.cos(angle), math.sin(angle)
         self.P = [self.monde(*p) for p in P]
+        self.trous = [[self.monde(*p) for p in H] for H in trous]
         self.epaisseur, self.rampe = epaisseur, rampe
         # les franges sont une seconde nappe, mince, qui déborde
         self.nappes = [(self.P, boite(self.P), epaisseur)]
@@ -290,10 +378,11 @@ class Appui(object):
                 porte = self.marge + p.rampe * 0.12
                 if x < b[0] - porte or x > b[2] + porte or y < b[1] - porte or y > b[3] + porte:
                     continue
-                if dedans(P, x, y):
+                trou = next((H for H in p.trous if dedans(H, x, y)), None) if p.trous else None
+                if trou is None and dedans(P, x, y):
                     t = (p.appui(x, y) if p.appui else 0.0) + e + JEU
                 else:
-                    d, qx, qy = proche(P, x, y)
+                    d, qx, qy = proche(trou or P, x, y)
                     t = (p.appui(qx, qy) if p.appui else 0.0) + e + JEU
                     u = (d - self.marge) / max(0.03, p.rampe * t)
                     t = 0.0 if u >= 1.0 else t if u <= 0.0 else t * 0.5 * (1.0 + math.cos(math.pi * u))
@@ -345,6 +434,95 @@ def _piece(nom, mat, S, F, UV, N=None):
     return {"nom": nom, "mat": mat, "S": S, "F": F, "UV": UV, "N": N}
 
 
+class Relief(object):
+    """Hauteurs d'une surface qui ondule, lues sur une grille {"x0", "y0", "pas", "nx", "h"} et raccordées sans pli."""
+    def __init__(self, r):
+        self.x0, self.y0, self.pas, self.nx, self.h = float(r["x0"]), float(r["y0"]), float(r["pas"]), int(r["nx"]), r["h"]
+        self.ny = len(self.h) // self.nx
+
+    def __call__(self, x, y):
+        a, b = (x - self.x0) / self.pas, (y - self.y0) / self.pas
+        i, j = max(0, min(self.nx - 2, int(math.floor(a)))), max(0, min(self.ny - 2, int(math.floor(b))))
+        u, v = _poids(min(1.0, max(0.0, a - i))), _poids(min(1.0, max(0.0, b - j)))
+        s = 0.0
+        for q in range(4):
+            jj = max(0, min(self.ny - 1, j + q - 1)) * self.nx
+            s += v[q] * sum(u[p] * self.h[jj + max(0, min(self.nx - 1, i + p - 1))] for p in range(4))
+        return s
+
+
+def _poids(t):
+    """Catmull-Rom : passe par les quatre valeurs, sans pli d'une maille à l'autre."""
+    return (0.5 * t * (-1 + t * (2 - t)), 0.5 * (2 + t * t * (3 * t - 5)), 0.5 * t * (1 + t * (4 - 3 * t)), 0.5 * t * t * (t - 1))
+
+
+PENTE_MAXI, RAYON_MINI = 20.0, 0.60       # degrés, mètres : au-delà, un tapis posé ne suivrait pas la surface
+
+
+def relever(points, n, contour_, trous=()):
+    """Surface donnée par une grille de points [(x, y, z)] (rangs de n) -> (relief, raison du refus) ; l'un des deux est None.
+    points est dans le repère du tapis. Seul ce qui est dans le contour est jugé."""
+    m = len(points) // n
+    x0, y0, x1, y1 = boite(contour_)
+    pas = max(0.05, max(x1 - x0, y1 - y0) / 28.0)
+    nx, ny = int(math.ceil((x1 - x0) / pas)) + 3, int(math.ceil((y1 - y0) / pas)) + 3
+    x0, y0 = x0 - pas, y0 - pas
+    G = [None] * (nx * ny)
+    for j in range(m - 1):
+        for i in range(n - 1):
+            a, b, c, d = points[j * n + i], points[j * n + i + 1], points[(j + 1) * n + i + 1], points[(j + 1) * n + i]
+            for t in ((a, b, c), (a, c, d)):
+                (ax, ay, az), (bx, by, bz), (cx, cy, cz) = t
+                s = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+                if abs(s) < 1e-14:
+                    continue
+                for q in range(max(0, int(math.ceil((min(ay, by, cy) - y0) / pas - 1e-6))), min(ny - 1, int((max(ay, by, cy) - y0) / pas + 1e-6)) + 1):
+                    for p in range(max(0, int(math.ceil((min(ax, bx, cx) - x0) / pas - 1e-6))), min(nx - 1, int((max(ax, bx, cx) - x0) / pas + 1e-6)) + 1):
+                        x, y = x0 + p * pas, y0 + q * pas
+                        u = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / s
+                        v = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / s
+                        if u < -1e-6 or v < -1e-6 or u + v > 1 + 1e-6:
+                            continue
+                        z = az + u * (bz - az) + v * (cz - az)
+                        k = q * nx + p
+                        if G[k] is not None and abs(G[k] - z) > 0.25 * pas:
+                            return None, u"La surface passe par-dessus elle-même : un tapis ne la suivrait pas."
+                        G[k] = z
+    if not any(z is not None for z in G):
+        return None, u"La surface est illisible."
+    while None in G:                       # autour de la surface, on la prolonge de proche en proche
+        H = list(G)
+        for q in range(ny):
+            for p in range(nx):
+                if G[q * nx + p] is not None:
+                    continue
+                L = []
+                for dp, dq in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    p1, q1, p2, q2 = p + dp, q + dq, p + 2 * dp, q + 2 * dq
+                    if 0 <= p1 < nx and 0 <= q1 < ny and G[q1 * nx + p1] is not None:
+                        z = G[q1 * nx + p1]
+                        z2 = G[q2 * nx + p2] if 0 <= p2 < nx and 0 <= q2 < ny else None
+                        L.append(z if z2 is None else 2 * z - z2)
+                if L:
+                    H[q * nx + p] = sum(L) / len(L)
+        G = H
+    pente, courbe = 0.0, 0.0
+    for q in range(1, ny - 1):
+        for p in range(1, nx - 1):
+            x, y = x0 + p * pas, y0 + q * pas
+            if not dedans(contour_, x, y) or any(dedans(T, x, y) for T in trous):
+                continue
+            k = q * nx + p
+            gx, gy = (G[k + 1] - G[k - 1]) / (2 * pas), (G[k + nx] - G[k - nx]) / (2 * pas)
+            pente = max(pente, math.hypot(gx, gy))
+            courbe = max(courbe, abs(G[k + 1] + G[k - 1] - 2 * G[k]) / pas ** 2, abs(G[k + nx] + G[k - nx] - 2 * G[k]) / pas ** 2)
+    if math.degrees(math.atan(pente)) > PENTE_MAXI:
+        return None, u"La surface est trop en pente par endroits (%d degrés, %d au plus) : un tapis n'y tiendrait pas à plat." % (round(math.degrees(math.atan(pente))), PENTE_MAXI)
+    if courbe > 1.0 / RAYON_MINI:
+        return None, u"La surface se plie trop fort (rayon d'environ %d cm, %d au moins) : le tapis ne suit qu'une ondulation douce." % (round(100.0 / courbe), round(100 * RAYON_MINI))
+    return {"x0": round(x0, 4), "y0": round(y0, 4), "pas": round(pas, 6), "nx": nx, "h": [round(z, 4) for z in G]}, None
+
+
 class Tapis(object):
     """Réglages lus une fois, et les fonctions communes aux pièces."""
     def __init__(self, r, pose=None):
@@ -352,6 +530,9 @@ class Tapis(object):
         g = lambda n, d: d if r.get(n) in (None, "") else r[n]
         self.P = contour(g("forme", "rectangle"), float(g("largeur", 2.0)), float(g("longueur", 3.0)), r.get("points"))
         self.b = boite(self.P)
+        # les trous tournent à l'inverse du contour : rentrer dans la matière se fait du même côté
+        self.trous = [H if aire(H) < 0 else H[::-1] for H in ([(float(p[0]), float(p[1])) for p in H] for H in r.get("trous") or ())] if g("forme", "rectangle") == "courbe" else []
+        self.relief = Relief(r["relief"]) if r.get("relief") and g("forme", "rectangle") == "courbe" else None
         self.graine = int(g("graine", 1))
         self.poil = g("poil", "ras")
         self.poil = "ras" if self.poil == "plat" else self.poil          # tissé à plat : pas de velours
@@ -375,9 +556,22 @@ class Tapis(object):
         d = self.def_(x, y)
         return x + d[0], y + d[1]
 
+    def contours(self, d=0.0):
+        """Le contour, puis les trous, rentrés de d dans la matière : [(polygone, vecteurs de retrait)]."""
+        out = []
+        for P in [self.P] + self.trous:
+            V = onglets(P)
+            out.append(([(p[0] + d * v[0], p[1] + d * v[1]) for p, v in zip(P, V)] if d else P, V))
+        return out
+
+    def aire(self):
+        return aire(self.P) + sum(aire(H) for H in self.trous)
+
     def sol(self, x, y):
         """Hauteur du dessous du tissu en un point de son repère."""
         z = self.ond(x, y) if self.ond else 0.0
+        if self.relief is not None:
+            return z + self.relief(x, y)
         if self.appui is not None:
             z = max(z * 0.5, 0.0) + self.appui(*self.pose.monde(x, y))
         return z
@@ -389,7 +583,7 @@ class Tapis(object):
     def pas(self):
         if self.appui is not None and self.appui.poses:
             return 0.024
-        if self.ond is not None:
+        if self.ond is not None or self.relief is not None:
             return 0.10
         if self.def_ is not None:
             return 0.12
@@ -417,11 +611,10 @@ def _profil_bord(t):
 def piece_corps(t, mat="velours"):
     """Le tissu : dessus, bord, dessous. Un volume fermé quand on réunit les pièces."""
     prof, coupe = _profil_bord(t)
-    V = onglets(t.P)
     d0 = prof[0][0]
-    I = [(p[0] + d0 * v[0], p[1] + d0 * v[1]) for p, v in zip(t.P, V)]
+    C = t.contours(d0)
     pas = t.pas()
-    S2, F2, bord, W = pavage(I, V, pas)
+    S2, F2, bords = pavage(C[0][0], C[0][1], pas, C[1:])
     S, UV = [], []
     sols = {}
 
@@ -435,38 +628,39 @@ def piece_corps(t, mat="velours"):
         return len(S) // 3 - 1
     haut = [point(x, y, t.e) for x, y in S2]
     F = [tuple(haut[i] for i in f) for f in F2]
-    n = len(bord)
-    base = [S2[i] for i in bord]
 
     def anneau(k, u=None):
+        """Un tour par contour, à l'étape k du profil."""
         d, z = prof[k]
-        return [point(q[0] + (d - d0) * w[0], q[1] + (d - d0) * w[1], z, u) for q, w in zip(base, W)]
+        return [[point(S2[i][0] + (d - d0) * w[0], S2[i][1] + (d - d0) * w[1], z, u) for i, w in zip(bord, W)] for bord, W in bords]
+
+    def relier(A, B):
+        for a, b in zip(A, B):
+            n = len(a)
+            F.extend((a[i], b[i], b[(i + 1) % n], a[(i + 1) % n]) for i in range(n))
     out = []
     if coupe is None:
-        prec = [haut[i] for i in bord]
+        prec = [[haut[i] for i in bord] for bord, _W in bords]
         for k in range(1, len(prof)):
             a = anneau(k)
-            F.extend((prec[i], a[i], a[(i + 1) % n], prec[(i + 1) % n]) for i in range(n))
+            relier(prec, a)
             prec = a
-        dernier = prec
         out.append(_piece("Tapis", mat, S, F, UV))
         S, UV, F = [], [], []
-        dernier = None
     else:
         out.append(_piece("Tapis", mat, S, F, UV))
         S, UV, F = [], [], []
         prec = anneau(0)
         for k in range(1, len(prof)):
             a = anneau(k)
-            F.extend((prec[i], a[i], a[(i + 1) % n], prec[(i + 1) % n]) for i in range(n))
+            relier(prec, a)
             prec = a
         out.append(_piece("Galon" if t.bord == "galon" else "Ourlet", "bord", S, F, UV))
         S, UV, F = [], [], []
     # dessous : même découpage, retourné ; le dernier anneau du bord et le pourtour du dessous
     bas = [point(x, y, 0.0) for x, y in S2]
     F.extend(tuple(bas[i] for i in reversed(f)) for f in F2)
-    a = anneau(len(prof) - 1)
-    F.extend((a[i], bas[bord[i]], bas[bord[(i + 1) % n]], a[(i + 1) % n]) for i in range(n))
+    relier(anneau(len(prof) - 1), [[bas[i] for i in bord] for bord, _W in bords])
     out.append(_piece("Dessous", "dessous", S, F, UV))
     return out
 
@@ -483,7 +677,7 @@ def compte(r):
     t = Tapis(r)
     if t.poil == "ras" or r.get("affichage") == "ras":
         return {"voulus": 0, "faces": 0, "densite": 0.0, "reduit": False, "brins": 0}
-    s = aire(t.P)
+    s = max(1e-6, t.aire())
     voulus = s * float(r.get("poil_densite") or 12000.0)
     f = FACES[t.poil]
     n = min(voulus, PLAFOND / float(f))
@@ -491,73 +685,81 @@ def compte(r):
 
 
 def brins(t, dessus=()):
-    """Un seul maillage pour tous les brins. dessus : [(contour dans le repère du tapis, franges ?)] des
+    """[maillage] : un seul pour tous les brins, ou un par laine quand r["_cases"] = (nx, ny, cases) donne le dessin. dessus : [(contour dans le repère du tapis, franges ?, trous)] des
     tapis posés par-dessus ; il n'y pousse rien, et les brins de leur bord se couchent."""
     c = compte(t.r)
     if not c["brins"]:
-        return None
+        return []
     r = t.r
     rnd = random.Random(t.graine * 1009 + 17)
     alea, H = rnd.random, t.haut
     boucle = t.poil == "boucle"
     pas = 1.0 / math.sqrt(c["densite"])
-    larg = max(float(r.get("poil_largeur") or 0.006), 0.92 * pas) if not boucle else max(0.0045, 0.62 * pas)
+    larg = float(r.get("poil_largeur") or 0.005) if not boucle else max(0.0045, 0.62 * pas)
+    larg = min(max(larg, 0.8 * pas), 1.6 * pas) if not boucle else larg          # ni trous entre les mèches, ni gros bâtons
     incl = math.tan(math.radians(min(65.0, float(r.get("poil_inclinaison") or 0.0))))
     direc = math.radians(float(r.get("poil_direction") if r.get("poil_direction") is not None else -90.0))
     desordre = float(r.get("poil_desordre") if r.get("poil_desordre") is not None else 0.6)
     gx, gy = incl * math.cos(direc), incl * math.sin(direc)
-    # bibliothèque de formes : un brin est tiré dedans, bien plus vite que de le calculer
-    # Seize familles de trente-deux brins : ceux d'une même mèche penchent à peu près du même côté
-    formes, familles = [], [(desordre * 1.7 * (alea() - 0.5), desordre * 1.7 * (alea() - 0.5)) for _k in range(16)]
-    for _k in range(512):
-        a = 6.2832 * alea()
-        fx, fy = familles[_k // 32]
-        lx, ly = gx + fx + desordre * 0.7 * (alea() - 0.5), gy + fy + desordre * 0.7 * (alea() - 0.5)
-        h = H * (1.0 - 0.35 * desordre * alea())
-        k = 1.0 / math.sqrt(1.0 + 0.5 * (lx * lx + ly * ly))        # un brin couché n'est pas plus long
-        h *= k
-        wx, wy = 0.5 * larg * math.cos(a), 0.5 * larg * math.sin(a)
+    # bibliothèque de formes : un brin est tiré dedans, bien plus vite que de le calculer. Une famille penche d'un côté.
+    formes = []
+    for k_ in range(FAMILLES * PAR_FAMILLE):
+        fam = k_ // PAR_FAMILLE
+        a, pen = 6.2832 * alea(), desordre * (0.25, 0.65, 1.05)[fam % 3]
+        z_ = 6.2832 * (fam // 3) / (FAMILLES // 3)
+        lx = gx + pen * math.cos(z_) + desordre * 0.45 * (alea() - 0.5)
+        ly = gy + pen * math.sin(z_) + desordre * 0.45 * (alea() - 0.5)
+        h = H * (1.0 - 0.30 * desordre * alea())
+        h *= 1.0 / math.sqrt(1.0 + 0.6 * (lx * lx + ly * ly))        # un brin couché n'est pas plus long
+        f, nn = [], []
         if boucle:                      # une arche large, qui part du pied et y revient
+            wx, wy = 0.5 * larg * math.cos(a), 0.5 * larg * math.sin(a)
             ux, uy = 0.55 * larg * -math.sin(a), 0.55 * larg * math.cos(a)
             ex, ey = 0.35 * lx * h, 0.35 * ly * h
-            f = []
-            nn = []
             for q, z, e_ in ((-1.0, -0.001, 0.0), (-0.72, 0.78 * h, 0.7), (0.72, 0.78 * h, 0.7), (1.0, -0.001, 0.0)):
                 for s in (-1.0, 1.0):
                     f.append((q * ux + s * wx + e_ * ex, q * uy + s * wy + e_ * ey, z + (0.22 * h if abs(q) < 0.9 and s > 0 else 0.12 * h if abs(q) < 0.9 else 0.0)))
-                    m = _norme(q * ux / larg * 1.6 + s * wx / larg * 1.2, q * uy / larg * 1.6 + s * wy / larg * 1.2, 0.9)
-                    nn.append(m)
+                    nn.append(_norme(LISSE * (q * ux + s * wx) / larg, LISSE * (q * uy + s * wy) / larg, 1.0))
         else:
-            # une mèche de laine : trois pans et un bout fermé. Un simple ruban montrerait son envers, éclairé à l'envers
-            f, nn, R = [], [], 0.5 * larg
-            for q, z, e_, haut in ((1.0, -0.001, 0.0, 0.7), (0.86, h, 1.0, 1.1)):
+            # une mèche de laine : trois pans, courbée à mi-hauteur, effilée. Un ruban plat montrerait son envers, éclairé à l'envers
+            R = 0.5 * larg
+            px_, py_ = 0.22 * lx, 0.22 * ly                          # la courbure se voit un peu dans la lumière, zone par zone
+            for q, z, e_ in ((1.0, -0.001, 0.0), (0.92, 0.62 * h, 0.40)):
                 for i in range(3):
                     ux, uy = math.cos(a + 2.0944 * i), math.sin(a + 2.0944 * i)
                     f.append((e_ * lx * h + q * R * ux, e_ * ly * h + q * R * uy, z))
-                    nn.append(_norme(0.7 * ux, 0.7 * uy, haut))
+                    nn.append(_norme(LISSE * ux + e_ * px_, LISSE * uy + e_ * py_, 1.0))
+            f.append((lx * h, ly * h, h))
+            nn.append(_norme(px_, py_, 1.0))
         formes.append((f, [z for m in nn for z in m]))
+    # l'ombre au pied : l'image d'un nœud est claire au milieu, sombre au coin ; la mèche va du coin (pied) au milieu (pointe)
+    kx, ky = r.get("_noeuds") or (0, 0)
+    ombre = (0.44, 0.44, 0.44, 0.2, 0.2, 0.2, 0.0) if not boucle else (0.44, 0.44, 0.0, 0.0, 0.0, 0.0, 0.44, 0.44)
+    zones = [(rnd.uniform(5.0, 9.0), rnd.uniform(5.0, 9.0), rnd.uniform(0, 6.28)), (rnd.uniform(-22.0, -12.0), rnd.uniform(12.0, 22.0), rnd.uniform(0, 6.28)),
+             (rnd.uniform(30.0, 55.0), rnd.uniform(-55.0, 55.0), rnd.uniform(0, 6.28))]
+    sin, tour = math.sin, FAMILLES // 3
     ns = len(formes[0][0])
-    V = onglets(t.P)
-    d0 = retrait_poils(t) + 0.12 * pas
-    I = [(p[0] + d0 * v[0], p[1] + d0 * v[1]) for p, v in zip(t.P, V)]
-    x0, y0, x1, y1 = boite(I)
-    S, UV, N = [], [], []
+    I = [C for C, _V in t.contours(retrait_poils(t) + 0.12 * pas)]
+    x0, y0, x1, y1 = boite(I[0])
+    # une pièce par laine : à sa couleur, elle montre le dessin même hors du mode Rendu, et Rhino en trace les arêtes de cette couleur
+    cas = r.get("_cases")
+    lots, seul = {}, ([], [], [])
     b = t.b
     ku, kv = 1.0 / (b[2] - b[0]), 1.0 / (b[3] - b[1])
     ny = max(1, int(round((y1 - y0) / pas)))
-    plat = t.appui is None and t.ond is None
+    plat = t.appui is None and t.ond is None and t.relief is None
     # la hauteur du sol est lue sur une grille, pas brin par brin
     sol = None if plat else _grille(t, x0, y0, x1, y1, 0.02 if t.appui is not None else 0.06)
     # près d'un tapis posé dessus, un brin se couche d'autant plus qu'il en est proche : sa pointe ne l'atteint jamais.
     # Sous ses franges, et sous l'extrême bord, il est écrasé plus bas que l'épaisseur vue par le tapis du dessus.
-    gene = [(Q, boite(Q), fr) for Q, fr in dessus]
+    gene = [(q[0], boite(q[0]), q[1], q[2] if len(q) > 2 else ()) for q in dessus]
     bas = 0.8 * ECRASE
     marge = max(0.5 * larg, 0.55 * larg if boucle else 0.0) * 1.42 + 0.002
     lean = max(math.hypot(w[0], w[1]) for f, _n in formes for w in f) if gene else 1.0
     portee = marge + lean
     for j in range(ny):
         yj = y0 + (y1 - y0) * (j + 0.5) / ny
-        ab = intervalles(I, yj)
+        ab = intervalles(I[0], yj) if len(I) == 1 else sorted(x for C in I for x in intervalles(C, yj))
         for q in range(0, len(ab) - 1, 2):
             n = int(round((ab[q + 1] - ab[q]) / pas))
             dec = alea()
@@ -566,14 +768,19 @@ def brins(t, dessus=()):
                 y = yj + 0.8 * pas * (alea() - 0.5)
                 u, v = (x - b[0]) * ku, (y - b[1]) * kv
                 px, py = (x, y) if t.def_ is None else t.place(x, y)
-                fam = (int((px + 0.012 * alea()) * 28.0) * 7 + int((py + 0.012 * alea()) * 28.0) * 13 + int((px + py) * 9.0) * 5) % 16
-                f, nn = formes[fam * 32 + int(alea() * 32)]
+                # le sens et le penchant glissent doucement d'une zone à l'autre, avec un rien de désordre
+                w1, w2, w3 = [sin(p_ * px + q_ * py + o_) for p_, q_, o_ in zones]
+                t_ = 0.5 + 0.35 * (w1 + 0.7 * w2) + 0.12 * w3 + 0.10 * alea()
+                g_ = 1.5 + 1.1 * w2 * w1 + 0.9 * w3 + 0.8 * (alea() - 0.5)
+                fam = 3 * (int(t_ * tour) % tour) + (0 if g_ < 1.0 else 1 if g_ < 2.0 else 2)
+                f, nn = formes[fam * PAR_FAMILLE + int(alea() * PAR_FAMILLE)]
                 k = 1.0
-                for Q, bb, fr in gene:
+                for Q, bb, fr, vides in gene:
                     if px < bb[0] - portee or px > bb[2] + portee or py < bb[1] - portee or py > bb[3] + portee:
                         continue
-                    d = proche(Q, px, py)[0]
-                    if dedans(Q, px, py):
+                    vide = next((H for H in vides if dedans(H, px, py)), None)
+                    d = proche(vide or Q, px, py)[0]
+                    if vide is None and dedans(Q, px, py):
                         if not fr and d > 0.008:
                             k = 0.0
                             break
@@ -582,6 +789,13 @@ def brins(t, dessus=()):
                 if k == 0.0:
                     continue
                 z = t.e if plat else t.e + sol(px, py)
+                if cas is None:
+                    S, UV, N = seul
+                else:
+                    c_ = cas[2][min(cas[1] - 1, max(0, int((1.0 - v) * cas[1]))) * cas[0] + min(cas[0] - 1, max(0, int(u * cas[0])))]
+                    if c_ not in lots:
+                        lots[c_] = ([], [], [])
+                    S, UV, N = lots[c_]
                 if k < 1.0:
                     for w in f:
                         q_ = k if w[2] > 0.0 else 1.0
@@ -589,14 +803,27 @@ def brins(t, dessus=()):
                 else:
                     for w in f:
                         S += (px + w[0], py + w[1], z + w[2])
-                N += nn
-                UV += (u, v) * ns
-    nb = len(S) // (3 * ns)
-    if boucle:
-        F = [q for k in range(0, nb * 8, 8) for q in ((k, k + 1, k + 3, k + 2), (k + 2, k + 3, k + 5, k + 4), (k + 4, k + 5, k + 7, k + 6))]
-    else:
-        F = [q for k in range(0, nb * 6, 6) for q in ((k, k + 1, k + 4, k + 3), (k + 1, k + 2, k + 5, k + 4), (k + 2, k, k + 3, k + 5), (k + 3, k + 4, k + 5))]
-    return _piece("Boucles" if boucle else "Poils", "velours", S, F, UV, N)
+                if t.relief is None:
+                    N += nn
+                else:                      # sur une surface qui ondule, la lumière est celle de la pente
+                    gx_, gy_ = 20.0 * (sol(px + 0.025, py) - sol(px - 0.025, py)), 20.0 * (sol(px, py + 0.025) - sol(px, py - 0.025))
+                    for q_ in range(0, len(nn), 3):
+                        N += _norme(nn[q_] - gx_, nn[q_ + 1] - gy_, nn[q_ + 2])
+                if kx:
+                    u, v = (int(u * kx) + 0.5) / kx, (int(v * ky) + 0.5) / ky
+                    for o_ in ombre:
+                        UV += (u - o_ / kx, v - o_ / ky)
+                else:
+                    UV += (u, v) * ns
+    out = []
+    for c_, (S, UV, N) in sorted(lots.items()) if cas is not None else [(None, seul)]:
+        nb = len(S) // (3 * ns)
+        if boucle:
+            F = [q for k in range(0, nb * 8, 8) for q in ((k, k + 1, k + 3, k + 2), (k + 2, k + 3, k + 5, k + 4), (k + 4, k + 5, k + 7, k + 6))]
+        else:
+            F = [q for k in range(0, nb * 7, 7) for q in ((k, k + 1, k + 4, k + 3), (k + 1, k + 2, k + 5, k + 4), (k + 2, k, k + 3, k + 5), (k + 3, k + 4, k + 6), (k + 4, k + 5, k + 6), (k + 5, k + 3, k + 6))]
+        out.append(dict(_piece("Boucles" if boucle else "Poils", "velours", S, F, UV, N), laine=c_))
+    return out
 
 
 def _norme(x, y, z):
@@ -781,7 +1008,7 @@ def poser(r, x=0.0, y=0.0, angle=0.0):
             n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.15))
             P += [t.place(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
     # l'ourlet et le galon sont un peu plus hauts que le tissu ; l'ondulation aussi
-    p = Pose(P, t.total() + 0.0016 + float(r.get("ondulation") or 0.0), x, y, angle, nappe_franges(t), float(r.get("rampe") or RAMPE))
+    p = Pose(P, t.total() + 0.0016 + float(r.get("ondulation") or 0.0), x, y, angle, nappe_franges(t), float(r.get("rampe") or RAMPE), t.trous)
     p.reglages = r
     return p
 
@@ -792,10 +1019,8 @@ def fabriquer(r, pose=None, dessus=()):
     poils = t.poil != "ras" and r.get("affichage") != "ras"
     out = piece_corps(t, "fond" if poils else "velours")
     if poils:
-        Q = [([pose.local(*p) for p in N[0]], k > 0) for q in dessus for k, N in enumerate(q.nappes)] if pose is not None else []
-        b = brins(t, Q)
-        if b:
-            out.append(b)
+        Q = [([pose.local(*p) for p in N[0]], k > 0, [[pose.local(*p) for p in H] for H in q.trous]) for q in dessus for k, N in enumerate(q.nappes)] if pose is not None else []
+        out += brins(t, Q)
     f = franges(t)
     if f:
         out.append(f)

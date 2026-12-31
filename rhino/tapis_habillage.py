@@ -5,6 +5,7 @@ import math
 import gdl_habillage as H
 import tapis_motifs as MO
 import tapis_plan as PL
+import tapis_trame as TR
 from outils_habillage import cadrer
 
 COULEURS = tuple("coul_%d" % (i + 1) for i in range(8))
@@ -26,6 +27,38 @@ def _plan(v, W, Ht):
             for s in (-1, 1):
                 formes.append(("l", [(x, s * y), (x, s * (y + L))], "fil", "frange_longueur"))
         cotes.append(("frange_longueur", "C", (b[2], b[3]), (b[2], b[3] + L), 12, 0))
+    return cadrer(formes, cotes, W, Ht)
+
+
+def _motif(v, W, Ht):
+    """Le tapis à plat et son motif, avec une maille cotée."""
+    m = v.get("modele")
+    P = PL.contour(v.get("forme"), v["largeur"], v["longueur"], v.get("points"))
+    b = PL.boite(P)
+    l, h = b[2] - b[0], b[3] - b[1]
+    formes, cotes = [("f", P, "emprise", None)], []
+    if m == "filets":
+        for d, e, _c in TR.bandes_filets(v):
+            x, y = l / 2.0 - d - e / 2.0, h / 2.0 - d - e / 2.0
+            if min(x, y) > 0:
+                formes.append(("l", [(-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)], "fil", "filet_largeur"))
+        g = float(v.get("marge") or 0.0)
+        cotes.append(("marge", "I", (-l / 2, -h / 2), (-l / 2 + g, -h / 2), 0, 14))
+    elif m in TR.MOTIFS:
+        r = dict(v, _metre=v.get("metre") or 1.0)
+        F = TR.figures(r, m, l, h)
+        for Q, t in F if len(F) < 1500 else []:
+            formes.append(("f", Q, ("verre", "dessus", "bois", "emprise")[t], None))
+        M = TR.mailles(r, m, l, h)
+        if M:
+            c = [q for q in M if q[1] == 0][0]
+            A, B, C = (c[2], c[3]), (c[4], c[3]), (c[2], c[5])
+            if v.get("permuter"):
+                A, B, C = [(y, x) for x, y in (A, B, C)]
+            u, w = ((-14, 0), (0, 14)) if v.get("permuter") else ((0, 14), (-14, 0))
+            cotes.append(("largeurs", "F", A, B) + u)
+            if m != "rayures":
+                cotes.append(("hauteurs", "G", A, C) + w)
     return cadrer(formes, cotes, W, Ht)
 
 
@@ -58,6 +91,10 @@ def sans_effet(v):
     im = v.get("modele") == "image"
     n = 0 if im else len(MO.MODELES.get(v.get("modele"), MO.MODELES["uni"])["laines"])
     s.update(COULEURS[n:])
+    s.update(TR.sans_effet(v, v.get("modele")))
+    if v.get("modele") in TR.MOTIFS:
+        s.update(COULEURS[i] for i in range(n) if i not in TR.laines_vues(v, v["modele"]))
+        s.update(["nouage"])
     if not im:
         s.update(DE_IMAGE)
     else:
@@ -94,7 +131,7 @@ def habiller(spec, T):
                            "texte": u"Trop de brins pour cette surface : densité ramenée à %d au dm²." % round(c["densite"] / 100.0)})
         lourd = c["faces"] > PL.LOURD
         return {"etat": H.CONSEIL if lourd or points else H.OK, "titre": u"%s poils, %s faces" % (T.milliers(c["brins"]), T.milliers(c["faces"])),
-                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(c["faces"])))) + (u"Lourd : Curiosity proposera de n'afficher que le ras." if lourd else u"L'aperçu n'en montre qu'une partie."),
+                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(c["faces"])))) + (u"Environ %d Mo dans le fichier : « Seulement le ras » l'allège, réglages gardés." % round(T.mega(c["faces"])) if lourd else u"L'aperçu n'en montre qu'une partie."),
                 "points": points, "jauges": []}
 
     noms = {}
@@ -102,18 +139,27 @@ def habiller(spec, T):
         if m:
             noms = dict((COULEURS[i], l) for i, (l, _c) in enumerate(m["laines"]))
     noms.update({"repetition": u"Largeur d'une image", "melange": u"Teintes intermédiaires", "miroir": u"Une sur deux en miroir", "decal_x": u"Décalage en largeur", "decal_y": u"Décalage en longueur",
-                 "ordre": u"Rang dans la pile", "abrash": u"Bains de teinture (%)"})
+                 "ordre": u"Rang dans la pile", "rythme_u": u"Largeurs", "rythme_v": u"Hauteurs", "decalage_u": u"Un rang sur deux, en largeur", "decalage_v": u"Une file sur deux, en longueur",
+                 "decalage_u_libre": u"Fraction de maille", "decalage_v_libre": u"Fraction de maille", "alternance": u"Alternance", "alternance_suite": u"Suite (A, B ; A, A, B ; A, B, C)", "figure": u"Taille de la figure (%)",
+                 "abrash": u"Bains de teinture (%)"})
+    for c in "uv":
+        noms.update([(n + c, l) for n, l in (("proportions_", u"Proportions, ex. 1, 2, 1"), ("mini_", u"La plus petite (% de la moyenne)"), ("maxi_", u"La plus grande (% de la moyenne)"),
+                                             ("plancher_", u"Jamais moins de"), ("tirage_", u"Tirage n°"), ("autre_tirage_", ""))])
     pr = lambda titre: [p.name for t, ps in spec["tabs"] if t == titre for p in ps]
     des = pr("Dessin")
     return {"onglets": [(u"Dimensions", "cotes", [("", [p.name for p in spec["general"]])]),
+                        (u"Motif", "damier", [("", ["permuter", "largeurs", "hauteurs", "marge", "figure", "pente", "filets", "filet_largeur", "filet_ecart"]),
+                                              (u"Couleurs", ["alternance", "alternance_suite"]),
+                                              ("Rythme", [n + c for c in "uv" for n in ("rythme_", "proportions_", "mini_", "maxi_", "plancher_", "tirage_", "autre_tirage_")]),
+                                              (u"Décalage", ["decalage_u", "decalage_u_libre", "decalage_v", "decalage_v_libre", "aide_decalage"])]),
                         (u"Dessin", "image", [("", [n for n in des if n in DE_IMAGE]), (u"Laines", ["harmonie"] + list(COULEURS)), (u"Nouage", ["nouage", "abrash", "patine", "graine"])]),
                         (u"Poil", "plante", [("", pr("Poil"))]),
                         (u"Bord", "contour", [(u"Bord", ["bord", "galon", "coul_bord", "irregularite", "ondulation"]),
                                               (u"Franges", ["franges", "frange_type", "frange_longueur", "coul_frange", "frange_desordre"])]),
                         (u"Superposition", "melange", [("", ["ordre"])])],
-            "courts": noms, "lettres": {"largeur": "A", "longueur": "B", "frange_longueur": "C", "epaisseur": "D", "poil_hauteur": "E"},
-            "schemas": {u"Dimensions": _plan, u"Bord": _plan, u"Poil": _coupe}, "sans_effet": sans_effet, "controle": controle,
-            "vides": {}}
+            "courts": noms, "lettres": {"largeur": "A", "longueur": "B", "frange_longueur": "C", "epaisseur": "D", "poil_hauteur": "E", "largeurs": "F", "hauteurs": "G", "marge": "I"},
+            "schemas": {u"Dimensions": _plan, u"Motif": _motif, u"Bord": _plan, u"Poil": _coupe}, "sans_effet": sans_effet, "controle": controle,
+            "vides": {u"Motif": u"Ce modèle a son propre dessin. Un motif réglable se choisit sous « Modèle » : damier, rayures, losanges, chevrons, cercles ou filets."}}
 
 
 def habiller_ensemble(spec, T, EN):
@@ -149,7 +195,7 @@ def habiller_ensemble(spec, T, EN):
     def controle(v):
         n, P = GE.compte(v), EN.placer(v)
         return {"etat": H.CONSEIL if n > EN.LOURD else H.OK, "titre": u"%d tapis, %s faces de poils au plus" % (len(P), T.milliers(n)), "points": [], "jauges": [],
-                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(n)))) + (u"Lourd : Curiosity proposera de tout poser ras." if n > EN.LOURD else "")}
+                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(n)))) + (u"Environ %d Mo dans le fichier : « Tous ras » l'allège." % round(T.mega(n)) if n > EN.LOURD else "")}
     tapis = [(t, [p.name for p in ps]) for t, ps in spec["tabs"]]
     parties = dict(("%s_%d" % (c, i), "tapis%d" % i) for i in range(1, EN.MAXI + 1) for c in ("modele", "forme", "larg", "long", "dx", "dy", "rot", "rang"))
     return {"onglets": [(u"Disposition", "melange", [("", [p.name for p in spec["general"]])])] + [(t, "contour", [("", ns)]) for t, ns in tapis],

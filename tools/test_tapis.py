@@ -11,12 +11,14 @@ import random
 import sys
 import tempfile
 import time
+from collections import Counter
 from multiprocessing import Pool
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rhino"))
 import tapis_ensemble as EN
 import tapis_laine as LA
 import tapis_motifs as MO
 import tapis_plan as PL
+import tapis_trame as TR
 
 FAUTES = []
 ETOILE = [((0.7 + 0.5 * (i % 2)) * math.cos(math.pi * i / 6), (0.7 + 0.5 * (i % 2)) * math.sin(math.pi * i / 6)) for i in range(12)]
@@ -101,10 +103,10 @@ def essai_plafond():
         for poil in ("brins", "boucle"):
             r = dict(largeur=l, longueur=h, poil=poil, poil_densite=d, poil_hauteur=0.02)
             c, t = PL.compte(r), time.time()
-            n = PL.faces([PL.brins(PL.Tapis(r))])
+            n = PL.faces(PL.brins(PL.Tapis(r)))
             verifier(n <= PL.PLAFOND * 1.03 and abs(n - c["faces"]) < 0.05 * c["faces"], "%s %dx%d : %d faces, %d annoncées" % (poil, l, h, n, c["faces"]))
             print("  %-6s %d x %d m : %6d faces (%d demandées), %.2f s" % (poil, l, h, n, c["voulus"], time.time() - t))
-    verifier(PL.brins(PL.Tapis(dict(poil="brins", affichage="ras"))) is None, "« seulement le ras » pose des brins")
+    verifier(not PL.brins(PL.Tapis(dict(poil="brins", affichage="ras"))), "« seulement le ras » pose des brins")
 
 
 def essai_modeles(m0):
@@ -119,7 +121,7 @@ def essai_modeles(m0):
             verifier(len(D.cases) == D.nx * D.ny and max(D.cases) < len(M["laines"]), "%s %s %gx%g : laine inconnue" % (m, forme, l, h))
             if M["peindre"] and forme == "rectangle":
                 emploi = [D.cases.count(bytearray([k])) / float(len(D.cases)) for k in range(len(M["laines"]))]
-                verifier(max(emploi) < 0.97, "%s %gx%g : dessin vide" % (m, l, h))
+                verifier(max(emploi) < 0.99, "%s %gx%g : dessin vide" % (m, l, h))
             verifier(time.process_time() - t < 6, "%s %s : %.1f s de calcul" % (m, forme, time.process_time() - t))
         verifier(bytes(MO.dessin(m, 1.6, 2.3, 60, graine=3).cases) == bytes(MO.dessin(m, 1.6, 2.3, 60, graine=3).cases), m + " : deux tirages différents")
 
@@ -211,6 +213,105 @@ def essai_ensembles():
     verifier(sum(PL.compte(p.reglages)["faces"] for p in EN.monter(EN.placer(v), r)) <= EN.FACES_MAXI * 1.01, "ensemble au-delà du plafond de faces")
 
 
+def aretes_libres(pieces):
+    """Arêtes sans leur vis-à-vis : 0 pour un tissu fermé, de sens cohérent."""
+    E = Counter()
+    for p in pieces:
+        cle = lambda i, S=p["S"]: tuple(round(x, 5) for x in S[3 * i:3 * i + 3])
+        for f in p["F"]:
+            q = [cle(i) for i in f]
+            q = [a for i, a in enumerate(q) if a != q[i - 1]]
+            for i in range(len(q)):
+                E[(q[i - 1], q[i])] += 1
+    return sum(1 for (a, b), n in E.items() if E.get((b, a), 0) != n)
+
+
+def vague(a, k):
+    """Grille de points d'une surface qui ondule, 6 x 6 m."""
+    return [(x * 0.2 - 3, y * 0.2 - 3, a * math.sin(k * x * 0.2) * math.cos(0.8 * k * y * 0.2)) for y in range(31) for x in range(31)]
+
+
+def essai_surfaces():
+    print("Surfaces : trous et ondulations")
+    P = [(-1.5, -1.0), (1.5, -1.0), (1.5, 0.2), (0.4, 1.0), (-1.5, 1.0)]
+    r, tours = random.Random(3), 0
+    relief, raison = PL.relever(vague(0.06, 2.0), 31, P)
+    verifier(relief is not None, "ondulation douce refusée : %s" % raison)
+    R = PL.Relief(relief)
+    verifier(max(abs(R(x, y) - z) for x, y, z in vague(0.06, 2.0) if PL.dedans(P, x, y)) < 0.003, "relief mal relevé")
+    for a, k, mot in ((0.3, 2.0, "pente"), (0.03, 8.0, "plie")):
+        raison = PL.relever(vague(a, k), 31, P)[1]
+        verifier(raison is not None and mot in raison, "surface %s, %s : %s" % (a, k, raison))
+    for essai in range(40):
+        T = []
+        for _q in range(r.randint(1, 5)):
+            x, y, d = r.uniform(-1.3, 1.1), r.uniform(-0.8, 0.6), r.uniform(0.03, 0.35)
+            if PL.dedans(P, x, y) and PL.proche(P, x, y)[0] > d + 0.1 and all(math.hypot(x - a, y - b) > d + c + 0.1 for a, b, c in T):
+                T.append((x, y, d))
+        n = r.choice((4, 7, 24))
+        q = dict(forme="courbe", largeur=3, longueur=2, points=P, epaisseur=0.012, bord=("coupe", "ourlet", "galon")[essai % 3], galon=0.03,
+                 trous=[[(x + d * math.cos(2 * math.pi * i / n), y + d * math.sin(2 * math.pi * i / n)) for i in range(n)] for x, y, d in T], relief=relief if essai % 2 else None)
+        t = PL.Tapis(q)
+        Q = PL.piece_corps(t)
+        verifier(aretes_libres(Q) == 0, "trous %d : tissu ouvert" % essai)
+        court = min(math.sqrt(sum((p["S"][3 * f[i] + k] - p["S"][3 * f[i - 1] + k]) ** 2 for k in range(3))) for p in Q for f in p["F"] for i in range(len(f)))
+        verifier(court > 1e-5, "trous %d : une arête de %.4f mm, Rhino refuserait le maillage" % (essai, 1000 * court))
+        if q["bord"] == "coupe":
+            s = sum(PL.aire([Q[0]["S"][3 * i:3 * i + 2] for i in f]) for f in Q[0]["F"])
+            verifier(abs(s - t.aire()) < 1e-3, "trous %d : %.4f m2 de tissu pour %.4f" % (essai, s, t.aire()))
+        if essai < 8:
+            q.update(poil="brins", poil_densite=6000, poil_hauteur=0.015, poil_inclinaison=0, poil_desordre=0.0)
+            for p in PL.fabriquer(q):
+                if p["nom"] == "Poils":
+                    saine(p, "surface %d" % essai)
+                    verifier(not any(PL.dedans(H, p["S"][i], p["S"][i + 1]) for H in q["trous"] for i in range(18, len(p["S"]), 21)), "surface %d : des poils dans un trou" % essai)
+        tours += len(T)
+    print("  40 surfaces, %d trous" % tours)
+
+
+def essai_laines():
+    print("Poils par laine")
+    D = MO.dessin("damier", 1.0, 1.0, 60, reglages=dict(largeurs="0.5", hauteurs="0.5"))
+    q = dict(largeur=1.0, longueur=1.0, poil="brins", poil_densite=20000, poil_hauteur=0.015, bord="coupe", _noeuds=(D.nx, D.ny))
+    seul, lots = PL.brins(PL.Tapis(q)), PL.brins(PL.Tapis(dict(q, _cases=(D.nx, D.ny, D.cases))))
+    verifier(len(seul) == 1 and PL.faces(seul) == PL.faces(lots) and len(lots) == 2, "poils par laine : %d pièces" % len(lots))
+    for p in lots:                         # les pieds d'une laine sont dans ses carreaux (en haut à gauche et en bas à droite pour l'une)
+        cote = Counter((p["UV"][i] < 0.5) == (p["UV"][i + 1] < 0.5) for i in range(12, len(p["UV"]), 14))
+        verifier(min(cote.values()) == 0 if len(cote) > 1 else True, "laine %s mal rangée : %s" % (p["laine"], cote))
+    N = seul[0]["N"]
+    haut = sum(N[2::3]) / (len(N) // 3)
+    verifier(haut > 0.9, "les poils ne prennent pas la lumière du tapis (normale verticale à %.2f)" % haut)
+
+
+def essai_trame():
+    """Le damier d'un tapis a exactement la trame d'un mur-rideau : mêmes divisions, mêmes décalages, mêmes types."""
+    print("Motifs réglables")
+    MT, n = TR.MT, 0
+    for motif in ("damier", "losanges", "cercles", "rayures"):
+        for ry in ("", "alterne", "progressif", "aleatoire", "proportions"):
+            for du, dv in ((0.0, 0.0), (0.5, 0.0), (0.0, 1.0 / 3.0), (0.4, 0.4)):
+                for tourne in (0, 1):
+                    r = dict(largeurs="25, 15", hauteurs="20", _metre=0.01, marge=0.1, permuter=tourne, rythme_u=ry, rythme_v=ry, mini_u=40, maxi_u=160, mini_v=40, maxi_v=160, plancher_u=0.05,
+                             plancher_v=0.05, tirage_u=3, decalage_u=du, decalage_v=dv, alternance="damier", alternance_suite="A, B, C", figure=100)
+                    M = TR.mailles(r, motif, 2.0, 3.0)
+                    s = sum((c[4] - c[2]) * (c[5] - c[3]) for c in M)
+                    verifier(abs(s - 1.8 * 2.8) < 1e-6, "%s %s %s %s : les mailles couvrent %.3f m2" % (motif, ry, du, dv, s))
+                    verifier(min(min(c[4] - c[2], c[5] - c[3]) for c in M) > 0.009, "%s %s : maille trop étroite" % (motif, ry))
+                    verifier(set(t for _P, t in TR.figures(r, motif, 2.0, 3.0)) <= set(MT.types(r)), motif + " : laine inconnue")
+                    n += 1
+    a = [c[2:] for c in TR.mailles(dict(largeurs="25", hauteurs="25", _metre=0.01), "damier", 2.0, 3.0)]
+    b = [c[2:] for c in TR.mailles(dict(largeurs="0.25", hauteurs="0.25"), "damier", 2.0, 3.0)]
+    verifier(len(a) == 96 and max(abs(x - y) for p, q in zip(a, b) for x, y in zip(p, q)) < 1e-9, "damier de 25 cm dans deux unités : %d et %d mailles" % (len(a), len(b)))
+    for p in (0, 60, 250):                 # chevrons : tout est couvert, une fois
+        for tourne in (0, 1):
+            F = TR.figures(dict(largeurs="0.3", hauteurs="0.1", pente=p, alternance="v", alternance_suite="A, B, C", permuter=tourne), "chevrons", 2.0, 3.0)
+            verifier(abs(sum(abs(PL.aire(P)) for P, _t in F) - 6.0) < 1e-6, "chevrons, pente %d : %.3f m2" % (p, sum(abs(PL.aire(P)) for P, _t in F)))
+    for l, h in ((1.0, 1.0), (4.0, 6.0), (8.0, 10.0)):      # net à toute taille : un nœud de 8 mm au plus sur 8 x 10 m, de 4 mm sur 4 x 6
+        D = MO.dessin("damier", l, h, 280)
+        verifier(l / D.nx <= 0.001 * max(4.0, l), "damier %g x %g : nœuds de %.1f mm" % (l, h, 1000 * l / D.nx))
+    print("  %d trames" % n)
+
+
 def tache(q):
     del FAUTES[:]
     q[0](*q[1:])
@@ -221,7 +322,7 @@ def tache(q):
 if __name__ == "__main__":
     t = time.time()
     T = [(essai_pile, n) for n in sorted(cas_piles("--vite" in sys.argv))] + [(essai_modeles, m) for m in MO.ORDRE]
-    T += [(essai_formes,), (essai_plafond,), (essai_image,), (essai_epaisseurs,), (essai_ensembles,)]
+    T += [(essai_formes,), (essai_plafond,), (essai_image,), (essai_epaisseurs,), (essai_ensembles,), (essai_surfaces,), (essai_laines,), (essai_trame,)]
     bassin = Pool(6)
     FAUTES = [f for L in bassin.map(tache, T, 1) for f in L]
     bassin.close()

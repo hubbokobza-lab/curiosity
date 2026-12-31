@@ -701,16 +701,16 @@ def _poser_cadre(d):
 
 
 def _poser_tapis(d):
-    """Tapis, ou tapis superposés : une courbe fermée, ou un point du sol. « direction » : sens de la longueur."""
+    """Tapis (courbe fermée, surface ou face d'un volume : face=n) ou tapis superposés (courbe fermée), ou un point du sol. « direction » : sens de la longueur."""
     T, G = _mod("gdl_tapis"), _mod(OUTILS[d.outil]["module"])
     p = _nombres(d.brut)
     if p is None and _guid(d.brut) is not None and isinstance(_objet(d.brut).Geometry, rg.Point):
         p = _point(d.brut, d.outil)
-    cid = d.objet(("courbe",), OUTILS[d.outil]["entree"]) if p is None else None
+    cid = d.objet(("courbe", "surface") if G is T else ("courbe",), OUTILS[d.outil]["entree"]) if p is None else None
     a = math.radians(float(90.0 if d.extras.get("direction") is None else d.extras["direction"]))
     plan = None if p is None else rg.Plane(p, rg.Vector3d(math.sin(a), -math.cos(a), 0), rg.Vector3d(math.cos(a), math.sin(a), 0))
-    with d.avec(autres=[(_mod("gdl_cadre"), "designer_rectangle", lambda *x, **k: (cid, True)), (T, "_point_au_sol", lambda *x: plan),
-                        (G, "_alleger", lambda v: v)]):
+    with d.avec(autres=[(_mod("gdl_cadre"), "designer_rectangle", lambda *x, **k: (cid, True)),
+                        (T, "designer", lambda *x: ((cid, d.extras.get("face")) if cid else None, True)), (T, "_point_au_sol", lambda *x: plan)]):
         return G.creer(d.spec)
 
 
@@ -819,9 +819,10 @@ OUTILS = {
                   variantes=lambda: [(n, n) for n in _mod("gdl_cadre").ORDRE_PRESETS],
                   extras=[("direction", u"nombre", u"Posé en un point : direction du regard du cadre vers la pièce, en "
                            u"degrés (défaut : -90, vers le sud)", None)]),
-    "tapis": dict(module="gdl_tapis", entree=u"une courbe fermée à plat, ou un point du sol (le centre)", poser=_poser_tapis,
+    "tapis": dict(module="gdl_tapis", entree=u"une courbe fermée à plat, une surface, ou un point du sol (le centre)", poser=_poser_tapis,
                   variantes=lambda: [(c, _mod("gdl_tapis").nom(c)) for c in _mod("gdl_tapis").CHOIX],
-                  extras=[("direction", u"nombre", u"Posé en un point : sens de la longueur, en degrés", 90)]),
+                  extras=[("direction", u"nombre", u"Posé en un point : sens de la longueur, en degrés", 90),
+                          ("face", u"nombre", u"Posé sur un volume ou une polysurface : numéro de la face à couvrir (0 = la première)", None)]),
     "tapis-superposes": dict(module="gdl_tapis_ensemble", entree=u"une courbe fermée à plat (l'emprise), ou un point du sol (le centre)", poser=_poser_tapis,
                              variantes=lambda: [(c, _mod("gdl_tapis_ensemble").MODELES_ENSEMBLE[c][0]) for c in _mod("gdl_tapis_ensemble").ORDRE],
                              extras=[("direction", u"nombre", u"Posés en un point : sens de la longueur, en degrés", 90)]),
@@ -1120,7 +1121,6 @@ def modifier(objet, **reglages_):
         r = oid
     elif nom in ("tapis", "tapis-superposes"):
         G = _mod(OUTILS[nom]["module"])
-        rep.autres = [(G, "_alleger", lambda v: v)]
         with rep:
             r = G.modifier(oid)
     elif nom in ("vegetation", "banquette", "cadre"):

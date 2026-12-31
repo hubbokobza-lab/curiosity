@@ -13,6 +13,7 @@ import zlib
 
 COTE_MAX = 3000            # pixels au plus grand côté d'une image de tapis
 NOEUDS_MAX = 420000        # nœuds au plus : au-delà, la grille est élargie
+NOEUDS_MOTIF = 1600000     # pour un motif réglable : ses contours restent nets sur un grand tapis
 NOUAGES = [("gros", u"Gros (60 nœuds au mètre)", 60), ("moyen", u"Moyen (120 nœuds au mètre)", 120),
            ("fin", u"Fin (200 nœuds au mètre)", 200), ("tres_fin", u"Très fin (280 nœuds au mètre)", 280)]
 
@@ -22,9 +23,9 @@ class Dessin(object):
         self.nx, self.ny, self.cases, self.laines = nx, ny, cases, [tuple(int(v) for v in c) for c in laines]
 
 
-def grille(largeur, longueur, par_metre):
-    """(nx, ny) nœuds pour ces dimensions, dans la limite de NOEUDS_MAX."""
-    d = min(float(par_metre), math.sqrt(NOEUDS_MAX / max(1e-6, largeur * longueur)))
+def grille(largeur, longueur, par_metre, maxi=NOEUDS_MAX):
+    """(nx, ny) nœuds pour ces dimensions, dans la limite de maxi."""
+    d = min(float(par_metre), math.sqrt(maxi / max(1e-6, largeur * longueur)))
     return max(4, int(round(largeur * d))), max(4, int(round(longueur * d)))
 
 
@@ -246,7 +247,12 @@ def _boucle(x, y, p):             # petit dôme cerné d'ombre
     return 1.0 - 0.46 * min(1.0, d) ** 1.3 + 0.05 * (0.5 - y)
 
 
-TISSAGES = {"velours": _velours, "plat": _plat, "boucle": _boucle}
+def _meche(x, y, p):              # sous de vrais brins : clair au milieu du nœud, sombre aux coins, où ils ont le pied
+    return 1.0 - PIED * min(1.0, 2.6 * max(abs(x - 0.5), abs(y - 0.5)) ** 1.5)
+
+
+PIED = 0.22                       # assombrissement au pied d'une mèche
+TISSAGES = {"meche": _meche, "velours": _velours, "plat": _plat, "boucle": _boucle}
 
 
 def finesse(d, tissage="velours"):
@@ -305,7 +311,7 @@ def texture(d, chemin, tissage="velours", graine=1, nuance=0.05, abrash=0.05, pa
             N = [c * NV + a for c, a in zip(d.cases[j * d.nx:(j + 1) * d.nx], bande[o:o + d.nx])]
             for y in range(k):
                 a, b = T[y]
-                if tissage == "velours" or k == 1:
+                if tissage in ("velours", "meche") or k == 1:
                     yield b"".join([a[i] for i in N])
                 else:
                     L = [None] * d.nx

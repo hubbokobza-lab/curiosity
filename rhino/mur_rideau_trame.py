@@ -92,6 +92,64 @@ def rythmer(L, taille, marge, rythme, plancher=0.0, **q):
 
 
 # ----------------------------------------------------------------------------
+# Suites de tailles
+# ----------------------------------------------------------------------------
+def tailles(texte, k=1.0):
+    """« 120, 60, 60 » -> [120.0, 60.0, 60.0] (unités du modèle). Séparateurs : virgule suivie
+    d'une espace, espace ou point-virgule ; avec un point-virgule, la virgule est décimale."""
+    if texte is None:
+        return []
+    if isinstance(texte, (int, float)):
+        return [float(texte)] if texte > 0 else []
+    t = texte.strip()
+    if ";" in t:
+        morceaux = [m.replace(",", ".") for m in t.split(";")]
+    elif "," in t and " " not in t and t.count(",") == 1 and "." not in t:
+        morceaux = [t.replace(",", ".")]            # « 1,5 » : décimale
+    else:
+        morceaux = t.replace(",", " ").split()
+    out = []
+    for m in morceaux:
+        try:
+            v = float(m.strip())
+        except ValueError:
+            continue
+        if v > 0:
+            out.append(v)
+    return out
+
+
+def modules(L, tailles, marge):
+    """Positions (fractions 0..1 de L) des divisions d'une longueur L, marges comprises : la suite
+    se répète, puis le tout est mis à l'échelle pour tomber juste. Rend (positions, 1er module)."""
+    lo, hi = marge / L if L > 0 else 0.0, 1.0 - (marge / L if L > 0 else 0.0)
+    if hi - lo <= 1e-9 or not tailles:
+        return [lo, max(hi, lo + 1e-9)], hi - lo
+    utile = L * (hi - lo)
+    sommes, s, n = [0.0], 0.0, 0
+    while s < utile and n < 5000:
+        s += tailles[n % len(tailles)]
+        sommes.append(s)
+        n += 1
+    # nombre de modules dont le total est le plus proche de la longueur utile
+    N = min(range(1, len(sommes)), key=lambda q: abs(sommes[q] - utile))
+    f = (hi - lo) / sommes[N]
+    pos = [lo + sommes[q] * f for q in range(N + 1)]
+    pos[-1] = hi
+    return pos, pos[1] - pos[0]
+
+
+def travees(L, tailles, marge, opt, sens, k):
+    """Divisions d'un côté du mur : la suite de tailles telle quelle, ou un rythme autour de sa moyenne."""
+    rythme = opt.get("rythme_" + sens) or REGULIER
+    if rythme == REGULIER or not tailles:
+        return modules(L, tailles, marge)
+    plancher = float(opt.get("plancher_" + sens) or 0.0) * k
+    return rythmer(L, sum(tailles) / len(tailles), marge, rythme, mini=opt.get("mini_" + sens, 60) / 100.0, maxi=opt.get("maxi_" + sens, 140) / 100.0,
+                      graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens), plancher=plancher)
+
+
+# ----------------------------------------------------------------------------
 # Décalages
 # ----------------------------------------------------------------------------
 def fraction(opt, nom):
@@ -158,6 +216,24 @@ def croise(PU, PV, fu, fv, mini_u, mini_v):
     m = [[PU[i] + (saut(PU, i, fu, mini_u) if (i + j) // 2 % 2 else 0.0) for j in range(nj)] for i in range(ni + 1)]
     t = [[PV[j] + (saut(PV, j, fv, mini_v) if (i + j + 1) // 2 % 2 else 0.0) for j in range(nj + 1)] for i in range(ni)]
     return m, t
+
+
+def cellules(PU, PV, fu, fv, mini_u, mini_v):
+    """Mailles de la trame : [(i, j, u0, v0, u1, v1)] en fractions, i et j comptés comme les panneaux du mur-rideau (type_de)."""
+    ni, nj = len(PU) - 1, len(PV) - 1
+    if fu > 0 and fv > 0:
+        m, t = croise(PU, PV, fu, fv, mini_u, mini_v)
+        return [(i, j, m[i][j], t[i][j], m[i + 1][j], t[i][j + 1]) for i in range(ni) for j in range(nj)]
+    out = []
+    if fv > 0:
+        for i, r in enumerate(rangees(PV, ni, fv, mini_v)):
+            l = [PV[0]] + r + [PV[-1]]
+            out += [(i, q, PU[i], l[q], PU[i + 1], l[q + 1]) for q in range(len(l) - 1)]
+        return out
+    for j, r in enumerate(rangees(PU, nj, fu, mini_u)):
+        l = [PU[0]] + r + [PU[-1]]
+        out += [(q, j, l[q], PV[j], l[q + 1], PV[j + 1]) for q in range(len(l) - 1)]
+    return out
 
 
 def montant_saute(i, j):

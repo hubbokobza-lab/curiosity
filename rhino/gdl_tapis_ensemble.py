@@ -22,12 +22,12 @@ ID = "TAPIS-ENSEMBLE"
 PREFIX = ID + ":"
 VERSION = "2"
 MODELES_ENSEMBLE = {
-    "berberes": (u"Berbères superposés", dict(disposition="pile", recouvrement=45), [("berbere_losanges", 2.0, 3.0), ("berbere_signes", 1.4, 2.2), ("damier", 1.2, 1.7)]),
+    "berberes": (u"Berbères superposés", dict(disposition="pile", recouvrement=45), [("berbere_losanges", 2.0, 3.0), ("berbere_signes", 1.4, 2.2), ("berbere_damier", 1.2, 1.7)]),
     "persans": (u"Persans superposés", dict(disposition="decale", recouvrement=42), [("persan_medaillon", 2.0, 3.0), ("turkmene", 1.6, 2.3), ("caucasien", 1.4, 2.4)]),
-    "kilims": (u"Patchwork de kilims", dict(disposition="patchwork", recouvrement=30, emprise_l=4.0, emprise_h=5.0), [("kilim_losanges", 1.4, 1.8), ("kilim_bandes", 1.4, 1.8), ("rayures", 1.4, 1.8), ("turkmene", 1.4, 1.8)]),
+    "kilims": (u"Patchwork de kilims", dict(disposition="patchwork", recouvrement=30, emprise_l=4.0, emprise_h=5.0), [("kilim_losanges", 1.4, 1.8), ("kilim_bandes", 1.4, 1.8), ("kilim_rayures", 1.4, 1.8), ("turkmene", 1.4, 1.8)]),
 }
 ORDRE = ["berberes", "persans", "kilims"]
-DEFAUT = [("berbere_losanges", 2.0, 3.0), ("kilim_bandes", 1.6, 2.3), ("persan_botehs", 1.4, 2.0), ("damier", 1.2, 1.7), ("rayures", 1.2, 1.8), ("turkmene", 1.2, 1.7)]
+DEFAUT = [("berbere_losanges", 2.0, 3.0), ("kilim_bandes", 1.6, 2.3), ("persan_botehs", 1.4, 2.0), ("berbere_damier", 1.2, 1.7), ("kilim_rayures", 1.2, 1.8), ("turkmene", 1.2, 1.7)]
 
 
 def spec(modele=None):
@@ -100,11 +100,12 @@ def compte(v):
     return sum(PL.compte(p.reglages)["faces"] for p in _montes(v))
 
 
-def _pieces(v, part=1.0):
+def _pieces(v, part=1.0, limite=None):
     """[(pièce placée, réglages, rang)]"""
     out = []
     for i, p in enumerate(_montes(v, part)):
         xf = rg.Transform.Translation(p.x, p.y, 0.0) * rg.Transform.Rotation(math.atan2(p.s, p.c), rg.Vector3d.ZAxis, rg.Point3d.Origin)
+        T.colorer(p.reglages, limite)
         for q in PL.fabriquer(p.reglages, p, p.dessus):
             m = T.maillage(q)
             m.Transform(xf)
@@ -115,13 +116,13 @@ def _pieces(v, part=1.0):
 def build(v):
     n = compte(v)
     out = []
-    for m, q, r, i in _pieces(v, min(1.0, T.FACES_APERCU / float(max(1, n)))):
+    for m, q, r, i in _pieces(v, min(1.0, T.FACES_APERCU / float(max(1, n))), 60):
         m.SetUserString("Curiosity lisse", "1")
         nom = "%s %d" % (q["nom"], i)
         im = q["mat"] in ("velours", "fond")
         if im:
             m.SetUserString("Curiosity image", T.images(r, 60, True)["velours"])
-        out.append((m, (235, 235, 235) if im else T.couleur(r, q["mat"]), nom))
+        out.append((m, (235, 235, 235) if im else T.couleur(r, q["mat"]) if q.get("laine") is None else tuple(int(c) for c in r["_laines"][q["laine"]]), nom))
     return out
 
 
@@ -179,15 +180,6 @@ def _separer(doc, v, plan, obj, journal):
     return faits
 
 
-def _alleger(v):
-    n = compte(v)
-    if v.get("poils") == "ras" or n <= EN.LOURD:
-        return v
-    r = rs.MessageBox(u"Ces tapis auront ensemble %s faces de poils : environ %d s de calcul, et un fichier plus lourd de %d Mo environ.\n\nMontrer tous les poils ?\n"
-                      u"Non : tous ras." % (T.milliers(n), max(1, round(T.secondes(n))), max(1, round(T.mega(n)))), 4 | 32, u"Tapis superposés")
-    return v if r == 6 else dict(v, poils="ras")
-
-
 def creer(spec_, cid=None, values=None):
     """Courbe fermée sélectionnée : l'ensemble se centre dessus et un patchwork la remplit ; sinon un point du sol."""
     doc = sc.doc
@@ -212,7 +204,7 @@ def creer(spec_, cid=None, values=None):
         plan = T._point_au_sol({"forme": "rectangle", "largeur": b[2] - b[0], "longueur": b[3] - b[1]})
         if plan is None:
             return None
-    ids = poser(doc, _alleger(v), plan, None, T._journal)
+    ids = poser(doc, v, plan, None, T._journal)
     doc.Views.Redraw()
     print("Le dessin se voit en mode d'affichage Rendu.")
     return ids[0] if ids else None
@@ -229,7 +221,7 @@ def modifier(oid, choisir_type=None):
     s, v, remplace = core.options_ou_type(s, avant, doc, choisir_type)
     if v is None:
         return remplace
-    ids = poser(doc, _alleger(v) if v != avant else v, T.plan_de(obj), obj, T._journal)
+    ids = poser(doc, v, T.plan_de(obj), obj, T._journal)
     for i in ids:
         rs.SelectObject(i)
     doc.Views.Redraw()

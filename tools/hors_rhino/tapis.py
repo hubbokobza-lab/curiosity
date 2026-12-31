@@ -5,6 +5,7 @@
 from __future__ import division, print_function
 import io
 import json
+import math
 import os
 import sys
 import time
@@ -13,6 +14,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sans_eto
 import Rhino
+import System
 CODE, SORTIE = sys.argv[1:3]
 sys.path[:0] = [os.path.join(CODE, "rhino"), CODE]
 import scriptcontext as sc
@@ -40,7 +42,7 @@ def pieces(oid):
 def saines(oid, quoi):
     for p in pieces(oid):
         g = p.Geometry
-        verifier(g.IsValid, quoi + " : maillage refusé par Rhino, " + p.Attributes.Name)
+        verifier(g.IsValid, quoi + " : maillage refusé par Rhino, " + p.Attributes.Name + ("" if g.IsValid else u" : %s" % str(g.IsValidWithLog()[1])[:200]))
         verifier(not g.Vertices.UseDoublePrecisionVertices, quoi + " : sommets en double, fichier deux fois plus lourd")
         verifier(p.Attributes.MaterialIndex >= 0, quoi + " : sans matière, " + p.Attributes.Name)
         verifier(g.TextureCoordinates.Count == g.Vertices.Count and g.Normals.Count == g.Vertices.Count, quoi + " : image ou normales incomplètes")
@@ -128,6 +130,50 @@ def essai():
         verifier(x is not None and q["forme"] == f, "%s non reconnu : %s" % (quoi, q))
         if f == "rectangle":
             verifier(abs(q["largeur"] - 2) < 1e-6 and abs(q["longueur"] - 3) < 1e-6 and abs(x.XAxis * rg.Vector3d.ZAxis) < 1e-9, "rectangle tourné : %s" % q)
+    # motif réglable : tailles dans l'unité du dessin, dessin net, une pièce de poils par laine
+    v = r("damier", largeur=2.0, longueur=3.0)
+    verifier(v["largeurs"] == "25" and T.dessin(T.calcul(v)).cases.count(bytearray([0])) > 0, "damier : largeurs « %s » en centimètres" % v.get("largeurs"))
+    D = T.dessin(T.calcul(v))
+    n = sum(1 for i in range(1, D.nx) if D.cases[D.nx * (D.ny // 24) + i] != D.cases[D.nx * (D.ny // 24) + i - 1])
+    verifier(n == 7, "damier de 25 cm sur 2 m : %d changements de couleur" % n)
+    i = geste("damier à poils", lambda: T.placer(doc, dict(v, poil="brins", poil_hauteur=0.015, poil_densite=30, bord="galon"), pl(12, -5)))
+    saines(i, "damier à poils")
+    teintes = set(o.Attributes.ObjectColor.ToArgb() for o in doc.Objects.FindId(i).InstanceDefinition.GetObjects() if o.Attributes.Name == "Poils")
+    verifier(len(teintes) == 2, "damier à poils : %d couleurs" % len(teintes))
+    # surfaces : plane avec trou, ondulée, face d'un volume, et ce qui est refusé
+    def bord(P):
+        return rg.PolylineCurve([rg.Point3d(x * K, y * K, 0) for x, y in P])
+    trou = rg.Circle(rg.Plane(rg.Point3d(1.0 * K, 1.0 * K, 0), rg.Vector3d.ZAxis), 0.4 * K).ToNurbsCurve()
+    plane = rg.Brep.CreateTrimmedPlane(rg.Plane.WorldXY, bord([(0, 0), (3, 0), (3, 2), (0, 2), (0, 0)]))
+    verifier(plane.Loops.AddPlanarFaceLoop(0, rg.BrepLoopType.Inner, [trou]) is not None and plane.Faces[0].Loops.Count == 2, "la surface d'essai n'a pas son trou")
+    plan, q = T.lire_entree(plane, doc)
+    verifier(q["forme"] == "courbe" and len(q["trous"]) == 1 and abs(T.PL.aire(q["points"]) - 6) < 1e-3 and q["relief"] is None, "surface trouée mal lue : %s" % q)
+    def onde(a, pas=0.6):
+        return rg.NurbsSurface.CreateFromPoints([rg.Point3d(x * pas * K, y * pas * K, a * K * math.sin(x * 1.3) * math.cos(y * 0.9)) for x in range(6) for y in range(6)], 6, 6, 3, 3)
+    plan, q = T.lire_entree(onde(0.06), doc)
+    verifier(plan is not None and q["relief"], "surface qui ondule refusée : %s" % q)
+    dalle = rg.Box(rg.Plane.WorldXY, rg.Interval(0, 200), rg.Interval(0, 300), rg.Interval(0, 20)).ToBrep()
+    dessus = [f.FaceIndex for f in dalle.Faces if f.PointAt(f.Domain(0).Mid, f.Domain(1).Mid).Z > 19][0]
+    cote = [f.FaceIndex for f in dalle.Faces if 1 < f.PointAt(f.Domain(0).Mid, f.Domain(1).Mid).Z < 19][0]
+    verifier(T.refus(dalle, doc) and T.refus(dalle, doc, dessus) is None and T.refus(dalle, doc, cote), "faces d'une dalle : %s, %s, %s" % (T.refus(dalle, doc), T.refus(dalle, doc, dessus), T.refus(dalle, doc, cote)))
+    verifier(T.refus(onde(0.5), doc) and T.refus(rg.Sphere(rg.Point3d.Origin, 100).ToBrep(), doc), "surface trop pliée acceptée")
+    x, q = T.lire_entree(dalle, doc, dessus)
+    verifier(q["forme"] == "rectangle" and abs(x.Origin.Z - 20) < 1e-6, "dessus d'une dalle : %s" % q)
+    import curiosity
+    for nom, g, face, kw in (("surface trouée", plane, None, {}), ("surface qui ondule", onde(0.06).ToBrep(), None, {}), ("dessus d'une dalle", dalle, dessus, {"face": dessus})):
+        c = doc.Objects.AddBrep(g)
+        i = geste("tapis sur " + nom, lambda: curiosity.poser("tapis:chevrons", c, **kw))[0]
+        i = i if isinstance(i, System.Guid) else System.Guid(str(i))
+        saines(i, nom)
+        o = doc.Objects.FindId(i)
+        verifier(gdl_lien.face(o) == face and gdl_lien.etat(doc, o, o.Attributes.GetUserString(gdl_lien.CLE_COURBE))[0] == "ok", nom + " : lien %s, %s" % (o.Attributes.GetUserString(gdl_lien.CLE_COURBE), gdl_lien.etat(doc, o, o.Attributes.GetUserString(gdl_lien.CLE_COURBE))[0]))
+        g2 = g.DuplicateBrep()
+        g2.Transform(rg.Transform.Scale(rg.Plane.WorldXY, 1.2, 1.0, 1.0))
+        doc.Objects.Replace(c, g2)
+        t = T.lire(o)["largeur"]
+        res = geste("suivre " + nom, lambda: gdl_lien.mettre_a_jour(doc))
+        o = [x for x in T.tapis_poses(doc) if (x.Attributes.GetUserString(gdl_lien.CLE_COURBE) or "").startswith(str(c))][0]
+        verifier(res["regeneres"] == 1 and abs(T.lire(o)["largeur"] / t - 1.2) < 0.02, "%s : le tapis ne suit pas, %s, %.3f puis %.3f" % (nom, res, t, T.lire(o)["largeur"]))
     # assemblages : un objet, puis séparés
     for m in G.ORDRE:
         v = G.reglages(m, poils="ras")

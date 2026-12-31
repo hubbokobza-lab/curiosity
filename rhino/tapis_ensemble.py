@@ -13,8 +13,8 @@ import tapis_plan as PL
 
 MAXI = 6                  # tapis réglables un par un
 MAXI_PATCH = 24           # morceaux d'un patchwork
-FACES_MAXI = 600000       # brins de tout l'ensemble, en faces ; compte avant de retirer ceux qui sont cachés dessous
-LOURD = 560000            # au-delà, on propose de tout poser ras
+FACES_MAXI = 700000       # brins de tout l'ensemble, en faces ; compte avant de retirer ceux qui sont cachés dessous
+LOURD = 450000             # au-delà, la fenêtre conseille de tout poser ras
 DISPOSITIONS = [("pile", u"Empilés, le plus grand dessous"), ("decale", u"Décalés, en suivant"), ("eventail", u"En éventail"),
                 ("patchwork", u"Patchwork, dans une emprise"), ("hasard", u"Au hasard")]
 
