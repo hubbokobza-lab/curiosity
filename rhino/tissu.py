@@ -451,7 +451,7 @@ class ContactMaillage(object):
         for P, F in maillages:
             for S, G in morceaux(P, F):
                 self._ajouter(S, G, zone)
-        self.taille = 2.0 * portee
+        self.taille = 1.2 * portee
         self.cases, self.grandes = {}, {}
 
     def _ajouter(self, P, F, zone):
@@ -487,8 +487,10 @@ class ContactMaillage(object):
             b = tuple(min(A[k], B[k], C[k]) - r for k in range(3)) + tuple(max(A[k], B[k], C[k]) + r for k in range(3))
             if zone and any(b[k + 3] < zone[k] or b[k] > zone[k + 3] for k in range(3)):
                 continue
+            o = tuple((b[k] + b[k + 3]) / 2.0 for k in range(3))
+            o += (max(_dist(o, q) for q in (A, B, C)),)
             e = [NA[(min(f[i], f[j]), max(f[i], f[j]))] for i, j in ((0, 1), (1, 2), (2, 0))]
-            self.T.append((A, B, C, n, (NS[f[0]], NS[f[1]], NS[f[2]], e[0], e[1], e[2]), b, m, n[0] * A[0] + n[1] * A[1] + n[2] * A[2]))
+            self.T.append((A, B, C, n, (NS[f[0]], NS[f[1]], NS[f[2]], e[0], e[1], e[2]), b, m, n[0] * A[0] + n[1] * A[1] + n[2] * A[2], o))
 
     def _trier(self, L, c, x, y, z):
         """Triangles de L qui touchent la case (x, y, z) de côté c, portée comprise."""
@@ -520,17 +522,9 @@ class ContactMaillage(object):
             L = self._case(k)
         if not L:
             return None
-        pres = {}
-        for t in L:
-            q, ou, d2 = _proche(x, y, z, t)
-            m = t[6]
-            if m not in pres or d2 < pres[m][0] - 1e-15:
-                pres[m] = (d2, q, t[3] if ou < 0 else t[4][ou])
-        out, r2 = [], self.portee ** 2
+        pres, out = self._pres(x, y, z, L), []
         for m in sorted(pres):
             d2, q, n = pres[m]
-            if d2 > r2:
-                continue
             dx, dy, dz = x - q[0], y - q[1], z - q[2]
             s = 1.0 if dx * n[0] + dy * n[1] + dz * n[2] >= 0 else -1.0
             if not self.fermes[m] and i is not None:
@@ -546,6 +540,26 @@ class ContactMaillage(object):
                 out.append((q[0], q[1], q[2], n[0] / d, n[1] / d, n[2] / d))
         return out
 
+    def _pres(self, x, y, z, L):
+        """{morceau: (distance², point le plus proche, normale)} à moins de la portée. Le plan puis la sphère de chaque triangle
+        écartent sans calcul ceux qui ne peuvent pas être plus proches."""
+        pres, r2 = {}, self.portee ** 2
+        for t in L:
+            m, n = t[6], t[3]
+            b = pres[m][0] if m in pres else r2
+            d = n[0] * x + n[1] * y + n[2] * z - t[7]
+            if d * d > b:
+                continue
+            o = t[8]
+            d = (x - o[0]) ** 2 + (y - o[1]) ** 2 + (z - o[2]) ** 2
+            e = o[3]
+            if d > b + e * e and (d - b - e * e) ** 2 > 4.0 * b * e * e:      # sqrt(d) > sqrt(b) + e
+                continue
+            q, ou, d2 = _proche(x, y, z, t)
+            if d2 < b - 1e-15:
+                pres[m] = (d2, q, n if ou < 0 else t[4][ou])
+        return pres
+
     def enfoncement(self, x, y, z):
         """De combien un point est entré dans un morceau fermé (m, au plus la portée) ; 0 dehors."""
         d = 0.0
@@ -555,14 +569,11 @@ class ContactMaillage(object):
         return d
 
     def _signes(self, x, y, z):
-        c, out = self.taille, {}
+        c = self.taille
         k = (int(math.floor(x / c)), int(math.floor(y / c)), int(math.floor(z / c)))
-        for t in self.cases[k] if k in self.cases else self._case(k):
-            q, ou, d2 = _proche(x, y, z, t)
-            n = t[3] if ou < 0 else t[4][ou]
-            if t[6] not in out or d2 < out[t[6]][0] - 1e-15:
-                out[t[6]] = (d2, 1.0 if (x - q[0]) * n[0] + (y - q[1]) * n[1] + (z - q[2]) * n[2] >= 0 else -1.0)
-        return [(math.sqrt(out[m][0]) * out[m][1], m) for m in sorted(out)]
+        pres = self._pres(x, y, z, self.cases[k] if k in self.cases else self._case(k))
+        return [(math.sqrt(d) * (1.0 if (x - q[0]) * n[0] + (y - q[1]) * n[1] + (z - q[2]) * n[2] >= 0 else -1.0), m)
+                for m in sorted(pres) for d, q, n in [pres[m]]]
 
 
 def _proche(x, y, z, t):
