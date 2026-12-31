@@ -92,7 +92,7 @@ Calcul dans `rhino/cuisine_suivi.py`, sans Rhino ; pose dans `gdl_cuisine.regene
 - Posée avant la 0.5.4 : elle ne bouge pas, jusqu'à ce qu'on valide ses options ; elle rejoint alors sa courbe.
 - Une pièce qui reste à la même position dans le linéaire garde son identifiant, son calque et ses groupes.
 
-**Annulation.** Un Ctrl+Z rend la courbe et la cuisine, un Ctrl+Maj+Z les refait. Limite commune à tous les objets liés sauf la fenêtre : si on annule jusqu'avant la pose, la courbe disparaît et la cuisine refaite peut rester.
+**Annulation.** Un Ctrl+Z rend la courbe et la cuisine, un Ctrl+Maj+Z les refait. Jusqu'avant la pose aussi : c'est le socle qui s'en charge (`docs/socle-courbe.md`), comme des copies.
 
 **Essais** : `tools/test_cuisine_suivi.py` (règle, tirages au hasard, puis vrai RhinoCommon et vraie annulation, hors de Rhino). Vu dans Rhino 9 sur Mac le 31/12/2026, par script : mur allongé, raccourci, angle, troisième mur ajouté, cuisine d'origine ; de 0,07 à 0,17 s par reprise. Pas tiré à la souris, pas vu lancé par le plugin, ni Rhino 8, ni Windows.
 

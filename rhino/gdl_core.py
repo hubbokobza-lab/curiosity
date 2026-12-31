@@ -1304,5 +1304,7 @@ def remplacer_instance(obj, spec, values, autre_type=False):
     attr.SetUserString("GDL_POIGNEES", None)  # positions périmées : recalculées par gdl_poignees
     new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
     doc.Objects.Delete(obj, True)
+    import gdl_lien
+    gdl_lien.renoter(doc, obj.Id, new_id)
     effacer_bloc(doc, ancien, ident)
     return new_id

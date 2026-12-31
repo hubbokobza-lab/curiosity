@@ -524,7 +524,10 @@ class Veille(object):
     Annulation. Ce rattrapage est un second pas, posé sur celui de l'utilisateur (sa cause). Ctrl+Z défait le second : la veille défait
     aussitôt le premier, et Ctrl+Y les refait de même. L'historique de Rhino reste complet. (Travailler sans enregistrement laisserait deux
     objets superposés après une annulation : vu le 30/12/2026.) Rhino renumérote un pas annulé ou refait : self.noms garde le premier numéro.
-    Pendant une annulation rien n'est noté : Rhino remet lui-même le mur, la fenêtre et la courbe."""
+    Pendant une annulation rien n'est noté : Rhino remet lui-même le mur, la fenêtre et la courbe.
+
+    Les autres objets liés à une courbe (gdl_lien) sont refaits par gdl_lien_maj.py, que le plugin lance au repos : la veille lui dit quelles
+    courbes ont changé et par quel pas (liens), et apparie son pas de la même façon (suivre_courbes)."""
     TYPES = (rdo.ObjectType.InstanceReference, rdo.ObjectType.Brep, rdo.ObjectType.Extrusion, rdo.ObjectType.Curve)
 
     def __init__(self, avant=None):
@@ -532,12 +535,14 @@ class Veille(object):
         self.annulation = False    # Ctrl+Z ou Ctrl+Y en cours (RhinoDoc.UndoActive reste vrai hors annulation)
         self.paires = dict(getattr(avant, "paires", {}))     # {(document, notre pas): pas de l'utilisateur}
         self.noms = dict(getattr(avant, "noms", {}))         # {(document, numéro): premier numéro}
+        self.copie = getattr(avant, "copie", None)           # (document, pas) : un objet lié à une courbe vient peut-être d'être copié
+        self.liens = dict(getattr(avant, "liens", {}))       # {document: (courbes et surfaces suivies qui ont changé, pas de l'utilisateur)}
         self.relais = []
         d = Rhino.RhinoDoc
         self._brancher(d, "AddRhinoObject", lambda s, e: self.noter(e.TheObject))
         self._brancher(d, "DeleteRhinoObject", lambda s, e: self.noter(e.TheObject))
         self._brancher(d, "UndeleteRhinoObject", lambda s, e: self.noter(e.TheObject))
-        self._brancher(d, "ReplaceRhinoObject", lambda s, e: self.noter(e.NewRhinoObject, e.Document))
+        self._brancher(d, "ReplaceRhinoObject", lambda s, e: self.remplacer(e.NewRhinoObject, e.Document, e.ObjectId))
         self._brancher(Rhino.RhinoApp, "Idle", lambda s, e: self.faire())
         self._brancher(Rhino.Commands.Command, "UndoRedo", lambda s, e: self.annuler(e))
 
@@ -619,26 +624,54 @@ class Veille(object):
         return ok
 
     def enchainer(self):
-        suite, self.fini = self._suite(), None
-        doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(suite[1]) if suite else None
-        if doc is None:
-            return
-        if self._pas(doc, suite[0]) and self.fini is not None and self.fini[2] != suite[2]:
-            self._pas(doc, not suite[0])             # un autre pas s'était glissé entre les deux : on le remet
-        self.fini = None
-        doc.Views.Redraw()
+        doc = None
+        while self.fini is not None:                     # un geste a pu entraîner deux des nôtres : une fenêtre et un autre objet lié
+            suite, self.fini = self._suite(), None
+            d = Rhino.RhinoDoc.FromRuntimeSerialNumber(suite[1]) if suite else None
+            if d is None:
+                break
+            doc = d
+            if self._pas(doc, suite[0]) and self.fini is not None and self.fini[2] != suite[2]:
+                self._pas(doc, not suite[0])         # un autre pas s'était glissé entre les deux : on le remet
+                self.fini = None
+        if doc is not None:
+            doc.Views.Redraw()
 
-    def noter(self, obj, doc=None):
+    def apparier(self, n, pas, cause):
+        """Le pas « pas » est la suite de « cause », ou de ce que cette cause a déjà entraîné."""
+        if not pas or not cause or self.purge == pas:    # un pas vide est jeté par Rhino
+            return
+        cause = self.noms.get((n, cause), cause)
+        suite = cause
+        while suite is not None:
+            cause, suite = suite, next((p for (d, p), c in self.paires.items() if d == n and c == suite), None)
+        self.paires[n, pas] = cause
+
+    def remplacer(self, obj, doc, ident):
+        """Un objet a pris la place d'un autre : s'il est suivi (gdl_lien), sa courbe est à traiter. ident : la forme nouvelle n'a pas toujours
+        encore le sien à ce moment (Objects.Replace : identifiant vide, vu dans Rhino 9)."""
+        if not (_DEDANS[0] or self.annulation or obj is None or doc is None or doc.IsOpening):
+            import gdl_lien
+            if str(ident).lower() in (doc.Strings.GetValue(gdl_lien.SECTION, gdl_lien.INDEX) or "").lower():
+                n = doc.RuntimeSerialNumber
+                self.liens[n] = (self.liens.get(n, ((), None))[0] + (str(ident),), int(doc.CurrentUndoRecordSerialNumber) or None)
+        self.noter(obj, doc, ident)
+
+    def noter(self, obj, doc=None, ident=None):
         if _DEDANS[0] or self.annulation or obj is None or obj.ObjectType not in self.TYPES:
             return
         doc = doc or obj.Document
         if doc is None or doc.IsOpening:
             return
         pas = int(doc.CurrentUndoRecordSerialNumber) or None
+        if obj.ObjectType == rdo.ObjectType.InstanceReference:
+            import gdl_lien
+            if gdl_lien.copie_possible(obj, ident):
+                self.copie = (doc.RuntimeSerialNumber, pas)
         if self.a_faire == doc.RuntimeSerialNumber and pas == self.cause:
             return
         if obj.ObjectType == rdo.ObjectType.Curve:
-            suivie = str(obj.Id).lower() in (doc.Strings.GetValue("Curiosity", "courbes_liees") or "").lower()
+            suivie = str(ident or obj.Id).lower() in (doc.Strings.GetValue("Curiosity", "courbes_liees") or "").lower()
         else:
             suivie = une_fenetre(obj) or obj.Attributes.GetUserString(gdl_mur_hote.CLE)
         if suivie:
@@ -648,10 +681,15 @@ class Veille(object):
         self.a_faire, self.cause = doc.RuntimeSerialNumber, pas
 
     def faire(self):
-        if _DEDANS[0] or (self.a_faire is None and self.fini is None) or Rhino.Commands.Command.InCommand():
+        if _DEDANS[0] or (self.a_faire is None and self.fini is None and self.copie is None) or Rhino.Commands.Command.InCommand():
             return
         if self.fini is not None:
             self.enchainer()
+        if self.copie is not None:
+            (n, cause), self.copie = self.copie, None
+            doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
+            if doc is not None:
+                self.apparier(n, separer_copies(doc), cause)
         if self.a_faire is None:
             return
         n, cause = self.a_faire, self.cause
@@ -659,9 +697,7 @@ class Veille(object):
         doc = Rhino.RhinoDoc.FromRuntimeSerialNumber(n)
         if doc is None:
             return
-        pas = (actualiser(doc) or {}).get("pas")
-        if pas and cause and self.purge != pas:      # un pas vide est jeté par Rhino
-            self.paires[n, pas] = self.noms.get((n, cause), cause)
+        self.apparier(n, (actualiser(doc) or {}).get("pas"), cause)
 
 
 def veiller():
@@ -679,11 +715,56 @@ def signaler(doc, pas=None):
     sc.sticky[VEILLE].signaler(doc, pas or sc.sticky[VEILLE].cause)
 
 
+def separer_copies(doc):
+    """Un objet lié à une courbe a été copié : la copie suit la courbe copiée avec elle, ou plus rien (gdl_lien). Rend le numéro du pas, ou None."""
+    import gdl_lien
+    if _DEDANS[0] or not gdl_lien.a_separer(doc):
+        return None
+    _DEDANS[0] = True
+    rec = doc.BeginUndoRecord(u"Copie d'un objet lié")
+    try:
+        gdl_lien.separer_copies(doc)
+    finally:
+        _DEDANS[0] = False
+        if rec:
+            doc.EndUndoRecord(rec)
+    return rec
+
+
+def suivre_courbes(doc, ids):
+    """Objets liés refaits d'après leurs courbes modifiées, en un pas d'annulation enchaîné sur celui de l'utilisateur. ids : ce que le plugin a vu
+    changer ; il ne distingue pas une annulation, la veille si : rien n'est refait après un Ctrl+Z ou un Ctrl+Y. Rend le bilan, ou None."""
+    import gdl_lien
+    v = sc.sticky.get(VEILLE)
+    if hasattr(v, "liens"):
+        ids, cause = v.liens.pop(doc.RuntimeSerialNumber, (None, None))
+        if not ids:
+            return None
+    else:                                    # première courbe touchée de la session : son pas est le dernier
+        veiller()
+        v, cause = sc.sticky[VEILLE], int(doc.NextUndoRecordSerialNumber) - 1
+    if _DEDANS[0]:
+        return None
+    _DEDANS[0], avant = True, doc.UndoRecordingEnabled
+    doc.UndoRecordingEnabled = True          # le plugin l'a coupé ; sans pas à nous, annuler laisserait deux objets superposés
+    rec = doc.BeginUndoRecord(u"Suivre la courbe")
+    try:
+        return gdl_lien.mettre_a_jour(doc, ids)
+    finally:
+        _DEDANS[0] = False
+        if rec:
+            doc.EndUndoRecord(rec)
+        doc.UndoRecordingEnabled = avant
+        v.apparier(doc.RuntimeSerialNumber, rec, cause)
+
+
 def reprendre(doc):
     """À chaque lancement de Curiosity : si le fichier contient des murs percés, reprend leur suivi."""
     if gdl_mur_hote.murs_suivis(doc):
         actualiser(doc)
         veiller()
+    elif doc.Strings.GetValue("Curiosity", "courbes_liees") and sc.sticky.get(VEILLE) is None:
+        veiller()                            # fichier rouvert : les copies des objets liés sont vues
 
 
 # ----------------------------------------------------------------------------

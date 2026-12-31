@@ -535,7 +535,7 @@ def executer(doc, taches, bavard=True):
             cle = hashlib.md5(repr([tuple(round(q, 6) for q in p) for p in P[::7]]).encode("utf-8")).hexdigest() + "%s" % bool(v.get("passepoil"))
             idx = _definir(doc, pieces(res, v, k), v, cle)
             if obj is None:
-                oid = doc.Objects.AddInstanceObject(idx, _transf(v, k), _etiqueter(doc, rdo.ObjectAttributes(), v, source))
+                oid = gdl_lien.poser(doc, idx, _transf(v, k), _etiqueter(doc, rdo.ObjectAttributes(), v, source))
             else:
                 oid = _remplacer(doc, obj, idx, _transf(v, k), _etiqueter(doc, obj.Attributes.Duplicate(), v, source))
             out["faits"].append(oid)
@@ -746,6 +746,24 @@ def _relire(doc, obj):
     return v, change
 
 
+def separer_copie(doc, obj, mouvement, courbe):
+    """Copie d'un coussin (gdl_lien.separer_copies) : posé comme s'il l'avait été d'après la forme copiée avec lui. Translation seulement."""
+    if courbe is None:
+        return True
+    v, k = _reglages(obj), core.unit_factor(doc)
+    M = [[mouvement[i, j] / (k if j == 3 else 1.0) for j in range(4)] for i in range(3)]
+    if any(abs(M[i][j] - (1.0 if i == j else 0.0)) > 1e-6 for i in range(3) for j in range(3)):
+        return False
+    try:
+        C, R, _a = lire_forme(doc, _obj(doc, str(courbe)).Geometry)
+    except (Refus, PL.Refus):
+        return False
+    v["contour"], v["repere"] = _deplacer(M, v["contour"], v["repere"])
+    v["empreinte"] = _empreinte(C, R)
+    doc.Objects.ModifyAttributes(obj.Id, _etiqueter(doc, obj.Attributes.Duplicate(), v, courbe), True)
+    return True
+
+
 def _source(obj):
     return obj.Attributes.GetUserString(gdl_lien.CLE_COURBE) or None
 
@@ -832,6 +850,9 @@ def prendre_lien(doc, curve_ids=None):
     out, a_faire = {"ok": 0, "regeneres": 0, "refus": [], "orphelins": 0, "inconnus": 0}, []
     for o, lien in gdl_lien.objets_lies(doc, curve_ids):
         if o.Attributes.GetUserString(core.USER_ID) != ID:
+            continue
+        if not o.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE):
+            out["inconnus"] += 1
             continue
         src = _obj(doc, lien)
         if src is None:
