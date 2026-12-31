@@ -338,7 +338,7 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         F.choix_bloc("bord", "Cadres de bord", lst(comp["Cadre"]), _vignette("bord"), "Aucun cadre de bord", defaut(comp["Cadre"])),
         F.choix_bloc("panneau_gdl", "Panneau par défaut", lst(comp["Panneau"]), _vignette("panneau"), "Aucun panneau", panneau0),
         P("ecart", "Écart de planéité admis", "length", 0.005, 0.0001, 1.0),
-        P("analyse", "Colorer les panneaux selon leur écart de planéité", "bool", base.get("analyse", 1)),
+        P("analyse", "Colorer les panneaux selon leur écart de planéité", "bool", base.get("analyse", 0)),
         F.choix_bloc("porte", "Porte (rang du bas)", lst(comp["Porte"]), _vignette("porte"), "Aucune porte", ""),
         P("porteTravee", "Travée de la porte (0 = centre)", "int", 0, 0, 200),
         F.choix_bloc("fenetre", "Fenêtres (un rang)", lst(comp["Fenêtre"]), _vignette("fenetre"), "Aucune fenêtre", ""),
@@ -1993,8 +1993,15 @@ def _lien(doc, source, face):
     return d
 
 
+def _calque_du_mur(doc, i):
+    """Calque choisi par l'outil, et non par l'utilisateur : la pièce refaite prend celui d'une pose neuve (un vitrage cintré n'est pas sur
+    celui d'un vitrage plan)."""
+    c = doc.Layers[i].FullPath
+    return c == FI.CALQUE_VITRAGE or c.startswith(CALQUE + "::")
+
+
 def _deposer(doc, mur_id, poses, textes):
-    """Met les pièces calculées dans le dessin. Une pièce qui existait garde son identifiant, son calque, ses groupes, et reste
+    """Met les pièces calculées dans le dessin. Une pièce qui existait garde son identifiant, le calque où on l'a rangée, ses groupes, et reste
     masquée ou verrouillée si elle l'était ; celles qui n'ont plus lieu d'être sont retirées. poses : (rôle, définition ou géométrie, transformation, attributs)."""
     anciennes = dict((str(o.Id), o) for o in pieces_du_mur(doc, mur_id)) if poses else {}
     listes = [set(o.Attributes.GetGroupList() or []) for o in anciennes.values()]
@@ -2008,7 +2015,9 @@ def _deposer(doc, mur_id, poses, textes):
         pid = _guid_piece(mur_id, role, n)
         o = anciennes.get(str(pid))
         if o is not None:
-            attr.LayerIndex, attr.Mode = o.Attributes.LayerIndex, o.Attributes.Mode
+            attr.Mode = o.Attributes.Mode
+            if not _calque_du_mur(doc, o.Attributes.LayerIndex):
+                attr.LayerIndex = o.Attributes.LayerIndex
         for q in communs if o is None else o.Attributes.GetGroupList() or []:
             attr.AddToGroup(q)
         attr.ObjectId = pid

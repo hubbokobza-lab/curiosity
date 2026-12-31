@@ -335,8 +335,80 @@ def ensemble():
     effacer(m1)
 
 
+def nappe(change=(), dx=2.7, dz=1.4):
+    """Surface libre de 4 x 4 points de contrôle (celle de la démo de la palette) ; change : [(rang du point, déplacement)]."""
+    P = [[dx * i, 0.0, dz * j] for i in range(4) for j in range(4)]
+    for r, d in change:
+        P[r] = [a + b for a, b in zip(P[r], d)]
+    return rg.NurbsSurface.CreateFromPoints([rg.Point3d(*[c * K for c in p]) for p in P], 4, 4, 3, 3).ToBrep()
+
+
+def formes(m):
+    """{rôle: (calque, type, sommets en place)} : la géométrie des pièces, blocs ouverts, sans leurs identifiants."""
+    out = {}
+
+    def sommets(g, xf):
+        if isinstance(g, rg.InstanceReferenceGeometry):
+            d = doc.InstanceDefinitions.FindId(g.ParentIdefId)
+            t = rg.Transform.Multiply(xf, g.Xform)
+            return [p for x in d.GetObjects() for p in sommets(x.Geometry, t)]
+        P = [rg.Point3d(v.Location) for v in g.Vertices] if isinstance(g, rg.Brep) else [rg.Point3d(v) for v in g.Vertices] if isinstance(g, rg.Mesh) else []
+        for q in P:
+            q.Transform(xf)
+        return [tuple(round(float(c) / K, 4) + 0.0 for c in (q.X, q.Y, q.Z)) for q in P]
+    for o in MR._pieces(doc, m):
+        r = o.Attributes.GetUserString(MR.MR_ROLE)
+        out.setdefault(r, []).append((int(o.Attributes.LayerIndex), type(o.Geometry).__name__, sorted(sommets(o.Geometry, rg.Transform.Identity))))
+    return dict((r, sorted(v)) for r, v in out.items())
+
+
+def ecart(a, b):
+    """Plus grand écart en mm entre deux murs, ou None s'ils n'ont pas les mêmes pièces."""
+    if sorted(a) != sorted(b):
+        return None
+    pire = 0.0
+    for r in a:
+        if len(a[r]) != len(b[r]):
+            return None
+        for p, q in zip(a[r], b[r]):
+            if p[:2] != q[:2] or len(p[2]) != len(q[2]):
+                return None
+            pire = max([pire] + [1000.0 * abs(u - v) for s, t in zip(p[2], q[2]) for u, v in zip(s, t)])
+    return pire
+
+
+MILIEU, COIN = (6, (0.0, -1.0, 0.0)), (15, (0.2, 1.0, 0.2))
+LIBRES = [(u"point du milieu tiré de 1 m", [MILIEU]), (u"puis un coin du haut", [MILIEU, COIN]),
+          (u"vrillée", [(15, (0, 1.5, 0)), (11, (0, 1.0, 0)), (3, (0, -1.5, 0)), (7, (0, -0.5, 0))]),
+          (u"bord du haut décalé du bas", [(r, (0.8, -1.2, 0)) for r in (3, 7, 11, 15)]),
+          (u"gestes de la démo", [(6, (0.9, -3.0, 0.3)), (15, (0.2, 2.6, 0.2))])]
+
+
+def libre():
+    """Surface libre dont on tire les points dans l'espace : le mur suivi est celui d'une pose neuve."""
+    for titre, r in ((u"réglages d'origine", {}), (u"démo", {"hauteurs": "1400"}), (u"facettes", {"mode": 0, "forme": 0, "hauteurs": "1050", "largeurs": "1000"})):
+        s, m = poser(nappe(), **r)
+        for nom, change in LIBRES:
+            res = geste(lambda: doc.Objects.Replace(s, nappe(change)), s)
+            t, n = poser(nappe(change), **r)
+            e = ecart(formes(m), formes(n))
+            verifie(res["regeneres"] == 1 and e is not None and e < 0.2, u"surface libre, %s, %s : comme une pose neuve (écart %s mm, %d et %d pièces) %s" % (titre, nom, e, len(MR._pieces(doc, m)), len(MR._pieces(doc, n)), res))
+            verifie(not [q for q in formes(m) if q.startswith("analyse")], u"surface libre, %s, %s : aucune plaque de couleur" % (titre, nom))
+            effacer(n)
+            doc.Objects.Delete(t, True)
+        effacer(m)
+    s, m = poser(nappe([MILIEU]), analyse=1, forme=0, mode=0, hauteurs="1400")
+    couleurs = lambda: len([q for q in formes(m) if q.startswith("analyse")])
+    n = couleurs()
+    geste(lambda: doc.Objects.Replace(s, nappe([MILIEU, COIN])), s)
+    verifie(n > 0 and couleurs() > 0, u"mur posé avec ses panneaux colorés : il les garde en suivant")
+    curiosity.modifier(MR.pieces_du_mur(doc, m)[0].Id, largeurs="%g" % K)
+    verifie(couleurs() > 0, u"mur posé avec ses panneaux colorés : il les garde quand on change un autre réglage")
+    effacer(m)
+
+
 for nom, f in (("deplacer", deplacer), ("etirer", etirer), ("onduler", onduler), ("tourner", tourner), ("boiseries", boiseries), ("volume", volume), ("cases", cases),
-               ("refus", refus), ("copies", copies), ("coller", coller), ("ensemble", ensemble)):
+               ("refus", refus), ("copies", copies), ("coller", coller), ("ensemble", ensemble), ("libre", libre)):
     essai(nom, f)
 with io.open(SORTIE, "wb") as f:
     f.write((u"%s" % json.dumps({"fautes": fautes, "faits": faits}, ensure_ascii=False)).encode("utf-8"))
