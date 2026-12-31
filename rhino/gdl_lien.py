@@ -45,6 +45,7 @@ GENERATEURS = {
     "VEGETATION": "gdl_vegetation",     # ces trois-là ont plusieurs supports, points et maillages compris (gdl_suivi)
     "CURIOSITY-Emprise": "gdl_disposer",
     "CURIOSITY-Parterre": "gdl_parterre",
+    "BANQUETTE": "gdl_banquette",
 }
 
 
