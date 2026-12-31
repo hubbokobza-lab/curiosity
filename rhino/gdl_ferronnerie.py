@@ -5,6 +5,7 @@ Le motif est un panneau du garde-corps (source « gdl:fer ») ; poteau et main c
 Calcul : ferronnerie_plan.py ; réglages, vides et dessin de la fenêtre : ferronnerie_edit.py. Note : docs/generateur-ferronnerie.md."""
 from __future__ import division, print_function, absolute_import
 import math
+import natif
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import Rhino.Geometry as rg
@@ -49,8 +50,9 @@ def champs():
 def _reunir(morceaux):
     S, F_ = [], []
     for s, f in morceaux:
-        F_ += [tuple(a + len(S) for a in q) for q in f]
-        S = S + list(s)
+        n = len(S)
+        F_ += [tuple(a + n for a in q) for q in f]
+        S.extend(s)
     return [(gdl_tour_bloc._maillage(S, F_, TEINTE), TEINTE, "solid")]
 
 
@@ -108,15 +110,25 @@ def main_courante(q):
 
 
 def cintrer(geos, cintrage):
-    """Pièces droites portées sur la courbe, sommet par sommet : les volutes gardent leur dessin, vues de face."""
-    out = []
+    """Pièces droites portées sur la courbe, sommet par sommet : les volutes gardent leur dessin, vues de face. La courbe n'est lue qu'une
+    fois par abscisse : la surface où l'on cintre est verticale, seul z y change."""
+    calcul, out, lus = natif.moteur("Calcul", 1), [], {}
+    if not isinstance(cintrage.cible, rg.Surface):
+        calcul = None
     for m, rgb, kind in geos:
+        if calcul is not None:
+            out.append((calcul.Cintrer(m, cintrage.cible, cintrage.longueur), rgb, kind))
+            continue
         m = m.DuplicateMesh()
         for i, p in enumerate(m.Vertices.ToPoint3dArray()):
             x = min(cintrage.longueur, max(0.0, p.X))
-            ok, q, d = cintrage.cible.Evaluate(x, p.Z, 1)
-            l = math.hypot(d[0].X, d[0].Y) or 1.0
-            m.Vertices.SetVertex(i, rg.Point3d(q.X - p.Y * d[0].Y / l, q.Y + p.Y * d[0].X / l, q.Z))
+            q = lus.get(x)
+            if q is None:
+                ok, q, d = cintrage.cible.Evaluate(x, 0.0, 1)
+                l = math.hypot(d[0].X, d[0].Y) or 1.0
+                q = lus[x] = q.X, q.Y, q.Z, d[0].X / l, d[0].Y / l
+            y = p.Y
+            m.Vertices.SetVertex(i, rg.Point3d(q[0] - y * q[4], q[1] + y * q[3], q[2] + p.Z))
         m.Normals.ComputeNormals()
         m.Compact()
         out.append((m, rgb, kind))

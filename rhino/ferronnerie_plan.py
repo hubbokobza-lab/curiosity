@@ -15,6 +15,7 @@ Essai : python3 -B tools/test_ferronnerie.py"""
 from __future__ import division, print_function, absolute_import
 import heapq
 import math
+import natif
 import tour_plan as T
 
 PI = math.pi
@@ -483,6 +484,9 @@ def plus_grand_vide(t, z0=0.0, z1=None, pente=0.0, precision=0.0004):
     """(diamètre, x, z) du plus grand cercle libre dont le centre est entre les hauteurs z0 et z1, comptées depuis le bas de la travée.
     Case par case : une case dont même le meilleur point ne peut battre le record est écartée, les autres sont coupées en quatre."""
     z1 = t.hauteur if z1 is None else z1
+    c = natif.moteur("Calcul", 1)              # plugin/Calcul.cs : le même calcul, cent fois plus vite
+    if c is not None:
+        return tuple(natif.liste(c.PlusGrandVide(natif.reels([q for s in _segments(t, pente) for q in s]), t.longueur, z0, z1, pente, precision)))
     nx, nz = max(1, int(math.ceil(t.longueur / 0.06))), max(1, int(math.ceil((z1 - z0) / 0.06)))
     lx, lz = t.longueur / nx / 2.0, (z1 - z0) / nz / 2.0
     record, tas, tous = [0.0, 0.0, 0.0], [], _segments(t, pente)

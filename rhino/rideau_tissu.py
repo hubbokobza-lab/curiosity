@@ -1078,13 +1078,17 @@ def _poser_au_sol(G, sol, v, bas, toile, doublure, avance, corde=None, au_mur=0.
     a0, b0 = G.placer(0.0, fond), G.placer(0.0, 1.0 + fond)
     mur = (a0[0], a0[1], 0.0, b0[0] - a0[0], b0[1] - a0[1], 0.0)
 
+    def deux_plans(monte):
+        return [(0.0, 0.0, sol[0][1] - monte, 0.0, 0.0, 1.0), mur]
+
     def obstacle(x, y, z, monte):
         if droite:                                                        # le cas courant : deux plans, sans projeter chaque point
-            return [(0.0, 0.0, sol[0][1] - monte, 0.0, 0.0, 1.0), mur]
+            return deux_plans(monte)
         s, _e = G.projeter(x, y)
         a, b = G.placer(s, 0.0), G.placer(s, 1.0)
         nx, ny = b[0] - a[0], b[1] - a[1]
         return [(x, y, _au_sol(sol, s) - monte, 0.0, 0.0, 1.0), (a[0] + nx * fond, a[1] + ny * fond, z, nx, ny, 0.0)]
+    obstacle.plans = deux_plans if droite else None
     m, q = G.placer(G.longueur / 2.0), G.placer(G.longueur / 2.0, 1.0)
     lus = rideau_chute.tomber([b["bande"] for b in bas], obstacle, max(b["trop"] for b in bas), v["tissu"], v["finesse"], avance, (q[0] - m[0], q[1] - m[1]), corde)
     pas, par_pli = {"leger": (0.045, 9), "normal": (0.028, 14), "fin": (0.018, 24)}[v["finesse"]]

@@ -102,6 +102,24 @@ def _tisser(t, w, h, flexion):
     t.lier([(p(j, c), p(j + 2, c)) for j in range(h - 2) for c in range(w)] + [(p(j, c), p(j, c + 2)) for j in range(h) for c in range(w - 2)], None, flexion, -1)
 
 
+def _contact(obstacle, monte, corde=None):
+    """Ce que le tissu touche, le sol étant à monte[0] sous sa place. Quand l'obstacle se réduit à des plans, le plugin les lit lui-même."""
+    if corde is None:
+        def f(i, x, y, z):
+            return obstacle(x, y, z, monte[0])
+    else:
+        def f(i, x, y, z):
+            return obstacle(x, y, z, monte[0]) + corde.plans(x, y, z)
+    if getattr(obstacle, "plans", None):
+        def dire(moteur):
+            for p in obstacle.plans(monte[0]):
+                moteur.Plan(*p)
+            if corde is not None:
+                corde.natif(moteur)
+        f.natif, f.mobile = dire, True
+    return f
+
+
 def _adoucir(X, etats, debuts, obstacle, tours=3, part=0.35):
     """Efface les pointes d'une maille ou deux, que le calcul laisse dans le tissu entassé ; le bord du haut ne bouge pas."""
     for _t in range(tours):
@@ -190,10 +208,8 @@ def tomber(bandes, obstacle, trop, nature, finesse="normal", avance=None, devant
         for i in tenus:
             t.tenir(i)
         monte = [0.0 if tour else trop + 0.02]
-        if corde is None:
-            t.contact = lambda i, x, y, z: obstacle(x, y, z, monte[0])
-        else:
-            t.contact = lambda i, x, y, z: obstacle(x, y, z, monte[0]) + corde.plans(x, y, z)
+        t.contact = _contact(obstacle, monte, corde)
+        if corde is not None:
             w = len(etats[0][0])
             t.suspendre(range(w, 2 * w), [(bandes[0].U[c], 0.0, -(bandes[0].L[c] - bandes[0].a) * r) for r in etats[0][1] for c in etats[0][0]], 1.002)
             corde.serrer(max(rayon, math.sqrt(0.80 * w * e * e / math.pi)))        # le tissu serré occupe de la place

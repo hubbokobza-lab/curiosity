@@ -12,10 +12,31 @@ on corrige leur place pour rendre leurs longueurs aux liens et les sortir de l'o
         ...
     t.points()
 
+Le plugin refait ces boucles en C# (plugin/Tissu.cs) : cinquante fois plus vite, mêmes nombres. Toute correction d'ici se fait aussi
+là-bas, et tools/test_natif.py compare. Sans le plugin, ce fichier suffit.
+
 Longueurs en mètres, z vers le haut. Employé par les coussins et les rideaux : ne pas changer une signature sans les relancer."""
 from __future__ import division
 import math
 import time
+import natif
+
+VERSION_NATIVE = 1            # de plugin/Tissu.cs
+
+
+def _place(k):
+    """X, Y, Z, et la place d'avant (PX, PY, PZ) : des listes, tenues ici ou, pendant qu'il calcule, par le plugin."""
+    def lire(self):
+        if self._loin:
+            self._p = [natif.liste(self._natif.Lire(q)) for q in range(6)]
+            self._loin = False
+        self._change = True          # la liste rendue peut être modifiée
+        return self._p[k]
+
+    def ecrire(self, valeurs):
+        lire(self)
+        self._p[k] = valeurs
+    return property(lire, ecrire)
 
 
 class Tissu(object):
@@ -25,9 +46,9 @@ class Tissu(object):
 
     def __init__(self, points, faces=None, masse=0.4, epaisseur=0.004, frottement=0.5, amorti=0.06, pas=1.0 / 240, gravite=(0.0, 0.0, -9.81),
                  vitesse_max=1.5):
-        self.X = [float(p[0]) for p in points]
-        self.Y = [float(p[1]) for p in points]
-        self.Z = [float(p[2]) for p in points]
+        self._natif, self._loin, self._change, self._fixes = natif.moteur("MoteurTissu", VERSION_NATIVE), False, True, True
+        self._decrit, self._regles = None, None
+        self._p = [[float(p[k]) for p in points] for k in range(3)] + [[], [], []]
         self.n = len(self.X)
         self.faces = [tuple(f) for f in faces or []]
         self.epaisseur, self.frottement, self.amorti, self.pas = epaisseur, frottement, amorti, pas
@@ -51,6 +72,8 @@ class Tissu(object):
             s = sum(aire(P, f) for f in self.faces) if self.faces else 0.0
             self.masses = [max(1e-6, masse * s / self.n) if s else 0.001] * self.n
         self.arreter()
+
+    X, Y, Z, PX, PY, PZ = _place(0), _place(1), _place(2), _place(3), _place(4), _place(5)
 
     # ---------------------------------------------------------------- ce qui tient le tissu
     def lier(self, paires, longueurs=None, raideur=1.0, sens=0):
@@ -97,17 +120,18 @@ class Tissu(object):
         """Fixe un point, où il est ou en point. À rappeler pour le déplacer pendant le calcul."""
         self._tenus[i] = tuple(float(q) for q in point) if point else (self.X[i], self.Y[i], self.Z[i])
         self._rails.pop(i, None)
-        self._pret = None
+        self._pret, self._fixes = None, True
 
     def lacher(self, i):
         self._tenus.pop(i, None)
         self._rails.pop(i, None)
-        self._pret = None
+        self._pret, self._fixes = None, True
 
     def glisser(self, i, a, b):
         """Le point coulisse sur le segment a b (tringle, rail)."""
         self._rails[i] = (tuple(float(q) for q in a), tuple(float(q) for q in b))
         self._tenus.pop(i, None)
+        self._fixes = True
 
     # ---------------------------------------------------------------- lire et écrire
     def points(self):
@@ -140,7 +164,10 @@ class Tissu(object):
         {"pas", "part" (0 à 1), "vitesse", "volume", "repos"}. La tranche change le rythme de l'affichage, jamais le résultat."""
         debut, t0 = self.fait, time.time()
         while self.fait - debut < pas_max and not self.au_repos:
-            self.avancer(1)
+            if self._natif is not None:
+                self._avancer_natif(pas_max - (self.fait - debut), tranche, True)
+            else:
+                self.avancer(1)
             if time.time() - t0 > tranche:
                 yield self.etat(self.fait - debut, pas_max)
                 t0 = time.time()
@@ -157,6 +184,10 @@ class Tissu(object):
         return self.points()
 
     def avancer(self, pas=1):
+        if self._natif is not None:
+            while pas > 0:
+                pas -= self._avancer_natif(pas, 1e6, False)
+            return
         for _k in range(pas):
             if self._pret is None:
                 self._preparer()
@@ -182,6 +213,54 @@ class Tissu(object):
             self.fait += 1
             self.calme = self.calme + 1 if self.vitesse < self.seuil else 0
 
+    def _avancer_natif(self, pas, secondes, repos):
+        """Fait avancer le moteur du plugin ; rend le nombre de pas faits. Ne lui redonne que ce qui a changé."""
+        m = self._natif
+        if self._pret is None:
+            self._preparer()
+            m.Preparer(natif.reels(self._w), natif.entiers([i for f in self.faces for i in f]), self._maille, self._poids)
+            for L, sens in self._pret:
+                C = list(zip(*L)) or [()] * 5
+                m.Lier(natif.entiers(C[0]), natif.entiers(C[1]), natif.reels(C[2]), natif.reels(C[3]), natif.reels(C[4]), sens)
+        if self._fixes:
+            T, R = sorted(self._tenus), sorted(self._rails)
+            m.Tenir(natif.entiers(T), natif.reels([c for i in T for c in self._tenus[i]]),
+                    natif.entiers(R), natif.reels([c for i in R for p in self._rails[i] for c in p]))
+            self._fixes = False
+        regles = [float(q) for q in (self.epaisseur, self.frottement, self.amorti, self.pas) + tuple(self.gravite) + (
+            self.vitesse_max, self.pression, self.volume_vise or 0.0, self.fermete, self.cadence, self.iterations, self.contact_soi, self.seuil)]
+        if regles != self._regles:
+            self._regles = regles
+            m.Regler(natif.reels(regles))
+        if self.contact_soi and getattr(self, "_proches", None) is None:
+            self._voisins_du_tissu()
+            P = sorted(self._proches)
+            m.Eloigner(natif.entiers([a for a, _b in P]), natif.entiers([b for _a, b in P]))
+        if self._neuf:
+            m.Oublier()
+            self._neuf = False
+        decrire = getattr(self.contact, "natif", None)
+        if self.contact is not self._decrit or getattr(self.contact, "mobile", False):
+            m.Contact(bool(self.contact), decrire is not None)
+            if decrire is not None:
+                decrire(m)
+            self._decrit = self.contact
+        elif decrire is not None and hasattr(self.contact, "rappeler"):
+            self.contact.rappeler()
+        m.Fait, m.Calme = self.fait, self.calme
+        if self._change and not self._loin:
+            m.Placer(*[natif.reels(q) for q in self._p])
+            self._change = False
+        n = m.Avancer(pas, 1000.0 * secondes, repos)
+        self._loin = True
+        while m.AttendPlans:                 # obstacle décrit en Python seulement : lui seul est lu ici, au milieu du pas
+            self._interroger()
+            m.DonnerPlans(natif.entiers([p[0] for p in self._plans]), natif.reels([c for p in self._plans for c in p[1:]]))
+            n += m.Avancer(pas - n, 1000.0 * secondes, repos)
+            self._loin, self._change = True, False
+        self.fait, self.calme, self.vitesse, self.volume = m.Fait, m.Calme, m.Vitesse, m.Volume
+        return n
+
     def _preparer(self):
         w = [0.0 if i in self._tenus else 1.0 / m for i, m in enumerate(self.masses)]
         self._w = w
@@ -202,7 +281,7 @@ class Tissu(object):
     def _elan(self):
         X, Y, Z, PX, PY, PZ, h = self.X, self.Y, self.Z, self.PX, self.PY, self.PZ, self.pas
         gx, gy, gz = [q * h * h for q in self.gravite]
-        garde, limite, vmax = 1.0 - self.amorti, (self.vitesse_max * h) ** 2, 0.0
+        garde, limite, vmax = 1.0 - self.amorti, (self.vitesse_max * h) * (self.vitesse_max * h), 0.0
         for i in range(self.n):
             x, y, z = X[i], Y[i], Z[i]
             vx, vy, vz = x - PX[i], y - PY[i], z - PZ[i]
@@ -278,13 +357,16 @@ class Tissu(object):
                     x, y, z = x - tx * q, y - ty * q, z - tz * q
                 X[i], Y[i], Z[i] = x, y, z
 
+    def _voisins_du_tissu(self):
+        A, P = aretes(self.faces)
+        self._proches = set(A) | set((min(p), max(p)) for p in P)
+        for paires, _l, _k, _s, _t in self._liens:
+            self._proches |= set((min(p), max(p)) for p in paires)
+
     def _voisins(self):
         """Paires de points proches qui ne sont pas voisins dans le tissu."""
         if getattr(self, "_proches", None) is None:
-            A, P = aretes(self.faces)
-            self._proches = set(A) | set((min(p), max(p)) for p in P)
-            for paires, _l, _k, _s, _t in self._liens:
-                self._proches |= set((min(p), max(p)) for p in paires)
+            self._voisins_du_tissu()
         X, Y, Z, e, w = self.X, self.Y, self.Z, self.contact_soi, self._w
         c, cases, out = 1.0 / (1.5 * e), {}, []
         cles = [(int(math.floor(X[i] * c)), int(math.floor(Y[i] * c)), int(math.floor(Z[i] * c))) for i in range(self.n)]
@@ -294,7 +376,8 @@ class Tissu(object):
                 for v in (b - 1, b, b + 1):
                     for t in (d - 1, d, d + 1):
                         for j in cases.get((u, v, t), ()):
-                            if (X[i] - X[j]) ** 2 + (Y[i] - Y[j]) ** 2 + (Z[i] - Z[j]) ** 2 < 2.25 * e * e and (j, i) not in self._proches and w[i] + w[j]:
+                            dx, dy, dz = X[i] - X[j], Y[i] - Y[j], Z[i] - Z[j]
+                            if dx * dx + dy * dy + dz * dz < 2.25 * e * e and (j, i) not in self._proches and w[i] + w[j]:
                                 out.append((j, i, e * e, 2.0 * w[j] / (w[i] + w[j]), 2.0 * w[i] / (w[i] + w[j])))
             cases.setdefault(cles[i], []).append(i)
         return out
@@ -411,8 +494,8 @@ def milieux(P, paires):
 
 def _sur_segment(p, a, b):
     d = [b[k] - a[k] for k in range(3)]
-    q = d[0] ** 2 + d[1] ** 2 + d[2] ** 2
-    t = max(0.0, min(1.0, sum((p[k] - a[k]) * d[k] for k in range(3)) / q)) if q else 0.0
+    q = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / q)) if q else 0.0
     return a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t
 
 
@@ -423,7 +506,11 @@ def contact_plan(point, normale):
     """Demi-espace : rien ne passe sous le plan."""
     q = math.sqrt(sum(c * c for c in normale))
     r = tuple(float(c) for c in point) + tuple(c / q for c in normale)
-    return lambda i, x, y, z: r
+
+    def f(i, x, y, z):
+        return r
+    f.natif = lambda moteur: moteur.Plan(*r)
+    return f
 
 
 def contacts(*fonctions):
@@ -437,6 +524,9 @@ def contacts(*fonctions):
             if r:
                 out += [r] if isinstance(r, tuple) else r
         return out
+    if all(hasattr(g, "natif") for g in fonctions):
+        f.natif = lambda moteur: [g.natif(moteur) for g in fonctions]
+        f.rappeler = lambda: [g.rappeler() for g in fonctions if hasattr(g, "rappeler")]
     return f
 
 
@@ -448,7 +538,8 @@ class ContactMaillage(object):
     le tissu passe."""
 
     def __init__(self, maillages, portee=0.025, zone=None):
-        self.portee, self.cote = portee, {}
+        self._natif, self._cote, self._loin = None, {}, False
+        self.portee = portee
         self.T, self.fermes = [], []
         for P, F in maillages:
             for S, G in morceaux(P, F):
@@ -496,6 +587,46 @@ class ContactMaillage(object):
             e = [NA[(min(f[i], f[j]), max(f[i], f[j]))] for i, j in ((0, 1), (1, 2), (2, 0))]
             self.T.append((A, B, C, n, (NS[f[0]], NS[f[1]], NS[f[2]], e[0], e[1], e[2]), b, m, n[0] * A[0] + n[1] * A[1] + n[2] * A[2], o))
 
+    @property
+    def cote(self):
+        """{(morceau, point): 1.0 ou -1.0}, le côté où chaque point s'est présenté à une feuille. Le plugin tient le sien pendant le calcul."""
+        if self._loin:
+            q = natif.liste(self._natif.LireCotes())
+            self._cote = dict(((int(q[k]), int(q[k + 1])), q[k + 2]) for k in range(0, len(q), 3))
+            self._loin = False
+        return self._cote
+
+    @cote.setter
+    def cote(self, valeur):
+        self._cote, self._loin = valeur, False
+
+    def natif(self, moteur):
+        """Donne ses triangles au plugin, une fois, et s'ajoute aux obstacles de moteur."""
+        if self._natif is None:
+            self._natif = natif.moteur("ObstacleTissu", VERSION_NATIVE)
+            D = []
+            for A, B, C, n, N, b, _m, p, o in self.T:
+                D += A
+                D += B
+                D += C
+                D += n
+                for q in N:
+                    D += q
+                D += b
+                D.append(p)
+                D += o
+            self._natif.Regler(natif.reels(D), natif.entiers([t[6] for t in self.T]), natif.entiers([int(q) for q in self.fermes]),
+                               natif.reels(self.boite) if self.boite else None, self.portee)
+        self.rappeler()
+        moteur.Obstacle(self._natif)
+
+    def rappeler(self):
+        """Les côtés connus ici, avant que le plugin reprenne la main."""
+        if self._natif is not None and not self._loin and not all(self.fermes):
+            C = list(self._cote.items())
+            self._natif.DonnerCotes(natif.entiers([q[0][0] for q in C]), natif.entiers([q[0][1] for q in C]), natif.reels([q[1] for q in C]))
+            self._loin = True
+
     def _trier(self, L, c, x, y, z):
         """Triangles de L qui touchent la case (x, y, z) de côté c, portée comprise."""
         x0, y0, z0 = x * c, y * c, z * c
@@ -540,7 +671,7 @@ class ContactMaillage(object):
                 s /= d
                 out.append((q[0], q[1], q[2], dx * s, dy * s, dz * s))
             else:
-                d = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
+                d = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) or 1.0
                 out.append((q[0], q[1], q[2], n[0] / d, n[1] / d, n[2] / d))
         return out
 
@@ -555,9 +686,11 @@ class ContactMaillage(object):
             if d * d > b:
                 continue
             o = t[8]
-            d = (x - o[0]) ** 2 + (y - o[1]) ** 2 + (z - o[2]) ** 2
+            dx, dy, dz = x - o[0], y - o[1], z - o[2]
+            d = dx * dx + dy * dy + dz * dz
             e = o[3]
-            if d > b + e * e and (d - b - e * e) ** 2 > 4.0 * b * e * e:      # sqrt(d) > sqrt(b) + e
+            g = d - b - e * e
+            if d > b + e * e and g * g > 4.0 * b * e * e:      # sqrt(d) > sqrt(b) + e
                 continue
             q, ou, d2 = _proche(x, y, z, t)
             if d2 < b - 1e-15:
@@ -601,6 +734,14 @@ class Obstacles(object):
                     s = o.cote.get((m, a), o.cote.get((m, b)))
                     if s is not None:
                         o.cote[(m, n + k)] = s
+
+    def natif(self, moteur):
+        for o in self.L:
+            o.natif(moteur)
+
+    def rappeler(self):
+        for o in self.L:
+            o.rappeler()
 
     def _pres(self, x, y, z):
         return [(j, o) for j, o in enumerate(self.L) if o.boite[0] <= x <= o.boite[3] and o.boite[1] <= y <= o.boite[4] and o.boite[2] <= z <= o.boite[5]]
@@ -654,7 +795,8 @@ def _proche(x, y, z, t):
                 s = 1.0 / (va + vb + vc)
                 v, w = vb * s, vc * s
                 q, ou = (ax + ux * v + vx * w, ay + uy * v + vy * w, az + uz * v + vz * w), -1
-    return q, ou, (x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2
+    dx, dy, dz = x - q[0], y - q[1], z - q[2]
+    return q, ou, dx * dx + dy * dy + dz * dz
 
 
 def morceaux(P, faces, tol=1e-6):

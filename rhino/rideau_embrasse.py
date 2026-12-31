@@ -87,6 +87,13 @@ class Corde(object):
                 out.append((x - e * a, y - e * b, z, -a, -b, 0.0))
         return out
 
+    def natif(self, moteur):
+        """plans(), dit au plugin (plugin/Tissu.cs)."""
+        import natif
+        c = natif.moteur("CordeTissu", 0)
+        c.Regler(self.z, BANDE, natif.reels(self.h), natif.reels([q for d in DIRS for q in d]))
+        moteur.Obstacle(c)
+
 
 def tete(s0, large, mini, s, rayon, chute, rail, glisse_=GLISSE["anneaux"]):
     """(début, largeur) de la tête d'un vantail retenu en s, à « chute » sous le rail. Fixe : inchangée. Coulisse : les anneaux glissent vers
