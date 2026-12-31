@@ -24,40 +24,6 @@ Curiosity s'est appelée gdl-rhino (0.1), puis Rhinothèque (0.2), et porte son 
 
 Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. Elle n'est plus ni téléchargée ni montrée ; le code reste, et la variable d'environnement `CURIOSITY_ARCHICAD=1` la remontre sur un poste où elle est installée.
 
-## Les outils en mouvement
-
-On trace, l'objet se pose, on tire un point, il se refait, puis on change de type sur la même courbe.
-
-<table>
-<tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/garde-corps-sombre.webp"><img src="docs/demos/garde-corps-clair.webp" alt="Démonstration animée : Garde-corps" width="270"></picture><br>Garde-corps</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/mur-rideau-sombre.webp"><img src="docs/demos/mur-rideau-clair.webp" alt="Démonstration animée : Mur-rideau" width="270"></picture><br>Mur-rideau</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/escalier-sombre.webp"><img src="docs/demos/escalier-clair.webp" alt="Démonstration animée : Escalier" width="270"></picture><br>Escalier</td>
-</tr>
-<tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/fenetre-sombre.webp"><img src="docs/demos/fenetre-clair.webp" alt="Démonstration animée : Fenêtre dans un mur" width="270"></picture><br>Fenêtre dans un mur</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/moulure-sombre.webp"><img src="docs/demos/moulure-clair.webp" alt="Démonstration animée : Moulure" width="270"></picture><br>Moulure</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/banquette-sombre.webp"><img src="docs/demos/banquette-clair.webp" alt="Démonstration animée : Banquette" width="270"></picture><br>Banquette</td>
-</tr>
-<tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/cuisine-sombre.webp"><img src="docs/demos/cuisine-clair.webp" alt="Démonstration animée : Cuisine" width="270"></picture><br>Cuisine</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/mobilier-sombre.webp"><img src="docs/demos/mobilier-clair.webp" alt="Démonstration animée : Mobilier en disposition" width="270"></picture><br>Mobilier en disposition</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/vegetation-sombre.webp"><img src="docs/demos/vegetation-clair.webp" alt="Démonstration animée : Végétation" width="270"></picture><br>Végétation</td>
-</tr>
-<tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/luminaires-sombre.webp"><img src="docs/demos/luminaires-clair.webp" alt="Démonstration animée : Luminaires" width="270"></picture><br>Luminaires</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/cadres-sombre.webp"><img src="docs/demos/cadres-clair.webp" alt="Démonstration animée : Cadres" width="270"></picture><br>Cadres</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/pieds-sombre.webp"><img src="docs/demos/pieds-clair.webp" alt="Démonstration animée : Pieds de meuble" width="270"></picture><br>Pieds de meuble</td>
-</tr>
-<tr>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/tapis-sombre.webp"><img src="docs/demos/tapis-clair.webp" alt="Démonstration animée : Tapis" width="270"></picture><br>Tapis (à venir)</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/coussins-sombre.webp"><img src="docs/demos/coussins-clair.webp" alt="Démonstration animée : Coussins" width="270"></picture><br>Coussins (à venir)</td>
-<td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/rideau-sombre.webp"><img src="docs/demos/rideau-clair.webp" alt="Démonstration animée : Rideau" width="270"></picture><br>Rideau (à venir)</td>
-</tr>
-</table>
-
-Ces animations montrent la prochaine version. Dans la 0.5.3 publiée, l'escalier, le garde-corps, l'îlot de cuisine et la fenêtre se refont quand on retouche leur courbe ; les autres outils ne le font pas encore, et le tapis, les coussins et le rideau n'y sont pas. Elles sont dessinées avec le code des outils (`tools/demos_github.py`), pas filmées dans Rhino.
-
 ## Installation
 
 1. Dans Rhino 8 ou 9 : commande `PackageManager`, rechercher **curiosity**, installer, puis redémarrer Rhino.
@@ -81,23 +47,28 @@ Ces pièces sont rangées dans `~/Library/Application Support/Curiosity/` (macOS
 
 Le principe est toujours le même : on dessine une courbe, une surface ou un volume, on le sélectionne, on lance `Curiosity` et on choisit l'outil. L'outil pose sa proposition avec des réglages par défaut ; l'objet garde ses réglages et se modifie en le resélectionnant.
 
-| Outil | On part de | Ce qu'il pose |
-|---|---|---|
-| [Garde-corps](#garde-corps) | une courbe | poteaux, barreaux ou panneaux, main courante, lisses, contrôlés contre la norme |
-| [Mur-rideau et boiseries](#mur-rideau-et-boiseries) | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux |
-| [Escalier](#escalier) | un point, une ligne de foulée ou un rectangle (trémie) | marches, paliers, ce qui les porte, mains courantes |
-| [Fenêtre dans un mur](#fenêtre-dans-un-mur) | une courbe fermée posée sur un mur | une fenêtre et son trou |
-| [Moulure](#moulure) | une courbe | corniche, plinthe ou cimaise |
-| [Banquette](#banquette) | une courbe | une banquette continue |
-| [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
-| [Cuisine](#cuisine) | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
-| [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
-| [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
-| [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
-| [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
-| [Luminaires](#luminaires) | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
-| [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
-| [Pilotage par script](#pilotage-par-script) | un script Python | les mêmes objets, sans fenêtre |
+| Outil | En mouvement | On part de | Ce qu'il pose |
+|---|---|---|---|
+| [Garde-corps](#garde-corps) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/garde-corps-sombre.webp"><img src="docs/demos/garde-corps-clair.webp" alt="Démonstration animée : Garde-corps" width="260"></picture> | une courbe | poteaux, barreaux ou panneaux, main courante, lisses, contrôlés contre la norme |
+| [Mur-rideau et boiseries](#mur-rideau-et-boiseries) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/mur-rideau-sombre.webp"><img src="docs/demos/mur-rideau-clair.webp" alt="Démonstration animée : Mur-rideau et boiseries" width="260"></picture> | une surface, plane ou ondulée, ou la face d'un volume | montants, traverses, panneaux |
+| [Escalier](#escalier) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/escalier-sombre.webp"><img src="docs/demos/escalier-clair.webp" alt="Démonstration animée : Escalier" width="260"></picture> | un point, une ligne de foulée ou un rectangle (trémie) | marches, paliers, ce qui les porte, mains courantes |
+| [Fenêtre dans un mur](#fenêtre-dans-un-mur) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/fenetre-sombre.webp"><img src="docs/demos/fenetre-clair.webp" alt="Démonstration animée : Fenêtre dans un mur" width="260"></picture> | une courbe fermée posée sur un mur | une fenêtre et son trou |
+| [Moulure](#moulure) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/moulure-sombre.webp"><img src="docs/demos/moulure-clair.webp" alt="Démonstration animée : Moulure" width="260"></picture> | une courbe | corniche, plinthe ou cimaise |
+| [Banquette](#banquette) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/banquette-sombre.webp"><img src="docs/demos/banquette-clair.webp" alt="Démonstration animée : Banquette" width="260"></picture> | une courbe | une banquette continue |
+| [Pieds de meuble](#pieds-de-meuble) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/pieds-sombre.webp"><img src="docs/demos/pieds-clair.webp" alt="Démonstration animée : Pieds de meuble" width="260"></picture> | un contour fermé | un jeu de pieds, avec ou sans cadre |
+| [Cuisine](#cuisine) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/cuisine-sombre.webp"><img src="docs/demos/cuisine-clair.webp" alt="Démonstration animée : Cuisine" width="260"></picture> | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
+| [Dispositions](#dispositions) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/mobilier-sombre.webp"><img src="docs/demos/mobilier-clair.webp" alt="Démonstration animée : Dispositions" width="260"></picture> | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
+| [Végétation](#végétation) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/vegetation-sombre.webp"><img src="docs/demos/vegetation-clair.webp" alt="Démonstration animée : Végétation" width="260"></picture> | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
+| [Cadres](#cadres) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/cadres-sombre.webp"><img src="docs/demos/cadres-clair.webp" alt="Démonstration animée : Cadres" width="260"></picture> | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
+| [Mobilier](#mobilier) |  | un point | une pièce de mobilier réglable |
+| [Luminaires](#luminaires) | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/luminaires-sombre.webp"><img src="docs/demos/luminaires-clair.webp" alt="Démonstration animée : Luminaires" width="260"></picture> | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
+| Tapis *(prochaine version)* | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/tapis-sombre.webp"><img src="docs/demos/tapis-clair.webp" alt="Démonstration animée : Tapis" width="260"></picture> | une courbe fermée, une surface ou un point du sol | un tapis uni ou à motif réglable |
+| Coussins *(prochaine version)* | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/coussins-sombre.webp"><img src="docs/demos/coussins-clair.webp" alt="Démonstration animée : Coussins" width="260"></picture> | des formes fermées à plat, et ce qui les reçoit | des coussins gonflés, posés ou adossés |
+| Rideau *(prochaine version)* | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/rideau-sombre.webp"><img src="docs/demos/rideau-clair.webp" alt="Démonstration animée : Rideau" width="260"></picture> | une surface verticale, même courbe | un rideau plissé, pendu à sa tringle |
+| [Import IFC](#import-ifc) |  | un fichier `.ifc` | un maillage par élément |
+| [Pilotage par script](#pilotage-par-script) |  | un script Python | les mêmes objets, sans fenêtre |
+
+Les animations montrent la prochaine version : on trace, l'objet se pose, on tire un point, il se refait, puis on change de type. Dans la 0.5.3 publiée, l'escalier, le garde-corps, l'îlot de cuisine et la fenêtre se refont quand on retouche leur courbe ; les autres outils ne le font pas encore. Elles sont dessinées avec le code des outils (`tools/demos_github.py`), pas filmées dans Rhino.
 
 **N'importe quel bloc du dessin** peut servir d'élément dans le mur-rideau, le garde-corps, la banquette et la moulure : onglet « Éléments », choisir un bloc du fichier ou « Bloc du dessin… » pour désigner des objets. Rien n'est obligatoire : sans bloc, l'outil utilise son composant par défaut. Quand le bloc est modifié ensuite, le bouton « Mettre à jour depuis le bloc » des options, ou la commande `CuriosityRegenerer`, refait l'objet avec ses réglages.
 
