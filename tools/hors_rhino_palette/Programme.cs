@@ -44,12 +44,17 @@ namespace Curiosity
 
         /// La vraie palette, posée de façon que le bouton soit sous la souris, qu'on ne déplace pas. L'entrée et la sortie de la souris
         /// sont simulées ; l'attente, l'ouverture, le placement, le dessin et la fermeture sont ceux du plugin. Six secondes.
+        static UITimer _guet;       // retenu ici : une variable locale serait ramassée en cours d'essai
+
         static int Carte(Application app, string cle, string dossier)
         {
             int fautes = 0;
-            var bouge = "";         // la carte lit la vraie position de la souris : un geste pendant l'essai le fausse, il ne prouve alors rien
+            // La carte lit la vraie souris et le vrai premier plan, et se ferme quand l'un ou l'autre s'en va, comme prévu : si quelqu'un se sert
+            // du poste pendant l'essai, celui-ci ne prouve rien.
+            var bouge = "";
             var montre = System.Diagnostics.Stopwatch.StartNew();
-            Action<bool, string> dire = (ok, x) => { Console.WriteLine((ok ? "bon     " : "DÉFAUT  ") + x + " [" + montre.ElapsedMilliseconds + " ms]"); if (!ok) fautes++; };
+            Func<string> etat = () => "";
+            Action<bool, string> dire = (ok, x) => { Console.WriteLine((ok ? "bon     " : "DÉFAUT  ") + x + " [" + montre.ElapsedMilliseconds + " ms]"); if (!ok) { fautes++; Console.WriteLine("        " + etat()); } };
             app.Initialized += async (s, e) =>
             {
                 try
@@ -60,9 +65,13 @@ namespace Curiosity
                         await System.Threading.Tasks.Task.Delay(100);
                         if (Mouse.Position != repos) { repos = Mouse.Position; calme = 0; }
                     }
-                    var guet = new UITimer { Interval = 0.01 };
-                    guet.Elapsed += (s2, e2) => { if (bouge == "" && Mouse.Position != repos) bouge = repos + " -> " + Mouse.Position + " à " + montre.ElapsedMilliseconds + " ms"; };
-                    guet.Start();
+                    var etaitDevant = false;
+                    _guet = new UITimer { Interval = 0.01 };
+                    _guet.Elapsed += (s2, e2) => { if (bouge == "" && Mouse.Position != repos) bouge = "souris " + repos + " -> " + Mouse.Position + " à " + montre.ElapsedMilliseconds + " ms";
+                        var devant = Champ(typeof(CarteDemo), "_carte") != null && (bool)Champ(typeof(CarteDemo), "_devant");
+                        if (bouge == "" && etaitDevant && !Application.Instance.IsActive) bouge = "autre application passée devant à " + montre.ElapsedMilliseconds + " ms";
+                        etaitDevant = devant; };
+                    _guet.Start();
                     var palette = new PalettePanneau();
                     var f = new Form { Title = "Essai de la palette", Content = palette, ClientSize = new Size(92, 420), ShowActivated = false, Topmost = true };
                     f.Show();
@@ -76,6 +85,15 @@ namespace Curiosity
                     var ecart = Mouse.Position - (c.PointToScreen(PointF.Empty) + new SizeF(c.Width / 2f, c.Height / 2f));
                     f.Location = Point.Round(new PointF(f.Location.X + ecart.X, f.Location.Y + ecart.Y));
                     await attendre(200);
+                    etat = () => string.Format("bouton {0},{1} ; souris {2} ; fenêtre visible {3} ; application active {4} ; dérangé « {5} »",
+                        c.PointToScreen(PointF.Empty), c.Size, Mouse.Position, f.Visible, Application.Instance.IsActive, bouge);
+                    var place = new RectangleF(c.PointToScreen(PointF.Empty), new SizeF(c.Width, c.Height));
+                    if (!place.Contains(Mouse.Position))        // au bord d'un écran, macOS retient la fenêtre
+                    {
+                        if (bouge == "") bouge = "le bouton, " + place + ", n'a pas pu être mis sous la souris, " + Mouse.Position;
+                        fautes++;
+                        return;
+                    }
                     foreach (var x in cases) { souris(x, "OnMouseEnter"); await attendre(30); souris(x, "OnMouseLeave"); }
                     dire(carte() == null, "passage rapide sur les boutons : aucune carte");
                     souris(c, "OnMouseEnter");
@@ -84,12 +102,7 @@ namespace Curiosity
                     var m = System.Diagnostics.Stopwatch.StartNew();
                     while (carte() == null && m.ElapsedMilliseconds < 1500) await attendre(10);
                     dire(carte() != null, "carte ouverte après " + (350 + m.ElapsedMilliseconds) + " ms");
-                    if (carte() == null)
-                    {
-                        Console.WriteLine("bouton {0},{1} ; souris {2} ; fenêtre {3}, visible {4} ; application active {5}", c.PointToScreen(PointF.Empty), c.Size,
-                            Mouse.Position, c.ParentWindow, c.ParentWindow?.Visible, Application.Instance.IsActive);
-                        return;
-                    }
+                    if (carte() == null) return;
                     await attendre(100);
                     dire(!carte().HasFocus, "la carte ne prend pas le clavier");
                     var r = new RectangleF(carte().Location, carte().Size);
@@ -113,7 +126,7 @@ namespace Curiosity
                 catch (Exception ex) { Console.WriteLine(ex); fautes++; }
                 finally
                 {
-                    if (bouge != "") Console.WriteLine("SOURIS BOUGÉE pendant l'essai (" + bouge + ")" + (fautes > 0 ? " : résultat sans valeur, à refaire" : ""));
+                    if (bouge != "") Console.WriteLine("ESSAI DÉRANGÉ (" + bouge + ")" + (fautes > 0 ? " : résultat sans valeur, à refaire" : ""));
                     Console.Out.Flush();
                     Environment.Exit(fautes == 0 ? 0 : bouge != "" ? 2 : 1);        // sur Mac, app.Quit() finirait ici avec le code 0
                 }

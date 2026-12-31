@@ -6,7 +6,7 @@
     python3 -B tools/voir_demos.py places                        placement de la carte : 100 000 cas au hasard
     python3 -B tools/voir_demos.py carte garde-corps DOSSIER     la carte à l'écran, sept secondes ; capture dans DOSSIER
                                                                  (attend que la souris soit immobile trois secondes ; ne pas la bouger pendant l'essai)
-                                                                 code 1 : défaut ; code 2 : la souris a bougé, à refaire
+                                                                 code 1 : défaut ; code 2 : essai dérangé (souris, autre application), à refaire
 
 Il faut Rhino 9 (ses bibliothèques sont lues sur place, il n'est ni ouvert ni touché) et ~/.dotnet. L'Eto employé est celui de NuGet
 (2.8.3), pas celui de Rhino : le comportement de la fenêtre dans Rhino reste à voir dans Rhino."""
