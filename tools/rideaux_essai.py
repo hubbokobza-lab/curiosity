@@ -47,7 +47,8 @@ CAS = {
 
 
 def reglages(nom, R, **autres):
-    v = dict(R.DEFAUT, **CAS[nom][3])
+    v = dict(R.DEFAUT, chute="calculee")
+    v.update(CAS[nom][3])
     v.update(autres)
     if "tissu" in v and not set(("profondeur", "irregularite")) & set(autres) and not set(("profondeur", "irregularite")) & set(CAS[nom][3]):
         v["profondeur"], v["irregularite"] = R.REGLES_TISSU[v["tissu"]][:2]

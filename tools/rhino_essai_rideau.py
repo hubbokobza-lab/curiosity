@@ -51,7 +51,7 @@ def essai(doc, sortie):
         doc.Layers[surfaces].IsVisible = False
         a = Rhino.DocObjects.ObjectAttributes()
         a.LayerIndex = decor
-        sol = doc.Objects.AddBrep(rg.Brep.CreatePlanarBreps(rg.PolylineCurve([pt(*p) for p in ((-1, -4), (24, -4), (24, 1.6), (-1, 1.6), (-1, -4))]), 0.001 * k)[0], a)
+        sol = doc.Objects.AddBrep(rg.Brep.CreatePlanarBreps(rg.PolylineCurve([pt(*p) for p in ((-1, -4), (31, -4), (31, 1.6), (-1, 1.6), (-1, -4))]), 0.001 * k)[0], a)
         a_f = Rhino.DocObjects.ObjectAttributes()
         a_f.LayerIndex = calque(u"Rideau : meuble derrière le voilage", (70, 60, 52))
         a_s = Rhino.DocObjects.ObjectAttributes()
@@ -68,7 +68,9 @@ def essai(doc, sortie):
                ("entrouverts", plan((10.2, 0, 0.02), (12.6, 0, 0.02), (12.6, 0, 2.6), (10.2, 0, 2.6)), {"ouverture": 0.55, "teinte": "terre"}, 11.4),
                ("voilage", plan((13.8, 0, 0.01), (15.8, 0, 0.01), (15.8, 0, 2.5), (13.8, 0, 2.5)), {"tissu": "voilage", "tete": "vague", "tringle": "rail", "profondeur": 0.075}, 14.8),
                ("trou", max(rg.Brep.CreatePlanarBreps([cadre, rond], 0.001 * k), key=lambda b: b.Loops.Count), {"vantaux": 1, "tete": "oeillets", "teinte": "nuit"}, 19.4),
-               ("traine", plan((21.4, 0, -0.15), (23.2, 0, -0.15), (23.2, 0, 2.5), (21.4, 0, 2.5)), {"tissu": "velours", "profondeur": 0.13, "irregularite": 0.34, "teinte": "ocre"}, 22.3)]
+               ("traine", plan((21.4, 0, -0.15), (23.2, 0, -0.15), (23.2, 0, 2.5), (21.4, 0, 2.5)), {"tissu": "velours", "profondeur": 0.13, "irregularite": 0.34, "teinte": "ocre"}, 22.3),
+               ("traine_longue", plan((24.4, 0, -0.40), (26.2, 0, -0.40), (26.2, 0, 2.5), (24.4, 0, 2.5)), {"doublure": 1}, 25.3),
+               ("traine_ouverte", plan((27.4, 0, -0.20), (29.2, 0, -0.20), (29.2, 0, 2.5), (27.4, 0, 2.5)), {"ouverture": 0.6, "teinte": "terre", "finesse": "fin"}, 28.3)]
         poses, vue = {}, doc.Views.ActiveView
         for nom, b, reg, x in cas:
             sid = doc.Objects.AddBrep(b, a_s)
@@ -120,7 +122,7 @@ def essai(doc, sortie):
             for nom, (_s, _o, x) in poses.items():
                 if mode.EnglishName != "Rendered" and nom not in ("plan_droit", "biais"):
                     continue
-                for plan_, cible, oeil in (("", pt(x, 0, 1.3), pt(x - 1.8, -5.6, 1.7)), ("_tete", pt(x - 0.2, 0, 2.25), pt(x - 0.7, -1.4, 2.35))):
+                for plan_, cible, oeil in (("", pt(x, 0, 1.3), pt(x - 1.8, -5.6, 1.7)), ("_tete", pt(x - 0.2, 0, 2.25), pt(x - 0.7, -1.4, 2.35)) if "traine" not in nom else ("_sol", pt(x - 0.3, 0, 0.18), pt(x - 0.8, -1.3, 0.95))):
                     if plan_ and mode.EnglishName != "Rendered":
                         continue
                     vp.SetCameraLocations(cible, oeil)
@@ -128,7 +130,7 @@ def essai(doc, sortie):
                     im = vue.CaptureToBitmap(System.Drawing.Size(900, 900), mode)      # le mode donné ici : celui de la vue n'est pas toujours pris
                     im.Save(os.path.join(sortie, "%s%s_%s.png" % (nom, plan_, mode.EnglishName)))
         vp.DisplayMode = next(m for m in modes if m.EnglishName == "Rendered")
-        vp.SetCameraLocations(pt(11.5, 0, 1.0), pt(6.0, -17.0, 5.0))
+        vp.SetCameraLocations(pt(14.5, 0, 1.0), pt(8.0, -22.0, 6.0))
         doc.Views.Redraw()
     finally:
         sc.doc = ancien

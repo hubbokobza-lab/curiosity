@@ -48,6 +48,7 @@ SURFACES = [
     (u"surface courbe", droit(ARC, 2.58), {"tissu": "velours", "tete": "tuyau", "profondeur": 0.13, "irregularite": 0.34}),
     (u"deux vantaux entrouverts", pan((0, 0, 0.02), (0, 2.4, 0.02), (0, 2.4, 2.6), (0, 0, 2.6)), {"ouverture": 0.55}),
     (u"voilage", pan((0, 0, 0.01), (1.4, 1.4, 0.01), (1.4, 1.4, 2.5), (0, 0, 2.5)), {"tissu": "voilage", "tete": "vague", "tringle": "rail", "profondeur": 0.075}),
+    (u"tissu au sol", pan((5, 0, -0.15), (6.4, 0, -0.15), (6.4, 0, 2.5), (5, 0, 2.5)), {"tissu": "velours", "profondeur": 0.13, "finesse": "leger"}),
 ]
 sol = doc.Objects.AddBrep(pan((-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 9, 0)))
 poses = {}
@@ -58,7 +59,8 @@ for nom, b, reg in SURFACES:
     t = time.time()
     GR.lire_surface(doc, sid)
     t1 = time.time()
-    oid = GR.creer(GR.spec(), (sid, None, str(sol)), dict(reg))
+    # sans simulation, sauf pour le rideau qui traine : le sol releve plus bas les ferait tous traîner
+    oid = GR.creer(GR.spec(), (sid, None, str(sol)), dict(reg, chute="simulee" if nom == u"tissu au sol" else "calculee"))
     t2 = time.time()
     o = doc.Objects.FindId(oid) if oid else None
     if o is None:
@@ -68,10 +70,10 @@ for nom, b, reg in SURFACES:
     v = json.loads(o.Attributes.GetUserString(core.USER_PARAMS))
     ms = [g.Geometry for g in o.InstanceDefinition.GetObjects()]
     faces = sum(m.Faces.Count for m in ms)
-    verifie(all(m.IsValid for m in ms) and all(m.Faces.TriangleCount == 0 for m in ms), nom + u" : maillage refuse, ou des triangles")
+    verifie(all(m.IsValid for m in ms) and sum(m.Faces.TriangleCount for m in ms) <= (0.08 * faces if nom == u"tissu au sol" else 0), nom + u" : maillage refuse, ou des triangles")
     verifie(ms[0].TextureCoordinates.Count == ms[0].Vertices.Count, nom + u" : image du tissu sans coordonnees")
     bb, bs = o.Geometry.GetBoundingBox(True), b.GetBoundingBox(True)
-    verifie(abs(bb.Min.Z - bs.Min.Z) < 0.6, nom + u" : bas a %.2f cm au lieu de %.2f" % (bb.Min.Z, bs.Min.Z))
+    verifie(abs(bb.Min.Z - max(0.0, bs.Min.Z)) < 0.6, nom + u" : bas a %.2f cm au lieu de %.2f" % (bb.Min.Z, bs.Min.Z))
     verifie(bb.Contains(bs.Center), nom + u" : rideau ailleurs que sa surface")
     t3 = time.time()
     GR._memoire[:] = []

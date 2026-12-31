@@ -75,6 +75,10 @@ import parterre_habillage
 _reload(parterre_habillage)
 import gdl_parterre
 _reload(gdl_parterre)
+import tissu
+_reload(tissu)
+import rideau_chute
+_reload(rideau_chute)
 import rideau_tissu
 _reload(rideau_tissu)
 import rideau_tissu_habillage

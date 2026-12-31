@@ -64,6 +64,8 @@ def dans_blender(fichier):
         o.location = cible - d * (large * 50 / 36)
         if c["zoom"]:
             o.location = Vector(((x0 + x1) / 2 - 0.2, y0, z1 - 0.28)) - d * 1.1
+        if c["zoom"] == "sol":
+            o.location = Vector(((x0 + x1) / 2 - 0.25, y0, 0.18)) - d * 1.35
         o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         sc.collection.objects.link(o)
         sc.camera = o
@@ -93,7 +95,7 @@ def main():
         print("%s : %s. %s. %d faces" % (nom, R.annonce(res), R.au_sol(res), sum(len(q.F) for q in res["mailles"])))
         lot.append({"mailles": [{"partie": q.partie, "V": q.V, "F": q.F} for q in res["mailles"]], "tissu": res["reglages"]["tissu"], "rgb": TEINTES[res["reglages"]["tissu"]],
                     "boite": [min(p[0] for p in P), max(p[0] for p in P), min(p[1] for p in P), max(p[2] for p in P)], "mur": max(p[1] for p in P) + 0.05,
-                    "regard": {"face": (0, 1, 0), "bas": (0.3, 1, -0.75), "haut": (0.25, 0.75, -0.6)}.get(regard, (0.42, 1, -0.16)), "zoom": zoom,
+                    "regard": {"face": (0, 1, 0), "bas": (0.3, 1, -0.75), "sol": (0.35, 1, -0.55), "haut": (0.25, 0.75, -0.6)}.get(regard, (0.42, 1, -0.16)), "zoom": zoom,
                     "sortie": os.path.join(sortie, a.replace(":", "_").replace(",", "_").replace("=", "-") + ".png")})
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(lot, f)

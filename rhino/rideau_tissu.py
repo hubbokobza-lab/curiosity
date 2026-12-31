@@ -15,6 +15,7 @@ cette coupe. Mètres. Python 2.7 et 3, sans bibliothèque. Mode d'emploi : docs/
 from __future__ import division, print_function, absolute_import
 import math
 import random
+import rideau_chute
 from bisect import bisect_right
 
 PI = math.pi
@@ -26,6 +27,7 @@ TRINGLES = [("ronde", "Tringle ronde"), ("rail", "Rail plat"), ("encastre", "Rai
 VANTAUX = [(2, "Deux, qui s'ouvrent au milieu"), (1, "Un seul")]
 COTES = [("gauche", "À gauche"), ("droite", "À droite")]
 FINESSES = [("leger", "Léger"), ("normal", "Normal"), ("fin", "Fin")]
+CHUTES = [("simulee", "Posé au sol (simulé)"), ("calculee", "Simplement couché (immédiat)")]
 SUR_TRINGLE = ("oeillets", "passe")        # têtes traversées par la tringle : pas de rail possible
 
 # profondeur des plis, irrégularité, froissement fin, largeur d'un pli serré (rideau tiré), hauteur de l'ourlet
@@ -44,8 +46,9 @@ DEFAUT = {"tete": "pince", "tissu": "lin", "ampleur": 2.0, "profondeur": 0.095, 
           "vantaux": 2, "cote": "gauche", "ouverture": 0.0, "retourner": 0, "allonge": 0.0,
           "tringle": "ronde", "diametre": 0.028, "depasse": 0.12, "metal": "laiton",
           "doublure": 0, "finesse": "normal",
-          # étape suivante (simulation) : la place est gardée, rien ne les lit encore
-          "chute": "calculee", "embrasse_g": None, "embrasse_d": None, "rail_g": "coulisse", "rail_d": "coulisse"}
+          "chute": "simulee",
+          # étape suivante : la place est gardée, rien ne les lit encore
+          "embrasse_g": None, "embrasse_d": None, "rail_g": "coulisse", "rail_d": "coulisse"}
 JEU = 0.001                 # entre deux vantaux fermés
 SOL = 0.002                 # le tissu qui traîne est posé, pas enfoncé
 MAXI_COLONNES = 6000
@@ -696,6 +699,25 @@ class Maille(object):
                 self.F.append(tuple(reversed(f)) if envers else f)
 
 
+    def suite(self, i0, w, garde, lignes, uv, envers=False):
+        """Continue la nappe sous un rang déjà posé (points i0 à i0 + w - 1) avec moins de colonnes : garde, celles qu'on conserve.
+        Les points du rang sont communs : pas de joint visible ; le premier rang de faces compte des triangles."""
+        n0, k = len(self.V), len(garde)
+        for l, t in zip(lignes, uv):
+            self.V.extend(l[c] for c in garde)
+            self.UV.extend(t[c] for c in garde)
+        F = []
+        for q in range(k - 1):
+            a, b, g, d = garde[q], garde[q + 1], n0 + q, n0 + q + 1
+            m = (a + b) // 2
+            if b == a + 1:
+                F.append((i0 + a, g, d, i0 + b))
+                continue
+            F += [(i0 + c, g, i0 + c + 1) for c in range(a, m)] + [(i0 + m, g, d)] + [(i0 + c, d, i0 + c + 1) for c in range(m, b)]
+        F += [(n0 + j * k + q, n0 + (j + 1) * k + q, n0 + (j + 1) * k + q + 1, n0 + j * k + q + 1) for j in range(len(lignes) - 1) for q in range(k - 1)]
+        self.F.extend(tuple(reversed(f)) if envers else f for f in F)
+
+
 def _vantaux(v, C):
     """[(côté, s0, s1 rideau fermé, largeur prise, graine)]"""
     a, b, g = C.s0, C.s1, v["graine"]
@@ -744,9 +766,10 @@ def _tombe(l, L, libre, Dh):
     return x, min(z, libre - SOL), a, 1.0 - 0.45 * _doux(max(0.0, reste) / 0.25)
 
 
-def calculer(ligne, boucles, sol, reglages):
+def calculer(ligne, boucles, sol, reglages, avance=None):
     """Le rideau. ligne : [(x, y)] en plan ; boucles : contours [(s, z)] ; sol : [(s, z)], au moins un point.
-    Rend {"mailles", "ligne", "contour", "coupes", "vantaux", "tissu", "surplus", "garde_sol", "plis", …}. Lève Refus."""
+    Rend {"mailles", "ligne", "contour", "coupes", "vantaux", "tissu", "surplus", "garde_sol", "plis", …}. Lève Refus.
+    Un rideau qui traîne est simulé (rideau_chute) si « chute » vaut "simulee" ; avance(part) : voir rideau_chute.tomber."""
     v = _nombres(reglages)
     sol = sorted((float(a), float(b)) for a, b in sol)
     if v["retourner"]:
@@ -764,17 +787,19 @@ def calculer(ligne, boucles, sol, reglages):
     res = {"mailles": [], "ligne": G, "contour": C, "coupes": [], "vantaux": [], "fils": [], "reglages": v, "sol": sol}
     H = C.zmax - C.zmin
     toile, doublure = Maille("tissu"), Maille("doublure")
-    accroches = []
+    accroches, bas = [], []
     for cote, x, y, large, graine in _vantaux(v, C):
         K = Coupes(y - x, large, H, v, graine)
         F = K if abs(large - (y - x)) < 1e-9 or C.rectangle else Coupes(y - x, y - x, H, v, graine)
         fils = _coupe_des_fils(C, F, x, v["allonge"])
         s0 = x if cote == "gauche" else y - large
-        _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, x)
+        _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, x, bas)
         accroches += [(s0 + K.lire(c, 0.0)[0], K.lire(c, 0.0)[1], K, c) for c in K.pinces()]
         res["coupes"].append(K)
         res["fils"].append(fils)
         res["vantaux"].append({"cote": cote, "s0": s0, "largeur": large, "ferme": (x, y), "plis": K.n, "tissu": K.tissu})
+    if bas:
+        _poser_au_sol(G, sol, v, bas, toile, doublure, avance)
     res["mailles"].append(toile)
     if doublure.F:
         res["mailles"].append(doublure)
@@ -791,7 +816,7 @@ def calculer(ligne, boucles, sol, reglages):
     return res
 
 
-def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f):
+def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f, bas=None):
     """Tend le tissu d'un vantau sur ses coupes, jusqu'au bord découpé, puis jusqu'au sol."""
     n, longueurs = len(K.U), [f[1] for f in fils]
     ourlet = min(REGLES_TISSU[v["tissu"]][4], 0.25 * max(longueurs))
@@ -801,6 +826,8 @@ def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f):
         s = s0 + K.lire(c, 0.0)[0]
         libres.append(C.rail(s) - fils[c][0] - _au_sol(sol, s0 + K.lire(c, K.hauteur)[0]))
     traine = any(L - l > 0.0005 for L, l in zip(longueurs, libres))
+    if traine and v["chute"] == "simulee" and not C.troue:
+        return _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas)
     niveaux = [h for h in K.h if h < Lm - ourlet - 0.03]
     if C.troue:                                    # des rangs plus serrés, pour suivre le bord du trou
         k = int(math.ceil((Lm - ourlet) / {"leger": 0.10, "normal": 0.06, "fin": 0.035}[v["finesse"]]))
@@ -866,6 +893,90 @@ def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f):
         doublure.grille([[point(c, court(j, c), e) for c in range(n)] for j, e in zip(rangs, ecarts)],
                         [[(K.U[c], L[j][c]) for c in range(n)] for j in rangs],
                         (lambda j, c: vides[rangs[j]][c]) if garde else None, envers=True)
+
+
+def _derriere(K, c, h, recul):
+    """(s, d) du fil c à la hauteur h, décalé derrière le tissu le long de sa normale."""
+    s, d = K.lire(c, h)
+    if recul:
+        a, b = K.lire(max(0, c - 1), h), K.lire(min(len(K.U) - 1, c + 1), h)
+        tx, ty = b[0] - a[0], b[1] - a[1]
+        q = math.hypot(tx, ty) or 1.0
+        s, d = s + recul * ty / q, d - recul * tx / q
+    return s, d
+
+
+def _haut_du_drape(G, C, K, s0, fils, libres, v, toile, doublure, bas):
+    """Rideau qui traîne : le haut du tissu, jusqu'à une cinquantaine de centimètres du sol. La suite est mise de côté pour la simulation."""
+    n, L = len(K.U), [f[1] for f in fils]
+    trop = max(l - b for l, b in zip(L, libres))
+    a = max(0.0, min(min(libres) - min(0.75, 0.42 + 0.5 * trop), 0.6 * min(L)))
+    Z = [C.rail(s0 + K.lire(c, 0.0)[0]) - fils[c][0] for c in range(n)]
+
+    def place(c, l, recul=0.0):
+        s, d = _derriere(K, c, fils[c][0] + l, recul)
+        x, y = G.placer(s0 + s, d)
+        return x, y, Z[c] - l
+    N = [h for h in K.h if h < a - 0.04] + [a]
+    toile.grille([[place(c, l) for c in range(n)] for l in N], [[(u, l) for u in K.U] for l in N])
+    b = {"K": K, "bande": rideau_chute.Bande(place, a, L, K.U, K.n), "trop": trop, "toile": len(toile.V) - n}
+    if int(v["doublure"]):
+        R = [l for l in N if l > REGLES_TETE[v["tete"]][0] + 0.02] or N[-1:]
+        doublure.grille([[place(c, l, recul_doublure(K, fils[n // 2][0] + l)) for c in range(n)] for l in R], [[(u, l) for u in K.U] for l in R], envers=True)
+        b["doublure"] = len(doublure.V) - n
+    bas.append(b)
+
+
+def _poser_au_sol(G, sol, v, bas, toile, doublure, avance):
+    """Simule ensemble le bas des vantaux, puis l'ajoute au tissu."""
+    fond = min(min(min(d) for d in b["K"].D) for b in bas) - 0.02         # un mur juste derrière les plis
+
+    def obstacle(x, y, z, monte):
+        s, _e = G.projeter(x, y)
+        a, b = G.placer(s, 0.0), G.placer(s, 1.0)
+        nx, ny = b[0] - a[0], b[1] - a[1]
+        return [(x, y, _au_sol(sol, s) - monte, 0.0, 0.0, 1.0), (a[0] + nx * fond, a[1] + ny * fond, z, nx, ny, 0.0)]
+    m, q = G.placer(G.longueur / 2.0), G.placer(G.longueur / 2.0, 1.0)
+    lus = rideau_chute.tomber([b["bande"] for b in bas], obstacle, max(b["trop"] for b in bas), v["tissu"], v["finesse"], avance, (q[0] - m[0], q[1] - m[1]))
+    pas, par_pli = {"leger": (0.045, 9), "normal": (0.028, 14), "fin": (0.018, 24)}[v["finesse"]]
+    for b, lire in zip(bas, lus):
+        B = b["bande"]
+        haut = max(B.L) - B.a
+        o = min(REGLES_TISSU[v["tissu"]][4], 0.25 * haut) / haut
+        k = int(math.ceil(haut * (1.0 - o) / pas))
+        garde = B.fils(par_pli * B.plis)
+        T = [(1.0 - o) * i / float(k) for i in range(k)] + [1.0 - o - 0.004 / haut, 1.0 - o, 1.0 - o + 0.004 / haut]
+        k = max(1, int(round(haut * o / pas)))
+        T += [1.0 - o + o * i / float(k) for i in range(1, k + 1)]
+        P = lire(T)
+
+        def reculer(P, e, garde):
+            """Les mêmes points, e derrière le tissu (e : par rang), jamais sous le sol."""
+            out, w = [], len(P[0])
+            for j, r in enumerate(P):
+                if not e[j]:
+                    out.append(list(r))
+                    continue
+                l = []
+                for c in range(w):
+                    p, q = r[max(0, c - 1)], r[min(w - 1, c + 1)]
+                    h, g = P[max(0, j - 1)][c], P[min(len(P) - 1, j + 1)][c]
+                    u, t = [q[i] - p[i] for i in range(3)], [g[i] - h[i] for i in range(3)]
+                    m = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]
+                    q = e[j] / (math.sqrt(m[0] ** 2 + m[1] ** 2 + m[2] ** 2) or 1.0)
+                    x, y, z = [r[c][i] + q * m[i] for i in range(3)]
+                    l.append((x, y, max(z, _au_sol(sol, G.projeter(x, y)[0]) + garde)))
+                out.append(l)
+            return out
+        couture = [0.0018 if abs(t - (1.0 - o)) < 1e-9 else 1e-9 if t else 0.0 for t in T]
+        uv = [[(u, B.a + (B.L[c] - B.a) * t) for c, u in enumerate(B.U)] for t in T]
+        toile.suite(b["toile"], len(B.U), garde, reculer(P, couture, SOL)[1:], uv[1:])
+        if int(v["doublure"]):
+            j = [i for i, t in enumerate(T) if i and t * haut < haut - 0.025]
+            r0 = recul_doublure(b["K"], B.a)
+            e = [r0 + (0.0025 - r0) * min(1.0, T[i] * haut / 0.2) for i in range(len(T))]
+            Q = reculer(P, e, 0.001)
+            doublure.suite(b["doublure"], len(B.U), garde, [Q[i] for i in j], [uv[i] for i in j], envers=True)
 
 
 def _rayon(K, h):

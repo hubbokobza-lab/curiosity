@@ -75,8 +75,9 @@ def controle(dernier):
     points = []
     v = res["reglages"]
     if res["surplus"] > 0.004:
-        points.append({"champ": "allonge", "nature": H.CONSEIL, "source": "",
-                       "texte": u"Le tissu au sol est seulement mis en place : sa vraie forme demande la simulation, à venir"})
+        points.append({"champ": "chute", "nature": H.CONSEIL, "source": "",
+                       "texte": u"L'aperçu couche simplement le tissu ; sa vraie forme au sol est calculée à OK, en quelques secondes"
+                       if dernier.get("simule") else u"Le tissu est simplement couché vers la pièce"})
     if v["ouverture"] > 0.0 and not res["contour"].rectangle:
         points.append({"champ": "ouverture", "nature": H.CONSEIL, "source": "",
                        "texte": u"Ouvert, le rideau garde la coupe faite rideau fermé : son bord ne suit plus la surface"})
@@ -87,7 +88,7 @@ def habillage(dernier):
     face = lambda v, W, Ht: elevation(dernier.get("calcul"), W, Ht)
     plis = lambda v, W, Ht: coupe(dernier.get("calcul"), W, Ht)
     onglets = [(u"Tissu et plis", "variation", [(u"Tissu", ["tissu", "teinte", "doublure"]), (u"Plis", ["tete", "ampleur", "profondeur", "irregularite", "graine"])]),
-               (u"Pose", "contour", [(u"Vantaux", ["vantaux", "cote", "ouverture"]), (u"Longueur", ["allonge", "retourner"]), (u"Dessin", ["finesse"])]),
+               (u"Pose", "contour", [(u"Vantaux", ["vantaux", "cote", "ouverture"]), (u"Longueur", ["allonge", "chute", "retourner"]), (u"Dessin", ["finesse"])]),
                (u"Tringle", "trace", [("", ["tringle", "metal", "diametre", "depasse"])])]
     return {"onglets": onglets, "lettres": LETTRES, "apres": True, "schemas": {onglets[0][0]: plis, onglets[1][0]: face, onglets[2][0]: face},
             "parties": {"allonge": "rideau", "ouverture": "rideau", "vantaux": "rideau", "cote": "rideau", "tringle": "tringle", "diametre": "tringle",

@@ -24,7 +24,7 @@ from gdl_core import P
 ID = "CURIOSITY-Rideau"
 PREFIX = "RIDEAU:"
 NOM = "Rideau"
-VERSION = "1"
+VERSION = "2"
 PENCHE = 2.0                 # degrés : au-delà, la surface n'est plus verticale
 ECART = 0.005                # la surface doit être à plomb de sa ligne à 5 mm près
 TEINTES = [("", u"Celle du tissu", None), ("ecru", u"Toile écrue", mt.TOILE_ECRUE), ("blanc", u"Blanc", mt.LINGE), ("lin", u"Lin", mt.LIN),
@@ -228,17 +228,42 @@ def relire(doc, values, o=None):
 # ----------------------------------------------------------------------------
 # Construire
 # ----------------------------------------------------------------------------
+class _Avance(object):
+    """Avancement dans la barre d'état ; Échap arrête."""
+    ouvert = False
+
+    def __call__(self, part):
+        try:
+            if not self.ouvert:
+                Rhino.UI.StatusBar.ShowProgressMeter(0, 100, u"Rideau posé au sol (Échap : arrêter)", True, True)
+                self.ouvert = True
+            Rhino.UI.StatusBar.UpdateProgressMeter(int(100 * part), True)
+            return bool(sc.escape_test(False, True))
+        except Exception:                     # sans barre d'état (script, essai hors de Rhino), le calcul va au bout
+            return False
+
+    def fermer(self):
+        if self.ouvert:
+            Rhino.UI.StatusBar.HideProgressMeter()
+
+
 def calcul(values, finesse=None):
-    """Le rideau de ces réglages ; les derniers sont gardés (aperçu, bilan, pose)."""
+    """Le rideau de ces réglages ; les derniers sont gardés (aperçu, bilan, pose). finesse : l'aperçu, qui ne simule pas la traîne."""
     v = dict((n, values.get(n, d)) for n, d in RT.DEFAUT.items())
     if finesse:
-        v["finesse"] = finesse
+        v["finesse"], v["chute"] = finesse, "calculee"
     cle = json.dumps([v, values.get("ligne"), values.get("contours"), values.get("sol")], sort_keys=True, default=str)
     for c, r in _memoire:
         if c == cle:
             return r
     t = lambda q: [(p[0], p[1]) for p in q]
-    res = RT.calculer(t(values["ligne"]), [t(b) for b in values["contours"]], t(values["sol"]), v)
+    avance = _Avance()
+    try:
+        res = RT.calculer(t(values["ligne"]), [t(b) for b in values["contours"]], t(values["sol"]), v, avance)
+    except RT.rideau_chute.Arret:
+        raise RT.Refus(u"calcul arrêté.")
+    finally:
+        avance.fermer()
     _memoire[:] = [(cle, res)] + _memoire[:2]
     return res
 
@@ -274,7 +299,7 @@ def _construire(values, finesse=None):
     except RT.Refus as ex:
         _dernier["msg"] = u"%s" % ex
         return []
-    _dernier["calcul"] = res
+    _dernier["calcul"], _dernier["simule"] = res, values.get("chute", "simulee") == "simulee" and not res["contour"].troue
     c = _couleurs(res["reglages"])
     return mt.plaquer_tout([(_maillage(q), c[q.partie], q.partie) for q in res["mailles"]])
 
@@ -426,7 +451,7 @@ def _tabs():
                            P("graine", u"Variante", "int", d["graine"], 1, 9999)]),
         ("Pose", [P("vantaux", u"Vantaux", "choice", d["vantaux"], options=u(RT.VANTAUX)), P("cote", u"Tiré du côté", "choice", d["cote"], options=u(RT.COTES)),
                   P("ouverture", u"Ouverture (0 fermé, 1 tiré)", "real", d["ouverture"], 0.0, 1.0),
-                  P("allonge", u"Tissu ajouté en bas (négatif : retiré)", L, d["allonge"], -1.0, 2.0), P("retourner", u"Pièce de l'autre côté", "bool", d["retourner"]),
+                  P("allonge", u"Tissu ajouté en bas (négatif : retiré)", L, d["allonge"], -1.0, 2.0), P("chute", u"Tissu au sol", "choice", d["chute"], options=u(RT.CHUTES)), P("retourner", u"Pièce de l'autre côté", "bool", d["retourner"]),
                   P("finesse", u"Finesse du maillage", "choice", d["finesse"], options=u(RT.FINESSES))]),
         ("Tringle", [P("tringle", u"Tringle", "choice", d["tringle"], options=u(RT.TRINGLES)), P("metal", u"Métal", "choice", d["metal"], options=deux(METAUX)),
                      P("diametre", u"Diamètre", L, d["diametre"], 0.010, 0.080), P("depasse", u"Dépassement de chaque côté", L, d["depasse"], 0.0, 0.60)]),
