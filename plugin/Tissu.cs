@@ -255,6 +255,7 @@ namespace Curiosity
                 {
                     if (o is ObstacleTissu m) m.Repondre(this, i, X[i], Y[i], Z[i]);
                     else if (o is CordeTissu c) c.Repondre(this, i, X[i], Y[i], Z[i]);
+                    else if (o is MurTissu r) r.Repondre(this, i, X[i], Y[i], Z[i]);
                     else { var p = (double[])o; Ajouter(i, p[0], p[1], p[2], p[3], p[4], p[5]); }
                 }
         }

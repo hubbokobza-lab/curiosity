@@ -16,6 +16,7 @@ peine penchées de son côté, comme pour l'herbe : il prend la lumière du tapi
 Compatible IronPython 2.7."""
 from __future__ import division, print_function, absolute_import
 import math
+import natif
 import random
 
 PLAFOND = 600000          # faces de brins au plus par tapis : au-delà, la densité est réduite
@@ -364,13 +365,35 @@ class Pose(object):
         return self.c * x + self.s * y, -self.s * x + self.c * y
 
 
+def _nappe(m, P, b, e=0.0, rampe=0.0, trous=(), dessous=None, franges=False):
+    m.Ajouter(natif.reels([float(c) for p in P for c in p[:2]]), natif.reels([float(c) for c in b]), float(e), float(rampe),
+              natif.reels([float(c) for H in trous for p in H for c in p[:2]]), natif.entiers([len(H) for H in trous]), dessous, bool(franges))
+
+
 class Appui(object):
     """Hauteur du sol sous un tapis, d'après ceux qui sont dessous (Pose, du premier posé au dernier).
     Au-dessus d'un tapis : son dessus. À côté : une pente douce jusqu'à ce qu'il y a plus bas."""
     def __init__(self, poses, marge=0.03):
         self.poses, self.marge = list(poses), marge
+        self._natif = None
+
+    def natif(self):
+        """Le même appui dans le plugin (plugin/Formes.cs), ou None. Fait au premier appel : la pile est alors complète."""
+        if self._natif is None or self._natif[0] != natif.ACTIF:
+            m = natif.moteur("Nappes", 1)
+            if m is not None:
+                m.Marge = self.marge
+                for p in self.poses:
+                    dessous = p.appui.natif() if p.appui else None
+                    for P, b, e in p.nappes:
+                        _nappe(m, P, b, e, p.rampe, p.trous, dessous)
+            self._natif = (natif.ACTIF, m)
+        return self._natif[1]
 
     def __call__(self, x, y):
+        m = self.natif()
+        if m is not None:
+            return m.Hauteur(x, y, JEU)
         h = 0.0
         for p in self.poses:
             for P, b, e in p.nappes:
@@ -757,6 +780,10 @@ def brins(t, dessus=()):
     marge = max(0.5 * larg, 0.55 * larg if boucle else 0.0) * 1.42 + 0.002
     lean = max(math.hypot(w[0], w[1]) for f, _n in formes for w in f) if gene else 1.0
     portee = marge + lean
+    voisins = natif.moteur("Nappes", 1) if gene else None
+    if voisins is not None:
+        for Q, bb, fr, vides in gene:
+            _nappe(voisins, Q, bb, trous=vides, franges=fr)
     for j in range(ny):
         yj = y0 + (y1 - y0) * (j + 0.5) / ny
         ab = intervalles(I[0], yj) if len(I) == 1 else sorted(x for C in I for x in intervalles(C, yj))
@@ -775,7 +802,9 @@ def brins(t, dessus=()):
                 fam = 3 * (int(t_ * tour) % tour) + (0 if g_ < 1.0 else 1 if g_ < 2.0 else 2)
                 f, nn = formes[fam * PAR_FAMILLE + int(alea() * PAR_FAMILLE)]
                 k = 1.0
-                for Q, bb, fr, vides in gene:
+                if voisins is not None:
+                    k = voisins.Gene(px, py, portee, marge, lean, bas)
+                for Q, bb, fr, vides in gene if voisins is None else ():
                     if px < bb[0] - portee or px > bb[2] + portee or py < bb[1] - portee or py > bb[3] + portee:
                         continue
                     vide = next((H for H in vides if dedans(H, px, py)), None)

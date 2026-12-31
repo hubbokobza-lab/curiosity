@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Les calculs du plugin (plugin/Calcul.cs, plugin/Tissu.cs) rendent exactement les nombres de leur version Python.
-    python3 -B tools/test_natif.py            compile le plugin, puis compare, quatre familles à la fois
+"""Les calculs du plugin (plugin/Calcul.cs, Tissu.cs, Formes.cs) rendent exactement les nombres de leur version Python.
+    python3 -B tools/test_natif.py            compile le plugin, puis compare, cinq familles à la fois
 Demande Rhino 9 (Mac) installé, pas ouvert, et ~/.dotnet ; sinon l'essai est sauté."""
 from __future__ import print_function
 import os
@@ -23,9 +23,9 @@ def main():
         print(r.stdout.decode("utf-8", "replace"))
         return 1
     H.construire()
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(5) as pool:
         R = list(pool.map(lambda f: H.lancer(os.path.join(ICI, "hors_rhino", "calculs.py"), H.RACINE, os.path.join(sortie, "Curiosity.rhp"), f,
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT), sys.argv[1:] or ["tissu", "calcul", "coussins", "rideaux"]))
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT), sys.argv[1:] or ["tissu", "calcul", "coussins", "rideaux", "formes"]))
     for q in R:
         print(q.stdout.decode("utf-8", "replace"))
     return 1 if any(q.returncode for q in R) else 0

@@ -17,6 +17,7 @@ import math
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
+import natif
 import tour_plan as T
 
 CLE = "Curiosity Profil"
@@ -55,11 +56,15 @@ def _maillage(S, F, rgb):
     UV = None
     if gdl_matieres.oriente(rgb):
         S, F, UV = gdl_fil.poser(S, F, gdl_fil.DEBOUT)
-    m = rg.Mesh()
-    for x, y, z in S:
-        m.Vertices.Add(x, y, z)
-    for f in F:
-        m.Faces.AddFace(*f)
+    n = natif.moteur("Quads", 1)
+    if n is not None:
+        m = n.Faire(natif.reels([float(c) for p in S for c in p]), natif.entiers([int(k) for f in F for k in (f if len(f) == 4 else (f[0], f[1], f[2], f[2]))]))
+    else:
+        m = rg.Mesh()
+        for x, y, z in S:
+            m.Vertices.Add(x, y, z)
+        for f in F:
+            m.Faces.AddFace(*f)
     if UV is None:
         m.Normals.ComputeNormals()
         m.Unweld(0.4, True)

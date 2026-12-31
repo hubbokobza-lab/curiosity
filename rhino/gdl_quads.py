@@ -16,11 +16,15 @@ vide ainsi sans reste, là où ConvertTrianglesToQuads de Rhino en laisse un tie
 """
 from __future__ import division, print_function, absolute_import
 import math
+import sys
+from collections import OrderedDict
+import natif
 
 VERSION = "q1"    # à changer quand le maillage des solides change : entre dans le nom des blocs (gdl_core, gdl_repartition, gdl_pieds)
 ANGLE = 8.0       # degrés entre les deux normales : pôles des volumes bombés compris
 COIN = 179.0      # degrés : au-delà, le quadrilatère serait un triangle avec un point au milieu d'un côté
 DROIT = 1e-3      # sinus de l'angle au-dessous duquel un sommet du bord est sur un côté droit, pas à un coin
+_DICT = dict if sys.version_info[0] > 2 else OrderedDict      # l'ordre d'entrée décide des paires : celui du plugin et de Python 3
 _COS, _SIN = math.cos(math.radians(ANGLE)), math.sin(math.radians(COIN))
 
 
@@ -42,15 +46,22 @@ def _convexe(P, n):
     return True
 
 
+def _moteur():
+    m = natif.moteur("Quads", 1)      # plugin/Formes.cs : les mêmes paires, dans le même ordre
+    if m is not None:
+        m.Regler(_COS, _SIN)
+    return m
+
+
 def paires(point, T):
     """[(i, j, (a, b, c, d))] : triangles à réunir et leur quadrilatère. point(k) -> (x, y, z) ; T : triplets d'indices."""
     normales = [_normale(point(a), point(b), point(c)) for a, b, c in T]
-    demi = {}
+    demi = _DICT()
     for i, t in enumerate(T):
         if normales[i] is not None:
             for k in range(3):
                 demi[(t[k], t[(k + 1) % 3])] = (i, t[(k + 2) % 3])
-    voisins = [{} for _t in T]
+    voisins = [_DICT() for _t in T]
     for (a, b), (i, c) in demi.items():
         autre = demi.get((b, a))
         if autre is None or a > b or autre[0] == i:
@@ -85,7 +96,13 @@ def reunir_faces(S, F):
     if len(tri) < 2:
         return F
     F, morts = list(F), set()
-    for i, j, q in paires(lambda k: S[k], [F[i] for i in tri]):
+    m = _moteur() if len(tri) > 50 else None
+    if m is not None:
+        L = natif.liste(m.Paires(natif.reels([float(c) for p in S for c in p[:3]]), natif.entiers([int(k) for i in tri for k in F[i]])))
+        P = [(L[k], L[k + 1], tuple(L[k + 2:k + 6])) for k in range(0, len(L), 6)]
+    else:
+        P = paires(lambda k: S[k], [F[i] for i in tri])
+    for i, j, q in P:
         F[tri[i]] = q
         morts.add(tri[j])
     return [f for i, f in enumerate(F) if i not in morts] if morts else F
@@ -164,6 +181,10 @@ def reunir(m, plan=False):
     import System
     if m.Faces.TriangleCount < (1 if plan and m.Faces.Count > 1 else 2):
         return m
+    moteur = _moteur()
+    if moteur is not None and not (plan and m.Faces.Count > 1):
+        moteur.Reunir(m)
+        return m
     plat = list(m.Faces.ToIntArray(False))
     tri = [i // 4 for i in range(0, len(plat), 4) if plat[i + 2] == plat[i + 3]]
     point = _lecteur(m)
@@ -175,6 +196,9 @@ def reunir(m, plan=False):
             m.Compact()
             m.FaceNormals.ComputeFaceNormals()
             return m
+    if moteur is not None:
+        moteur.Reunir(m)
+        return m
     morts = []
     for i, j, (a, b, c, d) in paires(point, [plat[4 * i:4 * i + 3] for i in tri]):
         m.Faces.SetFace(tri[i], a, b, c, d)

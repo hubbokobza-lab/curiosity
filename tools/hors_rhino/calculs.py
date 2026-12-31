@@ -97,6 +97,65 @@ elif FAMILLE == "rideaux":
     comparer(u"rideau droit qui traîne", rideau("traine"))
     comparer(u"rideau courbe qui traîne", rideau("courbe", allonge=0.2))
     comparer(u"rideau retenu par une embrasse", rideau("embrasse"))
+elif FAMILLE == "formes":
+    import random
+    import Rhino.Geometry as rg
+    import gdl_quads as Q
+    import rideau_tissu as R
+    import tapis_plan as TP
+
+    def grille(n, graine, bruit):
+        r = random.Random(graine)
+        S = [(i * 0.1 + bruit * r.random(), j * 0.1 + bruit * r.random(), 0.1 * math.sin(i * 0.4) + bruit * r.random()) for j in range(n) for i in range(n)]
+        F = []
+        for j in range(n - 1):
+            for i in range(n - 1):
+                a, b, c, d = j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i
+                q = r.random()
+                F += [(a, b, c), (a, c, d)] if q < 0.45 else [(a, b, d), (b, c, d)] if q < 0.9 else [(a, b, c, d)]
+        r.shuffle(F)
+        return S, F + [F[0], (0, 0, 1)]           # un doublon et une face nulle : les choix restent les mêmes
+    for k, bruit in enumerate((0.0, 0.01, 0.03, 0.06)):
+        S, F = grille(40, k, bruit)
+        comparer(u"triangles réunis, bruit %.2f" % bruit, lambda: Q.reunir_faces(S, F))
+
+    def maillage(loin):
+        def f():
+            m = rg.Mesh.CreateFromSphere(rg.Sphere(rg.Point3d(loin, 0, 0), 0.5), 40, 24)
+            m.Faces.ConvertQuadsToTriangles()
+            Q.reunir(m)
+            return [tuple(f) for f in [(q.A, q.B, q.C, q.D) for q in m.Faces]]
+        return f
+    comparer(u"sphère réunie", maillage(0.0))
+    comparer(u"sphère loin de l'origine", maillage(5e4))
+    for k in range(6):
+        r = random.Random(k)
+        S, D, x = [], [], 0.0
+        for i in range(400):
+            x += 0.01 * (r.random() - 0.25)
+            S.append(x)
+            D.append(0.05 * math.sin(i * 0.3) + 0.02 * r.random())
+        comparer(u"plis qui se croisent, %d" % k, lambda: sorted(R._traverses(S, D, 5)))
+
+    def pile(trous):
+        def f():
+            r, P = random.Random(4), []
+            for i in range(5):
+                l, h = 1.2 + r.random(), 0.8 + r.random()
+                C = [(-l / 2, -h / 2), (l / 2, -h / 2), (l / 2, h / 2), (-l / 2, h / 2)]
+                fr = ([(x * 1.08, y) for x, y in C], 0.004) if i % 2 else None
+                P.append(TP.Pose(C, 0.008 + 0.01 * r.random(), r.random(), r.random(), r.random(), fr, trous=[[(-0.1, -0.1), (-0.1, 0.1), (0.1, 0.1), (0.1, -0.1)]] if trous else ()))
+            TP.empiler(P)
+            return [(P[-1].appui or (lambda x, y: 0.0))(-0.8 + 0.05 * i, -0.8 + 0.05 * j) for i in range(60) for j in range(60)]
+        return f
+    comparer(u"cinq tapis empilés", pile(False))
+    comparer(u"cinq tapis percés", pile(True))
+
+    def poils():
+        t = TP.Tapis({"largeur": 1.2, "longueur": 1.0, "poil": "brins", "poil_hauteur": 0.02, "poil_densite": 9000})
+        carre = lambda x, y, c: [(x - c, y - c), (x + c, y - c), (x + c, y + c), (x - c, y + c)]
+        return [(p["S"], p["F"], p["N"]) for p in TP.brins(t, [(carre(0.2, 0.1, 0.25), False, [carre(0.2, 0.1, 0.05)[::-1]]), (carre(0.2, 0.1, 0.28), True)])]
+    comparer(u"brins au bord d'un tapis posé dessus", poils)
 else:
     import ferronnerie_plan as F
     import Rhino.Geometry as rg

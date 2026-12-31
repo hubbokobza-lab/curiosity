@@ -103,17 +103,16 @@ def _tisser(t, w, h, flexion):
 
 
 def _contact(obstacle, monte, corde=None):
-    """Ce que le tissu touche, le sol étant à monte[0] sous sa place. Quand l'obstacle se réduit à des plans, le plugin les lit lui-même."""
+    """Ce que le tissu touche, le sol étant à monte[0] sous sa place. obstacle.natif(moteur, monte) : le même, décrit au plugin, qui le lit alors lui-même."""
     if corde is None:
         def f(i, x, y, z):
             return obstacle(x, y, z, monte[0])
     else:
         def f(i, x, y, z):
             return obstacle(x, y, z, monte[0]) + corde.plans(x, y, z)
-    if getattr(obstacle, "plans", None):
+    if getattr(obstacle, "natif", None):
         def dire(moteur):
-            for p in obstacle.plans(monte[0]):
-                moteur.Plan(*p)
+            obstacle.natif(moteur, monte[0])
             if corde is not None:
                 corde.natif(moteur)
         f.natif, f.mobile = dire, True

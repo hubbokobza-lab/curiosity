@@ -17,6 +17,7 @@ import math
 import random
 import rideau_chute
 import rideau_embrasse as EM
+import natif
 from bisect import bisect_right
 
 PI = math.pi
@@ -102,20 +103,22 @@ class Ligne(object):
         r = 0.0 if q < 0.0 else 1.0 if q > 1.0 else q
         tx = self.T[i][0] + (self.T[i + 1][0] - self.T[i][0]) * r
         ty = self.T[i][1] + (self.T[i + 1][1] - self.T[i][1]) * r
-        k = math.hypot(tx, ty) or 1.0
+        k = math.sqrt(tx * tx + ty * ty) or 1.0
         return a[0] + (b[0] - a[0]) * q + d * ty / k, a[1] + (b[1] - a[1]) * q - d * tx / k
 
     def projeter(self, x, y):
         """(s, écart) du point de la ligne le plus proche de (x, y), à plat."""
-        best = None
-        for i in range(len(self.P) - 1):
-            a, b = self.P[i], self.P[i + 1]
-            u, v, l = b[0] - a[0], b[1] - a[1], self.S[i + 1] - self.S[i]
-            q = min(1.0, max(0.0, ((x - a[0]) * u + (y - a[1]) * v) / (l * l)))
-            e = math.hypot(x - a[0] - q * u, y - a[1] - q * v)
-            if best is None or e < best[1]:
-                best = (self.S[i] + q * l, e)
-        return best
+        s, best, P, S = 0.0, None, self.P, self.S
+        for i in range(len(P) - 1):
+            a, b = P[i], P[i + 1]
+            u, v, l = b[0] - a[0], b[1] - a[1], S[i + 1] - S[i]
+            q = ((x - a[0]) * u + (y - a[1]) * v) / (l * l)
+            q = 0.0 if q < 0.0 else 1.0 if q > 1.0 else q
+            ex, ey = x - a[0] - q * u, y - a[1] - q * v
+            e = ex * ex + ey * ey
+            if best is None or e < best:
+                s, best = S[i] + q * l, e
+        return s, math.sqrt(best)
 
     def reperer(self, x, y):
         """(s, d) d'un point quelconque, d compté vers la pièce ; au-delà des bouts, la ligne continue tout droit."""
@@ -330,6 +333,9 @@ def _traverses(S, D, m):
     """Plis (rangs) où la ligne (S, D) se croise elle-même."""
     if all(b > a for a, b in zip(S, S[1:])):
         return set()
+    n = natif.moteur("Plis", 1)               # plugin/Formes.cs : le même tri
+    if n is not None:
+        return set(natif.liste(n.Traverses(natif.reels(S), natif.reels(D), m)))
     pas, cases, out = max(1e-4, abs(S[-1] - S[0]) / len(S)) * 3.0, {}, set()
     for i in range(len(S) - 1):
         a, b, c, d = S[i], D[i], S[i + 1], D[i + 1]
@@ -1088,7 +1094,19 @@ def _poser_au_sol(G, sol, v, bas, toile, doublure, avance, corde=None, au_mur=0.
         a, b = G.placer(s, 0.0), G.placer(s, 1.0)
         nx, ny = b[0] - a[0], b[1] - a[1]
         return [(x, y, _au_sol(sol, s) - monte, 0.0, 0.0, 1.0), (a[0] + nx * fond, a[1] + ny * fond, z, nx, ny, 0.0)]
-    obstacle.plans = deux_plans if droite else None
+
+    def deux_plans_natifs(moteur, monte):
+        for p in deux_plans(monte):
+            moteur.Plan(*p)
+    courbe = None if droite else natif.moteur("MurTissu", 1)              # plugin/Formes.cs : obstacle(), en C#
+    if courbe is not None:
+        courbe.Regler(natif.reels([c for p in G.P for c in p]), natif.reels(G.S), natif.reels([c for p in G.T for c in p]),
+                      natif.reels([float(c) for p in sol for c in p[:2]]), float(fond))
+
+    def mur_natif(moteur, monte):
+        courbe.Monte = monte
+        moteur.Obstacle(courbe)
+    obstacle.natif = deux_plans_natifs if droite else mur_natif if courbe is not None else None
     m, q = G.placer(G.longueur / 2.0), G.placer(G.longueur / 2.0, 1.0)
     lus = rideau_chute.tomber([b["bande"] for b in bas], obstacle, max(b["trop"] for b in bas), v["tissu"], v["finesse"], avance, (q[0] - m[0], q[1] - m[1]), corde)
     pas, par_pli = {"leger": (0.045, 9), "normal": (0.028, 14), "fin": (0.018, 24)}[v["finesse"]]
