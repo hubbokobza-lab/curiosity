@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Lanceur Rhino : construit pour Rhino 7 (.NET Framework 4.8), chargé aussi par Rhino 8 et 9.
+  <!-- Lanceur Rhino : construit sur RhinoCommon 8 (.NET Framework 4.8), chargé par Rhino 8 et 9. Rhino 7 n'est plus pris en charge :
+       yak lit la version de RhinoCommon et marque le paquet rh8, que Rhino 7 ne propose pas.
        Il déclare les commandes et exécute le code Python installé à côté (dossier python/). -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
@@ -13,18 +14,10 @@
     <TargetExt>.rhp</TargetExt>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <RhinoCommonPath Condition="'$(RhinoCommonPath)' == ''">/Applications/Rhino 7.app/Contents/Frameworks/RhCore.framework/Resources/RhinoCommon.dll</RhinoCommonPath>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="RhinoCommon">
-      <HintPath>$(RhinoCommonPath)</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <!-- Eto : panneau de la palette ; fourni par Rhino, jamais copié dans le paquet -->
-    <Reference Include="Eto">
-      <HintPath>$([System.IO.Path]::GetDirectoryName('$(RhinoCommonPath)'))/Eto.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <!-- RhinoCommon et Eto (panneau de la palette) : fournis par Rhino, jamais copiés dans le paquet -->
+    <PackageReference Include="RhinoCommon" Version="8.0.23304.9001" ExcludeAssets="runtime" PrivateAssets="all" />
     <EmbeddedResource Include="palette.ico" LogicalName="Curiosity.palette.ico" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>

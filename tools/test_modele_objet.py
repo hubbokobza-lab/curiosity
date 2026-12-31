@@ -35,7 +35,7 @@ PIEGES = [
     ("banc_plan.py", "[[a, d, c, b], [e, f, g, h],", "[[a, d, c, b],", "maillage ouvert"),
     ("banc_plan.py", "def pave(x0, x1,", "def pave(x1, x0,", "à l'envers"),
     ("banc_plan.py", "    dessous = hauteur - EPAISSEUR", "    longueur, profondeur, hauteur = 100 * longueur, 100 * profondeur, 100 * hauteur\n    dessous = hauteur - EPAISSEUR", "hors d'échelle"),
-    ("banc_plan.py", "import division, ", "import ", "vaut 0 dans Rhino 7"),
+    ("banc_plan.py", "import division, ", "import ", "vaut 0 sous IronPython"),
     ("banc_plan.py", "LATTE = 0.07", "import Rhino\nLATTE = 0.07", "n'importe pas Rhino"),
     ("gdl_claire_voie.py", '    v, t = dict(v), v.get("trace")\n', '    v, t = dict(v, hauteur=1.0), v.get("trace")\n', "sans qu'on y touche"),
 ]

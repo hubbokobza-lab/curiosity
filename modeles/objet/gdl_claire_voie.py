@@ -5,7 +5,7 @@
 
 Par rapport à un objet posé en un point (gdl_banc.py), ce module a deux fonctions de plus : creer(), qui lit la courbe déjà
 dessinée et pose l'objet dessus, et modifier(), qui la relit quand on rouvre l'objet. Le calcul est dans claire_voie_plan.py.
-Compatible IronPython 2.7 (Rhino 7) et Python 3 (Rhino 8 et 9)."""
+Pour Rhino 8 et 9 ; syntaxe lisible aussi par IronPython 2.7."""
 from __future__ import division, print_function, absolute_import
 import json
 import math

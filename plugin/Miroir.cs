@@ -15,7 +15,7 @@ namespace Curiosity
         static string dernier = "";
         static DateTime verifie = DateTime.MinValue;
 
-        static string Base => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Curiosity", "code-dev");
+        static string Base => Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Curiosity", "code-dev");
 
         public static bool Reseau(string dossier)
         {

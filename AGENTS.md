@@ -12,12 +12,12 @@ Le dépôt a quatre étages, et le travail monte dans cet ordre : branche d'outi
 
 | Branche | Contenu | Règle |
 |---|---|---|
-| `main` | Ce qui est publié ou en cours de publication : interpréteur, sélecteur, plugin, tous les générateurs et le mobilier (plugin 0.5.1 au 30/12/2026). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
+| `main` | Ce qui est publié ou en cours de publication : interpréteur, sélecteur, plugin, tous les générateurs et le mobilier (plugin 0.5.3 au 30/12/2026). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
 | `recette` | Copie de `main`, pour tout essayer d'un coup. | Avancée avec `main` ; ne pas y développer directement. |
 | `integration` | Branche de passage : **elle reçoit les branches d'outil avant `main`**. C'est là qu'on les réunit, qu'on règle les conflits et qu'on lance tous les essais ; `main` ne reçoit que `integration`, d'un bloc. | Tenue par la session qui coordonne ; ne pas y développer. Une branche d'outil y fusionne `origin/integration` avant d'être reprise. |
 | une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `interface` (sélecteur, fenêtres, vignettes), `pilotage`, `ifc`, `light`, `modulation`, `poignees`, `perf` (vitesse), `tables`, `armoire` ; des branches de session `claude/…` (palette, mobilier) | Chaque sujet se développe sur sa branche. Avant de reprendre une branche, y fusionner `origin/integration` (à défaut `origin/main`) : plusieurs sont en retard. |
 
-État au 30/12/2026 : `main` et `recette` portent le plugin 0.5.1. `integration` porte la 0.5.2 en préparation (`plugin/manifest.yml`, `plugin/Curiosity.csproj`) : elle contient toutes les branches du dépôt et a 104 commits d'avance sur `main`, venus de `garde-corps`, `escaliers`, `banquette`, `vegetation`, `cadres`, `pieds-corniches`, `interface`, `perf` et des branches de la palette et du mobilier. Rien de cela n'est encore dans `main`. Le plugin 0.5.1 est sur le serveur de test du Gestionnaire de paquets ; la version publique reste la 0.3.0. Presque rien n'a été essayé à la main, ni dans Rhino 7 et 8, ni sous Windows (voir `diag.html` et les « Pas encore vu dans Rhino » de `CHANGELOG.md`). Les modulateurs sont retirés de l'interface (le code reste, voir §8) ; `tables` et `armoire` ne sont pas commencées.
+État au 31/12/2026 : `main`, `recette` et `integration` portent la 0.5.3, publiée le 30/12/2026 (étiquette `plugin-0.5.3`). La 0.5.4 se prépare sur les branches `fenetres-portes`, `claude/tapis…`, `claude/coussins…` et `claude/rideaux…`. Peu de choses ont été essayées à la main, et rien dans Rhino 8 ni sous Windows (voir l'« État » du `README.md`).
 
 ## 3. Architecture
 
@@ -152,7 +152,7 @@ Il se branche dans `rhino/gdl.py` à **quatre endroits** : l'import, `_spec_du_c
 
 ## 6. Règles de code
 
-- **Python 3 et IronPython 2.7 à la fois** (Rhino 7 exécute IronPython). Donc : pas de f-string, pas d'annotation de type, pas de `pathlib`, pas de module `csv` sur du texte accentué. Tout fichier contenant un caractère non ASCII déclare son encodage en tête. Contrôle : `python3 tools/verif_py27.py`.
+- **Rhino 8 et 9 ; Rhino 7 est abandonné** (31/12/2026) : ne plus l'essayer ni l'annoncer. Les scripts lancés par le plugin commencent par `#! python 3`. **La syntaxe reste pourtant lisible par IronPython 2.7**, qui exécute encore, dans Rhino 8 et 9, tout script sans cette ligne (pilotage par `curiosity.py`, essais). Donc : pas de f-string, pas d'annotation de type, pas de `pathlib`, pas de module `csv` sur du texte accentué. Tout fichier contenant un caractère non ASCII déclare son encodage en tête. Contrôle : `python3 tools/verif_py27.py`.
 - **Pas de Rhino dans un module de calcul** : ni `Rhino`, ni `rhinoscriptsyntax`, ni `scriptcontext`, ni Eto. C'est ce qui permet les essais en ligne de commande (§3.3).
 - **Tout gestionnaire d'événement est enveloppé par `gdl_garde.protege()`** ; `tools/test_gestionnaires.py` refuse les autres.
 - **Un bloc ne s'efface que par `gdl_core.effacer_bloc`** ; `tools/test_blocs.py` refuse tout autre appel.
@@ -174,7 +174,7 @@ python3 -B tools/run_part.py "<nom d'objet>"   # un objet de la bibliothèque da
 python3 -B tools/batch.py                        # toute la bibliothèque
 python3 -B tools/diag.py                         # régénère diag.html (--cache pour réutiliser le dernier passage)
 python3 -m py_compile rhino/*.py gdl/*.py        # tout compile
-python3 tools/verif_py27.py                      # compatibilité Rhino 7
+python3 tools/verif_py27.py                      # encodage déclaré (IronPython)
 python3 -B tools/test_gestionnaires.py           # aucun gestionnaire d'événement sans protege()
 python3 -B tools/test_fenetres.py                # toutes les fenêtres d'options, ouvertes et manipulées sans Rhino (--page dossier : à regarder)
 python3 -B tools/test_reglages.py                # « Réglages avancés » : groupe déplié à l'ouverture, aucun réglage perdu
@@ -237,7 +237,7 @@ Dans Rhino, document vide : `tools/rhino_pose_selecteur.py` pose tous les meuble
 
 **Vitesse** : `tools/rhino_mesure_garde_corps_poids.py` pour le garde-corps (faces de rendu, fenêtre, aperçu) ; `tools/rhino_chrono.py` (Python 3) et `tools/rhino_chrono_ipy.py` (IronPython, moteur de Rhino 7) mesurent la commande et la génération étape par étape, dans un document sans fenêtre, et donnent une signature de la géométrie posée ; même signature avant et après = même géométrie. Mesurer sur du code local : lu sur un serveur, tout est dix fois plus lent. `CuriosityDev` remédie à cela de deux façons : le plugin lance une copie locale du code, remise à jour quand le serveur change (`plugin/Miroir.cs`, au plus une vérification toutes les 30 s) ; et quand `hsf/` est sur un partage réseau, `gdl_lib.mode_dev()` lui préfère les pièces installées sur le poste (`CURIOSITY_MODE=dev` pour forcer `hsf/`).
 
-Les autres scripts `tools/rhino_*.py` se lancent dans Rhino par `_-RunPythonScript` : `rhino_fumee.py` (tous les outils par `curiosity.py`, Rhino 7, 8 ou 9 ; `_py3` pour Python 3), `rhino_revue_*.py` (cas d'essai d'un outil et rapport ; `rhino_revue_reglages.py` et `rhino_revue_plans.py` pour les fenêtres), `rhino_essai_*.py` (un point précis : lien courbe, deux documents, IFC, garde-corps courbe), `rhino_mesure_*.py` et `rhino_quads_solides.py` (poids des maillages), `rhino_diag_document.py`. Un suffixe `_py3` ou `_ipy` dit le moteur. La commande `CuriosityDev` charge le code d'une branche choisie sans réinstaller le paquet.
+Les autres scripts `tools/rhino_*.py` se lancent dans Rhino par `_-RunPythonScript` : `rhino_fumee.py` (tous les outils par `curiosity.py`, Rhino 8 ou 9 ; `_py3` pour Python 3), `rhino_revue_*.py` (cas d'essai d'un outil et rapport ; `rhino_revue_reglages.py` et `rhino_revue_plans.py` pour les fenêtres), `rhino_essai_*.py` (un point précis : lien courbe, deux documents, IFC, garde-corps courbe), `rhino_mesure_*.py` et `rhino_quads_solides.py` (poids des maillages), `rhino_diag_document.py`. Un suffixe `_py3` ou `_ipy` dit le moteur. La commande `CuriosityDev` charge le code d'une branche choisie sans réinstaller le paquet.
 
 **Dire ce qui a réellement été vu.** Un rapport distingue toujours : vérifié par script, vu dans Rhino (quelle version), manipulé à la main, non essayé. Une géométrie valide par script n'est pas une fenêtre d'options qui marche.
 

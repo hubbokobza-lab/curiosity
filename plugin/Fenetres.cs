@@ -31,7 +31,7 @@ namespace Curiosity
             }
             else if (o.ObjectType != ObjectType.Brep && o.ObjectType != ObjectType.Extrusion || string.IsNullOrEmpty(o.Attributes.GetUserString("Curiosity Mur"))) return;
             Lancee = true;
-            Environment.SetEnvironmentVariable("CURIOSITY_FENETRE", doc.RuntimeSerialNumber + ";" + doc.CurrentUndoRecordSerialNumber);
+            System.Environment.SetEnvironmentVariable("CURIOSITY_FENETRE", doc.RuntimeSerialNumber + ";" + doc.CurrentUndoRecordSerialNumber);
             RhinoApp.Idle += Lancer;
         }
 

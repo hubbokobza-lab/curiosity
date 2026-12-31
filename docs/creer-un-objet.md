@@ -132,7 +132,7 @@ python3 -B tools/controle_objet.py travail/etagere
 Attendu, en une dizaine de secondes (les nombres sont ceux de l'objet) :
 
 ```
-Code      4 fichiers, lisibles par Rhino 7, 8 et 9
+Code      4 fichiers, lisibles par Rhino 8 et 9
 Fiche     1 entrée(s), fenêtre d'options comprise : ETAGERE:simple
 Forme     ETAGERE:simple 48 faces, 0.90 × 0.30 × 1.80 m
 Rhino     RhinoCommon, sans ouvrir Rhino
@@ -153,7 +153,7 @@ Le contrôle ne juge ni les pièces qui se croisent, ni celles qui flottent, ni 
 | `à l'envers` | les points des faces tournent dans le mauvais sens |
 | `hors d'échelle` | cotes en centimètres ou en millimètres |
 | `ne se construit pas : ZeroDivisionError` | un réglage à son minimum donne zéro élément : borner avec `max(2, …)` |
-| `refusé par Rhino 7` | f-string, annotation de type, `super()` nu, `pathlib` (AGENTS.md, §6) |
+| `refusé par IronPython` | f-string, annotation de type, `super()` nu, `pathlib` (AGENTS.md, §6) |
 | `division sans from __future__` | en tête de fichier : `from __future__ import division, print_function, absolute_import` |
 | `le défaut n'est pas dans options` | `options` attend des couples `(valeur, libellé)` |
 | `change sans qu'on y touche` | `constrain` corrige une valeur par défaut : changer le défaut |

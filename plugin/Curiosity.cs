@@ -51,7 +51,7 @@ namespace Curiosity
 
         /// Plugin de développement : dossier du code choisi par CuriosityDev (fichier ~/.curiosity_dev),
         /// vide = code du paquet installé.
-        static string FichierDev => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".curiosity_dev");
+        static string FichierDev => Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".curiosity_dev");
 
         public static string DossierDev
         {
@@ -192,7 +192,7 @@ namespace Curiosity
                 gs.SetCommandPrompt(i == branche ? "Nom de la branche (escaliers, mur-rideau…)" : "Dossier du dépôt (contient rhino/ et gdl/)");
                 if (gs.Get() != GetResult.String) return Result.Cancel;
                 var t = gs.StringResult().Trim().Trim('"');
-                if (t.StartsWith("~")) t = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + t.Substring(1);
+                if (t.StartsWith("~")) t = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile) + t.Substring(1);
                 dossier = i == branche ? Path.Combine(Serveur, "branches", t) : t;
             }
             if (dossier.Length > 0 && !File.Exists(Path.Combine(dossier, "rhino", "gdl.py")))

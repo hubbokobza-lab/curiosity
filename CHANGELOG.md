@@ -8,11 +8,13 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## À paraître
+## Plugin 0.5.4 (en préparation)
 
-Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+- **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
 
 ### Fenêtre
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 8, ni sous Windows.
 
 - **L'encadrement tient dans la baie.** Son bord extérieur est la courbe dessinée, et sa largeur est prise vers l'intérieur : le châssis se réduit d'autant, le trou dans le mur ne change pas. Le débord sur le mur reste réglable.
 - **« Autour de la baie »** garde l'ancien placement, au choix dans l'onglet « Autour ». Une fenêtre déjà posée ne change pas de forme.
