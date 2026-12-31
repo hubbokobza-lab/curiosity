@@ -34,7 +34,17 @@ Un bloc de maillages en quadrilatères, avec les coordonnées du tissu en mètre
 
 | Rhino 9 (Mac), 31/12/2026, finesse « Normal » | Faces | Pose | Aperçu | Poids |
 |---|---|---|---|---|
-@@TABLE@@
+| Plan droit, 1,80 m, lin, plis pincés | 8 154 | 2,4 s | 0,7 s | 0,9 Mo |
+| Plan coupé en biais | 9 278 | 1,6 s | 0,8 s | 1,0 Mo |
+| Surface courbe | 7 182 | 1,4 s | 0,3 s | 0,8 Mo |
+| Deux vantaux entrouverts | 10 402 | 0,8 s | 0,3 s | 1,1 Mo |
+| Voilage | 7 012 | 0,3 s | < 0,1 s | 0,8 Mo |
+| Surface trouée | 12 480 | 0,5 s | 0,2 s | 1,3 Mo |
+| Traîne de 15 cm, velours | 9 977 | 8,5 s | 0,2 s | 1,0 Mo |
+| Traîne de 40 cm, lin doublé | 26 345 | 15,5 s | 1,0 s | 2,7 Mo |
+| Traîne de 20 cm, vantaux ouverts, « Fin » | 30 276 | 22,8 s | 0,3 s | 3,1 Mo |
+
+Ces temps ont été pris sur un poste très chargé par d'autres calculs.
 
 « Léger » divise les faces par deux environ, « Fin » les multiplie par plus de deux.
 
@@ -66,7 +76,11 @@ Le lecteur de surface et la pose sont dans `gdl_rideau_tissu.py`, la fenêtre da
 
 `tools/test_rideau_tissu.py` (30 s) : 85 rideaux (découpe retrouvée, longueur du tissu, plis sans croisement, doublure, répétabilité), puis lecture, pose, lien et modification avec le vrai RhinoCommon (`tools/hors_rhino/rideau.py`). `tools/test_rideau_chute.py` (1 min) : onze rideaux qui traînent (sol, mur, longueur, traversées, répétabilité, arrêt). `tools/rendu_rideau.py` : images par Blender. `tools/rhino_essai_rideau.py` : pose et captures dans Rhino.
 
-@@ETAT@@
+État au 31/12/2026 :
+
+- **vu dans Rhino 9.2 (Mac), par script** : pose, valeurs, images et suivi de la surface pour les neuf rideaux du tableau ;
+- **vérifié hors de Rhino** : la fenêtre d'options (avec des doublures), « Changer de type… », la palette, le sélecteur ;
+- **pas essayé** : la fenêtre et la désignation à la souris, Échap pendant la simulation, Ctrl+Z à la main, Rhino 7 et 8, Windows.
 
 ## Étape suivante
 
