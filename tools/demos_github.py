@@ -145,7 +145,8 @@ class Demo:
             self.ligne(ligne, trace)
         if pose > 0:
             self.case(case, 0, pose)
-        if dessus:
+        efface = d.get("seul", [0])[0] and type_ > 0
+        if dessus and not efface:
             self.ligne(ligne, trace)
         if "grille" in d:
             self.grille(points, trace, pose)
@@ -153,7 +154,7 @@ class Demo:
         rang, decale = (tire2, T) if second else (tire, 0)
         tenu = TIRE[0] + decale - .1 <= t < TIRE[1] + decale + .1
         g = ImageDraw.Draw(self.im)
-        for i, p in enumerate(points):
+        for i, p in enumerate([] if efface else points):
             k = min(range(len(courbe)), key=lambda j: math.dist(courbe[j], p))
             if trace >= 1 or ("grille" not in d and t > TRACE[0] and (len(ligne) - 1 > k or k == 0)):
                 (x, y), saisi = self.ici(p), i == rang and tenu

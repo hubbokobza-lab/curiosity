@@ -25,7 +25,7 @@ namespace Curiosity
         public int Tire2 = -1, Geste;                               // second geste : son point (-1 : aucun) et l'étape où il commence
         public int[] Cases;                                         // case de chaque étape puis de chaque type ; null : une chacun, dans l'ordre
         public int Decor = -1;                                      // case de ce qui est là avant l'objet (le mur d'une fenêtre), ou -1
-        public bool Plein, Dessus;                                  // surface tracée teintée ; courbe dessinée par-dessus l'objet
+        public bool Plein, Dessus, Seul;                            // surface tracée teintée ; courbe dessinée par-dessus l'objet ; effacée quand le type change
 
         public static DonneesDemo Lire(string fichier)
         {
@@ -48,6 +48,7 @@ namespace Curiosity
                 else if (t[0] == "decor") d.Decor = (int)v[0];
                 else if (t[0] == "plein") d.Plein = v[0] > 0;
                 else if (t[0] == "dessus") d.Dessus = v[0] > 0;
+                else if (t[0] == "seul") d.Seul = v[0] > 0;
                 else (t[0] == "courbe" ? d.Courbes : d.Points).Add(Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray());
             }
             if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count || (d.Cases != null && d.Cases.Length != d.Courbes.Count + d.Types.Count)
@@ -131,13 +132,14 @@ namespace Curiosity
             if (_d.Decor >= 0 && pose < 1) Case(g, x0, y0, _d.Decor, pose, 1);
             if (!_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
             if (pose > 0) Case(g, x0, y0, image, 0, pose);      // l'objet apparaît du départ vers l'arrivée de la courbe
-            if (_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
+            var efface = _d.Seul && type > 0;                       // un profil n'est pas celui du modèle suivant
+            if (_d.Dessus && !efface) Ligne(g, ligne.Select(ici).ToArray(), trace);
             if (_d.Rangee > 0) Grille(g, x0, y0, etape, trace, pose);
             var bout = ligne[ligne.Count - 1];
             var tire = deux && t >= Tire1 + 0.1f ? _d.Tire2 : _d.Tire;
             var depart = tire == _d.Tire ? 0 : Second;
             var tenu = t >= Tire0 + depart - 0.1f && t < Tire1 + depart + 0.1f;
-            for (int i = 0; i < points.Length; i++)
+            for (int i = 0; i < points.Length && !efface; i++)
                 if (trace >= 1 || (_d.Rangee == 0 && t > Trace0 && Passe(courbe, points[i], ligne)))
                     Point(g, ici(points[i]), i == tire && tenu);
             var curseur = t < Va0 ? bout : t < Va1 ? Entre(bout, points[_d.Tire], Doux(t, Va0, Va1)) : points[_d.Tire];

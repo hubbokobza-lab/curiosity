@@ -113,6 +113,9 @@ def ecart(a, b):
 # ----------------------------------------------------------------------------
 def poser(e):
     vider()
+    if e["forme"] == "point":
+        D["poser"](e, D["entree"](e)[0])
+        return None
     cid = doc.Objects.Add(D["entree"](e)[0])
     D["poser"](e, cid)
     return cid
@@ -191,6 +194,19 @@ def suivre(e0, e):
     if not r["regeneres"] and ecart(apres, avant) is None:
         return {"etat": "pas encore"}
     x = ecart(apres, voulu)
+    return {"etat": "different" if x else "ok", "dit": x}
+
+
+def geste(e0, e):
+    """Outil posé en un point : l'objet de l'étape e0, dont on rouvre la fenêtre pour y tirer le point jusqu'à l'étape e, est-il celui de l'image ?"""
+    voulu = neuve(e)
+    poser(e0)
+    if ecart(signature(), voulu) is None:
+        return {"etat": "different", "dit": u"le geste ne change rien"}
+    faute = changer(objets()[0], e["outil"], dict((str(k), v) for k, v in e["reglages"].items()), False)
+    if faute:
+        return {"etat": "refus", "dit": faute}
+    x = ecart(signature(), voulu)
     return {"etat": "different" if x else "ok", "dit": x}
 
 
@@ -277,6 +293,9 @@ def main():
     r = {"suivi": [], "types": [],
          "reglages": [[k, v, u"%s" % curiosity._fiche(par[k]).get("defaut") if k in par else None] for k, v in E[0]["reglages"].items()]}
     for i in dem["suivi"]:
+        if E[i]["forme"] == "point":
+            r["suivi"].append(dict(essai(geste, E[0], E[i]), etape=i, geste=1))
+            continue
         r["suivi"].append(dict(essai(rester, E[0], E[i // 2], E[i]) if E[i].get("suit") else essai(suivre, E[0], E[i]), etape=i))
     for i in dem["types"]:
         r["types"].append(dict(essai(changement, E[n - 1], E[i]), type=E[i]["type"], autre=E[i]["outil"] != E[0]["outil"]))

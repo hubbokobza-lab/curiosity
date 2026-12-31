@@ -113,7 +113,7 @@ def demos(bs):
         verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
         verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
         ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
-        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor", "cases", "grille", "puis", "isos"))
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "seul", "decor", "cases", "grille", "puis", "isos"))
         verifier(all(l[0] in v for l in ls if l), "demos/%s.txt : ligne inconnue" % k)
         n = len(v["courbe"])
         verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)

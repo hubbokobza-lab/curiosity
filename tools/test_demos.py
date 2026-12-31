@@ -8,6 +8,7 @@
 Lit la liste DEMOS de tools/demos_palette.py. Pour chacune :
   1. l'objet posé sur la première courbe, puis la courbe remplacée par celle du milieu et celle de la fin : après
      gdl_lien.mettre_a_jour, il est le même que posé à neuf sur cette courbe (mêmes pièces, à 1 mm près) ;
+     un outil posé en un point (profil, céramiques) : sa fenêtre rouverte et le point du profil tiré donnent l'objet de l'image ;
   2. chaque type montré à la fin : l'outil le propose dans « Changer de type… », ou le réglage existe dans la fenêtre avec cette
      valeur, et l'objet changé est celui de l'image ;
   3. les réglages de la démonstration qui ne sont pas ceux d'une pose ordinaire, pour mémoire.
@@ -78,7 +79,7 @@ def main():
                 elif s["etat"] != "ok":
                     defauts.append("%s, étape %d sur %d : %s" % (c, s["etape"] + 1, n, s.get("dit") or "l'objet ne suit pas sa courbe"))
                 else:
-                    dit.append("suit (étape %d)" % (s["etape"] + 1))
+                    dit.append("%s (étape %d)" % ("point tiré" if s.get("geste") else "suit", s["etape"] + 1))
             for t in r["types"]:
                 if t["etat"] != "ok":
                     defauts.append("%s, « %s » (%s) : %s" % (c, t["type"], "changement de type" if t["autre"] else "réglage", t.get("dit")))
@@ -91,7 +92,7 @@ def main():
         print("%-12s %s" % (c, ", ".join((["ne suit pas encore sa courbe"] if attend else []) + dit)))
         reg = next((r["reglages"] for (k, _g, _i), r in faits.items() if k == c and r["reglages"]), [])
         if reg:
-            print("%-12s   réglé : %s" % ("", " ; ".join("%s %s (défaut : %s)" % (a, json.dumps(b, ensure_ascii=False)[:90], d) for a, b, d in reg)))
+            print("%-12s   réglé : %s" % ("", " ; ".join("%s %s (défaut : %s)" % (a, json.dumps(b, ensure_ascii=False)[:90], ("%s" % d)[:90]) for a, b, d in reg)))
     print("\n%d défaut(s) ; %d démonstration(s) dont l'objet ne suit pas encore sa courbe%s." % (len(defauts), len(attente), " : " + ", ".join(attente) if attente else ""))
     for d in defauts:
         print("  DÉFAUT " + d)

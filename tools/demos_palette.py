@@ -44,8 +44,12 @@ COLONNES = 4
 # teintée), puis (second geste : autre point, son déplacement), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
 # "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), suit (1 : l'objet
 # est posé sur la première courbe, puis la suit par le lien de l'outil, au lieu d'être posé à neuf à chaque étape : les plantes d'un semis restent en place ; 2 : les types de la fin
-# aussi, quand l'outil garde ce qui a suivi : les appareils d'une cuisine), paliers
+# aussi, quand l'outil garde ce qui a suivi : les appareils d'une cuisine), seul (1 : la courbe et ses points s'effacent quand le type change), paliers
 # (l'objet n'est refait que tant de fois pendant qu'on tire), lisse (1 : ombre fondue sur les pièces courbes) et tons (transparences, pas des clartés) pour alléger.
+# Profil et céramiques se posent en un point : forme « point », sans « points ». La courbe est le demi-profil de la pièce, les points sont ceux qu'on tire dans
+# la fenêtre d'options, et le geste est celui de la fenêtre (profils, ci-dessous) : « de » est le déplacement du point, en rayon et en hauteur. Balustre : en pierre,
+# plus trapu que le modèle en bois, qui ferait neuf points de large.
+TRAPU = {"hauteur": 0.7, "section": 0.17}
 LE_LONG = "emprise:luminaires_ligne"
 SEMIS = lambda arbre, arbuste, bas: dict(densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
                                          coches=[["gdl:gen:" + n, p] for n, p in ((arbre, 1.0), (arbuste, 1.0), (bas, 1.6))])
@@ -109,6 +113,12 @@ DEMOS = {
                               ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)")),
                               ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule"))],
                        points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), poses=10, suit=2),
+    "tour": dict(outil="profil:poire", reglages=TRAPU, forme="point", dessus=1, seul=1, lisse=1, tons=(4, 9), titre="Changer de modèle",
+                 types=[("profil:torsade", "Torsade"), ("profil:colonnette", "Colonnette cannelée"), ("profil:fuseaux", "Fuseaux et bagues")],
+                 tire=0, de=(0.036, 0), regard=(-14, 12)),
+    "ceramiques": dict(outil="ceramique:vase_epaule", reglages={}, forme="point", dessus=1, seul=1, lisse=1, tons=(4, 9), titre="Changer de modèle",
+                       types=[("ceramique:pichet", "Pichet"), ("ceramique:cruche", "Cruche à deux anses"), ("ceramique:verre_pied", "Verre à pied")],
+                       tire=1, de=(0.042, -0.04), regard=(-14, 14)),
 }
 
 # Par thème : encre des arêtes, face à l'ombre, face éclairée. Contrôlé sur les fonds de carte de plugin/PaletteDemo.cs.
@@ -122,12 +132,48 @@ def doux(t):
     return t * t * (3 - 2 * t)
 
 
+def profils(d, n):
+    """[(réglages, demi-profil, points tirables)], puis les réglages de chaque type de la fin, d'un outil posé en un point, pendant qu'on tire un point de son profil. Calcul et gestes de l'outil :
+    tour_edit et terre_edit. En mètres, le profil dans le plan qui fait face au regard."""
+    sys.path.insert(0, os.path.join(RACINE, "rhino"))
+    import terre_edit
+    import terre_plan
+    import tour_edit
+    import tour_plan
+    tour = d["outil"].startswith("profil:")
+    G = tour_edit if tour else terre_edit
+
+    def depart(outil):
+        v = G.accorder({"modele": outil.split(":")[1], "usage": tour_edit.TOURNEE}, "modele")
+        for k, x in d["reglages"].items():
+            v = G.accorder(dict(v, **{k: x}), k)
+        return v
+    v = depart(d["outil"])
+    cle = "pile" if tour else "profil"
+    prises = lambda p: [q for q in G.poignees(p) if q[0] != "h"]                # « h » est sur l'axe, pas sur le profil
+    nom, r, z = prises(v[cle])[d["tire"]]
+    a, out = math.radians(d["regard"][0]), []
+    ici = lambda r, z: [r * math.cos(a), r * math.sin(a), z]
+    for i in range(n):
+        t = i / (n - 1.0)
+        w = G.accorder(dict(v, **{cle: G.tirer(v[cle], nom, r + d["de"][0] * t, z + d["de"][1] * t)}), cle)
+        c = tour_plan.piece(w["pile"]["es"]).contour if tour else terre_plan.dehors(w)
+        out.append(({cle: w[cle]}, [ici(*p) for p in c], [ici(*q[1:]) for q in prises(w[cle])]))
+    # la pile entière, et non hauteur et section : donnés ensemble à curiosity.poser, la seconde se perd
+    return out, [{cle: depart(o)[cle]} if d["reglages"] else {} for o, _nom in d["types"]]
+
+
 def etapes(d):
     """Les poses à faire. « de » : déplacement du point tiré, ou {rang du point: déplacement} quand d'autres suivent."""
-    out, plus = [], dict(forme=d.get("forme", "spline"), haut=d.get("haut", 0), suit=d["points"] if d.get("suit") else None)
+    out, plus = [], dict(forme=d.get("forme", "spline"), haut=d.get("haut", 0), suit=d.get("points") if d.get("suit") else None)
     de = d["de"] if isinstance(d["de"], dict) else {d["tire"]: d["de"]}
     n = min(ETAPES, d.get("poses", ETAPES))
-    for i in range(n):
+    if d.get("forme") == "point":
+        E, fins = profils(d, n)
+        out = [dict(plus, outil=d["outil"], reglages=r, trace=c, points=P) for r, c, P in E]
+        d = dict(d, types=[(o, nom, r) for (o, nom), r in zip(d["types"], fins)])
+        plus["trace"] = out[-1]["trace"]
+    for i in range(0 if out else n):
         t = i / (n - 1.0)
         P = [list(p) for p in d["points"]]
         for k, v in de.items():
@@ -138,7 +184,7 @@ def etapes(d):
         P = [list(p) for p in out[n - 1]["points"]]
         P[k] = [a + b * i / (n - 1.0) for a, b in zip(P[k], v)]
         out.append(dict(out[0], points=P))
-    return out + [dict(plus, suit=d["points"] if d.get("suit") == 2 else None, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
+    return out + [dict(plus, suit=d.get("points") if d.get("suit") == 2 else None, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
 
 
 def geometrie(cles, tmp):
@@ -443,7 +489,7 @@ def planche(cle, es, sortie):
     with open(os.path.join(sortie, cle + ".txt"), "w", encoding="utf-8") as f:
         f.write("# Fait par tools/demos_palette.py, lu par plugin/PaletteDemo.cs. Coordonnées en points, dans une image de %d x %d.\n" % (L, H))
         f.write("image %d %d %d %d %d\ntire %d\n" % (x0, y0, x1 - x0, y1 - y0, COLONNES, d["tire"]))
-        for k in ("titre", "plein", "dessus"):
+        for k in ("titre", "plein", "dessus", "seul"):
             if k in d:
                 f.write("%s %s\n" % (k, d[k]))
         if "puis" in d:
