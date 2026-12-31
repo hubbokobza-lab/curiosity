@@ -16,6 +16,7 @@ indice dans le mélange, bord : distance au bord de l'emprise (None hors d'un ma
 from __future__ import division, print_function, absolute_import
 import math
 import random
+import gdl_constance as C
 import gdl_emprise as E
 
 MAXIMUM = 20000
@@ -79,14 +80,37 @@ class Zone(object):
         self.demi = self.pas * 0.7072
         self.loin = 0.0          # au-delà de cette distance au bord, une valeur approchée suffit
         self.cases = {}
+        self.voisins = {}        # case -> côtés parmi lesquels se trouve le plus proche, pour tout point de la case
+        self.rangs = {}          # rang de cases -> côtés qui le traversent (parité)
+
+    def _proches(self, i, j):
+        cx, cy = self.x0 + (i + 0.5) * self.pas, self.y0 + (j + 0.5) * self.pas
+        ds = []
+        for (x1, y1, x2, y2, dx, dy, L) in self.segs:
+            t = max(0.0, min(1.0, ((cx - x1) * dx + (cy - y1) * dy) / L)) if L > 1e-18 else 0.0
+            ds.append(math.hypot(cx - x1 - t * dx, cy - y1 - t * dy))
+        m = min(ds) + 2.001 * self.demi
+        return [s for s, d in zip(self.segs, ds) if d <= m]
 
     def signee(self, x, y):
-        """Distance au bord, positive dans l'emprise et négative dehors (un seul parcours)."""
+        """Distance au bord, positive dans l'emprise et négative dehors. Au-delà de 24 côtés, seuls ceux du voisinage sont lus :
+        même résultat qu'un parcours complet."""
         c = False
         best = float("inf")
-        for (x1, y1, x2, y2, dx, dy, L) in self.segs:
+        proches = rang = self.segs
+        if self.nseg > 24:
+            i, j = int((x - self.x0) // self.pas), int((y - self.y0) // self.pas)
+            proches = self.voisins.get((i, j))
+            if proches is None:
+                proches = self.voisins[(i, j)] = self._proches(i, j)
+            rang = self.rangs.get(j)
+            if rang is None:
+                b, h = self.y0 + (j - 0.001) * self.pas, self.y0 + (j + 1.001) * self.pas
+                rang = self.rangs[j] = [s for s in self.segs if min(s[1], s[3]) <= h and max(s[1], s[3]) >= b]
+        for (x1, y1, x2, y2, dx, dy, L) in rang:
             if (y1 > y) != (y2 > y) and x < dx * (y - y1) / dy + x1:
                 c = not c
+        for (x1, y1, x2, y2, dx, dy, L) in proches:
             px, py = x - x1, y - y1
             if L > 1e-18:
                 t = (px * dx + py * dy) / L
@@ -344,6 +368,59 @@ def semer(bords, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=
                 b = zone.bord(x, y)       # près du bord : la distance exacte
             ajouter(x, y, a, t, b)
             fait += 1
+    return out
+
+
+def tenir(zone, rayons, marge, graine):
+    """{type: distance à tenir du bord} ; un rayon trop grand pour l'emprise est réduit (SERRE), un type sans place est absent."""
+    rnd, out = random.Random(graine), {}
+    for t, r in enumerate(rayons):
+        for coef in SERRE:
+            b = max(marge, r * coef)
+            if any(zone.libre(rnd.uniform(zone.x0, zone.x1), rnd.uniform(zone.y0, zone.y1), b) is not None for _e in range(1500)):
+                out[t] = b
+                break
+    return out
+
+
+_MEMOIRE = {}
+
+
+def poursuivre(bords, depart, cale, densite, dmin, graine=1, facteur=None, marge=0.0, z_de=None, z=0.0, rayons=None, parts=None):
+    """Le semis tiré dans le contour « depart », reporté dans « bords » (voir gdl_constance) : [(x, y, z, u, v, type, bord, numéro)].
+    numéro : rang dans le semis de départ, ou couple pour un sujet ajouté. Un sujet perdu est rendu avec x à None : l'appelant
+    lui garde son tirage, pour que ceux qui le suivent ne changent ni d'allure ni de taille."""
+    cle = repr((depart, densite, dmin, graine, marge, rayons, parts)) if facteur is None else None
+    base = _MEMOIRE.get(cle)
+    if base is None:                                # tirer plusieurs fois le même contour : le semis de départ n'est calculé qu'une fois
+        base = semer(depart, densite, dmin, graine, facteur, marge, None, 0.0, rayons, parts)
+        if len(_MEMOIRE) > 8:
+            _MEMOIRE.clear()
+        if cle:
+            _MEMOIRE[cle] = base
+    if not base:                                    # rien au départ (contour minuscule) : semis ordinaire
+        return [q + (i,) for i, q in enumerate(semer(bords, densite, dmin, graine, facteur, marge, z_de, z, rayons, parts))]
+    alt = (lambda x, y: z) if z_de is None else z_de
+    if C.pareil([[C.placer(cale or C.NUL, q)[:2] for q in b] for b in depart], [[(q[0], q[1]) for q in b] for b in bords], 1e-3):
+        out = []                                    # contour seulement déplacé ou tourné : tout le monde part avec lui
+        for i, q in enumerate(base):
+            x, y, _z = C.placer(cale or C.NUL, q[:2])
+            a = alt(x, y)
+            out.append((None if a is None else x, y, a) + q[3:] + (i,))
+        return out
+    zone, zone0 = Zone(bords), Zone(depart)
+    rayons = [max(0.0, r or 0.0) for r in (rayons or [0.0])]
+    zone.loin = 3.0 * max(rayons)
+    dmin = max(0.0, dmin or 0.0)
+    besoins = tenir(zone, rayons, max(0.0, marge or 0.0), graine)
+    gardes, neufs = C.suite(zone, zone0, [(q[0], q[1], q[5]) for q in base], besoins, lambda a, b: dmin, graine, cale,
+                            [t for t in besoins if rayons[t] > 0], None if z_de is None else lambda x, y: z_de(x, y) is not None, MAXIMUM, densite)
+    out = []
+    for i, q in enumerate(base):
+        g = gardes.get(i)
+        out.append((None, None, None, q[3], q[4], q[5], None, i) if g is None else (g[0], g[1], alt(g[0], g[1]), q[3], q[4], q[5], g[2], i))
+    for x, y, t, b, num in neufs:
+        out.append((x, y, alt(x, y), (x - zone.x0) / zone.lx, (y - zone.y0) / zone.ly, t, b, num))
     return out
 
 

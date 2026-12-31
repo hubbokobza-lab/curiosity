@@ -1107,7 +1107,7 @@ def lire(objet):
     for c in SUPPORTS:
         t = obj.Attributes.GetUserString(c)
         if t:
-            sup += [x.split("|")[0] for x in t.split(",") if x]
+            sup += [i for i in (x.split("|")[0] for x in t.split(",") if x) if i not in sup]
     return {"outil": nom, "variante": var, "id": str(obj.Id), "support": sup,
             "reglages": dict((n, base.get(n)) for n in noms)}
 
