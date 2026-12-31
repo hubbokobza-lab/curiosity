@@ -7,13 +7,14 @@ sur son support et s'y arrête. Le tissu est calculé par tissu.py. Mètres.
         ...
     resultat["points"], resultat["dessus"], resultat["dessous"], resultat["plat"], resultat["couture"]
 
-contour : [(x, y)] fermé, dans repere = (origine, u, v, n). obstacle : tissu.ContactMaillage, ou None (le coussin reste où il est)."""
+contour : [(x, y)] fermé, dans repere = (origine, u, v, n). obstacle : tissu.ContactMaillage ou tissu.Obstacles, ou None (le coussin reste où il est)."""
 from __future__ import division
 import math
 import tissu
 
 FINESSES = {"legere": (130, 1), "moyenne": (330, 1), "fine": (256, 2)}       # mailles par face pendant la pose, puis divisions en quatre
 PORTEE = 0.025
+APPROCHE = 0.12            # hauteur d'où l'on descend vers le plan dessiné pour chercher le support
 PAS_FIN = 1.0 / 900
 PAS_PLIS = (220, 90)
 PESANTEUR = 6.0            # un garnissage de fibre pèse peu : à 9,81, le coussin s'étale comme un sac de sable
@@ -314,6 +315,8 @@ def _tissu(P3, s, contour, r):
     # près de la couture, le tissu est libre : c'est là qu'il plisse
     libre = [k for k in range(len(P)) if P[k] not in pris and H[k] > 0.62 * r["epaisseur"]]
     t.lier([P[k] for k in libre], [H[k] for k in libre], 0.35, 1)
+    bord_libre = [k for k in range(len(P)) if P[k] not in pris and H[k] <= 0.62 * r["epaisseur"]]
+    t.lier([P[k] for k in bord_libre], [0.88 * r["epaisseur"]] * len(bord_libre), 0.35, 1)       # il ne gonfle pas plus haut que le milieu
     if not B:
         t.lier([P[k] for k in libre], [H[k] * (0.25 + 0.6 * r["gonflage"] / 100.0) for k in libre], 0.02 + 0.10 * r["fermete"] / 100.0, -1)
     for paires, l in B:
@@ -405,8 +408,10 @@ def _bruit(graine):
         yield (g >> 8) / float(1 << 22) - 1.0
 
 
-def _subdiviser(s, P3, contour):
+def _subdiviser(s, P3, contour, obstacle=None):
     F, M = tissu.affiner(s["dessus"] + s["dessous"], len(P3))
+    if obstacle is not None:
+        obstacle.heriter(M, len(P3))
     plat, bord = tissu.milieux(s["plat"], M), dict(s["bord"])
     for k, (a, b) in enumerate(M):
         if a in bord and b in bord:
@@ -438,21 +443,24 @@ def _lisser_milieux(P, F, M):
 
 
 def _degager(P, plan, n, obstacle):
-    """De combien reculer le coussin le long de n pour qu'aucun point ne soit entré dans l'obstacle : chaque point est suivi depuis le
-    plan dessiné, qui, lui, est supposé dehors."""
+    """De combien reculer le coussin le long de n pour qu'aucun point ne soit entré dans l'obstacle, ni passé derrière une feuille.
+    Chaque point est suivi depuis APPROCHE au-dessus du plan dessiné : le plan peut être à fleur du support, ou un peu dedans."""
     pas, mieux = 0.6 * PORTEE, 0.0
     for p, q in zip(P, plan):
-        d = [p[k] - q[k] for k in range(3)]
-        l = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
-        # on part un peu au-dessus : le plan peut être tracé à fleur du support
-        o = [q[k] + 0.004 * n[k] for k in range(3)]
-        m = max(1, int(math.ceil(l / pas)))
+        o = [q[k] + APPROCHE * n[k] for k in range(3)]
+        d = [p[k] - o[k] for k in range(3)]
+        m = max(1, int(math.ceil(math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) / pas)))
+        dehors, cote = False, {}
         for i in range(m + 1):
             x = [o[k] + d[k] * i / m for k in range(3)]
-            e = obstacle.enfoncement(*x)
-            if e > 0.0:
-                recul = -sum((p[k] - x[k]) * n[k] for k in range(3)) + e + 0.006
-                mieux = max(mieux, recul)
+            e = 0.0
+            for s, j, ferme in obstacle.signes(*x):
+                if ferme and s < 0.0 or not ferme and s * cote.setdefault(j, s) < 0.0:
+                    e = max(e, abs(s))
+            if e <= 0.0:
+                dehors = True
+            elif dehors:                     # parti de dedans (un dossier épais), il faut d'abord en être sorti
+                mieux = max(mieux, sum((x[k] - p[k]) * n[k] for k in range(3)) + e + 0.006)
                 break
     return mieux
 
@@ -479,6 +487,10 @@ def _chute(P, obstacle, maxi=3.0):
 def calculer(C, repere, r, obstacle, res, tranche=0.04):
     """Générateur : (part de 0 à 1, message) ; remplit res à la fin. Lève Refus avant de commencer si le contour ne convient pas."""
     contour = C if isinstance(C, Contour) else Contour(C)
+    if isinstance(obstacle, tissu.ContactMaillage):
+        obstacle = tissu.Obstacles([obstacle])
+    if obstacle is not None:
+        obstacle.oublier()
     if math.sqrt(contour.aire) < 0.08:
         raise Refus(u"le contour est trop petit (moins de 8 cm de côté)")
     if math.sqrt(contour.aire) > 3.0:
@@ -511,12 +523,11 @@ def calculer(C, repere, r, obstacle, res, tranche=0.04):
     def suite(pas, de, a, message):
         for e in t.calculer(pas, tranche):
             yield de + (a - de) * e["part"], message
-    epais = lambda: _epaisseur(t.points(), O, N)
     t.volume_vise = vise
     for q in suite(130, 0.0, 0.2, u"gonflage"):
         yield q
     t.volume_vise = min(vise, t.volume * 1.02)       # la fibre a pu arrêter le gonflage avant
-    res["epaisseur"], res["v0"] = epais(), t.volume
+    res["epaisseur"], res["v0"] = _epaisseur(t, s), t.volume
     tenue = _armature(t, s, r)
     # 2. poser
     chute = 0.0
@@ -538,7 +549,7 @@ def calculer(C, repere, r, obstacle, res, tranche=0.04):
     vise = t.volume_vise
     p0, f0, g0 = t.pression, t.fermete, t.gravite
     for k in range(divisions):
-        s, P3 = _subdiviser(s, t.points(), contour)
+        s, P3 = _subdiviser(s, t.points(), contour, obstacle)
         if k == 0:
             P3 = _amorcer(P3, s, contour, r)
         t = _tissu(P3, s, contour, r)
@@ -554,9 +565,7 @@ def calculer(C, repere, r, obstacle, res, tranche=0.04):
     res.update(points=P, dessus=s["dessus"], dessous=s["dessous"], plat=s["plat"], couture=couture(s), volume=tissu.volume(P, s["dessus"] + s["dessous"]),
                repos=t.au_repos, vitesse=t.vitesse, chute=chute, sens=sens, contour=contour)
     if sens < 0:
-        for c in ("dessus", "dessous"):
-            res[c] = [(a, d, b) for a, b, d in res[c]]
-        res["volume"] = -res["volume"]
+        res["dessus"], res["dessous"] = res["dessous"], res["dessus"]       # le dessus est celui qui regarde vers le haut
     yield 1.0, u"fini"
 
 
@@ -605,9 +614,10 @@ def _pied(contour, x, y):
     return math.sqrt(mieux[0]), mieux[1]
 
 
-def _epaisseur(P, O, N):
-    q = [sum((p[k] - O[k]) * N[k] for k in range(3)) for p in P]
-    return max(q) - min(q)
+def _epaisseur(t, s):
+    """La plus grande distance entre un point du dessus et le même point du dessous (un coin relevé ne compte pas)."""
+    bas = dict((s["plat"][i], i) for f in s["dessous"] for i in f)
+    return max(t.distance(i, bas[s["plat"][i]]) for f in s["dessus"] for i in f)
 
 
 def couture(s):
@@ -616,15 +626,15 @@ def couture(s):
 
 
 def sortir(P, F, obstacle, marge=0.001):
-    """Dernier contrôle : milieux d'arêtes et centres de faces hors du support (le calcul ne garantit que les points)."""
+    """Dernier contrôle : milieux d'arêtes et centres de faces hors du support (le calcul ne garantit que les points, à un rien près)."""
     P = [list(p) for p in P]
     A = tissu.aretes(F)[0]
     for _tour in range(4):
         bouge = False
-        for lot in A, F:
+        for lot in [(i,) for i in range(len(P))], A, F:
             for f in lot:
                 m = [sum(P[i][k] for i in f) / len(f) for k in range(3)]
-                r = obstacle(None, *m)
+                r = obstacle(f[0], *m)
                 for q in r or []:
                     d = marge - sum((m[k] - q[k]) * q[3 + k] for k in range(3))
                     if d > 1e-5:

@@ -453,6 +453,8 @@ class ContactMaillage(object):
                 self._ajouter(S, G, zone)
         self.taille = 1.2 * portee
         self.cases, self.grandes = {}, {}
+        b = [t[5] for t in self.T]           # boîte de tout ce qui repousse, portée comprise ; None s'il n'y a rien
+        self.boite = tuple(min(q[k] for q in b) for k in range(3)) + tuple(max(q[k] for q in b) for k in range(3, 6)) if b else None
 
     def _ajouter(self, P, F, zone):
         if zone and any(max(p[k] for p in P) < zone[k] - self.portee or min(p[k] for p in P) > zone[k + 3] + self.portee for k in range(3)):
@@ -527,9 +529,9 @@ class ContactMaillage(object):
             d2, q, n = pres[m]
             dx, dy, dz = x - q[0], y - q[1], z - q[2]
             s = 1.0 if dx * n[0] + dy * n[1] + dz * n[2] >= 0 else -1.0
-            if not self.fermes[m] and i is not None:
-                # une feuille n'a pas de dedans : son bon côté est celui où le point est arrivé
-                s0 = self.cote.setdefault((m, i), s)
+            if not self.fermes[m]:
+                # une feuille n'a pas de dedans : son bon côté est celui où le point est arrivé (sans mémoire : celui où il est)
+                s0 = s if i is None else self.cote.setdefault((m, i), s)
                 n, s = (n[0] * s0, n[1] * s0, n[2] * s0), s * s0
             d = math.sqrt(d2)
             if d > 1e-6:
@@ -574,6 +576,47 @@ class ContactMaillage(object):
         pres = self._pres(x, y, z, self.cases[k] if k in self.cases else self._case(k))
         return [(math.sqrt(d) * (1.0 if (x - q[0]) * n[0] + (y - q[1]) * n[1] + (z - q[2]) * n[2] >= 0 else -1.0), m)
                 for m in sorted(pres) for d, q, n in [pres[m]]]
+
+
+class Obstacles(object):
+    """Plusieurs ContactMaillage à la fois : le support, préparé une fois, et les pièces molles déjà posées. zone : comme
+    ContactMaillage ; ceux qui n'y sont pas sont laissés de côté."""
+
+    def __init__(self, liste, zone=None):
+        self.L = [o for o in liste if o.boite and not (zone and any(o.boite[k] > zone[k + 3] or o.boite[k + 3] < zone[k] for k in range(3)))]
+        self.oublier()
+
+    def oublier(self):
+        """À appeler avant chaque pièce : le côté d'une feuille est retenu point par point."""
+        for o in self.L:
+            o.cote = {}
+
+    def heriter(self, milieux, n):
+        """Après un affinage : le point n + k, au milieu de l'arête milieux[k], prend le côté de ses parents."""
+        for o in self.L:
+            for m in set(q[0] for q in o.cote):
+                for k, (a, b) in enumerate(milieux):
+                    s = o.cote.get((m, a), o.cote.get((m, b)))
+                    if s is not None:
+                        o.cote[(m, n + k)] = s
+
+    def _pres(self, x, y, z):
+        return [(j, o) for j, o in enumerate(self.L) if o.boite[0] <= x <= o.boite[3] and o.boite[1] <= y <= o.boite[4] and o.boite[2] <= z <= o.boite[5]]
+
+    def __call__(self, i, x, y, z):
+        out = None
+        for _j, o in self._pres(x, y, z):
+            r = o(i, x, y, z)
+            if r:
+                out = r if out is None else out + r
+        return out
+
+    def enfoncement(self, x, y, z):
+        return max([o.enfoncement(x, y, z) for _j, o in self._pres(x, y, z)] or [0.0])
+
+    def signes(self, x, y, z):
+        """[(distance signée, morceau, fermé)] de ce qui est à moins de la portée."""
+        return [(q, (j, m), o.fermes[m]) for j, o in self._pres(x, y, z) for q, m in o._signes(x, y, z)]
 
 
 def _proche(x, y, z, t):
