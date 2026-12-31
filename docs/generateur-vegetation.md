@@ -254,6 +254,9 @@ identifiant. Tous ses supports sont suivis.
   à jour : si on tire d'abord la copie, `CuriosityRegenerer` la rattrape. Plantation copiée sans son contour : elle ne bouge plus.
 - **Plantation posée avant** : elle ne suit pas, jusqu'à ce qu'on rouvre et valide ses options.
 
+Mesuré dans Rhino 9.2 (Mac) le 31/12, un point tiré : lavande sur 60 m² 0,1 s, oliviers sur 1 000 m² 0,02 s, disposition de plantes 0,07 s,
+parterre 0,2 s, buis serré sur 1 000 m² (5 600 plants) 1,0 s. Contour déplacé : 0,1 s au plus.
+
 Limites : pas de conservation avec une modulation active ; pour une ancienne plantation à plusieurs supports, l'allure des plantes change à la
 première mise à jour, à partir du deuxième support.
 

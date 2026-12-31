@@ -18,6 +18,7 @@ for n in list(sys.modules):
         del sys.modules[n]
 import Rhino
 import scriptcontext as sc
+import System
 import Eto.Forms as ef
 import Eto.Drawing as ed
 import gdl_core as core
@@ -53,11 +54,10 @@ def clic(w, c):
     import CoreGraphics
     n = w.ControlObject
     p = c.PointToScreen(ed.PointF(8, c.Height / 2.0))
-    h = AppKit.NSScreen.Screens[0].Frame.Height
-    f = n.Frame
-    q = CoreGraphics.CGPoint(float(p.X) - float(f.X), float(h) - float(p.Y) - float(f.Y))
+    h, f = AppKit.NSScreen.Screens[0].Frame.Height.Value, n.Frame
+    q = CoreGraphics.CGPoint(p.X - f.X.Value, h - p.Y - f.Y.Value)
     for t in (AppKit.NSEventType.LeftMouseDown, AppKit.NSEventType.LeftMouseUp):
-        n.SendEvent(AppKit.NSEvent.MouseEvent(q, t, AppKit.NSEventModifierMask(0), 0.0, n.WindowNumber, None, 0, 1, 1.0))
+        n.SendEvent(AppKit.NSEvent.MouseEvent(t, q, AppKit.NSEventModifierMask(0), 0.0, n.WindowNumber, None, System.IntPtr(0), System.IntPtr(1), 1.0))
 
 
 def essai():
@@ -73,6 +73,23 @@ def essai():
     pile = L.entetes[0][1].Parent
     while not isinstance(pile, ef.StackLayout):
         pile = pile.Parent
+    fam = {}
+    for x in L.lignes:
+        fam.setdefault(x[0], []).append((x[5], x[1]))
+    import gdl_coches
+    listes = [(u"la liste", gdl_coches)]
+    avant = os.environ.get("CURIOSITY_COCHES_AVANT")          # une version d'avant de gdl_coches.py, à comparer
+    if avant:
+        import types
+        m0 = types.ModuleType("gdl_coches_avant")
+        with io.open(avant, encoding="utf-8") as f:
+            exec(compile(f.read(), avant, "exec"), m0.__dict__)
+        listes.append((u"la liste d'avant", m0))
+    for tour in (1, 2):
+        for lab, mod in listes:
+            t = time.time()
+            mod.ListeCoches().configurer(v.get("coches"), list(fam.items()))
+            dire(u"%s, seule : %.2f s" % (lab, time.time() - t))
     dire(u"%d familles, %d éléments, ouvertes : %s" % (len(L.entetes), len(L.lignes), u", ".join(sorted(L.ouvertes))))
     tete = lambda i: L.entetes[i][2]
     vues = lambda: len([x for x in L.lignes if x[4].Visible])

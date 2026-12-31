@@ -65,7 +65,7 @@ def essai(doc):
                 vp.SetCameraLocations(b.Center, b.Center + d * b.Diagonal.Length)
                 vp.CameraUp = rg.Vector3d(0, 0, 1)
             vp.ZoomBoundingBox(b)
-            mode = rdo.DisplayModeDescription.FindByName("Shaded") or rdo.DisplayModeDescription.FindByName("Ombré")
+            mode = next((m for m in Rhino.Display.DisplayModeDescription.GetDisplayModes() if m.EnglishName == "Shaded"), None)
             if mode is not None:
                 vp.DisplayMode = mode
             vue.Redraw()
@@ -82,7 +82,8 @@ def essai(doc):
     cas = [("vegetation:lavande", R, T, 1), ("vegetation:olivier", G, H, 1), ("vegetation:pelouse", R, T, 0), ("vegetation:buis", G, H, 0), ("emprise:vegetation", P, Q, 1),
            ("emprise:tables", P, Q, 1), ("emprise:salons", P, Q, 0), ("emprise:vitrines", P, Q, 0), ("emprise:contour", P, Q, 0), ("emprise:luminaires", haut(P), haut(Q), 0),
            ("emprise:luminaires_grappe", haut(R), haut(T), 0), ("emprise:luminaires_ligne", haut(P)[:2], haut(Q)[1:3], 0), ("emprise:cadres", mur(5), mur(7), 0), ("emprise:appliques", mur(5), mur(8), 0)]
-    dy = 0.0
+    dy = -sc.sticky.get("curiosity_essai_suivi_dy", 0.0)            # à côté des passages d'avant
+    sc.sticky["curiosity_essai_suivi_dy"] = 800.0 - dy
     for outil, L, L2, plan in cas:
         ferme = len(L) > 2
         try:
@@ -106,7 +107,7 @@ def essai(doc):
             t4 = time.time()
             r2 = gdl_lien.mettre_a_jour(doc, [str(c)], False)
             t5 = time.time()
-            dire(u"%-28s %5d -> %5d sujets ; pose %.2f s ; point tiré %.2f s ; déplacé %.2f s%s" % (
+            dire(u"%-28s %5d -> %5d pièces dans le bloc ; pose %.2f s ; point tiré %.2f s ; déplacé %.2f s%s" % (
                 outil, n0, n1, t1 - t0, t3 - t2, t5 - t4, u"" if r["regeneres"] == r2["regeneres"] == 1 else u" ; ÉCHEC %s %s" % (r, r2)))
         except Exception:
             dire(u"%s : ÉCHEC %s" % (outil, traceback.format_exc()[-700:]))
@@ -128,11 +129,14 @@ def essai(doc):
 
 avant = sc.doc
 try:
-    mien = Rhino.RhinoDoc.Create(None)
+    mien = Rhino.RhinoDoc.FromRuntimeSerialNumber(System.UInt32(sc.sticky.get("curiosity_essai_suivi") or 0))       # le mien, d'un passage d'avant
+    if mien is None:
+        mien = Rhino.RhinoDoc.Create(None)
     if mien is None or (avant is not None and mien.RuntimeSerialNumber == avant.RuntimeSerialNumber):
         dire(u"ARRÊT : pas de document à moi, rien n'a été fait.")
     else:
         sc.doc = mien
+        sc.sticky["curiosity_essai_suivi"] = mien.RuntimeSerialNumber
         essai(mien)
 except Exception:
     dire(traceback.format_exc())
