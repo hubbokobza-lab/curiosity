@@ -125,7 +125,7 @@ namespace Curiosity
             foreach (var sombre in new[] { false, true })
             {
                 var m = System.Diagnostics.Stopwatch.StartNew();
-                using (var d = new DessinDemo(Palette.Fichier(Path.Combine("demos", cle)), sombre))
+                using (var d = new DessinDemo(Palette.Fichier(Path.Combine("demos", cle + ".txt")), sombre))
                 {
                     var fond = sombre ? Color.FromArgb(43, 43, 45) : Color.FromArgb(246, 246, 246);
                     double lecture = m.Elapsed.TotalMilliseconds, pire = 0, somme = 0;

@@ -47,11 +47,11 @@ namespace Curiosity
         readonly DonneesDemo _d;
         readonly Bitmap _planche;
 
-        /// base : chemin sans « .txt ». Lève une exception si un fichier manque.
-        public DessinDemo(string chemin, bool sombre)
+        /// texte : le fichier « .txt », les planches à côté. Lève une exception si l'une manque.
+        public DessinDemo(string texte, bool sombre)
         {
-            _d = DonneesDemo.Lire(chemin + ".txt");
-            _planche = new Bitmap(chemin + (sombre ? "-sombre.png" : "-clair.png"));
+            _d = DonneesDemo.Lire(texte);
+            _planche = new Bitmap(texte.Substring(0, texte.Length - 4) + (sombre ? "-sombre.png" : "-clair.png"));
         }
 
         public void Dispose() { _planche.Dispose(); }
@@ -254,8 +254,8 @@ namespace Curiosity
             _encre = sombre ? Color.FromArgb(236, 236, 238) : Color.FromArgb(28, 28, 30);
             _fond = sombre ? Color.FromArgb(43, 43, 45) : Color.FromArgb(246, 246, 246);
             BackgroundColor = _fond;
-            var f = Palette.Fichier(Path.Combine("demos", b.Cle));
-            if (File.Exists(f + ".txt"))
+            var f = Palette.Fichier(Path.Combine("demos", b.Cle + ".txt"));
+            if (File.Exists(f))
                 try { _demo = new DessinDemo(f, sombre); }
                 catch (Exception ex) { Palette.Dire(ex); }          // la carte garde le nom et la phrase
             var corps = SystemFonts.Default().Size;
