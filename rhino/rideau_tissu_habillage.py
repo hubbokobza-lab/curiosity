@@ -88,7 +88,7 @@ def controle(dernier):
         points.append({"champ": "attache", "nature": H.CONSEIL, "source": "",
                        "texte": u"À OK, désignez un rectangle horizontal autour du vantail, puis le point fixe de la corde au mur"})
     elif any(va.get("embrasse") for va in res["vantaux"]) and dernier.get("simule"):
-        points.append({"champ": "attache", "nature": H.CONSEIL, "source": "", "texte": u"L'aperçu esquisse le tissu retenu ; sa vraie forme est calculée à OK, en une vingtaine de secondes"})
+        points.append({"champ": "attache", "nature": H.CONSEIL, "source": "", "texte": u"L'aperçu esquisse le tissu retenu ; sa vraie forme est calculée à OK, en 15 à 40 secondes"})
     if v["ouverture"] > 0.0 and not res["contour"].rectangle:
         points.append({"champ": "ouverture", "nature": H.CONSEIL, "source": "",
                        "texte": u"Ouvert, le rideau garde la coupe faite rideau fermé : son bord ne suit plus la surface"})
