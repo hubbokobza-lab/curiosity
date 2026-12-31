@@ -273,6 +273,20 @@ def poser(e, c):
     return fenetre(c, reglages) if e["forme"] == "mur" else B["curiosity"].poser(e["outil"], c, **reglages)
 
 
+def suivre(e):
+    """L'outil de l'étape posé sur la courbe de départ (« suit » : ses points), qui prend ensuite celle de l'étape, comme quand on la tire. Rend les identifiants."""
+    import gdl_lien
+    c = sc.doc.Objects.Add(entree(dict(e, points=e["suit"]))[0])
+    ids = poser(e, c)
+    if e["points"] == e["suit"]:
+        return ids
+    sc.doc.Objects.Replace(c, entree(e)[0])
+    r = gdl_lien.mettre_a_jour(sc.doc, None, False)
+    if r["refus"] or not r["regeneres"]:
+        raise RuntimeError("l'objet n'a pas suivi sa courbe : %r" % (r["refus"],))
+    return [o.Id for o in sc.doc.Objects if not o.IsDeleted and isinstance(o.Geometry, rg.InstanceReferenceGeometry)]
+
+
 def pieces_de(i):
     """Pièces d'un objet du document : [clé dans blocs, matrice]."""
     o, out = sc.doc.Objects.FindId(i), []
@@ -292,7 +306,7 @@ def main():
     with io.open(DEMANDE, encoding="utf-8") as f:
         dem = json.loads(f.read())
     preparer()
-    etapes = []
+    etapes, vus = [], []
     for e in dem["etapes"]:
         c, E = entree(e)
         r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
@@ -300,8 +314,13 @@ def main():
             r["isos"] = [[[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in l] for l in nappe(e["points"])[2]]
         if e["forme"] == "mur":
             r["pieces"].append(mur(E))
-        ids = poser(e, c)
+        ids = suivre(e) if e.get("suit") else poser(e, c)
         for i in ids:
+            if e.get("suit"):                        # un bloc refait sur place garde son identifiant : ses pièces déjà lues seraient périmées
+                d = sc.doc.Objects.FindId(i).Geometry.ParentIdefId
+                if d in vus:
+                    raise RuntimeError("bloc relu après avoir changé")
+                vus.append(d)
             r["pieces"] += pieces_de(i)
         r["messages"] = [u"%s" % m for m in getattr(ids, "messages", ())][-4:]
         etapes.append(r)

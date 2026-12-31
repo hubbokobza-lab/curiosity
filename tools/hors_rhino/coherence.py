@@ -5,7 +5,7 @@
 
 Lancé par tools/test_demos.py. Demande : {"etapes": celles de demos_palette.etapes, "suivi": rangs, "types": rangs}.
 Suivi : l'objet est posé sur la première courbe, la courbe est remplacée par celle du rang demandé, gdl_lien.mettre_a_jour est appelé, et
-le résultat est comparé à une pose neuve sur la même courbe. Types : l'objet posé est changé par le chemin de l'utilisateur, le vrai
+le résultat est comparé à une pose neuve sur la même courbe (un semis garde ses plantes en place : voir rester). Types : l'objet posé est changé par le chemin de l'utilisateur, le vrai
 rhino/gdl.py avec l'objet sélectionné, où seuls la fenêtre d'options et le sélecteur sont répondus d'avance.
 Deux objets sont les mêmes si leurs pièces vont par deux : mêmes nombres de sommets et de faces, même dessin pour un tapis, même boîte et même centre à ECART près."""
 from __future__ import division, print_function
@@ -123,6 +123,33 @@ def neuve(e):
     return signature()
 
 
+def rester(e0, milieu, e):
+    """Un semis qui suit son contour n'est pas celui d'une pose neuve : ses plantes restent en place. Quand le contour s'agrandit : aucune n'a bougé, il y en
+    a autant qu'à neuf à un quart près, et passer par une étape intermédiaire ne change rien."""
+    def tirer(*etapes):
+        cid = poser(e0)
+        s = [signature()]
+        for x in etapes:
+            doc.Objects.Replace(cid, D["entree"](x)[0])
+            r = gdl_lien.mettre_a_jour(doc, None, False)
+            if r["refus"] or not r["regeneres"]:
+                return None, u" ; ".join(u"%s" % q for q in r["refus"])
+            s.append(signature())
+        return s, None
+    s, faute = tirer(e)
+    if s is None:
+        return {"etat": "refus" if faute else "pas encore", "dit": faute}
+    parties = [n for n, v in s[0] if not any(n == m and max(abs(x - y) for x, y in zip(v, w)) <= ECART for m, w in s[1])]
+    if parties:
+        return {"etat": "different", "dit": u"%d pièces sur %d n'ont pas gardé leur place" % (len(parties), len(s[0]))}
+    n = len(neuve(e))
+    if abs(len(s[1]) - n) > 0.25 * n:
+        return {"etat": "different", "dit": u"%d pièces, une pose neuve en a %d" % (len(s[1]), n)}
+    t, faute = tirer(milieu, e)
+    x = ecart(t[-1], s[1]) if t else faute
+    return {"etat": "different" if x else "ok", "dit": u"par une étape intermédiaire : " + x if x else None}
+
+
 def suivre(e0, e):
     """L'objet posé sur e0 suit-il sa courbe jusqu'à e ?"""
     voulu = neuve(e)
@@ -187,7 +214,11 @@ def changer(oid, outil, reglages, autre):
 def changement(base, e):
     """L'objet de base changé comme à la fin de la démonstration, comparé à la pose que montre l'image."""
     voulu = neuve(e)
-    poser(base)
+    if base.get("suit"):
+        vider()
+        D["suivre"](base)
+    else:
+        poser(base)
     faute = changer(objets()[0], e["outil"], dict((str(k), v) for k, v in e["reglages"].items()), e["outil"] != base["outil"])
     if faute:
         return {"etat": "refus", "dit": faute}
@@ -213,7 +244,7 @@ def main():
     r = {"suivi": [], "types": [],
          "reglages": [[k, v, u"%s" % curiosity._fiche(par[k]).get("defaut") if k in par else None] for k, v in E[0]["reglages"].items()]}
     for i in dem["suivi"]:
-        r["suivi"].append(dict(essai(suivre, E[0], E[i]), etape=i))
+        r["suivi"].append(dict(essai(rester, E[0], E[i // 2], E[i]) if E[i].get("suit") else essai(suivre, E[0], E[i]), etape=i))
     for i in dem["types"]:
         r["types"].append(dict(essai(changement, E[n - 1], E[i]), type=E[i]["type"], autre=E[i]["outil"] != E[0]["outil"]))
     with io.open(SORTIE, "wb") as f:

@@ -36,16 +36,18 @@ FILS = 5
 COLONNES = 4
 
 # Réglages : ceux de l'outil, sauf quand on n'y verrait rien (tools/test_demos.py en donne la liste). Pieds : une table, à 18 cm ils ne se voient pas.
-# Mur-rideau : trois rangs pour lire la surface, sans les plaques de couleur de l'analyse. Végétation : des arbres espacés. Coussins : la forme de départ reste
+# Mur-rideau : trois rangs pour lire la surface, sans les plaques de couleur de l'analyse. Végétation : des arbres espacés, et un autre tirage avec l'espèce,
+# pour un semis neuf : sinon le palmier, trop large pour le premier contour, ne viendrait pas. Coussins : la forme de départ reste
 # visible, sinon l'outil la cache.
 # clé du bouton : outil et réglages (curiosity.poser) ; types montrés à la fin [(outil, nom affiché, ses réglages s'ils changent)] ;
 # forme de la courbe (tools/hors_rhino/demos.py, entree ; « spline » si rien n'est dit) et ses points de passage, en mètres ; point qu'on tire et
 # de combien ; regard (tour et hauteur, en degrés). Au besoin : titre (phrase des types, « Changer de type » sinon), plein (1 : la surface tracée est
 # teintée), puis (second geste : autre point, son déplacement), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
-# "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), paliers (l'objet n'est refait que tant de fois pendant
-# qu'on tire : un semis est tiré à nouveau à chaque pose, il clignoterait) et tons (transparences, pas des clartés) pour alléger.
+# "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), suit (1 : l'objet
+# est posé sur la première courbe, puis la suit par le lien de l'outil, au lieu d'être posé à neuf à chaque étape : les plantes d'un semis restent en place), paliers
+# (l'objet n'est refait que tant de fois pendant qu'on tire), lisse (1 : ombre fondue sur les pièces courbes) et tons (transparences, pas des clartés) pour alléger.
 LE_LONG = "emprise:luminaires_ligne"
-SEMIS = lambda arbre, arbuste, bas: dict(densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
+SEMIS = lambda arbre, arbuste, bas, **plus: dict(plus, densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
                                          coches=[["gdl:gen:" + n, p] for n, p in ((arbre, 1.0), (arbuste, 1.0), (bas, 1.6))])
 RECT = lambda a, b, z=0: [(0, 0, z), (a, 0, z), (a, b, z), (0, b, z)]
 AGRANDI = lambda x, y: dict(tire=2, de={1: (x, 0, 0), 2: (x, y, 0), 3: (0, y, 0)})          # le coin tiré, ses deux voisins suivent
@@ -54,7 +56,7 @@ DEMOS = {
                         types=[("garde-corps:Panneaux", "Panneaux"), ("garde-corps:Lisses", "Lisses"), ("garde-corps:Fonte", "Fonte")],
                         points=[(0, 0, 0), (1.25, -0.55, 0), (2.7, 0.35, 0), (4.0, -0.25, 0)], tire=1, de=(0.1, -1.0, 0),
                         regard=(-18, 32)),
-    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "1400", "analyse": 0}, forme="nappe", plein=1, poses=10, tons=(4, 9),
+    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "1400", "analyse": 0}, forme="nappe", plein=1, poses=10, tons=(4, 9), lisse=1,
                        titre="Changer le mur",
                        types=[("mur-rideau:Mur-rideau", "travées alternées", {"largeurs": "1500, 500", "hauteurs": "1400", "analyse": 0}),
                               ("mur-rideau:Mur-rideau", "trame décalée", {"largeurs": "1200", "hauteurs": "900", "decalage_u": 0.5, "analyse": 0}),
@@ -93,7 +95,7 @@ DEMOS = {
     "tapis": dict(outil="tapis:losanges", reglages={}, forme="fermee", poses=10, titre="Changer de modèle",
                   types=[("tapis:kilim_bandes", "Kilim à bandes"), ("tapis:berbere_losanges", "Berbère à poils"), ("tapis:deco_eventails", "Art déco à éventails")],
                   points=RECT(2.0, 1.5), regard=(-28, 40), **AGRANDI(1.2, 0.6)),
-    "coussins": dict(outil="coussin:Décor", reglages={"cacher": 0}, forme="fermee", poses=10, titre="Changer de coussin",
+    "coussins": dict(outil="coussin:Décor", reglages={"cacher": 0}, forme="fermee", poses=10, lisse=1, titre="Changer de coussin",
                      types=[("coussin:À passepoil", "À passepoil"), ("coussin:À bouton", "À bouton"), ("coussin:Galette capitonnée", "Galette capitonnée")],
                      points=RECT(0.45, 0.45), regard=(-28, 30), **AGRANDI(0.25, 0.0)),
     "rideau": dict(outil="rideau", reglages={}, forme="surface", haut=2.5, plein=1, poses=10, titre="Changer le rideau",
@@ -103,10 +105,10 @@ DEMOS = {
                   types=[("pieds:sabre", "Sabre"), ("pieds:croix", "Croix"), ("pieds:tulipe", "Tulipe")],
                   points=RECT(1.3, 0.8), regard=(-28, 24), **AGRANDI(1.1, 0.1)),
     "vegetation": dict(outil="emprise:vegetation", reglages=SEMIS("Arbre de rue jeune (tilleul tige)", "Olivier", "Laurier-tin"), forme="anneau", traits=False, tons=(4, 20), titre="Changer d'espèce",
-                       types=[("emprise:vegetation", "Bouleau", SEMIS("Bouleau verruqueux", "Amélanchier en cépée", "Hortensia")),
-                              ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)")),
-                              ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule"))],
-                       points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), paliers=3),
+                       types=[("emprise:vegetation", "Bouleau", SEMIS("Bouleau verruqueux", "Amélanchier en cépée", "Hortensia", graine=2)),
+                              ("emprise:vegetation", "Palmier", SEMIS("Palmier des Canaries", "Laurier-tin", "Miscanthus (roseau de Chine)", graine=2)),
+                              ("emprise:vegetation", "Cyprès", SEMIS("Cyprès de Provence", "Olivier", "Buis taillé en boule", graine=2))],
+                       points=[(0, 6.5, 0), (4, 0.6, 0), (10, 6.5, 0), (16, 0.6, 0), (20, 6.5, 0), (15, 12.5, 0), (5, 12.5, 0)], tire=2, de=(0, -6.2, 0), regard=(-14, 34), poses=10, suit=1),
 }
 
 # Par thème : encre des arêtes, face à l'ombre, face éclairée. Contrôlé sur les fonds de carte de plugin/PaletteDemo.cs.
@@ -122,7 +124,7 @@ def doux(t):
 
 def etapes(d):
     """Les poses à faire. « de » : déplacement du point tiré, ou {rang du point: déplacement} quand d'autres suivent."""
-    out, plus = [], dict(forme=d.get("forme", "spline"), haut=d.get("haut", 0))
+    out, plus = [], dict(forme=d.get("forme", "spline"), haut=d.get("haut", 0), suit=d["points"] if d.get("suit") else None)
     de = d["de"] if isinstance(d["de"], dict) else {d["tire"]: d["de"]}
     n = min(ETAPES, d.get("poses", ETAPES))
     for i in range(n):
@@ -136,7 +138,7 @@ def etapes(d):
         P = [list(p) for p in out[n - 1]["points"]]
         P[k] = [a + b * i / (n - 1.0) for a, b in zip(P[k], v)]
         out.append(dict(out[0], points=P))
-    return out + [dict(plus, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
+    return out + [dict(plus, suit=None, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
 
 
 def geometrie(cles, tmp):
@@ -248,7 +250,16 @@ def eventail(b):
     return max(essais, key=lambda e: e[0])[1] if essais and max(e[0] for e in essais) > 1e-12 else None
 
 
-def dessiner(e, vue, traits=True):
+def adoucir(F, N, clartes):
+    """Clarté de chaque coin de chaque face : moyenne des faces voisines presque dans le même plan. Une surface courbe n'a plus de facettes."""
+    autour = {}
+    for i, f in enumerate(F):
+        for s in f:
+            autour.setdefault(s, []).append(i)
+    return [[sum(clartes[j] for j in V) / len(V) for V in ([j for j in autour[s] if float(N[i][:3] @ N[j][:3]) > 0.94] or [i] for s in f)] for i, f in enumerate(F)]
+
+
+def dessiner(e, vue, traits=True, lisse=False):
     """traits : arêtes dessinées (un feuillage s'en passe). Une étape -> (couverture, encre, clarté), trois plans de L x H points à NET pixels par point, de 0 à 1."""
     import numpy as np
     n = NET * FIN
@@ -276,7 +287,7 @@ def dessiner(e, vue, traits=True):
             (a, b, c2), (nx, ny, tons, cases) = laine
             s, t = a[0] + u * (b[0] - a[0]) + v * (c2[0] - a[0]), a[1] + u * (b[1] - a[1]) + v * (c2[1] - a[1])
             c = filer(c, tons[cases[np.clip(((1 - t) * ny).astype(int), 0, ny - 1), np.clip((s * nx).astype(int), 0, nx - 1)]])[vu]
-        clair[y0:y1, x0:x1][vu] = c
+        clair[y0:y1, x0:x1][vu] = (c[0] + u * (c[1] - c[0]) + v * (c[2] - c[0]))[vu] if isinstance(c, list) else c
         encre[y0:y1, x0:x1][vu] = trait
     filer = lambda c, ton: c - 0.75 * (0.9 - ton)            # une laine sombre : plus sombre que toute face à l'ombre
     lignes, pieces = [], e["pieces"]
@@ -339,12 +350,14 @@ def dessiner(e, vue, traits=True):
         T = m.get("T")
         if T:
             T = (T[0], T[1], np.array(T[2]), np.array([int(q, 16) for q in T[3]]).reshape(T[1], T[0]))
-        for f, a in zip(m["F"], N):
-            s = a[:3] if a[3] < 0 else -a[:3]            # face vue de dos : même lumière que de face
-            c = 0.5 + 0.5 * float(s @ lum) / float(np.linalg.norm(lum))
+        clartes = [0.5 + 0.5 * float((a[:3] if a[3] < 0 else -a[:3]) @ lum) / float(np.linalg.norm(lum)) for a in N]      # vue de dos : même lumière que de face
+        coins = adoucir(m["F"], N, clartes) if lisse else None
+        for k, (f, a) in enumerate(zip(m["F"], N)):
+            c = clartes[k]
             c = filer(c, m["C"]) if "C" in m else c
-            for t in [f[:3]] + ([[f[0], f[2], f[3]]] if len(f) > 3 else []):
-                tri(P[t], c, False, ([m["U"][i] for i in t], T) if T else None)
+            for q in [[0, 1, 2]] + ([[0, 2, 3]] if len(f) > 3 else []):
+                t = [f[i] for i in q]
+                tri(P[t], [coins[k][i] for i in q] if lisse else c, False, ([m["U"][i] for i in t], T) if T else None)
         if traits and "C" not in m:                      # ni sur des franges ni sur des brins : ils deviendraient noirs
             lignes += [(P[a], P[b]) for a, b in aretes(S, [list(f) for f in m["F"]], N, traits == "souder")]
         for boucles in m.get("P", ()):
@@ -397,7 +410,7 @@ def planche(cle, es, sortie):
             tout.extend((np.array(m["S"] + [s for q in m.get("P", ()) for b in q for s in b]).reshape(-1, 3) @ x[:, :3].T + x[:, 3]).tolist())
     vue = Vue(d["regard"], tout)
     with multiprocessing.Pool(FILS) as p:
-        plans = p.starmap(dessiner, [(e, vue, d.get("traits", True)) for e in es])
+        plans = p.starmap(dessiner, [(e, vue, d.get("traits", True), d.get("lisse", False)) for e in es])
     vus = np.argwhere(sum(p[0] for p in plans) > 0)
     (y0, x0), (y1, x1) = vus.min(0) // NET, vus.max(0) // NET + 1        # au point près : la carte pose l'image sans la décaler
     y0, x0, y1, x1 = max(0, y0 - 1), max(0, x0 - 1), min(H, y1 + 1), min(L, x1 + 1)     # un point de marge : rien de la case voisine
