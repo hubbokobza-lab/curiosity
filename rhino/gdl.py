@@ -354,14 +354,14 @@ def main():
         if nom == gdl_vegetation.ID:  # plantation : réglages, et relecture de sa géométrie d'origine
             gdl_vegetation.modifier(oid, changeur(oid))
             return
-        if nom == gdl_pieds.ID:
-            gdl_core.edit_object(gdl_pieds.spec(), oid, changeur(oid))
+        if nom == gdl_pieds.ID:  # pieds, moulure, corniche : posés avant la 0.5.4, ils reçoivent ici leur lien avec la courbe
+            gdl_pieds.modifier(oid, changeur(oid))
             return
         if nom == gdl_moulure.ID:
-            gdl_core.edit_object(gdl_moulure.spec(), oid, changeur(oid))
+            gdl_moulure.modifier(oid, changeur(oid))
             return
         if nom == gdl_corniches.ID:
-            gdl_core.edit_object(gdl_corniches.spec(), oid, changeur(oid))
+            gdl_corniches.modifier(oid, changeur(oid))
             return
         if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
             gdl_banquette.modifier(oid, changeur(oid))

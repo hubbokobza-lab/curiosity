@@ -1165,7 +1165,7 @@ def modifier(objet, **reglages_):
         G = _mod(OUTILS[nom]["module"])
         with rep:
             r = G.modifier(oid)
-    elif nom in ("vegetation", "banquette", "cadre", "coussin"):
+    elif nom in ("vegetation", "banquette", "cadre", "coussin", "moulure", "corniche", "pieds"):
         with rep:
             r = _mod(OUTILS[nom]["module"]).modifier(oid)
     else:
