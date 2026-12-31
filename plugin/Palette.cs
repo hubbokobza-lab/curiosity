@@ -535,11 +535,33 @@ namespace Curiosity
         protected override string Cle => "banquette";
     }
 
+    /// Rideau de tissu, sur une surface verticale (rien à voir avec CuriosityMurRideau).
+    [CommandStyle(Style.ScriptRunner)]
+    public class RideauCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityRideau";
+        protected override string Cle => "rideau";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
+    public class CoussinsCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityCoussins";
+        protected override string Cle => "coussins";
+    }
+
     [CommandStyle(Style.ScriptRunner)]
     public class CadresCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityCadres";
         protected override string Cle => "cadres";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
+    public class TapisCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityTapis";
+        protected override string Cle => "tapis";
     }
 
     [CommandStyle(Style.ScriptRunner)]

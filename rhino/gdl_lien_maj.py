@@ -36,3 +36,10 @@ if not ids:   # commande CuriosityRegenerer : aussi les objets dont un bloc sour
         gdl_bloc_source.mettre_a_jour(doc)
     except Exception as e:
         print("Curiosity : blocs sources non vérifiés (%s)." % e)
+    try:      # tapis déplacés, ajoutés ou effacés : ceux qui se touchent se réempilent
+        import gdl_tapis
+        n = gdl_tapis.remettre(doc)
+        if n:
+            print("Curiosity : %d tapis réempilé(s)." % n)
+    except Exception as e:
+        print("Curiosity : tapis non vérifiés (%s)." % e)

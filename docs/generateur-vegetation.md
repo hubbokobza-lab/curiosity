@@ -5,7 +5,7 @@ et touffes, posés sur la géométrie existante, en blocs de maillages légers.
 
 ## État au 30/12/2026 (plugin 0.5.2)
 
-- **Catalogue** : catégorie « Végétation », 21 essences, chacune avec sa vignette, et la disposition « Semis de plantes ». Commande directe `CuriosityVegetation` et bouton de la palette : ils ouvrent le catalogue réduit au végétal, essences et « Semis de plantes » ensemble (voir « Rangement dans la palette »).
+- **Catalogue** : catégorie « Végétation », 21 essences, chacune avec sa vignette, et la disposition « Végétation dans une emprise », la première du catalogue. Commande directe `CuriosityVegetation` et bouton de la palette : ils ouvrent le catalogue réduit au végétal, essences et « Semis de plantes » ensemble (voir « Rangement dans la palette »).
 - **Maillages** : les maillages des plantes restent en triangles (feuillage en bouquets), comme le dit le journal de la 0.5.2 ; les quadrilatères concernent les autres outils.
 - **Fenêtre** : essences en images ; pas de schéma coté (une échelle et des choix). L'onglet Modulation est retiré de l'interface : la section « Modulateurs » décrit un code toujours présent mais caché.
 - « Changer de type… » : une plantation se change en une autre essence sur son support.

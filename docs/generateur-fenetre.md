@@ -37,6 +37,11 @@ Partout, le débattement est calculé : un ouvrant qui toucherait son dormant es
 un pivotant est admis et l'outil signale le chant à délarder. Au-delà de 1 m de large, il préfère deux vantaux. Un battant qui bute contre
 l'embrasure avant 80 degrés est signalé.
 
+**Feuillure.** Entre un ouvrant et son dormant il y a 6 mm de jeu. Une battue le ferme sur tout le tour : elle recouvre l'ouvrant de 12 mm, côté rue pour un ouvrant à
+frapper. Un pivotant a la sienne côté rue sur la part qui entre dans la pièce, côté pièce sur celle qui sort, et un joint brosse au droit de l'axe, où l'ouvrant balaie
+les deux faces. Entre deux vantaux dos à dos, c'est le battement qui ferme, avec un joint entre les chants. Jusqu'à la 0.5.3 le jeu n'était pas recouvert, et on voyait le jour au travers ; une fenêtre
+posée avant reçoit sa battue quand elle est refaite.
+
 Les tailles minimales et maximales, en tête de `rhino/fenetre_plan.py`, sont des ordres de grandeur choisis pour l'outil, pas des données de fabricant ni de norme.
 
 ## Intérieur et extérieur
@@ -55,7 +60,8 @@ sur un mur courbe, son nez suit la façade. Réglages : « Bavette », son débo
 
 **Pas de bavette qui suit une courbe** (décision du 30/12/2026) : sous un rond, une goutte ou une forme libre, l'encadrement extérieur en tient lieu, avec son débord. Il
 fait alors tout le tour, bas compris, et l'onglet « Autour » le dit. Sous un bas droit qui a les deux, l'encadrement s'arrête sur la bavette, et la tôle est coupée au nu de
-ses montants, même quand ils se resserrent (mur creux) ou penchent (pied d'un triangle).
+ses montants, même quand ils se resserrent (mur creux) ou penchent (pied d'un triangle). Un encadrement dans la baie n'a trois côtés que si le bas a des angles francs
+(plus de 20 degrés) : raccordé en douceur, comme un rectangle arrondi, il fait tout le tour et remplace la bavette.
 
 ## Matières
 
@@ -69,7 +75,14 @@ ses montants, même quand ils se resserrent (mur creux) ou penchent (pied d'un t
 
 - **Angle d'embrasure**, de 0 à 70 degrés, côté pièce et côté rue, compté depuis la perpendiculaire au mur. « Appui horizontal » garde le bas à plat.
 - L'embrasure évasée remplace le percement perpendiculaire : le trou est fait de surfaces réglées, du châssis à chaque face du mur.
-- **Encadrement** : largeur et débord sur le mur, communs aux deux côtés, autour de la baie telle qu'elle arrive au nu du mur. Il s'arrête sur la bavette et au sol.
+- **Encadrement** : dedans, dehors ou des deux côtés ; largeur et débord sur le mur communs aux deux côtés. Il s'arrête sur la bavette et au sol.
+- **Place de l'encadrement** (31/12/2026) :
+  - **Dans la baie** (par défaut) : son bord extérieur est la courbe dessinée, sa largeur est prise vers l'intérieur, et le châssis tient dans ce qui reste. Le trou ne
+    change pas. L'encadrement va du châssis, qu'il entoure, jusqu'au nu du mur, plus le débord ; il habille donc le trou de son côté, et la matière des parois n'y sert plus.
+    Avec une embrasure, il en suit l'évasement. Du côté sans encadrement, on voit le trou entier.
+  - **Autour de la baie** : posé sur le mur, au-delà de la courbe ; le châssis occupe toute la baie. C'est le placement de la 0.5.3 : une fenêtre dessinée avec elle le garde.
+- Une baie trop petite, ou trop découpée, pour la largeur demandée est refusée avec la largeur possible. Avec une imposte ou une allège sur une pointe, l'encadrement peut
+  être plus large que demandé par endroits ; un constat le dit.
 - « Retourner » échange aussi angles, parois et encadrements.
 - Refusé, avec la raison : une baie qui sort du mur ou qui se recoupe. Un contour à creux n'accepte presque pas d'embrasure ni d'encadrement large.
 
@@ -113,6 +126,8 @@ Un seul Ctrl+Z défait le geste et ce qui a suivi, un seul Ctrl+Y les refait. Le
   noeuds et garde les îlots ; les courbes sont rendues à Rhino en splines, à 0,02 mm près. Une pointe reste une pointe.
 - `fenetre_plan.py` : découpage, ouvertures possibles, pièces. `fenetre_mur.py` : trace du mur, baie, avertissements.
 - `fenetre_baie.py` : imposte et allège, embrasure, encadrement, parois, débit des bois. Python pur.
+- Encadrement dans la baie : `fenetre_mur.loger` rentre le contour de la largeur demandée, la fenêtre est calculée dedans (`r["net"]`), et la baie reste celle de la
+  courbe. `fenetre_baie.debiter` fait les morceaux entre les deux. Une fenêtre enregistrée sans `enc_place` et avec un encadrement est lue « autour » (`normaliser`).
 - `gdl_fenetre_courbe.py` : une extrusion par pièce, enroulée le long du mur si le châssis le suit ; pose, lien avec la courbe et le mur.
 
 **Piège : `Brep.SolidOrientation`.** Rhino se trompe sur les fins croissants d'une imposte dans un châssis cintré, puis retourne la pièce en l'ajoutant au dessin :
@@ -121,5 +136,5 @@ L'essai hors de Rhino ne voit pas cette erreur.
 
 ## Reste à faire
 
-- Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 7 et 8, Windows.
+- Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 8, Windows.
 - Largeur et débord d'encadrement différentes dedans et dehors, si le besoin se présente.

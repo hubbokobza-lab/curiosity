@@ -282,6 +282,7 @@ VARIANTES = [("cadres", "Cadres au mur (serré, accrochage salon)"), ("vitrines"
 # ----------------------------------------------------------------------------
 SEP = "__"
 TABLES = ("table_rect", "table_ronde")
+TAILLE_GROUPE = {"table_rect": (2.773, 1.773, 0.878)}      # m : encombrement aux réglages de départ, pour compter sans fabriquer (tools/test_propositions.py le vérifie)
 ONGLETS = {"canape": "Salon", "lit": "Lit", "chaises": "Rangs", "sieges": "Rangs", "poste": "Bureaux", "ilot": "Bureaux", "lineaire": "Bureaux"}
 # réglages d'abord, par titre ; le reste suit sous « Réglages fins »
 TETE = {"table_rect": [("Chaises", ["chaise", "par_cote", "par_bout"]), ("Table", ["table", "longueur", "largeur"])],
@@ -604,7 +605,8 @@ PAS_UN_MUR = "Une rangée se pose sur un mur : désignez sa face, ou un contour 
 _dernier = {"n": 0, "t": 0.0, "msg": "", "plan": None}   # plan : gdl_plan, pour la fenêtre d'options
 
 
-def build(values):
+def build(values, compter=False):
+    """compter : rend seulement les places trouvées, sans fabriquer aucun bloc (refus_pose)."""
     t0 = time.time()
     doc = sc.doc
     k = core.unit_factor(doc)
@@ -658,6 +660,8 @@ def build(values):
             tl = [(g.X, g.Y, g.Z)]
         if nat == "gen" and not tl:
             tl = list((registre().get(_gen(src)) or {}).get("tailles") or [])
+        if compter and nat == "groupe" and _groupe(src) in TAILLE_GROUPE:
+            tl = [TAILLE_GROUPE[_groupe(src)]]
         if nat in ("gdl", "groupe") and not tl:
             # encombrement tiré de l'objet : exécuté à ses réglages par défaut, boîte mesurée
             d = _ensemble(doc, _groupe(src), values) if nat == "groupe" else _definition(doc, src, {})
@@ -827,6 +831,8 @@ def build(values):
             else:
                 gardees.append(pl_)
         places = gardees
+    if compter:
+        return places
     _dernier["plan"] = gdl_plan.plan_emprise(values, poly, trous, [
         (ke, w * s, h * s, x, y, rot) for ke, dims, x, y, rot, s in places for w, h in (_empreinte(dims, debout),)])
     out = []
@@ -1014,6 +1020,18 @@ def refus(doc, oid, face, mode):
     return None
 
 
+def refus_pose(doc, oid, face, variante):
+    """Comme refus, et les places sont comptées avec les réglages de départ : None s'il en tient au moins une."""
+    s = spec(variante)
+    v = core.defaults_of(s["tabs"], s["general"])
+    non = refus(doc, oid, face, v.get("mode"))
+    if non:
+        return non
+    pts, trous, _f2 = lire_emprise(doc, oid, face, v.get("mode") == "ligne")
+    v.update(emprise=[list(p) for p in pts], trous=[list(t) for t in trous], ouverte=int(courbe_ouverte(doc, oid)))
+    return None if build(v, True) else u"rien n'y tient avec les passages habituels"
+
+
 def famille(values):
     """Ce que pose une disposition, d'après ses éléments : "cadres", "vegetation", "luminaires" ou "mobilier" ; None si rien
     ne le dit (gabarits, blocs du dessin). Le bouton de cette famille rouvre l'objet."""
@@ -1045,10 +1063,10 @@ def ecrire_lien(oid, face=None):
     return "%s|%d" % (oid, face) if face is not None else str(oid)
 
 
-def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la face à remplir", courbes=True):
+def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la face à remplir", courbes=True, vide=False):
     """Désigne l'emprise : (id, face ou None), ou None si l'utilisateur renonce. Une courbe fermée ou une
     surface déjà sélectionnée est prise ; sur une polysurface ou un volume, on clique la face voulue
-    (ou Ctrl+Maj+clic avant de lancer la commande)."""
+    (ou Ctrl+Maj+clic avant de lancer la commande). vide : Entrée est acceptée, et rend False."""
     import Rhino.Input.Custom as ric
 
     def demander(texte, pre):
@@ -1059,7 +1077,11 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
         go.GroupSelect = False
         go.EnablePreSelect(pre, True)
         go.DeselectAllBeforePostSelect = False
-        if go.Get() != Rhino.Input.GetResult.Object or go.ObjectCount < 1:
+        go.AcceptNothing(vide)
+        r = go.Get()
+        if vide and r == Rhino.Input.GetResult.Nothing:
+            return False
+        if r != Rhino.Input.GetResult.Object or go.ObjectCount < 1:
             return None
         ref = go.Object(0)
         face = None
@@ -1072,8 +1094,8 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
         return ref.ObjectId, face
 
     r = demander(invite, True)
-    if r is None:
-        return None
+    if not r:
+        return r
     oid, face = r
     obj = doc.Objects.FindId(oid)
     g = obj.Geometry if obj is not None else None
@@ -1083,7 +1105,7 @@ def designer(doc, invite, plusieurs="Cet objet a plusieurs faces : cliquez la fa
             doc.Objects.UnselectAll()
             doc.Views.Redraw()
             r = demander(plusieurs, False)
-            if r is None:
+            if not r:
                 return None
             oid, face = r
     return oid, face

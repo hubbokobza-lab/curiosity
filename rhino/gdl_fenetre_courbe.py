@@ -384,7 +384,8 @@ def trouver_mur(doc, crv, choisis=()):
         if o is not None and gdl_mur_hote._brep(o.Geometry) is not None:
             lus.append((o, True))
     if not lus:
-        lus = [(o, False) for o in gdl_mur_hote._solides(doc) if rg.BoundingBox.Intersection(boite, o.Geometry.GetBoundingBox(True)).IsValid]
+        # la boîte approchée d'abord : dans un gros dessin, la boîte exacte de chaque volume prendrait des secondes
+        lus = [(o, False) for o in gdl_mur_hote._solides(doc) if all(rg.BoundingBox.Intersection(boite, o.Geometry.GetBoundingBox(x)).IsValid for x in (False, True))]
     for o, force in lus:
         d = gdl_mur_hote.lire(o) if o.Id in suivis else None
         b = gdl_mur_hote._brep(d["origine"] if d else o.Geometry)      # sans nos trous : la courbe entoure peut-être déjà l'un d'eux
@@ -953,7 +954,7 @@ def commande(choisis=None):
             return
     rs.UnselectAllObjects()
     base = dict((c, v) for c, v in (sc.sticky.get(DERNIERS) or {}).items() if c in ("cadre", "retrait", "chassis", "percement", "mat_cadre", "mat_vitrage", "bavette", "debord", "mat_appui",
-        "coul_cadre", "mat_dehors", "coul_dehors", "angle_int", "angle_ext", "appui_plat", "encadrement", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement",
+        "coul_cadre", "mat_dehors", "coul_dehors", "angle_int", "angle_ext", "appui_plat", "encadrement", "enc_place", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement",
         "mat_paroi_int", "mat_paroi_ext", "coul_parois"))
     poses, refus = [], []
     for c in courbes:

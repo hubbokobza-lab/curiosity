@@ -170,6 +170,8 @@ def regler(d, nom, v):
         c.Value = v
     elif isinstance(c, FE.CheckBox):
         c.Checked = v
+    elif isinstance(c, FE.TextBox):
+        c.Text = v
     else:
         p = [q for q in d._params() if q.name == nom][0]
         c.SelectedIndex = [x for x, _l in p.options].index(v)
@@ -886,6 +888,30 @@ controle(GR.contraindre(dict(v1)) == v1, "parterre : contraindre n'est pas stabl
 controle(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places"] == str(n0 + int(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places PMR"])), "parterre : places rangées sur l'objet")
 controle(len(GR.build(dict(v0, scene=DROITE, **SALLE_P))) == len(GR._dernier["plan"]["elements"]), "parterre : pose et plan ne comptent pas pareil")
 
+# ---- rideau de tissu : bilan sous l'aperçu, coupe des plis et élévation, tissu qui apporte ses plis, refus dit
+import gdl_rideau_tissu as GT
+GT._maillage = lambda q: q.partie
+GT.mt.plaquer_tout = lambda l: l
+fiche_r = GT.spec()
+PAN = {"ligne": [[0, 0], [1.8, 0]], "contours": [[[0, 0], [1.8, 0.4], [1.8, 2.5], [0, 2.5]]], "sol": [[0, 0]]}
+d = ouvrir(fiche_r, dict(PAN), apercu=fiche_r["apercu"])
+controle(d.bandeau.verdict.c["etat"] == H.OK and "affleure" in d.bandeau.verdict.c["titre"], "rideau de départ : %s" % d.bandeau.verdict.c)
+plans["rideau0"] = d
+regler(d, "tissu", "velours")
+controle(abs(d.values["profondeur"] - 0.13) < 1e-6 if d.values.get("tissu") == "velours" else True, "rideau : le velours n'apporte pas ses plis")
+regler(d, "tete", "oeillets")
+regler(d, "tringle", "rail")
+controle(d._collect()["tete"] == "vague", "rideau : un rail ne traverse pas des œillets (%s)" % d._collect()["tete"])
+dans(d, d._ouvrir, 1)
+regler(d, "allonge", 20.0)
+controle("traîne" in d.bandeau.verdict.c["titre"] and [x for x in d.schema.dessin if x[0] == "c" and x[1] == "allonge"], "rideau allongé : %s" % d.bandeau.verdict.c["titre"])
+controle("cote" in d.sans and "diametre" in d.sans, "rideau : réglages sans effet montrés")
+m = [l for l in d.messages.getvalue().splitlines() if l.startswith(("habillage", "fenêtre"))]
+controle(not m, "rideau : %s" % m[:2])
+plans["rideau1"] = d
+d = ouvrir(fiche_r, dict(PAN, sol=[[0, 2.6]]), apercu=fiche_r["apercu"])
+controle(d.bandeau.verdict.c["etat"] == H.IMPOSSIBLE and "sol" in d.bandeau.verdict.c["texte"], "sol trop haut : %s" % d.bandeau.verdict.c)
+
 # outil Fenêtre : le bouton « Retourner » du plan, cliqué
 import gdl_fenetre_courbe as FC
 import fenetre_plan as FP
@@ -928,7 +954,7 @@ def rang_onglet(d, titre):
     return [i for i, p in enumerate(d.pages) if p[0] == titre][0]
 
 
-TOUT = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "imposte": 0.4, "allege_vitree": 0.3, "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "mat_cadre": "chene",
+TOUT = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "enc_place": "dans", "imposte": 0.4, "allege_vitree": 0.3, "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "mat_cadre": "chene",
         "mat_dehors": "libre", "mat_encadrement": "noyer"}
 d = fenetre({})
 i = rang_onglet(d, u"Matières")
@@ -936,7 +962,7 @@ dans(d, d._ouvrir, i)
 vus = set(n for n in d.pages[i][3] if d.rangs[n].Visible)
 controle(set(("mat_cadre", "mat_dehors", "mat_paroi_int", "mat_paroi_ext")) <= vus and not vus & set(("mat_encadrement", "coul_cadre", "coul_parois")), "Fenêtre, matières montrées : %s" % sorted(vus))
 for n in sorted(FC.TEINTES):
-    d = fenetre({"encadrement": "deux"})
+    d = fenetre({"encadrement": "deux", "enc_place": "autour"})
     c = d.ctrl[n]
     for j, (code, lab, _rgb) in enumerate(FC.MATIERES[n]):
         x, y = j % c.PAR_LIGNE * (c.LARGE + c.ECART) + 5, j // c.PAR_LIGNE * (c.HAUT + c.ECART) + 5
@@ -966,6 +992,20 @@ for forme, _lab in FC.F.FORMES:
             if set(("angle_int", "angle_ext")) <= set(q):               # l'intérieur est du côté de la courbe (en haut) quand la fenêtre est retournée
                 controle((q["angle_int"][4] < q["angle_ext"][4]) == tourne, nom + " : embrasures du mauvais côté")
             controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+for place in ("dans", "autour"):                    # l'encadrement dans la baie habille le trou de son côté : la matière des parois n'y sert plus
+    for cote in ("int", "ext", "deux"):
+        d = fenetre({"encadrement": cote, "enc_place": place})
+        caches = set(n for n in ("mat_paroi_int", "mat_paroi_ext") if n in d.sans)
+        controle(caches == (set("mat_paroi_" + c for c in ("int", "ext") if cote in (c, "deux")) if place == "dans" else set()), "Fenêtre, encadrement %s %s : parois cachées %s" % (place, cote, sorted(caches)))
+        controle("enc_place" not in d.sans, "Fenêtre : place de l'encadrement cachée")
+        dans(d, d._ouvrir, rang_onglet(d, u"Autour"))
+        dans(d, d._refresh, None, None)
+        q = cotes_de(d)
+        controle(set(("enc_largeur", "enc_saillie")) <= set(q), "Fenêtre, encadrement %s %s : cotes %s" % (place, cote, sorted(q)))
+        if place == "dans" and set(("enc_largeur", "enc_saillie")) <= set(q):
+            l = dict((n, math.hypot(p[3] - p[5], p[4] - p[6])) for n, p in q.items())
+            controle(abs(l["enc_largeur"] / l["enc_saillie"] - 4.0) < 0.02, "Fenêtre, encadrement dans la baie %s : cotes fausses %s" % (cote, l))
+controle("enc_place" in fenetre({}).sans, "Fenêtre sans encadrement : sa place est demandée")
 d = fenetre({"allege": 0.5})
 regler(d, "allege_vitree", 80.0)
 dans(d, d._refresh, None, None)
@@ -978,6 +1018,27 @@ d = fenetre({"forme": "courbe", "contour": CREUX})
 dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
 dans(d, d._refresh, None, None)
 controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
+
+# Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
+for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
+    d = ouvrir(E["TAPIS:" + m], None)
+    dans(d, d._ouvrir, rang_onglet(d, u"Motif"))
+    dans(d, d._refresh, None, None)
+    q = cotes_de(d)
+    controle("habillage" not in d.messages.getvalue(), "Tapis, %s : %s" % (m, d.messages.getvalue()[:300]))
+    controle(("marge" if m == "filets" else "largeurs") in q, "Tapis, %s : schéma sans sa cote, %s" % (m, sorted(q)))
+    controle("KeyError" not in d.messages.getvalue(), "Tapis : onglet sans icône")
+    import gdl_tapis
+    import tapis_habillage
+    controle(all(ic in H.ICONES for _t, ic, _g in tapis_habillage.habiller(E["TAPIS:" + m], gdl_tapis)["onglets"]), "Tapis : icône d'onglet inconnue")
+    controle(("filets" in d.sans) == (m != "filets") and ("pente" in d.sans) == (m != "chevrons") and "proportions_u" in d.sans, "Tapis, %s : réglages sans effet encore montrés" % m)
+d = ouvrir(E["TAPIS:damier"], None)
+regler(d, "rythme_u", "proportions")
+dans(d, d._refresh, None, None)
+controle("proportions_u" not in d.sans and "coul_3" in d.sans, "Tapis : proportions masquées, ou laine C montrée sans servir")
+regler(d, "alternance_suite", "A, B, C")
+dans(d, d._refresh, None, None)
+controle("coul_3" not in d.sans, "Tapis : la troisième laine reste masquée")
 
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
@@ -1000,6 +1061,8 @@ if "--page" in sys.argv:
         "autres": [(etat(E["PIEDS:fuseau"]), "Pieds"), (etat(E["MOULURE:corniche_doucine"], type_="Moulure"), "Moulure, objet posé"), (etat(E["VEGETATION:chene"]), "Végétation"),
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
+    P["tapis"] = [(etat(E["TAPIS:" + m], rang_onglet(ouvrir(E["TAPIS:" + m], None), u"Motif"), regles=r), m) for m, r in (
+        ("damier", [("rythme_u", "progressif"), ("decalage_v", 0.5)]), ("rayures", []), ("losanges", []), ("chevrons", []), ("cercles", []), ("filets", []))] + [(etat(E["TAPIS:damier"], 0), "Tapis, dimensions")]
     HO = dict(facades="lisse", hauts=0, plafond=2.6)
     rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
     P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]
@@ -1015,6 +1078,7 @@ if "--page" in sys.argv:
         (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["rideau"] = [(plans["rideau0"], "rideau0"), (plans["rideau1"], "rideau1")]
     P["parterre"] = [(dans(plans[n], plans[n]._ouvrir, r) or plans[n], n) for n, r in (("parterre0", 0), ("parterre1", 1), ("parterre2", 2), ("parterre3", 3), ("parterre_faute", 4))]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]

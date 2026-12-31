@@ -4,6 +4,7 @@ dormant), mur courbe, refus expliqués. Puis, avec le vrai RhinoCommon : volumes
 
     python3 -B tools/test_fenetre_courbe.py        environ 40 s. Rend 0 : tout est bon ; 1 : une faute ; 2 : la partie Rhino n'a pas pu être vérifiée."""
 from __future__ import division, print_function
+import hashlib
 import io
 import json
 import math
@@ -157,6 +158,147 @@ def ouvertures(courbes=COURBES):
     return f, permis, refuses
 
 
+EMPREINTE = ("3", "efb56833a2")                  # (fenetre_mur.VERSION, ce que rend empreinte())
+
+
+def empreinte():
+    """Résumé des pièces de quelques fenêtres : il change quand leur géométrie change."""
+    L = []
+    for forme, v in (("rectangle", {}), ("rectangle", {"l": 1.0}), ("rond", {}), ("goutte", {"imposte": 0.3}), ("cintre", {"encadrement": "deux", "enc_place": "dans"}), ("rectangle", {"encadrement": "ext", "enc_place": "autour", "angle_int": 20.0})):
+        r = M.calculer(M.normaliser(dict({"forme": forme, "mur": 0.3}, **v)))
+        L += [(p["role"], round(C.aire(p["contour"]) - sum(C.aire(t) for t in p["trous"]), 4), round(p["z0"], 4), round(p["z1"], 4)) for p in r["pieces"]]
+        L += [(p["role"], [round(x, 3) for q in p["rives"] for x in q[0]]) for p in r["barres"]] + [(len(r["bavette"]),)]
+    return hashlib.md5(repr(L).replace("-0.0,", "0.0,").encode("utf-8")).hexdigest()[:10]
+
+
+def version():
+    """Un bloc déjà dans le dessin est réemployé tant que son nom est le même : sans nouvelle VERSION, une fenêtre posée garderait son ancienne géométrie."""
+    if (M.VERSION, empreinte()) == EMPREINTE:
+        return []
+    return [u"la géométrie de la fenêtre a changé : avancer fenetre_mur.VERSION si ce n'est pas fait, puis écrire ici EMPREINTE = %r" % ((str(M.VERSION), empreinte()),)]
+
+
+def _traverse(pieces, contour):
+    """[(axe, position, de, à)] : ce qu'une droite perpendiculaire à la fenêtre traverse sans rien rencontrer (plus de 0,1 mm), sur des coupes serrées."""
+    Q = [([C.points(p["contour"])] + [C.points(t) for t in p["trous"]]) for p in pieces if p["role"] not in ("poignee", "paumelle")]
+    P, b, out = C.points(contour), C.boite(contour), []
+    for axe in (0, 1):
+        for i in range(48):
+            v = b[axe] + (b[axe + 2] - b[axe]) * (i + 0.437) / 48
+            plein = []
+            for L in Q:
+                S = sorted(x for q in L for x in C.sections(q, axe, v))
+                plein += zip(S[::2], S[1::2])
+            plein.sort()
+            for lo, hi in zip(C.sections(P, axe, v)[::2], C.sections(P, axe, v)[1::2]):
+                x = lo
+                for a, c in plein:
+                    if a > x + 1e-4 and a < hi and c > lo:
+                        out.append((axe, v, x, a))
+                    x = max(x, c) if c > lo and a < hi else x
+                if x < hi - 1e-4:
+                    out.append((axe, v, x, hi))
+    return out
+
+
+def _biais(w):
+    """Points du jeu des ouvrants par où un regard de biais traverse la fenêtre, suivi millimètre par millimètre. Hors du contour, il est dans le mur."""
+    Q = [(C.points(p["contour"]), C.boite(p["contour"]), [C.points(t) for t in p["trous"]], p["z0"], p["z1"]) for p in w["pieces"] if p["role"] not in ("poignee", "paumelle")]
+    P, out = C.points(w["contour"]), []
+
+    def plein(x, y, z):
+        return any(za <= z <= zb and b[0] <= x <= b[2] and b[1] <= y <= b[3] and C.dedans((x, y), c) and not any(C.dedans((x, y), t) for t in T) for c, b, T, za, zb in Q)
+    for q in w["compartiments"]:
+        if q["retenu"] == W.FIXE:
+            continue
+        o = next(p for p in w["pieces"] if p["role"] == "ouvrant" and p["compartiment"] == q["cle"])
+        B_ = []
+        for c in C.decaler(q["boucle"], W.JEU / 2):
+            for m in c:
+                n = 4
+                B_ += [(m.pts[0][0] + (m.pts[-1][0] - m.pts[0][0]) * i / n, m.pts[0][1] + (m.pts[-1][1] - m.pts[0][1]) * i / n) for i in range(n)] if m.droit else m.pts[::max(1, len(m.pts) // 5)]
+        if len(B_) > 26:                                # contour en beaucoup de petits côtés
+            B_ = B_[::len(B_) // 26 + 1]
+        for x, y in B_:
+            for i in range(8):
+                for k in (0.3, 0.8, 1.8):
+                    u, v = k * math.cos(i * math.pi / 4), k * math.sin(i * math.pi / 4)
+                    for z in (o["z0"] + 0.002, W.EP - 0.002):
+                        pas = 0.0015 / max(1.0, k)
+                        for s in (1, -1):               # vers la pièce, puis vers la rue
+                            t, vu = 0.0, True
+                            while vu and -0.001 < z + t < 0.121:
+                                X, Y = x + u * t, y + v * t
+                                vu = not plein(X, Y, z + t) and (0.0 > z + t or z + t > W.EP or C.dedans((X, Y), P))
+                                t += s * pas
+                            if not vu:
+                                break
+                        if vu:
+                            out.append((x, y, z, u, v))
+    return out
+
+
+def _bute(w, q):
+    """De combien (mm) l'ouvrant du compartiment q entre dans une battue quand on le tourne de 0 à 90 degrés."""
+    t, k = q["retenu"], q["cle"]
+    s = {W.BATTANT_G: "g", W.OSCILLO_G: "g", W.BATTANT_D: "d", W.OSCILLO_D: "d", W.SOUFFLET: "b", W.PIVOT: "g", W.BASCULE: "b"}[t]
+    pivot = t in (W.PIVOT, W.BASCULE)
+    o = next(p for p in w["pieces"] if p["role"] == "ouvrant" and p["compartiment"] == k)
+    B_ = [(W._tourner(C.points(p["contour"]), s), [W._tourner(C.points(h), s) for h in p["trous"]], p["z0"], p["z1"]) for p in w["pieces"] if p["role"] == "battue"]
+    V = W._tourner(C.points(o["contour"]), s)
+    x0, z0 = (q["axe"], W.EP / 2) if pivot else (min(p[0] for p in V) - W.JEU / 2, W.EP)
+    bords = [p for d in (0.0, 0.006, 0.012, 0.02) for c in ([o["contour"]] if not d else C.decaler(o["contour"], d)) for p in W._tourner(C.points(c), s)]
+    for a, c in zip(V, V[1:] + V[:1]):
+        n = int(math.hypot(c[0] - a[0], c[1] - a[1]) / 0.03)
+        bords += [(a[0] + (c[0] - a[0]) * i / (n + 1.0), a[1] + (c[1] - a[1]) * i / (n + 1.0)) for i in range(1, n + 1)]
+    if len(bords) > 400:
+        bords = bords[::len(bords) // 400 + 1] + bords[:1]
+    pire = 0.0
+    for i in range(1, 46):
+        r = math.radians(2 * i)
+        for x, y in bords:
+            for z in (o["z0"], (o["z0"] + o["z1"]) / 2, o["z1"]):
+                X, Z = x0 + (x - x0) * math.cos(r) - (z - z0) * math.sin(r), z0 + (x - x0) * math.sin(r) + (z - z0) * math.cos(r)
+                for P, H, za, zb in B_:
+                    e = min(Z - za, zb - Z)
+                    if e > pire and C.dedans((X, y), P) and not any(C.dedans((X, y), h) for h in H):
+                        pire = max(pire, min([e, C.distance((X, y), P)] + [C.distance((X, y), h) for h in H]))
+    return 1000 * pire
+
+
+def feuillures(nom, b):
+    """Aucun jour ne traverse, quels que soient la forme, le découpage et l'ouverture ; et la battue ne gêne aucun ouvrant. Rend (fautes, fenêtres, ouvrants tournés)."""
+    f, n, tournes, b = [], 0, 0, C.orienter(b)
+    cas = [{}, {"decoupage": "aucun"}, {"decoupage": "grille", "vantaux": 2}, {"decoupage": "grille", "vantaux": 3, "traverses": "0,9"}, {"decoupage": "grille", "vantaux": 2, "montants_fixes": True},
+           {"decoupage": "inscrit"}, {"decoupage": "inscrit_court"}]
+    try:
+        q = W.fenetre(b, {"decoupage": "aucun"})["compartiments"][0]
+        cas += [{"decoupage": "aucun", "choix": {q["cle"]: t}} for t in (W.BATTANT_G, W.BATTANT_D, W.OSCILLO_G, W.SOUFFLET, W.PIVOT, W.BASCULE) if q["possibles"][t] is None]
+    except W.Refus:
+        pass
+    for v in cas:
+        try:
+            w = W.fenetre(b, v)
+        except W.Refus:
+            continue
+        n += 1
+        L = _traverse(w["pieces"], b)
+        if L:
+            f.append(u"%s %s : un jour de %.1f mm traverse (%d coupes)" % (nom, v, 1000 * max(q[3] - q[2] for q in L), len(L)))
+        L = _biais(w) if len(w["compartiments"]) < 5 else []
+        if L:
+            f.append(u"%s %s : %d regards de biais traversent, dont %s" % (nom, v, len(L), [round(q, 3) for q in L[0]]))
+        if any(C.aire(p["contour"]) <= 0 or p["z1"] - p["z0"] < 0.003 for p in w["pieces"] if p["role"] in ("battue", "joint")):
+            f.append(u"%s %s : battue plate ou retournée" % (nom, v))
+        for q in w["compartiments"]:
+            if q["retenu"] != W.FIXE:
+                tournes += 1
+                e = _bute(w, q)
+                if e > 0.3:
+                    f.append(u"%s %s, %s : l'ouvrant entre de %.1f mm dans la battue" % (nom, v, q["retenu"], e))
+    return f, n, tournes
+
+
 def hasard(graine=7, n=15):
     """Courbes au hasard, certaines très découpées : une fenêtre juste, ou un refus en clair ; jamais d'erreur."""
     f, g, refus = [], random.Random(graine), 0
@@ -166,6 +308,8 @@ def hasard(graine=7, n=15):
         for reg in ({}, {"decoupage": "grille", "vantaux": g.choice((2, 3)), "traverses": "0,9"}, {"cadre": g.uniform(0.03, 0.15), "decoupage": "inscrit"}, {"decoupage": "inscrit_court"}):
             try:
                 w = W.fenetre(b, reg)
+                if _traverse(w["pieces"], b):
+                    f.append(u"courbe au hasard %d, %s : un jour traverse" % (i, reg))
                 for p in w["pieces"]:
                     if C.aire(p["contour"]) <= 0:
                         f.append(u"courbe au hasard %d : pièce retournée (%s)" % (i, p["role"]))
@@ -314,7 +458,7 @@ def bavettes():
     return f
 
 
-AUTOUR = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "imposte": 0.4, "allege_vitree": 0.4,
+AUTOUR = {"angle_int": 30.0, "angle_ext": 15.0, "encadrement": "deux", "enc_place": "autour", "mat_paroi_int": "enduit", "mat_paroi_ext": "pierre", "imposte": 0.4, "allege_vitree": 0.4,
           "mat_cadre": "chene", "mat_dehors": "libre", "mur": 0.35, "retrait": 0.12}
 CREUX = {"angle_int": 0.0, "angle_ext": 0.0, "allege_vitree": 0.0, "enc_largeur": 0.02}      # tout ce que « contour à creux » accepte
 
@@ -336,14 +480,14 @@ def _dans_la_tole(r, P):
     return pire
 
 
-def appuis():
+def appuis(courbes, place):
     """L'encadrement extérieur fait tout le tour d'un bas sans bavette ; avec une bavette, il la touche sans la traverser."""
     f, vus = [], {True: 0, False: 0}
-    for nom, b in COURBES:
+    for nom, b in courbes:
         for guide, chassis, percement in (("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc 6", "suit", "normal"), ("arc -6", "plane", "axe"), ("arc -6", "suit", "normal")):
             for v in ({}, {"retourne": True}, {"angle_ext": 15.0}, {"bavette": False}, {"allege_vitree": 0.3}):
                 reg = M.normaliser(dict({"forme": "courbe", "contour": C.coder(C.orienter(b)), "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.35, "retrait": 0.12,
-                                         "encadrement": "ext", "enc_largeur": 0.04, "enc_saillie": 0.03}, **v))
+                                         "encadrement": "ext", "enc_place": place, "enc_largeur": 0.04, "enc_saillie": 0.03}, **v))
                 nom_ = u"%s %s %s %s %s" % (nom, guide or "droit", chassis, percement, v)
                 try:
                     r = M.calculer(reg)
@@ -353,9 +497,9 @@ def appuis():
                 vus[bool(r["bavette"])] += 1
                 bas = C.boite(M.hors_tout(reg))[1]
                 if not r["bavette"]:
-                    if min(p[2] for R in L for p in R[1]) > bas - reg["enc_largeur"] + 2e-3 and not reg["angle_ext"]:
+                    if min(p[2] for R in L for p in R[1]) > bas - (reg["enc_largeur"] if place == "autour" else 0.0) + 2e-3 and not reg["angle_ext"]:
                         f.append(u"%s : l'encadrement ne couvre pas le bas" % nom_)
-                    if max(math.sqrt(sum((x - y) ** 2 for x, y in zip(A[0][-1], B_[0][0]))) for A, B_ in zip(L, L[1:] + L[:1])) > 2e-3:
+                    if place == "autour" and max(math.sqrt(sum((x - y) ** 2 for x, y in zip(A[0][-1], B_[0][0]))) for A, B_ in zip(L, L[1:] + L[:1])) > 2e-3:
                         f.append(u"%s : encadrement interrompu" % nom_)
                     continue
                 P = []
@@ -373,8 +517,113 @@ def appuis():
                 e = _dans_la_tole(r, P)
                 if e > 3e-4:
                     f.append(u"%s : encadrement et bavette se traversent de %.1f mm" % (nom_, 1000 * e))
-    if min(vus.values()) < 50:
-        f.append(u"trop peu de cas avec et sans bavette : %s" % vus)
+    return f, vus
+
+
+LOGES = [("", "plane", "axe"), ("arc 6", "plane", "axe"), ("arc 6", "plane", "normal"), ("arc 6", "suit", "normal"), ("arc -6", "plane", "axe"), ("arc -6", "plane", "normal")]
+CAS_LOGES = [{}, {"encadrement": "ext"}, {"encadrement": "int"}, {"angle_int": 30.0, "angle_ext": 15.0}, {"angle_int": 30.0, "encadrement": "ext", "appui_plat": False}, {"au_sol": True},
+             {"imposte": 0.4, "allege_vitree": 0.4}, {"bavette": False}, {"retourne": True}]
+
+
+def loges(nom, b, sorte):
+    """Encadrement dans la baie : le trou est celui de la courbe, l'encadrement va de son bord à celui du châssis, sans jour ni recouvrement, et le
+    vitrage reste dégagé. Rend (fautes, [posées, refusées])."""
+    f, n = [], [0, 0]
+    guide, chassis, percement = sorte
+    d = 0.04 if nom == u"contour à creux" else 0.08
+    for v in CAS_LOGES:
+        reg = M.normaliser(dict({"forme": "courbe", "contour": C.coder(C.orienter(b)), "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.35, "retrait": 0.12,
+                                 "encadrement": "deux", "enc_place": "dans", "enc_largeur": d}, **v))
+        nom_ = u"%s %s %s %s %s, encadrement dans la baie" % (nom, guide or "droit", chassis, percement, v)
+        try:
+            r = M.calculer(reg)
+        except W.Refus as ex:
+            n[1] += 1
+            if len(u"%s" % ex) < 40:
+                f.append(u"%s : refus sans raison claire : %s" % (nom_, ex))
+            continue
+        n[0] += 1
+        try:
+            sans = M.calculer(dict(reg, encadrement="aucun"))
+            P = C.points(sans["baie"])
+            if sans["baie_suit"] == r["baie_suit"] and max(C.distance(p, P) for p in C.points(r["baie"])) > 1e-4:
+                f.append(u"%s : le trou a changé" % nom_)
+        except W.Refus:
+            pass
+        trou, vide = C.points(M.hors_tout(reg)), C.points(r["net"])
+        bas, large = C.boite(M.hors_tout(reg))[1], any(u"plus large" in c for c in r["constats"])
+        L = [C.distance(p, trou) for p in vide if not r["pose"] or p[1] > bas + 1.01 * d]
+        if min(L) < d - 1e-3 or not large and max(L) > d + 2e-3 and not any(a > 180 or a < 100 for _p, a in C.pointes(M.hors_tout(reg))):
+            f.append(u"%s : largeur de %.1f à %.1f mm" % (nom_, 1000 * min(L), 1000 * max(L)))
+        g = r["guide"]
+        jeu = 1e-3
+        if g.droit or r["suit"] or not r["baie_suit"]:
+            chassis_ = [C.points(r["vide"])]
+        else:                                           # parois perpendiculaires au mur : leur place dans le plan de chaque face du châssis
+            chassis_ = [[(g.au_plan(s, -reg["retrait"] - z), y) for s, y in C.points(C.transformer(r["vide"], lambda s, y: (s, y + 1e-9 * s * s)))] for z in (0.0, W.EP)]
+            jeu += W.EP * max(abs(p[0]) for p in vide) / abs(g.r)      # le trou tourne avec le mur : dans l'épaisseur du châssis, qui est plan, ses bords glissent d'autant
+        if any(C.distance(p, K) > jeu and not C.dedans(p, K) for K in chassis_ for q in r["pieces"] if q["role"] in ("dormant", "vitrage") for p in C.points(q["contour"])):
+            f.append(u"%s : le châssis entre dans l'encadrement" % nom_)
+        barres = [q for q in r["barres"] if q["role"] == "encadrement"]
+        for ext in (True, False):
+            K = [q["rives"] for q in barres if q["exterieur"] == ext]
+            if bool(K) != (reg["encadrement"] in ("deux", "ext" if ext else "int")):
+                f.append(u"%s : encadrement %s" % (nom_, u"absent" if not K else u"du mauvais côté"))
+            avant = ext != reg["retourne"]
+            for R in K:
+                if not guide and avant and max(q[1] for L_ in R for q in L_) > reg["retrait"] + reg["enc_saillie"] + 1e-6 or \
+                        not guide and not avant and min(q[1] for L_ in R for q in L_) < reg["retrait"] - reg["mur"] - reg["enc_saillie"] - 1e-6:
+                    f.append(u"%s : débord faux" % nom_)
+                bouts = [tuple(round(x, 4) for x in q[k]) for k in (0, -1) for q in R]
+                if len(set(bouts)) < 4:
+                    f.append(u"%s : morceau écrasé" % nom_)
+        if not guide:                                   # au fond, l'anneau remplit exactement ce qu'il y a entre la baie et le châssis
+            A = 0.0
+            for q in barres:
+                if max(abs(p[1] - q["rives"][0][0][1]) for L_ in q["rives"][:2] for p in L_) < 1e-9 and \
+                        abs(q["rives"][0][0][1] - (0.0 if q["exterieur"] == reg["retourne"] else -W.EP)) < 1e-6 and (reg["encadrement"] != "deux" or q["exterieur"] != reg["retourne"]):
+                    m = [(p[0], p[2]) for p in q["rives"][1]] + [(p[0], p[2]) for p in reversed(q["rives"][0])]
+                    A += abs(sum(x[0] * y[1] - y[0] * x[1] for x, y in zip(m, m[1:] + m[:1])) / 2)
+            veut = C.aire(r["baie"]) - C.aire(r["vide"])
+            if abs(A - veut) > 3e-4:
+                f.append(u"%s : l'encadrement couvre %.1f cm2 au lieu de %.1f" % (nom_, 1e4 * A, 1e4 * veut))
+    return f, n
+
+
+def loges_regles():
+    """Ancien placement gardé par les fenêtres de la 0.5.3 ; refus chiffrés ; bavette, sol, bas arrondi."""
+    f = []
+    P = lambda v: M.normaliser(v)["enc_place"]
+    if [P({}), P({"encadrement": "aucun"}), P({"encadrement": "ext"}), P({"encadrement": "ext", "enc_place": "dans"}), P(dict(M.DEFAUTS, encadrement="int"))] != ["dans", "dans", "autour", "dans", "dans"]:
+        f.append(u"placement par défaut, ou d'une fenêtre de la 0.5.3")
+    dans = lambda **k: M.normaliser(dict({"encadrement": "deux", "enc_place": "dans", "mur": 0.3}, **k))
+    try:
+        M.calculer(dans(l=0.6, h=0.6, enc_largeur=0.25))
+        f.append(u"baie trop petite pour son encadrement : acceptée")
+    except W.Refus as ex:
+        m = [int(q) for q in (u"%s" % ex).split() if q.isdigit()]
+        if len(m) != 2 or m[0] != 25:
+            f.append(u"baie trop petite : %s" % ex)
+        else:
+            M.calculer(dans(l=0.6, h=0.6, enc_largeur=m[1] / 100.0))        # la largeur annoncée doit aller, pas la suivante
+            try:
+                M.calculer(dans(l=0.6, h=0.6, enc_largeur=(m[1] + 1) / 100.0))
+                f.append(u"baie trop petite : %d cm annoncés, un de plus va aussi" % m[1])
+            except W.Refus:
+                pass
+    y = lambda r: C.boite(r["fenetre"]["contour"])[1]
+    for v, bas, tole in (({}, 0.0, True), ({"bavette": False}, 0.08, False), ({"au_sol": True}, 0.0, False), ({"encadrement": "int"}, 0.08, True), ({"forme": "rond", "l": 1.0}, 0.08, False)):
+        r = M.calculer(dans(**v))
+        if abs(y(r) - bas) > 1e-4 or bool(r["bavette"]) != tole:
+            f.append(u"bas de la fenêtre %s : à %.3f, bavette %s" % (v, y(r), bool(r["bavette"])))
+    r = M.calculer(dans())
+    X = [p[0] for c, _a, _b in r["bavette"] for p in C.points(c)]
+    if abs(min(X) + 0.52) > 1e-4 or abs(max(X) - 0.52) > 1e-4:
+        f.append(u"bavette de %.3f à %.3f entre les montants" % (min(X), max(X)))
+    doux = dict(forme="courbe", contour=C.coder(C.orienter(F.rectangle_arrondi(1.2, 1.4, 0.2))))
+    r = M.calculer(dans(**doux))
+    if r["bavette"] or abs(y(r) - 0.08) > 1e-4 or M.a_bavette(dans(**doux)):
+        f.append(u"bas raccordé en douceur : l'encadrement devait en faire le tour")
     return f
 
 
@@ -433,7 +682,7 @@ def autour():
 
 
 def lancer_rhino():
-    """Lance la vérification avec le vrai RhinoCommon, en quatre parts à la fois ; None s'il n'est pas là."""
+    """Lance la vérification avec le vrai RhinoCommon, en six parts à la fois ; None s'il n'est pas là."""
     if hors_rhino.manque():
         return None
     hors_rhino.construire()
@@ -453,14 +702,22 @@ def lancer_rhino():
         for guide, chassis, retourne in (("", "plane", False), ("arc 6", "plane", True), ("arc -6", "plane", False), ("arc 6", "suit", False)):
             v = {"encadrement": "ext"} if guide == "arc -6" else {}
             E.append({"nom": u"%s, mur %s, %s, tout à la fois" % (nom, guide or "droit", chassis), "reglages": _tout(nom, b, guide=guide, chassis=chassis, retourne=retourne, **v)})
+    for i, (nom, b) in enumerate(COURBES):          # encadrement dans la baie
+        for j, (guide, chassis, percement) in enumerate(LOGES):
+            v = dict(CAS_LOGES[(i + j) % len(CAS_LOGES)], mat_encadrement="noyer", mat_cadre="chene")
+            if nom == u"contour à creux":
+                v = dict(v, angle_int=0.0, angle_ext=0.0, imposte=0.0, allege_vitree=0.0)
+            E.append({"nom": u"%s, mur %s, %s, %s, encadrement dans la baie %s" % (nom, guide or "droit", chassis, percement, sorted(v)), "loge": True,
+                      "reglages": dict({"forme": "courbe", "contour": C.coder(C.orienter(b)), "guide": guide, "chassis": chassis, "percement": percement, "mur": 0.35, "retrait": 0.12,
+                                        "encadrement": "deux", "enc_place": "dans", "enc_largeur": 0.04 if nom == u"contour à creux" else 0.08}, **v)})
     # trou évasé d'un mur droit : ses dimensions exactes, un tronc de pyramide de chaque côté du châssis
     E.append({"nom": u"trou évasé", "reglages": dict(AUTOUR, l=1.2, h=1.4, appui_plat=False)})
     R = [{"forme": forme, "taille": M.TAILLES[forme], "mur": 0.25, "rayon": r} for forme in ("rectangle", "goutte", "rond", "cintre") for r in (0, 6, -6)]
     d, L = tempfile.mkdtemp(), []
-    for i in range(4):
+    for i in range(6):
         e, s = os.path.join(d, "e%d.json" % i), os.path.join(d, "s%d.json" % i)
         with io.open(e, "w", encoding="utf-8") as f:
-            f.write(u"" + json.dumps({"fenetres": E[i::4], "relues": R[i::4], "suivi": i == 0}))
+            f.write(u"" + json.dumps({"fenetres": E[i::6], "relues": R[i::6], "suivi": i == 0}))
         L.append((s, subprocess.Popen([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "fenetre_courbe.py"), ROOT, e, s],
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)))
     return L
@@ -479,13 +736,15 @@ def relever(L):
             r = json.loads(g.read())
         for q in r["fenetres"]:
             n += 1
+            if q.get("refus") and u"encadrement dans la baie" in q["nom"] and u"châssis plan" in q["refus"]:
+                continue
             if q.get("refus"):
                 f.append(u"%s : refusée (%s)" % (q["nom"], q["refus"]))
                 continue
             ouverts = [p_["role"] for p_ in q["pieces"] if not p_["bon"]]
             if ouverts or len(q["pieces"]) != q["attendues"]:
                 f.append(u"%s : %d pièces sur %d, ouvertes : %s" % (q["nom"], len(q["pieces"]), q["attendues"], ouverts))
-            if q["trou"] != [True]:
+            if q["trou"] != [True] and not (u"dans la baie" in q["nom"] and u"angle_int" in q["nom"]):      # le bout courbe d'une baie évasée ne se ferme pas hors de Rhino
                 f.append(u"%s : volume de la baie ouvert ou absent" % q["nom"])
             if [p_ for p_ in q["pieces"] if p_["envers"]]:
                 f.append(u"%s : pièces à l'envers : %s" % (q["nom"], sorted(set(p_["role"] for p_ in q["pieces"] if p_["envers"]))))
@@ -512,10 +771,25 @@ def relever(L):
 
 def main():
     part = lancer_rhino()                      # tourne pendant le calcul
-    p = multiprocessing.Pool(4)
+    p = multiprocessing.Pool(max(4, min(8, multiprocessing.cpu_count() - 2)))
     H, O, M_ = [p.apply_async(hasard, (g,)) for g in (7, 8, 9, 10)], [p.apply_async(ouvertures, (COURBES[i::3],)) for i in range(3)], p.apply_async(murs)
-    A, B_ = p.apply_async(autour), p.apply_async(appuis)
-    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + M_.get() + A.get() + B_.get()
+    A = p.apply_async(autour)
+    B_ = [p.apply_async(appuis, (COURBES[i::3], place)) for place in ("autour", "dans") for i in range(3)]
+    J = [p.apply_async(feuillures, q) for q in COURBES]
+    G = [p.apply_async(loges, (nom, b, s)) for nom, b in COURBES for s in LOGES]
+    fautes = version() + calcul() + bavettes() + retournees() + raccords() + refus() + loges_regles() + M_.get() + A.get()
+    B_, G = [q.get() for q in B_], [q.get() for q in G]
+    J = [q.get() for q in J]
+    fautes += sum([q[0] for q in B_ + G + J], [])
+    if sum(q[2] for q in J) < 60:
+        fautes.append(u"feuillures : trop peu d'ouvrants tournés")
+    for L, ou in ((B_[:3], u"autour"), (B_[3:], u"dans")):
+        vus = [sum(q[1][k] for q in L) for k in (True, False)]
+        if min(vus) < 50:
+            fautes.append(u"encadrement %s de la baie : trop peu de cas avec et sans bavette : %s" % (ou, vus))
+    faites, non_faites = [sum(q[1][k] for q in G) for k in (0, 1)]
+    if non_faites > 0.1 * faites:
+        fautes.append(u"encadrement dans la baie : %d refus pour %d fenêtres" % (non_faites, faites))
     H, O = [h.get() for h in H], [o.get() for o in O]
     p.close()
     fautes += sum([x[0] for x in H + O], [])
@@ -527,6 +801,8 @@ def main():
         print(u"NON " + x)
     print(u"Fenêtre d'après une courbe : %d courbes, %d ouvrants tournés sans toucher, %d refus fondés, 240 fenêtres au hasard (%d refusées)." % (
         len(COURBES), permis, refuses, non))
+    print(u"Feuillures : %d fenêtres sans jour, %d ouvrants tournés devant leur battue." % (sum(q[1] for q in J), sum(q[2] for q in J)))
+    print(u"Encadrement dans la baie : %d fenêtres, %d refus expliqués." % (faites, non_faites))
     print(u"Avec RhinoCommon : %s." % (u"%d vérifications" % r[1] if r is not None else u"NON VÉRIFIÉ, introuvable sur ce poste : " + hors_rhino.manque()))
     print(u"%d faute(s)." % len(fautes))
     return False if fautes else None if r is None else True

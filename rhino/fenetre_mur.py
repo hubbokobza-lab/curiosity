@@ -20,7 +20,7 @@ import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_baie as B
 
-VERSION = "1"
+VERSION = "3"
 RECOUVRE = 0.01         # de combien les volumes retirés dépassent du mur, de chaque côté
 SOUS_LE_PIED = 0.02
 COURBE = "courbe"       # forme : celle que l'utilisateur a dessinée
@@ -29,13 +29,14 @@ PERCEMENTS = [("axe", u"Parallèle à l'axe de la fenêtre"), ("normal", u"Perpe
 
 DEFAUTS = dict(W.DEFAUTS, forme="rectangle", l=1.2, h=1.35, contour="", guide="", mur=0.30, retourne=False, bavette=True, debord=0.04, au_sol=False, chassis="plane", percement="axe",
                mat_cadre="blanc", mat_vitrage="clair", mat_appui="metal",
-               imposte=0.0, allege_vitree=0.0, angle_int=0.0, angle_ext=0.0, appui_plat=True, encadrement="aucun", enc_largeur=0.08, enc_saillie=0.02,
+               imposte=0.0, allege_vitree=0.0, angle_int=0.0, angle_ext=0.0, appui_plat=True, encadrement="aucun", enc_place="dans", enc_largeur=0.08, enc_saillie=0.02,
                coul_cadre=[96, 112, 104], mat_dehors="", coul_dehors=[60, 64, 68], mat_paroi_int="", mat_paroi_ext="", coul_parois=[214, 196, 170],
                mat_encadrement="blanc", coul_encadrement=[96, 112, 104])
 ENCADREMENTS = [("aucun", u"Aucun"), ("int", u"À l'intérieur"), ("ext", u"À l'extérieur"), ("deux", u"Des deux côtés")]
+PLACES = [("dans", u"Dans la baie"), ("autour", u"Autour de la baie")]      # dans : son bord extérieur est la courbe, le châssis tient dans ce qui reste
 BOIS = ("chene_clair", "chene", "noyer")            # matières à fil : le cadre est débité, chaque pièce a le sien
 CAPOT = 0.012                                       # épaisseur de la matière extérieure d'un cadre à deux matières
-CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement")
+CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint")
 TAILLES = {"rectangle": (1.2, 1.35), "cintre": (1.2, 1.6), "anse": (1.2, 1.45), "rond": (1.0, 1.0), "carre_arrondi": (1.1, 1.1), "goutte": (1.0, 1.4),
            "feuille": (0.8, 1.5)}
 
@@ -43,6 +44,8 @@ TAILLES = {"rectangle": (1.2, 1.35), "cintre": (1.2, 1.6), "anse": (1.2, 1.45), 
 def normaliser(v, matieres=None):
     """Réglages complets et cohérents. matieres : {réglage: [codes permis]}."""
     r = dict((c, v.get(c, d)) for c, d in DEFAUTS.items())
+    if "enc_place" not in v and r["encadrement"] != "aucun":          # posée en 0.5.3, qui le mettait toujours autour : sa forme ne change pas
+        r["enc_place"] = "autour"
     if r["forme"] not in [f for f, _n in F.FORMES] and not (r["forme"] == COURBE and r["contour"]):
         r["forme"] = "rectangle"
     r["l"], r["h"] = min(max(float(r["l"]), 0.25), 12.0), min(max(float(r["h"]), 0.25), 8.0)
@@ -63,7 +66,7 @@ def normaliser(v, matieres=None):
     r["vantaux"] = min(max(int(r["vantaux"]), 1), 8)
     r["traverses"] = u"%s" % r["traverses"]
     r["choix"] = dict((k, t) for k, t in (r["choix"] or {}).items() if t in W.NOMS)
-    for c, L in (("decoupage", W.DECOUPAGES), ("chassis", CHASSIS), ("percement", PERCEMENTS), ("encadrement", ENCADREMENTS)):
+    for c, L in (("decoupage", W.DECOUPAGES), ("chassis", CHASSIS), ("percement", PERCEMENTS), ("encadrement", ENCADREMENTS), ("enc_place", PLACES)):
         if r[c] not in [q[0] for q in L]:
             r[c] = DEFAUTS[c]
     for c, L in (matieres or {}).items():
@@ -81,6 +84,26 @@ def hors_tout(reg):
     """Contour développé de la baie : la fenêtre, son imposte et son allège vitrées."""
     b = contour(reg)
     return B.etendre(b, reg["imposte"], reg["allege_vitree"])[0] if reg["imposte"] or reg["allege_vitree"] else b
+
+
+def exterieur(reg):
+    """Vrai s'il y a un encadrement côté rue."""
+    return reg["encadrement"] in ("ext", "deux")
+
+
+def arrete(reg):
+    """Vrai si l'encadrement logé dans la baie s'arrête sur son bas, au lieu d'en faire le tour : sur une bavette, ou au sol."""
+    return bool(B.loge(reg) and (reg["au_sol"] or exterieur(reg) and reg["bavette"] and bases(hors_tout(reg))) and B.pied_franc(hors_tout(reg)))
+
+
+def loger(reg):
+    """(contour développé de la fenêtre, réglages de ses panneaux, contour développé hors tout, vrai si l'encadrement est plus large par
+    endroits), une fois l'encadrement logé dans la baie."""
+    b = contour(reg)
+    if not B.loge(reg):
+        return b, reg, hors_tout(reg), False
+    f, n, i, a, large = B.loger(b, reg["enc_largeur"], reg["imposte"], reg["allege_vitree"], arrete(reg))
+    return f, dict(reg, imposte=i, allege_vitree=a), n, large
 
 
 class Guide(object):
@@ -154,6 +177,9 @@ class Guide(object):
         return gx + (y - gy) / ny * nx
 
 
+_REFUS = {}                     # derniers refus : chercher la largeur qui irait est long, et la fenêtre d'options redemande plusieurs fois
+
+
 def calculer(reg):
     """La fenêtre et sa baie, d'après des réglages normalisés. Lève fenetre_plan.Refus.
       fenetre     ce que rend fenetre_plan.fenetre, vu de la pièce
@@ -162,7 +188,43 @@ def calculer(reg):
       bavette     [(contour en plan (x, y du bloc), hauteur du dessous, hauteur du dessus)], à incliner par pente
       pente       fonction (y du bloc) -> hauteur ajoutée
       baie        contour de la baie ; baie_suit : vrai si elle est développée, à cintrer
+      vide        bord de la fenêtre dans le plan de la baie, plus petit qu'elle quand un encadrement y est logé ; pose : il s'arrête sur son bas
       constats    [phrases] propres au mur ; angles {compartiment: degrés d'ouverture avant l'embrasure}"""
+    cle = repr(sorted(reg.items()))
+    if cle not in _REFUS:
+        try:
+            return _tout(reg)
+        except W.Refus as ex:
+            if len(_REFUS) > 40:
+                _REFUS.clear()
+            _REFUS[cle] = u"%s" % ((_trop_large(reg) if B.loge(reg) else None) or ex)
+    raise W.Refus(_REFUS[cle])
+
+
+def _trop_large(reg):
+    """Le refus à montrer : celui de la fenêtre sans encadrement, si elle est déjà impossible ; la largeur qui irait, si c'est elle qui gêne ; None
+    si elle n'y est pour rien."""
+    def va(**k):
+        try:
+            _tout(dict(reg, **k))
+            return True
+        except W.Refus:
+            return False
+    try:
+        _tout(dict(reg, encadrement="aucun"))
+    except W.Refus as ex:
+        return ex
+    a, z = 2, int(math.ceil(100 * reg["enc_largeur"] - 1e-6))
+    if z <= a or not va(enc_largeur=0.02):
+        return None
+    while z - a > 1:
+        m = (a + z) // 2
+        a, z = (m, z) if va(enc_largeur=m / 100.0) else (a, m)
+    return W.Refus(u"cette baie est trop petite, ou trop découpée, pour un encadrement de %.0f cm à l'intérieur : %d cm au plus, ou le mettre autour de la baie." % (
+        100 * reg["enc_largeur"], a))
+
+
+def _tout(reg):
     r = _calculer(reg)
     P = [q for p in r["fenetre"]["pieces"] for q in _debiter(reg, p)]
     if reg["retourne"]:
@@ -204,7 +266,7 @@ def _debiter(reg, p):
                 P = C.points(q["contour"])
                 x0, y0, x1, y1 = C.boite(q["contour"])
                 milieu = [((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1)] if y1 - y0 >= x1 - x0 else [(x0, (y0 + y1) / 2), (x1, (y0 + y1) / 2)]
-                bois = [(q["contour"], P + P[:1] if q["trous"] else milieu)]
+                bois = [(q["contour"], p.get("fil") or (P + P[:1] if q["trous"] else milieu))]
         out += [dict(q, contour=c, trous=[] if len(bois) > 1 else q["trous"], axe=a) for c, a in bois]
     return out
 
@@ -227,7 +289,14 @@ def bases(b):
 
 def a_bavette(reg):
     """Vrai si le bas du contour peut en porter une : un côté horizontal, au-dessus du sol."""
-    return not reg["au_sol"] and bool(bases(hors_tout(reg)))
+    if reg["au_sol"]:
+        return False
+    if B.loge(reg) and exterieur(reg):                 # entre les montants de l'encadrement
+        try:
+            return arrete(dict(reg, bavette=True)) and bool(bases(loger(dict(reg, bavette=True))[2]))
+        except W.Refus:
+            pass
+    return bool(bases(hors_tout(reg)))
 
 
 def bavette(reg, r):
@@ -237,7 +306,8 @@ def bavette(reg, r):
     u, facade = (-1, reg["mur"]) if reg["retourne"] else (1, 0.0)          # sens de la rue ; profondeur de la façade depuis la face de la courbe
     dos = t + W.EP if reg["retourne"] else t                               # face du dormant, côté rue
     normal = r["suit"] or r["baie_suit"]
-    tout, ev = hors_tout(reg), [0.0, 0.0, 0.0, 1.0]            # ev : ce que l'embrasure ajoute à chaque bout, sur la façade
+    entre = B.loge(reg) and exterieur(reg)                                 # la tôle tient entre les montants de l'encadrement
+    tout, ev = r["net"] if entre else hors_tout(reg), [0.0, 0.0, 0.0, 1.0]            # ev : ce que l'embrasure ajoute à chaque bout, sur la façade
 
     def ecart(s):
         return ev[0] + (ev[1] - ev[0]) * (s - ev[2]) / (ev[3] - ev[2])
@@ -275,20 +345,28 @@ def bavette(reg, r):
         return C.orienter([A, C.segment(A.pts[-1], B.pts[0]), B, C.segment(B.pts[-1], A.pts[0])])
     out, Y, pire = [], [], 0.0
     y0 = C.boite(tout)[1]
-    P, tan, paroi = C.points(tout), math.tan(math.radians(reg["angle_ext"])), B.PAROI if reg["mat_paroi_ext"] else 0.0
+    P, tan, paroi = C.points(tout), math.tan(math.radians(reg["angle_ext"])), B.PAROI if reg["mat_paroi_ext"] and not entre else 0.0
     for b0, b1 in bases(tout):
         ev = [0.0, 0.0, b0, b1]
         if tan:
             S = B.decouper(tout)
             i = min(range(len(S)), key=lambda i: abs(S[i].pts[0][0] - b0) + abs(S[i].pts[-1][0] - b1) + abs(S[i].pts[0][1] - y0) + abs(S[i].pts[-1][1] - y0))
             for q, s in ((0, b0), (1, b1)):
-                L = B.ecarter(S, max(0.0, u * (bord(s, facade)[1] - fond(s)[1])) * tan, True)[i]
-                ev[q] = L[-q][0] - s
+                h = max(0.0, u * (bord(s, facade)[1] - fond(s)[1]))
+                if entre and r["suit"]:
+                    h = max(0.0, u * (dos - facade))
+                large = B.ecarter(S, h * tan, True)[i][-q][0] - s
+                ev[q] = large
+                for _i in range(8 if entre and h > 1e-6 and not g.droit and not r["suit"] else 0):      # sur un mur courbe, l'arête du montant finit où elle rencontre la façade
+                    ev[q] = large * max(0.0, u * (bord(s, facade)[1] - fond(s)[1])) / h
         s0, s1 = b0 + paroi, b1 - paroi
-        if reg["encadrement"] in ("ext", "deux"):      # un côté qui penche vers le dedans, comme au pied d'un triangle : la tôle s'arrête avant l'encadrement
-            X = C.sections(P, 1, y0 + 2.5 * TOLE)
-            s0 += max([0.0] + [q - b0 for q in X if q - b0 < 0.02])
-            s1 -= max([0.0] + [b1 - q for q in X if b1 - q < 0.02])
+        if exterieur(reg):                             # un côté qui penche vers le dedans, comme au pied d'un triangle : la tôle s'arrête avant l'encadrement
+            haut, loin = 2.5 * TOLE, 0.02
+            if entre:                                  # les montants la bordent jusqu'au châssis, où la pente la relève
+                haut, loin = max(haut, TOLE + min(0.4 * reg["cadre"], PENTE * max([0.0] + [u * (bord(s, facade)[1] - fond(s)[1]) for s in (b0, (b0 + b1) / 2, b1)])) + 1e-3), 0.05
+            X = C.sections(P, 1, y0 + haut)
+            s0 += max([0.0] + [q - b0 for q in X if q - b0 < loin])
+            s1 -= max([0.0] + [b1 - q for q in X if b1 - q < loin])
         S = [s0 + (s1 - s0) * i / 24 for i in range(25)]
         fond_ = [u * (bord(s, facade)[1] - fond(s)[1]) for s in S]
         if min(fond_) < -1e-6:            # le dormant sort de la façade
@@ -298,7 +376,7 @@ def bavette(reg, r):
 
         def nez(z):                       # bord de la tôle à la profondeur z, devant la façade
             f = lambda s: bord(s, z)
-            if normal or g.droit or reg["encadrement"] not in ("ext", "deux"):
+            if normal or g.droit or entre or not exterieur(reg):
                 return f
             serre = []                    # les montants de l'encadrement partent d'équerre au mur : sur un mur creux ils se resserrent devant la tôle
             for s, i in ((s0, 1), (s1, -1)):
@@ -360,31 +438,44 @@ def _vitrer_autour(reg, w):
 
 
 def _calculer(reg):
-    dev, g = contour(reg), Guide(reg["guide"])
+    tel, g = reg, Guide(reg["guide"])
+    dev, reg, net, large = loger(reg)
+    r = _dans_sa_baie(tel, reg, g, dev, net)
+    r["net"], r["pose"] = net, arrete(tel)
+    if large:
+        r["constats"].append(u"L'encadrement est plus large que demandé par endroits : l'imposte ou l'allège vitrée prolonge une forme en pointe.")
+    return r
+
+
+def _dans_sa_baie(tel, reg, g, dev, net):
+    """tel : réglages demandés ; reg : ceux de la fenêtre dans ce que l'encadrement laisse ; dev, net : son contour développé, seule et hors tout."""
+    loge = B.loge(reg)
     tourne = C.miroir if reg["retourne"] else lambda b: b          # vu de la pièce, qui est de l'autre côté
     axe = reg["percement"] == "axe" or B.evasee(reg)               # une embrasure évasée remplace le percement perpendiculaire
     if g.droit:
         w = _vitrer_autour(reg, W.fenetre(tourne(dev), reg))
-        return {"fenetre": w, "suit": False, "baie": tourne(w["contour"]), "baie_suit": False, "constats": _butees(w, reg), "guide": g}
+        b = hors_tout(tel) if loge else tourne(w["contour"])
+        return {"fenetre": w, "suit": False, "baie": b, "vide": tourne(w["contour"]), "baie_suit": False, "constats": _butees(w, reg, tourne(b)), "guide": g}
     if reg["chassis"] == "suit":
         w = _vitrer_autour(reg, W.fenetre(tourne(dev), reg, u"un châssis cintré ne pivote pas : choisir le châssis plan"))
         axe = reg["percement"] == "axe" and not B.evasee(reg)
         c = u"Percement parallèle à l'axe impossible avec un châssis cintré : la baie est perpendiculaire au mur." if axe else None
-        return {"fenetre": w, "suit": True, "baie": tourne(w["contour"]), "baie_suit": True, "constats": [c] if c else [], "guide": g}
-    x0, y0, x1, y1 = C.boite(dev)
+        return {"fenetre": w, "suit": True, "baie": hors_tout(tel) if loge else tourne(w["contour"]), "vide": tourne(w["contour"]), "baie_suit": True, "constats": [c] if c else [], "guide": g}
+    x0, _y0, x1, _y1 = C.boite(contour(tel))
     for s in (x0, x1):
         if g.en(s)[1][1] < 0.35:
             raise W.Refus(u"le mur tourne trop sur la largeur de cette fenêtre pour un châssis plan : choisir « Suit le mur », ou une fenêtre moins large.")
+    aplat = lambda b: C.transformer(b, lambda s, y: (g.en(s)[0][0], y))
     if axe:
-        plan = C.transformer(dev, lambda s, y: (g.en(s)[0][0], y))
+        plan = aplat(dev)
     else:                                 # la baie s'évase ou se resserre : le châssis tient dans sa partie étroite
         L = [C.transformer(dev, lambda s, y, z=z: (g.au_plan(s, -reg["retrait"] - z), y)) for z in (0.0, W.EP)]
         plan = min(L, key=lambda b: C.boite(b)[2] - C.boite(b)[0])
     w = _vitrer_autour(reg, W.fenetre(tourne(plan), reg))
-    notes = _butees(w, reg)
+    trou = tourne(w["contour"]) if not loge else aplat(hors_tout(tel)) if axe else hors_tout(tel)
+    notes = _butees(w, reg, tourne(trou))
     if axe and reg["percement"] != "axe":
         notes.append(u"Embrasure évasée : les parois partent du châssis, et non perpendiculairement au mur.")
-    dev = hors_tout(reg)
     E = [g.en(x0 + (x1 - x0) * i / 40)[0][1] for i in range(41)]
     I = [g.en(x0 + (x1 - x0) * i / 40)[0][1] - reg["mur"] * g.en(x0 + (x1 - x0) * i / 40)[1][1] for i in range(41)]
     dehors, dedans = -reg["retrait"] - min(E), max(I) - (-reg["retrait"] - W.EP)
@@ -396,15 +487,17 @@ def _calculer(reg):
         notes.append(u"Le châssis plan %s de %.0f cm : %s le retrait, ou « Suit le mur »." % (
             u"sort de la façade" if facade else u"dépasse à l'intérieur", math.ceil(100 * (dehors if dehors > 1e-3 else dedans)),
             u"augmenter" if dehors > 1e-3 else u"réduire"))
-    return {"fenetre": w, "suit": False, "baie": tourne(w["contour"]) if axe else dev, "baie_suit": not axe, "constats": notes, "guide": g}
+    return {"fenetre": w, "suit": False, "baie": trou if axe else hors_tout(tel), "vide": tourne(w["contour"]) if axe else net, "baie_suit": not axe, "constats": notes, "guide": g}
 
 
-def _butees(w, reg):
+def _butees(w, reg, trou):
     """Un battant ouvert dans l'épaisseur du mur bute contre une embrasure plus basse que lui du côté des paumelles : jusqu'où il s'ouvre."""
     libre = reg["retrait"] if reg["retourne"] else reg["mur"] - reg["retrait"] - W.EP
+    dedans = B.loge(reg) and reg["encadrement"] in ("int", "deux")
+    libre += reg["enc_saillie"] if dedans else 0.0
     if libre < 0.01:
         return []
-    out, P, tan = [], C.points(w["contour"]), math.tan(math.radians(reg["angle_int"]))
+    out, P, tan = [], C.points(trou if B.loge(reg) and not dedans else w["contour"]), math.tan(math.radians(reg["angle_int"]))
     for q in w["compartiments"]:
         s = {W.BATTANT_G: "g", W.OSCILLO_G: "g", W.BATTANT_D: "d", W.OSCILLO_D: "d"}.get(q["retenu"])
         if s is None:

@@ -4,6 +4,7 @@
 Commande « Curiosity » (raccourci « GDL ») :
   - un objet Curiosity est sélectionné -> ouvre ses options et le régénère
     (modèle figé : propose directement un autre type) ;
+  - une courbe, une surface… est sélectionnée -> propose ce qui peut s'y poser (gdl_propositions) ;
   - rien n'est sélectionné        -> propose la liste des objets et en crée un.
 Alias conseillé : GDL  =  ! _-RunPythonScript "~/Desktop/GDL-Rhino/rhino/gdl.py"
 """
@@ -75,6 +76,18 @@ import parterre_habillage
 _reload(parterre_habillage)
 import gdl_parterre
 _reload(gdl_parterre)
+import tissu
+_reload(tissu)
+import rideau_chute
+_reload(rideau_chute)
+import rideau_embrasse
+_reload(rideau_embrasse)
+import rideau_tissu
+_reload(rideau_tissu)
+import rideau_tissu_habillage
+_reload(rideau_tissu_habillage)
+import gdl_rideau_tissu
+_reload(gdl_rideau_tissu)
 import gdl_pieds
 _reload(gdl_pieds)
 import gdl_corniches
@@ -97,6 +110,9 @@ import gdl_cadre
 _reload(gdl_cadre)
 import gdl_cadres
 _reload(gdl_cadres)
+import tapis_laine, tapis_motifs, tapis_plan, tapis_ensemble, tapis_habillage, gdl_tapis, gdl_tapis_ensemble
+for _m in (tapis_laine, tapis_motifs, tapis_plan, tapis_ensemble, tapis_habillage, gdl_tapis, gdl_tapis_ensemble):
+    _reload(_m)
 import gdl_plafond
 _reload(gdl_plafond)
 import gdl_vegetation_formes
@@ -122,10 +138,17 @@ import gdl_fenetre_options
 _reload(gdl_fenetre_options)
 import gdl_fenetre_courbe
 _reload(gdl_fenetre_courbe)
+import tissu, coussin_plan, gdl_coussin
+for _m in (tissu, coussin_plan, gdl_coussin):
+    _reload(_m)
 import gdl_type
 _reload(gdl_type)
 import gdl_palette
 _reload(gdl_palette)
+import gdl_propositions
+_reload(gdl_propositions)
+import gdl_selection
+_reload(gdl_selection)
 
 # Registre : identifiant GDL_ID -> module Python de l'objet
 REGISTRE = {
@@ -160,6 +183,8 @@ def _spec_du_choix(choix):
         return gdl_disposer.spec(choix[len(gdl_disposer.PREFIX):])
     if choix.startswith(gdl_parterre.PREFIX):  # rangs de sièges face à une scène
         return gdl_parterre.spec()
+    if choix.startswith(gdl_rideau_tissu.PREFIX):  # rideau de tissu, sur une surface verticale
+        return gdl_rideau_tissu.spec()
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith(gdl_vegetation.PREFIX):
@@ -174,6 +199,12 @@ def _spec_du_choix(choix):
         return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith(gdl_cadre.PREFIX):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
+    if choix.startswith(gdl_coussin.PREFIX):
+        return gdl_coussin.spec(choix[len(gdl_coussin.PREFIX):])
+    if choix.startswith(gdl_tapis.PREFIX):
+        return gdl_tapis.spec(choix[len(gdl_tapis.PREFIX):])
+    if choix.startswith(gdl_tapis_ensemble.PREFIX):
+        return gdl_tapis_ensemble.spec(choix[len(gdl_tapis_ensemble.PREFIX):])
     if choix.startswith(gdl_mur_rideau.PREFIX):
         return gdl_mur_rideau.spec_selecteur(choix[len(gdl_mur_rideau.PREFIX):])
     if choix.startswith(gdl_fenetre_courbe.PREFIX):
@@ -216,8 +247,8 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_banquette, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_banquette, gdl_coussin, gdl_cadre, gdl_tapis, gdl_tapis_ensemble,
+                gdl_rideau_tissu, gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return fams
@@ -251,6 +282,19 @@ def _famille_disposition(oid):
     try:
         return gdl_disposer.famille(json.loads(rs.GetUserText(oid, gdl_core.USER_PARAMS) or "{}"))
     except ValueError:
+        return None
+
+
+def _propositions(dem, entrees):
+    """Ce qui peut se poser sur la sélection (gdl_selection) ; None sans sélection, ou quand un bouton de la palette demande autre
+    chose. Si la lecture échoue, le catalogue s'ouvre comme sans elle."""
+    if dem:
+        return None
+    try:
+        derniers = dict((c.partition(":")[0], c) for c in gdl_palette.lire_derniers().values())
+        return gdl_selection.pour(sc.doc, entrees, derniers)
+    except Exception:
+        gdl_garde.signaler_erreur(muet=True)
         return None
 
 
@@ -301,6 +345,9 @@ def main():
         if nom == gdl_parterre.ID:  # parterre : salle, scène et poteaux relus à l'OK
             gdl_core.edit_object(gdl_parterre.spec(), oid, changeur(oid))
             return
+        if nom == gdl_rideau_tissu.ID:  # rideau : surface et sol relus à l'OK
+            gdl_core.edit_object(gdl_rideau_tissu.spec(), oid, changeur(oid))
+            return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid, changeur(oid))
             return
@@ -321,6 +368,12 @@ def main():
             return
         if nom == gdl_cadre.ID:  # cadre : suit son rectangle, puis ses réglages
             gdl_cadre.modifier(oid, changeur(oid))
+            return
+        if nom == gdl_coussin.ID:  # coussins : ce qui est changé vaut pour tous ceux qui sont sélectionnés
+            gdl_coussin.modifier(oid, changeur(oid))
+            return
+        if nom in (gdl_tapis.ID, gdl_tapis_ensemble.ID):  # tapis : ceux qu'il touche se réempilent
+            (gdl_tapis if nom == gdl_tapis.ID else gdl_tapis_ensemble).modifier(oid, changeur(oid))
             return
         if nom in (gdl_menuiserie.ID, gdl_fenetre_courbe.ID):  # fenêtre dans un mur : le trou suit ; chacune garde son moteur
             (gdl_menuiserie if nom == gdl_menuiserie.ID else gdl_fenetre_courbe).modifier(oid)
@@ -351,11 +404,17 @@ def main():
         return
     choix = gdl_palette.choix_direct(dem, courbe, entrees=_entrees)
     if not choix:
-        choix = gdl_picker.pick(gdl_palette.reduites(dem, _entrees()), gdl_lib.vignette, categorie=dem.get("catalogue"),
-                                 choix=gdl_palette.dernier(dem))
+        entrees = _entrees()
+        props = _propositions(dem, entrees)
+        choix = gdl_picker.pick(gdl_palette.reduites(dem, entrees), gdl_lib.vignette, categorie=dem.get("catalogue"),
+                                 choix=gdl_palette.dernier(dem), propositions=props)
         if not choix:
             return
-        gdl_palette.retenir(choix)
+        if not (props and props.get("pris")):      # une proposition a été choisie pour l'utilisateur : elle ne change pas son dernier type
+            gdl_palette.retenir(choix)
+        elif props["ignores"]:                     # textes, cotes et blocs pris avec la courbe : l'outil ne doit voir qu'elle
+            rs.UnselectAllObjects()
+            rs.SelectObjects(props["objets"])
     if choix.endswith("|courbe"):
         # escalier sur une ligne de foulée : commande du plugin (lien d'Historique avec la courbe)
         if not rs.Command("_CuriosityEscalier", False):

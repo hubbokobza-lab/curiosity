@@ -10,7 +10,7 @@ Règle : un objet se change en tout ce qui se pose sur la même géométrie d'en
 Un remplacement d'outil à outil pose d'abord le nouvel objet sur la même entrée, puis efface l'ancien : annuler
 la fenêtre ne change rien. L'annulation (Ctrl+Z) est celle de la commande, en un seul pas.
 
-Un générateur nouveau ajoute son préfixe à OUTILS (identifiant posé -> préfixe de ses choix) et, dans refus(),
+Un générateur nouveau ajoute son préfixe à OUTILS (identifiant posé -> préfixe de ses choix) et, dans essai(),
 la question « cette courbe te convient-elle ? ». Son creer(spec, cid=None, values=None) accepte l'entrée toute prête.
 
 Python 2.7 (Rhino 7) et 3 (Rhino 8 et 9).
@@ -23,12 +23,14 @@ import json
 OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
     "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "TAPIS": "TAPIS", "TAPIS-ENSEMBLE": "TAPIS-ENSEMBLE",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
-    "FENETRE-COURBE": "FENETRE",
+    "FENETRE-COURBE": "FENETRE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
-TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset"}
+TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele"}
+TAPIS = ("TAPIS", "TAPIS-ENSEMBLE")
 FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
 # réglages de même sens d'un outil à l'autre
 COMMUNS = {("EMPRISE", "VEGETATION"): ("marge", "distance"), ("VEGETATION", "EMPRISE"): ("marge", "distance"),
@@ -124,6 +126,54 @@ def _mod(nom):
     return importlib.import_module(nom)
 
 
+def essai(doc, entree, face, nature, o, variante):
+    """L'outil o (préfixe de ses choix) accepte-t-il cet objet du dessin ? Rend son refus, ou None. nature : COURBE ou SURFACE ;
+    face : numéro de la face d'un volume. Sert à « Changer de type… » et aux propositions (gdl_selection)."""
+    g, oid = entree.Geometry, entree.Id
+    if o == "VEGETATION":
+        if face is not None:
+            return u"se pose sur l'objet entier, pas sur une de ses faces"
+        s, refus = _mod("gdl_vegetation").lire_supports(doc, [entree])
+        return None if s else u" ; ".join(refus) or u"rien à planter"
+    if o == "COUSSIN":
+        return _mod("gdl_coussin").refus(doc, g) if face is None else u"se pose sur une surface seule"
+    if o == "RIDEAU":
+        return _mod("gdl_rideau_tissu").refus(doc, oid, face) if nature == SURFACE else u"se pose sur une surface verticale"
+    if o in TAPIS:
+        return _mod("gdl_tapis").refus(g, doc, face)
+    if o == "PARTERRE":
+        return u"demande aussi une ligne de scène"
+    if o == "EMPRISE":
+        D = _mod("gdl_disposer")
+        return D.refus(doc, oid, face, D.PRESETS[variante]["mode"])
+    if o == MUR:
+        if nature != SURFACE:
+            return u"se pose sur une surface"
+        return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
+    if nature != COURBE:
+        return u"se pose sur une courbe"
+    if o == "GARDE-CORPS":
+        _mod("gdl_garde_corps").relire_courbe(doc, g, {})
+        return None
+    if o == "MOULURE":
+        return _mod("gdl_corniches").decrire(g, _mod("gdl_core").unit_factor(doc))[1]
+    if o == "BANQUETTE":
+        return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
+    if o == "CUISINE":
+        C = _mod("gdl_cuisine")
+        return C.refus_ilot(g, doc) if variante == C.ILOT else C.refus_courbe(g, doc)
+    if o == "PIEDS":
+        return _mod("gdl_pieds").refus_contour(g, doc)
+    if o == "CADRE":
+        plan, raison = _mod("gdl_cadre").rectangle(g, doc)
+        return raison if plan is None else None
+    E = _mod("escalier")
+    if variante == "tremie":
+        E.lire_tremie(doc, g)
+        return None
+    return E.refus_courbe(g)
+
+
 class Changeur(object):
     """« Changer de type… » d'un objet posé. S'appelle avec (fiche actuelle, réglages) et rend None (annulé),
     {"spec", "valeurs"} (même place, options à montrer) ou {"fait": identifiant} (déjà remplacé)."""
@@ -165,7 +215,7 @@ class Changeur(object):
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
                 "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN, "Curiosity Support")) if t), [])
         if not liens:
-            if self.outil in ("MAIN", "CADRE"):
+            if self.outil in ("MAIN", "CADRE") + TAPIS:
                 return POINT, None
             s = self.valeurs.get("supports") or []
             seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1
@@ -201,8 +251,10 @@ class Changeur(object):
             return _mod("gdl_cadre").rectangle(g, doc)[0].Origin
         if self.outil in ("MOULURE", "CORNICHE"):
             o = _mod("gdl_corniches").decrire(g, k)[0]["travees"][0]["pts"][0]
-        elif self.outil in ("BANQUETTE", "EMPRISE", "PARTERRE"):
+        elif self.outil in ("BANQUETTE", "EMPRISE", "PARTERRE", "RIDEAU"):
             o = v.get("origine")
+        elif self.outil == "COUSSIN":
+            o = v["repere"][0]
         elif self.outil == "VEGETATION":
             V = _mod("gdl_vegetation")
             o = V._origine(V.lire_supports(doc, [self.entree])[0])
@@ -215,6 +267,8 @@ class Changeur(object):
         if self.entree is None or self.outil in (MUR, "CUISINE"):
             return zero
         xf = self.obj.InstanceXform
+        if self.outil in TAPIS:            # il se tourne comme on veut : seule sa place compte
+            return zero
         if self.outil != "CADRE":
             for i in range(3):
                 for j in range(3):
@@ -242,11 +296,13 @@ class Changeur(object):
                 return u"la courbe d'origine n'existe plus"
         if meme and not self._autre_entree(o, variante) and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
-        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", MUR) \
+        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", "COUSSIN", "RIDEAU", MUR) \
             or variante in ("courbe", "tremie")
         if self.nature == POINT:
             if o == "CADRE" or self.outil == "CADRE":
                 return u"un cadre est accroché à un mur"
+            if o in TAPIS or self.outil in TAPIS:
+                return u"un tapis est à plat, et suit ceux qu'il touche"
             return u"se pose sur une courbe ou une surface" if sur_courbe else None
         if meme and variante == self.valeurs.get("forme"):
             return None
@@ -254,7 +310,7 @@ class Changeur(object):
             return u"la géométrie d'origine n'existe plus"
         if self.ecart is None:
             return u"l'objet a été tourné à part de sa géométrie d'origine"
-        if not sur_courbe and o not in ("VEGETATION", "CADRE"):
+        if not sur_courbe and o not in ("VEGETATION", "CADRE") + TAPIS:
             return u"se pose en un point"
         cle = choix if o in ("MAIN", "EMPRISE", "CUISINE") else o
         if cle not in self._vus:
@@ -275,43 +331,7 @@ class Changeur(object):
 
     def _essai(self, o, variante):
         """L'outil o accepte-t-il l'entrée ? Rend son refus, ou None."""
-        doc, g, oid = self.doc, self.entree.Geometry, self.entree.Id
-        if o == "VEGETATION":
-            if self.face is not None:
-                return u"se pose sur l'objet entier, pas sur une de ses faces"
-            s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
-            return None if s else u" ; ".join(refus) or u"rien à planter"
-        if o == "PARTERRE":
-            return u"demande aussi une ligne de scène"
-        if o == "EMPRISE":
-            D = _mod("gdl_disposer")
-            return D.refus(doc, oid, self.face, D.PRESETS[variante]["mode"])
-        if o == MUR:
-            if self.nature != SURFACE:
-                return u"se pose sur une surface"
-            return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
-        if self.nature != COURBE:
-            return u"se pose sur une courbe"
-        if o == "GARDE-CORPS":
-            _mod("gdl_garde_corps").relire_courbe(doc, g, {})
-            return None
-        if o == "MOULURE":
-            return _mod("gdl_corniches").decrire(g, self.k)[1]
-        if o == "BANQUETTE":
-            return _mod("gdl_banquette").lire_courbe(doc, g)[2] or None
-        if o == "CUISINE":
-            C = _mod("gdl_cuisine")
-            return C.refus_ilot(g, doc) if variante == C.ILOT else C.refus_courbe(g, doc)
-        if o == "PIEDS":
-            return _mod("gdl_pieds").refus_contour(g, doc)
-        if o == "CADRE":
-            plan, raison = _mod("gdl_cadre").rectangle(g, doc)
-            return raison if plan is None else None
-        E = _mod("escalier")
-        if variante == "tremie":
-            E.lire_tremie(doc, g)
-            return None
-        return E.refus_courbe(g)
+        return essai(self.doc, self.entree, self.face, self.nature, o, variante)
 
     def possibles(self):
         """Entrées du sélecteur qui peuvent prendre la place de l'objet, type actuel compris."""
@@ -396,7 +416,7 @@ class Changeur(object):
             r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
         else:
             communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
-            r = spec["creer"](spec, (cid, self.face) if o == "EMPRISE" else cid, communs)
+            r = spec["creer"](spec, (cid, self.face) if o in ("EMPRISE", "RIDEAU", "TAPIS") else cid, communs)
         if not r:
             return None
         neufs = self._neufs(o, r)

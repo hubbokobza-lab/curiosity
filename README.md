@@ -34,7 +34,7 @@ Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. 
 ## Utilisation
 
 - **`Curiosity`, sans sélection** : ouvre le catalogue. Catégories à gauche, vignettes au centre, fiche de l'objet à droite, recherche dans tout le catalogue. Choisir un objet, régler ses options, le placer.
-- **`Curiosity`, avec une courbe, une surface ou des points sélectionnés** : ouvre le catalogue, et l'outil choisi reprend la sélection.
+- **`Curiosity`, avec une courbe, une surface ou des points sélectionnés** : ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, celles qui peuvent se poser sur ce qu'on a dessiné. Un clic pose l'outil. « Tout le catalogue » reste à un clic, et la recherche cherche partout.
 - **`Curiosity`, avec un objet posé sélectionné** : rouvre ses options et le met à jour sur place. Le bouton **Changer de type…** remplace l'objet par un autre qui se pose sur la même géométrie (un garde-corps en moulure ou en banquette sur sa courbe, un escalier droit en quart tournant), en gardant sa place et son calque.
 - **La palette** (`CuriosityPalette` pour la montrer ou la cacher) : un panneau avec un bouton par outil, ouvert une fois après l'installation. Clic : l'outil, sur la sélection. Clic droit : le catalogue sur la bonne catégorie, et des macros (l'outil avec ses réglages), auxquelles on ajoute les siennes. Chaque outil a aussi sa commande (`CuriosityGardeCorps`, `CuriosityMoulure`…), utilisable en alias. Voir [docs/palette.md](docs/palette.md). Pas encore vue dans Rhino.
 - **La fenêtre d'options** est la même pour tous les outils : l'aperçu en volume reste fixe à gauche, avec le contrôle (norme, règlement) dessous quand l'outil en a un ; les réglages sont à droite, en onglets à icônes, l'unité à côté du champ ; le type se choisit en vignettes. La plupart des outils ont un schéma coté, où chaque cote porte la lettre de son champ, et la pièce qu'on règle passe en bleu dans l'aperçu. Voir [docs/fenetre-options.md](docs/fenetre-options.md).
@@ -55,11 +55,13 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Fenêtre dans un mur](#fenêtre-dans-un-mur) | une courbe fermée posée sur un mur | une fenêtre et son trou |
 | [Moulure](#moulure) | une courbe | corniche, plinthe ou cimaise |
 | [Banquette](#banquette) | une courbe | une banquette continue |
+| [Coussins](docs/generateur-coussins.md) | des formes fermées à plat, et ce qui les reçoit | des coussins gonflés, posés ou adossés |
 | [Pieds de meuble](#pieds-de-meuble) | un contour fermé | un jeu de pieds, avec ou sans cadre |
 | [Cuisine](#cuisine) | une ligne ou une polyligne | un linéaire de meubles bas et hauts |
 | [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
 | [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
 | [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
+| [Tapis](#tapis) | une courbe fermée, une surface ou un point du sol | un tapis à motif réglable, d'après un modèle ou votre image, ou plusieurs superposés |
 | [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
 | [Luminaires](#luminaires) | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
 | [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
@@ -112,7 +114,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 
 - **On part d'** une courbe fermée posée sur un mur en volume fermé, droit ou courbe (`CuriosityFenetre`, ou « Fenêtre dans un mur » au catalogue). Sans courbe, une forme prête : rectangle, cintre, anse, rond, carré arrondi, goutte, feuille.
 - **Il pose** une fenêtre de cette forme et perce le mur. Il cherche ce qui peut s'ouvrir (battant, soufflet, pivotant, basculant, ou un rectangle ouvrant inscrit) et met des panneaux fixes ailleurs, en disant pourquoi.
-- **Réglages** : ouverture de chaque compartiment, meneaux et traverses, dimensions, pose dans un mur courbe ; matière du châssis (bois avec son fil, laques, métaux), différente côté rue au besoin ; matière des parois du trou ; angle d'embrasure ; encadrement dedans, dehors ou des deux côtés ; imposte et allège vitrées, en plus de la dimension de la fenêtre.
+- **Réglages** : ouverture de chaque compartiment, meneaux et traverses, dimensions, pose dans un mur courbe ; matière du châssis (bois avec son fil, laques, métaux), différente côté rue au besoin ; matière des parois du trou ; angle d'embrasure ; encadrement dedans, dehors ou des deux côtés, logé dans la baie ou posé autour ; imposte et allège vitrées, en plus de la dimension de la fenêtre.
 - **Après coup** : le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime ; la fenêtre suit sa courbe (`CuriosityRegenerer`). Une copie du mur d'origine est gardée dans l'objet ; le mur visible est recalculé.
 - Une fenêtre posée avant la 0.5.3 garde son moteur, qui lit la bibliothèque FRA-SUI d'Archicad ; celle-ci n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND).
 - Notes : [docs/generateur-fenetre.md](docs/generateur-fenetre.md), et [docs/etude-fra-sui.md](docs/etude-fra-sui.md) pour l'ancien moteur.
@@ -168,6 +170,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 - **Tables et chaises** : le premier onglet choisit la chaise, la table (rectangulaire ou ronde), leur nombre et les dimensions ; la fenêtre annonce le nombre de places.
 - **En un point** : table et ses chaises, rangs de chaises, salon, lit et chevets, bureaux, chaque pièce au choix, sont rangés avec le mobilier.
 - **Parterre de sièges face à une scène** : on désigne la salle et la ligne de scène ; l'outil pose les rangs, les allées et les places PMR, et compte les places. Note : [docs/generateur-parterre.md](docs/generateur-parterre.md).
+- **Rideau** : une surface verticale, même courbe ou découpée, devient un rideau plissé pendu à sa tringle. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
 - Note : [docs/generateur-dispositions.md](docs/generateur-dispositions.md).
 
 ### Végétation
@@ -188,6 +191,14 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 - **Après coup** : tous les réglages ; un cadre posé sur un rectangle peut être remis sur son rectangle modifié.
 - Pour un mur entier, voir la disposition « Accrochage de cadres ».
 - Note : [docs/generateur-cadres.md](docs/generateur-cadres.md).
+
+### Tapis
+
+- **On part d'** une courbe fermée à plat (rectangle, cercle, contour libre), d'une surface, même trouée ou qui ondule doucement, ou d'un point du sol.
+- **Il pose** un tapis uni ou à motif réglable (damier, rayures, losanges, chevrons, cercles, filets), d'après un des 16 modèles dessinés en code (berbères, persans, kilims, art déco, années 70…), ou d'après n'importe quelle image ; ou plusieurs tapis superposés, dont les épaisseurs s'additionnent.
+- **Réglages** : trame du motif, comme celle du mur-rideau (tailles, rythme, décalages, alternance) ; poil ras, tissé, bouclé ou vrais brins ; nombre de laines et finesse du nouage ; bord et franges.
+- **Après coup** : tous les réglages ; le tapis suit sa courbe ou sa surface. Le dessin d'un tapis ras ne se voit qu'en mode Rendu.
+- Note : [docs/generateur-tapis.md](docs/generateur-tapis.md).
 
 ### Mobilier
 

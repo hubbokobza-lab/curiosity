@@ -394,6 +394,7 @@ def champs():
         P("angle_ext", u"Embrasure extérieure (angle, °)", "real", D["angle_ext"], 0.0, B.ANGLE_MAXI),
         P("appui_plat", u"Appui horizontal (le bas ne s'évase pas)", "bool", D["appui_plat"]),
         P("encadrement", u"Encadrement", "choice", D["encadrement"], options=M.ENCADREMENTS),
+        P("enc_place", u"Place de l'encadrement", "choice", D["enc_place"], options=M.PLACES),
         P("enc_largeur", u"Largeur de l'encadrement", "length", D["enc_largeur"], 0.02, 0.60),
         P("enc_saillie", u"Débord de l'encadrement sur le mur", "length", D["enc_saillie"], 0.003, 0.20),
         P("bavette", u"Bavette (appui extérieur en tôle)", "bool", D["bavette"]),
@@ -440,14 +441,14 @@ def _impossibles(v):
     """{réglage: raison} : ce que la forme ne peut pas porter, quelle que soit la hauteur demandée."""
     import gdl_fenetre_courbe as G
     r = G.normaliser(v)
-    cle = tuple(r[c] for c in ("forme", "l", "h", "contour", "cadre"))
+    cle = tuple(r[c] for c in ("forme", "l", "h", "contour", "cadre")) + ((r["enc_largeur"],) if B.loge(r) else ())
     if cle not in _POSSIBLES:
         if len(_POSSIBLES) > 40:
             _POSSIBLES.clear()
         out = _POSSIBLES[cle] = {}
         for n, h in (("imposte", (1.0, 0.0)), ("allege_vitree", (0.0, 1.0))):
             try:
-                B.panneaux(M.contour(r), r["cadre"], *h)
+                B.panneaux(M.loger(dict(r, imposte=0.0, allege_vitree=0.0))[0], r["cadre"], *h)
             except W.Refus as ex:
                 out[n] = u"%s" % ex
     return _POSSIBLES[cle]
@@ -464,13 +465,15 @@ def _sans_effet(v):
     elif not v["bavette"]:
         out |= set(("debord", "mat_appui"))
     if v["encadrement"] == "aucun":
-        out |= set(("enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement"))
+        out |= set(("enc_place", "enc_largeur", "enc_saillie", "mat_encadrement", "coul_encadrement"))
     if not v["angle_int"] and not v["angle_ext"]:
         out.add("appui_plat")
     if v["retrait"] < B.FAIBLE:                        # le châssis au nu de cette face : pas de paroi de ce côté
         out.add("mat_paroi_int" if v["retourne"] else "mat_paroi_ext")
     if v["mur"] - v["retrait"] - W.EP < B.FAIBLE:
         out.add("mat_paroi_ext" if v["retourne"] else "mat_paroi_int")
+    if B.loge(M.normaliser(v)):                        # il habille lui-même le trou, du châssis au nu du mur
+        out |= set(n for n, c in (("mat_paroi_int", "int"), ("mat_paroi_ext", "ext")) if v["encadrement"] in (c, "deux"))
     for teinte, L in (("coul_cadre", ("mat_cadre",)), ("coul_dehors", ("mat_dehors",)), ("coul_parois", ("mat_paroi_int", "mat_paroi_ext")), ("coul_encadrement", ("mat_encadrement",))):
         if not [n for n in L if v[n] == FI.LIBRE and n not in out]:
             out.add(teinte)
@@ -566,18 +569,21 @@ def _schema_dimensions(v, L, H_):
     reg = G.normaliser(v)
     b = M.contour(reg)
     x0, y0, x1, y1 = C.boite(b)
-    try:
-        T, _V, P = B.panneaux(b, reg["cadre"], reg["imposte"], reg["allege_vitree"])
+    baie_ = M.hors_tout(reg)
+    try:                                                  # la fenêtre dans ce que l'encadrement laisse de la baie
+        b, r_, _n, _l = M.loger(reg)
+        _T, _V, P = B.panneaux(b, reg["cadre"], r_["imposte"], r_["allege_vitree"])
     except W.Refus:
-        T, P = b, {}
-    formes = [("f", _clairseme(C.points(q)), "verre", {"imposte": "imposte", "allege": "allege_vitree"}[n]) for n, q in sorted(P.items())]
+        b, P = M.contour(reg), {}
+    formes = [("f", _clairseme(C.points(baie_)), "pierre", "encadrement")] if B.loge(reg) else []
+    formes += [("f", _clairseme(C.points(q)), "verre", {"imposte": "imposte", "allege": "allege_vitree"}[n]) for n, q in sorted(P.items())]
     formes.append(("f", _clairseme(C.points(b)), "verre", "fenetre"))
     if reg["forme"] != M.COURBE or v.get("allege") is not None:
         sol = y0 - float(v.get("allege", 0.9))
         formes.append(("l", [(x0 - 0.5, sol), (x1 + 0.5, sol)], "sol", None))
     else:
         sol = None
-    X0, _Y0, X1, _Y1 = C.boite(T)
+    X0, _Y0, X1, _Y1 = C.boite(baie_)
     cotes = [("l", LETTRES["l"], (x0, y1 + reg["imposte"]), (x1, y1 + reg["imposte"]), 0, -12), ("h", LETTRES["h"], (X0, y0), (X0, y1), -16, 0)]
     if sol is not None:
         cotes.append(("allege", LETTRES["allege"], (X0, sol), (X0, y0), -16, 0))
@@ -601,6 +607,8 @@ def _schema_autour(v, L, H_):
     if not dorm:
         return []
     bord = min(q[0] for q in dorm)                        # le bord du châssis, d'où partent les parois
+    trou = bord - reg["enc_largeur"] if B.loge(reg) else bord      # celui de la baie, si l'encadrement est entre les deux
+    part = lambda n: bord if not B.loge(reg) or reg["encadrement"] in ("deux", n[-3:]) else trou
     pres = lambda c: min(q[0] for q in c) < bord + 0.05
     a, z = -reg["retrait"], -reg["retrait"] - W.EP
     droite_ = bord + 0.6 * max(reg["mur"], 0.25)
@@ -615,7 +623,7 @@ def _schema_autour(v, L, H_):
         return out
     jambe = min(p["mur"], key=lambda c: min(q[0] for q in c))
     gauche = min(min(q[0] for role, c in p["pieces"] if role in ("paroi", "encadrement") and pres(c) for q in c) if [1 for role, c in p["pieces"] if role in ("paroi", "encadrement") and pres(c)] else bord,
-                 max(q[0] for q in jambe) - 0.02, min([bord] + [bord - abs(y) * math.tan(math.radians(reg[n])) for n, y in (("angle_int", reg["mur"] + z), ("angle_ext", a))])) - 0.12
+                 max(q[0] for q in jambe) - 0.02, min([trou] + [trou - abs(y) * math.tan(math.radians(reg[n])) for n, y in (("angle_int", reg["mur"] + z), ("angle_ext", a))])) - 0.12
     formes = [("f", rogner(jambe, gauche, -1), "beton", None)]
     styles = {"vitrage": "verre", "bavette": "metal", "paroi": "bois", "encadrement": "pierre"}
     for role, c in p["pieces"]:
@@ -628,10 +636,17 @@ def _schema_autour(v, L, H_):
         dehors, dedans = dedans, dehors
     for n, (y, y0) in (("angle_ext", dehors), ("angle_int", dedans)):
         if reg[n]:
-            d = abs(y - y0) * math.tan(math.radians(reg[n]))
-            formes.append(("l", [(bord, y0), (bord, y)], "fil", None))
+            d, pied = abs(y - y0) * math.tan(math.radians(reg[n])), part(n)
+            formes.append(("l", [(pied, y0), (pied, y)], "fil", None))
             haut = y > y0
-            cotes.append((n, LETTRES[n], (bord - d, y), (bord, y), 0, (-1 if haut else 1) * (28 if [1 for c in cadres if (sum(q[1] for q in c) / len(c) > -reg["mur"] / 2) == haut] else 12)))
+            cotes.append((n, LETTRES[n], (pied - d, y), (pied, y), 0, (-1 if haut else 1) * (28 if [1 for c in cadres if (sum(q[1] for q in c) / len(c) > -reg["mur"] / 2) == haut] else 12)))
+    if cadres and B.loge(reg):                            # sa largeur au bout ; son débord depuis le nu du mur
+        c = max(cadres, key=lambda c: abs(sum(q[1] for q in c) / len(c) + reg["mur"] / 2))
+        haut = sum(q[1] for q in c) / len(c) > -reg["mur"] / 2
+        y, s = c[2][1], 1 if haut else -1
+        cotes += [("enc_largeur", LETTRES["enc_largeur"], (c[2][0], y), (c[3][0], y), 0, -12 * s),
+                  ("enc_saillie", LETTRES["enc_saillie"], (c[2][0], min(y, y - s * reg["enc_saillie"])), (c[2][0], max(y, y - s * reg["enc_saillie"])), -14, 0)]
+        cadres = []
     for c in cadres[:1]:
         x0, x1, y0, y1 = min(q[0] for q in c), max(q[0] for q in c), min(q[1] for q in c), max(q[1] for q in c)
         haut = y0 + y1 > -reg["mur"]
@@ -647,13 +662,13 @@ def _schema_autour(v, L, H_):
 
 def habillage(_fiche):
     return {"schemas": {u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
-            "parties": {"l": "fenetre", "h": "fenetre", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
+            "parties": {"l": "fenetre", "h": "fenetre", "enc_place": "encadrement", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
                         "encadrement": "encadrement", "enc_largeur": "encadrement", "enc_saillie": "encadrement", "bavette": "bavette", "debord": "bavette"},
-            "volume": {"angle_int": ("paroi",), "angle_ext": ("paroi",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": M.CADRES},
+            "volume": {"angle_int": ("paroi",), "angle_ext": ("paroi",), "enc_place": ("encadrement",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": M.CADRES},
             "images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
             "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
                         (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"En plus de la fenêtre (0 : aucune)", ["imposte", "allege_vitree"]), (u"Cadre", ["cadre", "retrait"])]),
-                        (u"Autour", "contour", [(u"Embrasure", ["angle_int", "angle_ext", "appui_plat"]), (u"Encadrement", ["encadrement", "enc_largeur", "enc_saillie"]),
+                        (u"Autour", "contour", [(u"Embrasure", ["angle_int", "angle_ext", "appui_plat"]), (u"Encadrement", ["encadrement", "enc_place", "enc_largeur", "enc_saillie"]),
                                                 (u"Bavette", ["bavette", "debord"])]),
                         (u"Mur courbe", "forme", [("", ["chassis", "percement"])]),
                         (u"Matières", "aspect", [(u"Fenêtre", ["mat_cadre", "coul_cadre", "mat_dehors", "coul_dehors", "mat_vitrage"]),

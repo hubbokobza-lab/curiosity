@@ -83,7 +83,7 @@ Dans `gdl_etagere.py`, changer le texte de présentation (entre `"""`, pas la me
 
 - `ID` est écrit dans chaque objet posé : ne plus le changer ensuite. `PREFIX` vaut `ID + ":"`.
 - Dans `spec()`, `"id"` vaut `PREFIX + cle` pour un objet en un point, et `ID` pour un objet qui a sa fonction `creer`. Les deux modèles sont justes, ne pas les mélanger.
-- `CATEGORIE` est l'une de : Garde-corps, Escaliers, Murs-rideaux et fenêtres, Moulures et boiseries, Cuisines, Banquettes, Cadres et tableaux, Chaises et tabourets, Fauteuils, Canapés, Tables et bureaux, Rangements, Lits et chevets, Extérieur, Pieds de meuble, Luminaires, Végétation.
+- `CATEGORIE` est l'une de : Garde-corps, Escaliers, Murs-rideaux et fenêtres, Moulures et boiseries, Cuisines, Banquettes, Coussins, Rideaux, Tapis, Cadres et tableaux, Chaises et tabourets, Fauteuils, Canapés, Tables et bureaux, Rangements, Lits et chevets, Extérieur, Pieds de meuble, Luminaires, Végétation.
 - Objet sur une courbe : garder `LIEN`, `PLACE`, `lire_courbe`, `creer`, `modifier` et `EXEMPLE`, la courbe d'essai du contrôle. Changer aussi les textes « Claire-voie » des messages, la forme de `VARIANTES` (ici un nom et un écart), la clé par défaut de `spec()`, l'ordre des entrées dans `familles()`, et `AUTRES_TRACES` si l'objet refuse certains tracés. `constrain(v)` accorde les réglages entre eux : y laisser la borne du nombre d'éléments.
 
 ### Les réglages
@@ -225,9 +225,11 @@ _reload(gdl_etagere)
     # dans refus() : ajouter "CLAIRE-VOIE" au tuple sur_courbe
         if self.outil == "CLAIRE-VOIE":                                 # dans _origine()
             return _mod("gdl_claire_voie").lire_courbe(doc, g)[1]
-        if o == "CLAIRE-VOIE":                                          # dans _essai(), après le test « nature != COURBE »
-            return _mod("gdl_claire_voie").lire_courbe(doc, g)[2] or None
+    if o == "CLAIRE-VOIE":                                              # dans essai(), après le test « nature != COURBE »
+        return _mod("gdl_claire_voie").lire_courbe(doc, g)[2] or None
 ```
+
+**`rhino/gdl_propositions.py`**, courbe ou surface seulement : une ligne dans `REGLES`, pour que l'objet soit proposé d'après la sélection ([propositions.md](propositions.md)).
 
 **`rhino/curiosity.py`**, le pilotage par script : une entrée dans `OUTILS`, le nom dans `ORDRE`, et la reconnaissance dans `_outil_de`.
 
@@ -257,12 +259,12 @@ _reload(gdl_etagere)
 Puis les essais, qui peuvent se lancer en même temps :
 
 ```bash
-for t in verif_py27 test_gestionnaires test_blocs test_document test_vignettes test_fenetres test_reglages test_type test_palette test_quads; do
+for t in verif_py27 test_gestionnaires test_blocs test_document test_vignettes test_fenetres test_reglages test_type test_palette test_propositions test_quads; do
   ( python3 -B tools/$t.py > /tmp/$t.log 2>&1; echo "$t : $?" ) &
 done; wait
 ```
 
-Attendu : `0` partout en une à deux minutes, sauf `test_vignettes` tant que la vignette manque (« pas de vignette »), et rien d'autre dans sa liste. `test_quads` pose l'objet avec le vrai RhinoCommon, sur un Mac avec Rhino 9 ; ailleurs il dit « non passé ».
+Attendu : `0` partout en deux à trois minutes, sauf `test_vignettes` tant que la vignette manque (« pas de vignette »), et rien d'autre dans sa liste. `test_quads` pose l'objet avec le vrai RhinoCommon, sur un Mac avec Rhino 9 ; ailleurs il dit « non passé ».
 
 Pour essayer le résultat dans Rhino sans reconstruire le paquet : commande `CuriosityDev`, option `Autre`, et le dossier du dépôt ; `Paquet` pour revenir au plugin installé. C'est à la personne de le faire, le réglage reste d'une séance à l'autre.
 

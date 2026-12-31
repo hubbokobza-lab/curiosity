@@ -131,6 +131,8 @@ def _seule(geo, couleur):
         return [(_maillage(geo), _aretes_brep(geo), couleur)]
     if isinstance(geo, rg.Mesh):
         m = geo.DuplicateMesh()
+        if geo.GetUserString("Curiosity lisse"):      # brins, franges : ni arêtes ni facettes
+            return [(m, [], couleur)]
         vives = aretes(m)
         m.Unweld(ANGLE_VIF, True)
         return [(m, vives, couleur)]
@@ -179,6 +181,13 @@ def _mis_bout_a_bout(maillages):
     for x in maillages:
         liste.Add(x)
     m.Append(liste)       # en une fois : bien plus rapide que l'un après l'autre
+    return m
+
+
+def _matiere(rgb, image=None):
+    m = rd.DisplayMaterial(sd.Color.FromArgb(*rgb))
+    if image and os.path.exists(image):
+        m.SetBitmapTexture(image, True)
     return m
 
 
@@ -260,7 +269,11 @@ class ApercuPlein(ef.Panel):
     def set_geometry(self, items):
         pieces, posees, traits, lignes, boite = {}, [], List[rg.Line](), [], rg.BoundingBox.Empty
         traits_de = {}                # le troisième terme d'un élément est le nom de sa pièce : « poteau », « marches »…
+        images = {}                   # nom de pièce -> image plaquée dessus (tapis)
         for geo, rgb, genre in items:
+            lu = getattr(geo, "GetUserString", None)
+            if lu and lu("Curiosity image"):
+                images[genre] = lu("Curiosity image")
             if geo is not None and genre != "guide":
                 posees.extend(p + (genre,) for p in _posees(geo, tuple(int(x) for x in rgb[:3])))
         for m, _r, _xf, c, genre in posees:
@@ -279,7 +292,7 @@ class ApercuPlein(ef.Panel):
                     boite.Union(l.To)
         pieces = dict((c, _mis_bout_a_bout(ms)) for c, ms in pieces.items())
         premiere = not self.boite.IsValid
-        self.pieces = [(m, rd.DisplayMaterial(sd.Color.FromArgb(*cle[1])), cle[0]) for cle, m in pieces.items() if m is not None]
+        self.pieces = [(m, _matiere(cle[1], images.get(cle[0])), cle[0]) for cle, m in pieces.items() if m is not None]
         self.traits, self.traits_de, self.lines, self.boite = traits, traits_de, lignes, boite
         if self.prete and boite.IsValid:
             if premiere:

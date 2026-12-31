@@ -28,6 +28,7 @@ import gdl_core as core
 
 CLE_COURBE = "Curiosity courbe"
 CLE_EMPREINTE = "Curiosity courbe empreinte"
+CLE_AUTRES = "Curiosity courbe autres"     # autres objets suivis (« ; ») : le sol d'un rideau
 SECTION = "Curiosity"
 INDEX = "courbes_liees"        # doc.Strings : ids des courbes suivies (« ; »), lu par le plugin
 MODIFIEES = "courbes_modifiees"  # doc.Strings : courbes à traiter, écrit par le plugin
@@ -38,6 +39,9 @@ GENERATEURS = {
     "GARDE-CORPS": "gdl_garde_corps",
     "CUISINE_PIECE": "gdl_cuisine",     # îlot d'après une courbe : seul son plan de travail porte l'empreinte
     "FENETRE-COURBE": "gdl_fenetre_courbe",
+    "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
+    "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
+    "TAPIS": "gdl_tapis",
 }
 
 
@@ -50,8 +54,51 @@ def _module(spec_id):
     return importlib.import_module(nom) if nom else None
 
 
+def _suivable(g):
+    return isinstance(g, (rg.Curve, rg.Surface, rg.Brep))      # une extrusion est une surface
+
+
+def _empreinte_objet(g):
+    """Empreinte d'une surface, d'un volume ou de tout autre objet : sommets, points des arêtes et des faces, boîte."""
+    parts, pt = [type(g).__name__], lambda p: parts.append("%.5f,%.5f,%.5f" % (p.X, p.Y, p.Z))
+    bb = g.GetBoundingBox(True)
+    pt(bb.Min)
+    pt(bb.Max)
+    b = g if isinstance(g, rg.Brep) else g.ToBrep() if isinstance(g, rg.Surface) else None
+    if b is not None:
+        for v in b.Vertices:
+            pt(v.Location)
+        for e in b.Edges:
+            for i in range(9):
+                pt(e.PointAt(e.Domain.ParameterAt(i / 8.0)))
+        for f in b.Faces:
+            parts.append(str(f.OrientationIsReversed))
+            for i in range(5):
+                for j in range(5):
+                    pt(f.PointAt(f.Domain(0).ParameterAt(i / 4.0), f.Domain(1).ParameterAt(j / 4.0)))
+    elif isinstance(g, rg.Mesh):
+        for i in range(0, g.Vertices.Count, max(1, g.Vertices.Count // 500)):
+            pt(g.Vertices[i])
+    return hashlib.md5(";".join(parts).encode("utf-8")).hexdigest()
+
+
+def _empreinte_liens(doc, crv, autres):
+    """Empreinte de l'objet suivi et des autres (un objet effacé compte aussi)."""
+    t = empreinte(crv)
+    for i in autres:
+        o = doc.Objects.FindId(_guid(i)) if _guid(i) is not None else None
+        t += "+" + (empreinte(o.Geometry) if o is not None and not o.IsDeleted else "absent")
+    return t
+
+
+def _autres(attr):
+    return [i for i in (attr.GetUserString(CLE_AUTRES) or "").split(";") if i]
+
+
 def empreinte(crv):
-    """Empreinte de la géométrie de la courbe (degré, points de contrôle, nœuds), au micron près."""
+    """Empreinte de la géométrie de la courbe (degré, points de contrôle, nœuds), au micron près ; ou d'une surface."""
+    if not isinstance(crv, rg.Curve):
+        return _empreinte_objet(crv)
     n = crv.ToNurbsCurve()
     parts = [str(n.Degree), str(int(n.IsRational))]
     for i in range(n.Points.Count):
@@ -59,6 +106,12 @@ def empreinte(crv):
         parts.append("%.6f,%.6f,%.6f,%.6f" % (p.Location.X, p.Location.Y, p.Location.Z, p.Weight))
     parts.append(",".join("%.6f" % n.Knots[i] for i in range(n.Knots.Count)))
     return hashlib.md5(";".join(parts).encode("utf-8")).hexdigest()
+
+
+def face(obj):
+    """Face du volume que suit l'objet, ou None."""
+    f = (obj.Attributes.GetUserString(CLE_COURBE) or "").partition("|")[2]
+    return int(f) if f.isdigit() else None
 
 
 def _guid(texte):
@@ -80,15 +133,19 @@ def _indexer(doc, curve_id):
         doc.Strings.SetString(SECTION, INDEX, ";".join(ids))
 
 
-def lier(doc, attr, curve_id):
-    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe (et l'ajoute à l'index)."""
+def lier(doc, attr, curve_id, autres=(), face=None):
+    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe ou sa surface (et l'ajoute à l'index). autres : objets suivis en plus ;
+    face : la face suivie d'un volume, le lien s'écrit alors « identifiant|face »."""
     obj = doc.Objects.FindId(curve_id)
     crv = obj.Geometry if obj is not None else None
-    if not isinstance(crv, rg.Curve):
+    if not _suivable(crv):
         return False
-    attr.SetUserString(CLE_COURBE, str(curve_id))
-    attr.SetUserString(CLE_EMPREINTE, empreinte(crv))
-    _indexer(doc, curve_id)
+    autres = [str(i) for i in autres]
+    attr.SetUserString(CLE_COURBE, str(curve_id) + ("" if face is None else "|%d" % face))
+    attr.SetUserString(CLE_AUTRES, ";".join(autres) or None)
+    attr.SetUserString(CLE_EMPREINTE, _empreinte_liens(doc, crv, autres))
+    for i in [curve_id] + autres:
+        _indexer(doc, i)
     return True
 
 
@@ -101,7 +158,7 @@ def objets_lies(doc, curve_ids=None):
     es.LockedObjects = True
     for o in doc.Objects.GetObjectList(es):
         lien = o.Attributes.GetUserString(CLE_COURBE)
-        if lien and (voulus is None or lien.lower() in voulus):
+        if lien and (voulus is None or lien.partition("|")[0].lower() in voulus or any(i.lower() in voulus for i in _autres(o.Attributes))):
             out.append((o, lien))
     return out
 
@@ -112,11 +169,11 @@ def etat(doc, obj, lien):
         return "inconnu", None
     if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
         return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
-    g = _guid(lien)
+    g = _guid(lien.partition("|")[0])
     c = doc.Objects.FindId(g) if g is not None else None
-    if c is None or not isinstance(c.Geometry, rg.Curve):
+    if c is None or not _suivable(c.Geometry):
         return "supprimée", None
-    if obj.Attributes.GetUserString(CLE_EMPREINTE) == empreinte(c.Geometry):
+    if obj.Attributes.GetUserString(CLE_EMPREINTE) == _empreinte_liens(doc, c.Geometry, _autres(obj.Attributes)):
         return "ok", c.Geometry
     return "modifiée", c.Geometry
 
@@ -164,7 +221,7 @@ def regenerer(doc, obj, crv):
     xf = origine if isinstance(origine, rg.Transform) else rg.Transform.Translation(rg.Vector3d(origine))
     attr = obj.Attributes.Duplicate()
     core._tag(attr, spec, values)
-    attr.SetUserString(CLE_EMPREINTE, empreinte(crv))
+    attr.SetUserString(CLE_EMPREINTE, _empreinte_liens(doc, crv, _autres(attr)))
     idef = obj.InstanceDefinition
     refs = idef.GetReferences(0)
     propre = idef.Name.startswith(spec["id"] + " ") and (refs is None or len(refs) <= 1)
@@ -173,7 +230,10 @@ def regenerer(doc, obj, crv):
         doc.InstanceDefinitions.ModifyGeometry(idef.Index, geoms, attrs)
         return True, _remplacer(doc, obj, idef.Index, xf, attr)
     idx, _n = core.ensure_definition(doc, spec, values)   # définition partagée par valeurs
-    return True, _remplacer(doc, obj, idx, xf, attr)
+    oid = _remplacer(doc, obj, idx, xf, attr)
+    if spec.get("bloc_unique") and idef.Index != idx:      # maillage lourd : l'ancien bloc ne reste pas dans le fichier
+        core.effacer_bloc(doc, idef, spec["id"])
+    return True, oid
 
 
 def mettre_a_jour(doc, curve_ids=None, bavard=True):

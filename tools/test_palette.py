@@ -162,7 +162,7 @@ def outils(G):
     # chaque famille montre ses objets et ses dispositions ; aucune entrée dans deux familles, aucune disposition sans famille
     montre = dict((b, set(P._u(e["choix"]) for e in P.reduites({"outil": b}, liste))) for b in P.FAMILLES)
     pose = set(P._u(e["choix"]) for e in liste if P._u(e["choix"]).startswith((u"EMPRISE:", u"DISPOSITION:", u"PARTERRE:")))
-    attendu = {"cadres": (u"CADRE:Baguette chêne", u"EMPRISE:cadres"), "vegetation": (u"VEGETATION:pelouse", u"EMPRISE:vegetation"),
+    attendu = {"cadres": (u"CADRE:Baguette chêne", u"EMPRISE:cadres"), "tapis": (u"TAPIS:berbere_losanges", u"TAPIS:image", u"TAPIS-ENSEMBLE:berberes"), "vegetation": (u"VEGETATION:pelouse", u"EMPRISE:vegetation"),
                "mobilier": (u"MOBILIER2:chaise_coque", u"EMPRISE:tables", u"EMPRISE:salons", u"EMPRISE:contour", u"EMPRISE:vitrines", u"DISPOSITION:table_rect", u"DISPOSITION:lit", u"PARTERRE:parterre"),
                "luminaires": (u"MOBILIER2:rivage_22", u"MOBILIER2:lanterne_papier|plafonnier", u"EMPRISE:luminaires",
                               u"EMPRISE:luminaires_ligne", u"EMPRISE:luminaires_grappe", u"EMPRISE:appliques")}

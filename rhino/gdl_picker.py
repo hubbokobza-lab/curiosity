@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Sélecteur de Curiosity : catégories à gauche, grille de vignettes au centre, fiche de l'entrée choisie à droite.
 
-Un clic choisit, un double-clic ou Entrée pose. La recherche porte sur toutes les catégories. La dernière catégorie et le
+Avec une sélection, la fenêtre s'ouvre sur « Avec cette courbe » : huit cartes au plus, ce que l'on peut y poser
+(gdl_propositions) ; un clic pose, et le catalogue reste à un clic. Dans le catalogue, un clic choisit, un double-clic ou Entrée pose. La recherche porte sur toutes les catégories. La dernière catégorie et le
 dernier choix sont retenus d'une fois sur l'autre. Le contenu vient de gdl_catalogue (sans Rhino) ; les images ne sont lues
 que lorsqu'elles deviennent visibles. Même code pour Rhino 7 (IronPython 2.7), 8 et 9, Mac et Windows."""
 from __future__ import division, print_function, absolute_import
@@ -27,6 +28,7 @@ PAR_PASSE = 6                          # images lues à chaque passe : la fenêt
 ACCENT = ed.Color.FromArgb(40, 110, 200)
 CARTE = ed.Color.FromArgb(255, 255, 255)
 BORD = ed.Color.FromArgb(128, 128, 128, 70)
+NOIR, GRIS = ed.Color.FromArgb(30, 30, 30), ed.Color.FromArgb(105, 105, 105)     # textes écrits sur une carte, blanche même en thème sombre
 try:
     _date_vignettes = [cat.VIGNETTES, os.path.getmtime(cat.VIGNETTES)]
 except OSError:
@@ -92,7 +94,12 @@ def _dessiner_image(g, bmp, x, y, cote):
 
 def _couper(police, texte, largeur, lignes=2):
     """Texte en lignes de cette largeur au plus ; la dernière finit par « … » s'il en manque."""
-    out, reste = [], texte.split()
+    out, reste = [], []
+    for m in texte.split():
+        if m in (u";", u":", u"!", u"?") and reste:      # jamais en début de ligne
+            reste[-1] += u" " + m
+        else:
+            reste.append(m)
     while reste and len(out) < lignes:
         n = 1
         while n < len(reste) and police.MeasureString(u" ".join(reste[:n + 1])).Width <= largeur:
@@ -366,10 +373,126 @@ class Grille(ef.Drawable):
 
 
 # ----------------------------------------------------------------------------
+# Ce qui se pose sur la sélection
+# ----------------------------------------------------------------------------
+class Propositions(ef.Drawable):
+    """Une carte par outil : vignette, nom, phrase. Un clic pose. Tout tient dans la fenêtre, sans défilement."""
+    ECART, TETE, TEXTE, PIED = 14, 58, 66, 24
+
+    def configurer(self, p, valider, vignette):
+        self.p, self.valider, self.vignette = p, valider, vignette
+        self.courante, self.survol, self.zones = 0 if p["cartes"] else -1, -1, []
+        base = ed.SystemFonts.Default().Size
+        self.police, self.petite = ed.SystemFonts.Default(), ed.SystemFonts.Default(base - 1)
+        self.grasse, self.titre = ed.SystemFonts.Bold(base), ed.SystemFonts.Bold(base + 6)
+        self.CanFocus = True
+        self.Paint += protege(self._paint, muet=True)
+        self.SizeChanged += protege(lambda s, e: self.Invalidate(), muet=True)
+        self.MouseDown += protege(self._appui)
+        self.MouseUp += protege(self._clic)
+        self.MouseMove += protege(self._bouge, muet=True)
+        self.MouseLeave += protege(self._sort, muet=True)
+        self.KeyDown += protege(self._touche)
+        self.appuyee = -1
+        return self
+
+    def choix(self):
+        return self.p["cartes"][self.courante]["choix"] if self.courante >= 0 else None
+
+    def placer(self, l, h):
+        """[(x, y, largeur, hauteur, côté de l'image)] : quatre cartes par rangée au plus, l'image aussi grande que la place le permet."""
+        n = len(self.p["cartes"])
+        if not n:
+            return []
+        col = min(n, 4) if n != 5 and n != 6 else 3
+        rangs = (n + col - 1) // col
+        w = min(300.0, (l - self.ECART * (col - 1) - 4) / col)
+        libre = h - 3 - self.TETE - (self.PIED * len(self.p["presque"]) + 10 if self.p["presque"] else 0)
+        cote = max(80.0, min(w - 16, (libre - self.ECART * (rangs - 1)) / rangs - self.TEXTE - 16))
+        c = cote + self.TEXTE + 16
+        return [(2 + (i % col) * (w + self.ECART), self.TETE + (i // col) * (c + self.ECART), w, c, cote) for i in range(n)]
+
+    def _paint(self, sender, e):
+        g = e.Graphics
+        g.AntiAlias = True
+        g.ImageInterpolation = ed.ImageInterpolation.High
+        encre = ed.SystemColors.ControlText
+        l, h = self.Width, self.Height
+        g.DrawText(self.titre, encre, 2.0, 0.0, self.p["titre"])
+        g.DrawText(self.police, _fondu(encre, 0.6), 2.0, 28.0, self.p["detail"])
+        self.zones, y = self.placer(l, h), float(self.TETE)
+        for i, (x, y0, w, c, cote) in enumerate(self.zones):
+            carte = self.p["cartes"][i]
+            forme = ed.GraphicsPath.GetRoundRect(ed.RectangleF(float(x), float(y0), float(w), float(c)), 8)
+            actif = i == (self.survol if self.survol >= 0 else self.courante)
+            g.FillPath(CARTE, forme)
+            entree = carte.get("entree")
+            bmp = _lire_image(entree["image"] or (self.vignette(entree["dossier"]) if self.vignette and entree["dossier"] else None)) if entree else None
+            if bmp is not None:
+                _dessiner_image(g, bmp, x + (w - cote) / 2, y0 + 6, cote)
+            g.DrawPath(ed.Pen(ACCENT, 2.5) if actif else ed.Pen(BORD, 1.0), forme)
+            t = y0 + cote + 10
+            g.DrawText(self.grasse, ACCENT if actif else NOIR, float(x + 12), float(t), _couper(self.grasse, carte["nom"], w - 24, 1)[0])
+            for k, ligne in enumerate(_couper(self.petite, carte["phrase"], w - 24)):
+                g.DrawText(self.petite, GRIS, float(x + 12), float(t + 20 + 16 * k), ligne)
+            y = y0 + c + 10
+        if self.p["vide"]:
+            pourquoi, quoi = self.p["vide"]
+            for police, texte in ((self.grasse, pourquoi), (self.police, quoi)):
+                for ligne in _couper(police, texte, min(l - 4, 640), 5):
+                    g.DrawText(police, encre, 2.0, y + 14, ligne)
+                    y += 21
+                y += 10
+            y += 14
+        for ligne in self.p["presque"]:
+            g.DrawText(self.petite, _fondu(encre, 0.6), 2.0, float(y), _couper(self.petite, ligne, l - 4, 1)[0])
+            y += self.PIED - 5
+
+    def _sous(self, p):
+        return next((i for i, (x, y, w, c, _k) in enumerate(self.zones) if x <= p.X <= x + w and y <= p.Y <= y + c), -1)
+
+    def _appui(self, sender, e):
+        self.appuyee = self._sous(e.Location)
+        e.Handled = True
+
+    def _clic(self, sender, e):
+        """Au relâchement, sur la carte où l'on a appuyé : la fenêtre se ferme, le geste ne doit pas finir dans la vue."""
+        i, self.appuyee = self.appuyee, -1
+        if i >= 0 and i == self._sous(e.Location):
+            self.courante = i
+            e.Handled = True
+            self.valider()
+
+    def _bouge(self, sender, e):
+        i = self._sous(e.Location)
+        if i != self.survol:
+            self.survol = i
+            self.Cursor = ef.Cursors.Pointer if i >= 0 else ef.Cursors.Default
+            self.Invalidate()
+
+    def _sort(self, sender, e):
+        self.survol = -1
+        self.Invalidate()
+
+    def _touche(self, sender, e):
+        n = len(self.zones)
+        col = len([z for z in self.zones if z[1] == self.zones[0][1]]) if n else 1
+        d = {ef.Keys.Left: -1, ef.Keys.Right: 1, ef.Keys.Up: -col, ef.Keys.Down: col}.get(e.Key)
+        if d:
+            if 0 <= self.courante + d < n:
+                self.courante, self.survol = self.courante + d, -1
+                self.Invalidate()
+            e.Handled = True
+        elif e.Key == ef.Keys.Enter and n:
+            e.Handled = True
+            self.valider()
+
+
+# ----------------------------------------------------------------------------
 # Fenêtre
 # ----------------------------------------------------------------------------
 class Picker(ef.Dialog[bool]):
-    def __init__(self, liste, vignette=None, bouton=u"Poser", categorie=None, choix=None):
+    def __init__(self, liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, propositions=None):
         ef.Dialog[bool].__init__(self)
         self.Title = "Curiosity"
         self.Padding = ed.Padding(12)
@@ -411,25 +534,57 @@ class Picker(ef.Dialog[bool]):
         annuler.Click += protege(lambda s, e: self.Close(False))
         self.DefaultButton, self.AbortButton = self.ok, annuler
         self.aide = ef.Label()
-        self.aide.Text = u"Double-clic ou Entrée : %s" % bouton.lower()
+        self.bouton = bouton.lower()
         self.aide.TextColor = _fondu(ed.SystemColors.ControlText, 0.55)
         self.aide.VerticalAlignment = ef.VerticalAlignment.Center
         bas = ef.TableLayout()
         bas.Spacing = ed.Size(8, 0)
-        bas.Rows.Add(ef.TableRow(ef.TableCell(self.aide, True), ef.TableCell(annuler, False), ef.TableCell(self.ok, False)))
+        cases = [ef.TableCell(self.aide, True), ef.TableCell(annuler, False), ef.TableCell(self.ok, False)]
+        self.props, self.corps, self.milieu, self.tape = None, corps, ef.Panel(), False
+        if propositions:
+            self.props = Propositions().configurer(propositions, self._valider, vignette)
+            self.bascule = ef.Button()
+            self.bascule.Click += protege(lambda s, e: self._basculer(not self.sur_selection))
+            cases.insert(0, ef.TableCell(self.bascule, False))
+        bas.Rows.Add(ef.TableRow(*cases))
 
         page = ef.TableLayout()
         page.Spacing = ed.Size(0, 10)
         page.Rows.Add(ef.TableRow(ef.TableCell(self.recherche, True)))
-        r = ef.TableRow(ef.TableCell(corps, True))
+        r = ef.TableRow(ef.TableCell(self.milieu, True))
         r.ScaleHeight = True
         page.Rows.Add(r)
         page.Rows.Add(ef.TableRow(ef.TableCell(bas, True)))
         self.Content = page
         self.ClientSize = ed.Size(1220, 760)
         self.Shown += protege(self._montree)
+        self.calage = ef.UITimer()
+        self.calage.Interval = 0.05
+        self.calage.Elapsed += protege(self._caler, muet=True)
         self._remplir()
         self._choisir(next((e for e in liste if e["choix"] == voulu), None))
+        self._basculer(self.props is not None)
+
+    def _basculer(self, sur_selection):
+        """Entre « Avec cette courbe » et le catalogue entier."""
+        self.sur_selection = sur_selection
+        self.milieu.Content = self.props if sur_selection else self.corps
+        self.aide.Text = (u"" if sur_selection and self.props.choix() is None else
+                          u"Un clic %s sur la sélection" % {u"poser": u"pose"}.get(self.bouton, self.bouton) if sur_selection else
+                          u"Double-clic ou Entrée : %s" % self.bouton)
+        self.ok.Enabled = self.props.choix() is not None if sur_selection else self.entree is not None
+        if self.props is not None:
+            self.bascule.Text = u"Tout le catalogue" if sur_selection else self.props.p["titre"]
+        if not sur_selection:
+            self._caler()
+            self.calage.Start()
+
+    def _caler(self, sender=None, e=None):
+        """Au moins aussi hauts que la vue ; refait un instant après l'affichage, quand la vue a pris sa taille."""
+        self.calage.Stop()
+        self.gauche.ajuster()
+        self.grille.placer(True)
+        self.grille.montrer_choix()
 
     # -- fiche
     def _fiche(self):
@@ -496,11 +651,21 @@ class Picker(ef.Dialog[bool]):
                             u"Rien ne répond à « %s ». Essayez un mot plus court." % q)
 
     def _chercher(self, sender, e):
+        if self.props is not None:              # taper cherche partout ; tout effacer ramène à la sélection
+            q = bool((self.recherche.Text or u"").strip())
+            if q and self.sur_selection:
+                self.tape = True
+                self._basculer(False)
+            elif not q and self.tape:
+                self.tape = False
+                self._remplir()
+                self._basculer(True)
+                return
         if (self.recherche.Text or u"").strip():
             self.categorie = cat.TOUT          # la recherche porte partout ; on peut ensuite resserrer à gauche
         self._remplir()
-        if (self.recherche.Text or u"").strip() and self.grille.cases:   # Entrée pose la première réponse
-            es = [c[2] for c in self.grille.cases]
+        es = [e for _t, r in self.grille.rubriques for e in r]      # pas les cases : la grille n'est peut-être pas encore affichée
+        if (self.recherche.Text or u"").strip() and es:             # Entrée pose la première réponse
             self._choisir(cat.meilleure(es, self.recherche.Text))
         self.grille.montrer_choix()
 
@@ -510,7 +675,10 @@ class Picker(ef.Dialog[bool]):
         self.grille.ascenseur.ScrollPosition = ed.Point(0, 0)
 
     def _touche_recherche(self, sender, e):
-        if e.Key == ef.Keys.Down:
+        if e.Key == ef.Keys.Down and self.sur_selection:
+            self.props.Focus()
+            e.Handled = True
+        elif e.Key == ef.Keys.Down:
             self.grille.Focus()
             if self.grille.rang() < 0:
                 self.grille.deplacer(1, 0)
@@ -523,6 +691,12 @@ class Picker(ef.Dialog[bool]):
         self.recherche.Focus()
 
     def _valider(self):
+        if self.sur_selection:
+            self.result = self.props.choix()
+            if self.result is not None:
+                self.props.p["pris"] = True
+                self.Close(True)
+            return
         if self.entree is None:
             return
         self.result = self.entree["choix"]
@@ -530,14 +704,22 @@ class Picker(ef.Dialog[bool]):
         self.Close(True)
 
 
-def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, titre=None):
-    """Ouvre le sélecteur sur ces entrées (gdl_catalogue.entrees) ; rend le choix, ou None."""
+def pick(liste, vignette=None, bouton=u"Poser", categorie=None, choix=None, titre=None, propositions=None):
+    """Ouvre le sélecteur sur ces entrées (gdl_catalogue.entrees) ; rend le choix, ou None. propositions (gdl_selection.pour) : ce
+    qui se pose sur la sélection, montré d'abord ; "pris" y est ajouté si le choix en vient."""
     repere = gdl_garde.marque()
-    d = Picker(liste, vignette, bouton, categorie, choix)
+    d = Picker(liste, vignette, bouton, categorie, choix, propositions)
     if titre:
         d.Title = titre
     try:
         return d.result if d.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow) else None
     finally:
         d.grille.minuterie.Stop()
-        gdl_garde.liberer(repere, d, d.grille.minuterie)
+        d.calage.Stop()
+        if d.props is not None:            # la page cachée revient dans la fenêtre, sinon elle resterait en mémoire
+            d.milieu.Content = None
+            deux = ef.StackLayout()
+            for c in (d.corps, d.props):
+                deux.Items.Add(ef.StackLayoutItem(c))
+            d.milieu.Content = deux
+        gdl_garde.liberer(repere, d, d.grille.minuterie, d.calage)

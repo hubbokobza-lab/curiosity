@@ -23,7 +23,7 @@ MAISON = u"Dessinés par Curiosity"
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Cadres et tableaux"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Rideaux", u"Tapis", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
     (u"Éclairer", [u"Luminaires"]),
@@ -46,11 +46,14 @@ DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "lum
                 "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux",
                 "parterre": u"Chaises et tabourets"}
 
+PAN = u"sur une surface verticale, puis le sol"
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
-    u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
+    u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"dans une courbe fermée ou sur une surface, le long d'une courbe, ou en un point", u"sur un rectangle, ou en un point au mur")
 
+TAPIS = u"dans une courbe fermée, ou en un point du sol"
 SALLE = u"dans une salle, face à une ligne de scène"
+PLANS = u"sur des surfaces planes ou des courbes fermées, puis l'élément qui les reçoit"
 PAROI = u"sur la face d'un mur, ou un contour tracé dessus"
 # disposition qui se pose autrement que dans une emprise
 POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
@@ -64,8 +67,12 @@ OUTILS = {
     "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
+    "RIDEAU": (u"Rideaux", PAN, u"Une surface verticale, même courbe ou découpée, devient un rideau plissé pendu à sa tringle."),
     "PIEDS": (u"Pieds de meuble", FERMEE, u"Pieds répartis sous le contour d'un meuble."),
+    "COUSSIN": (u"Coussins", PLANS, u"Coussin gonflé et posé par le calcul ; plusieurs formes, plusieurs coussins, l'un après l'autre."),
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),
+    "TAPIS": (u"Tapis", TAPIS, u"Tapis noué ou tissé, de la forme que vous voulez."),
+    "TAPIS-ENSEMBLE": (u"Tapis", TAPIS, u"Plusieurs tapis qui se chevauchent, chacun posé sur l'épaisseur des autres."),
     # catégorie d'une disposition : voir DISPOSITIONS
     "EMPRISE": (None, EMPRISE, u"Remplit l'emprise ; elle se recalcule quand on la règle."),
     "DISPOSITION": (None, POINT, u"Un ensemble dont chaque pièce se choisit et se règle."),
@@ -93,13 +100,21 @@ PRECISIONS = {
     u"BANQUETTE:Vague (modulée)": (u"Vague", None),
     u"CADRE:Toile sans cadre": (None, u"Toile tendue sur châssis, sans cadre."),
     u"CADRE:Miroir ovale doré": (None, u"Miroir ovale à cadre doré."),
+    u"TAPIS:uni": (None, u"Une seule couleur, rase ou à poils."),
+    u"TAPIS:damier": (None, u"Damier à deux ou trois couleurs, qu'on déforme : rythme, décalages, marge."),
+    u"TAPIS:rayures": (None, u"Rayures en long ou en travers, régulières ou non."),
+    u"TAPIS:losanges": (None, u"Losanges sur un fond, de la taille voulue."),
+    u"TAPIS:chevrons": (None, u"Bandes en zigzag, plus ou moins pointues."),
+    u"TAPIS:cercles": (None, u"Ronds ou ovales sur un fond, de la taille voulue."),
+    u"TAPIS:filets": (None, u"Un champ uni, et un à quatre filets le long du bord."),
+    u"TAPIS:image": (u"D'après une image", u"N'importe quelle image devient un tapis noué."),
     u"EMPRISE:cadres": (u"Accrochage de cadres", u"Plusieurs cadres serrés sur un mur. Le contour se dessine sur le mur."),
     u"EMPRISE:vitrines": (u"Bibliothèques en rangées", u"Bibliothèques serrées dans une pièce, avec le passage entre elles."),
     u"EMPRISE:luminaires": (u"Luminaires sur trame", u"Luminaires pendus à un plafond, sur une trame régulière."),
     u"EMPRISE:luminaires_ligne": (u"Alignement le long d'une courbe", u"Luminaires à pas régulier le long d'une courbe tracée au plafond, ouverte ou fermée."),
     u"EMPRISE:luminaires_grappe": (u"Grappe de suspensions", u"Suspensions groupées, câbles de longueurs variées. Le contour se trace au plafond."),
     u"EMPRISE:appliques": (u"Rangée d'appliques", u"Appliques à la même hauteur et à pas régulier sur un mur, hors des ouvertures."),
-    u"EMPRISE:vegetation": (u"Semis de plantes", u"Arbres, arbustes et buissons semés au hasard."),
+    u"EMPRISE:vegetation": (u"Végétation dans une emprise", u"Dessinez une courbe fermée : arbres, arbustes et plantes se répartissent dedans."),
     u"EMPRISE:tables": (u"Tables et chaises dans une salle", u"Remplit une salle de tables ; la chaise, la table et leur nombre se choisissent."),
     u"DISPOSITION:table_rect": (None, u"Chaise, table et nombre de places au choix."),
     u"DISPOSITION:table_ronde": (None, u"Chaise, table et nombre de places au choix."),
@@ -209,7 +224,7 @@ def entrees(fams, pieces=None, extra=None):
     ordre = dict((c, i) for i, c in enumerate(c for _t, cs in RANGEMENT for c in cs))
     sections = [MENTION, MAISON] + list(gdl_luminaires.USAGES) + [u"Arbres", u"Arbustes", u"Buissons", u"Vivaces", u"Graminées", u"Herbe"] + [r for _d, r in RUBRIQUES_MOULURE] + [BOISERIES]
     out.sort(key=lambda e: (ordre.get(e["categorie"], 99), e["categorie"] if e["categorie"] not in ordre else u"",
-                            99 if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
+                            (-1 if e["choix"] == u"EMPRISE:vegetation" else 99) if e["section"] == ENSEMBLES else sections.index(e["section"]) if e["section"] in sections else 98,
                             e["section"], 0 if e.get("tete") else 1,
                             sans_accents(e["nom"]) if e["categorie"] in MEUBLES or e.get("format") is not None or e["archicad"] else e["rang"]))
     for e in out:

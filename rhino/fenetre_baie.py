@@ -87,6 +87,21 @@ def _droits(b):
     return out
 
 
+def _net(b):
+    """Le contour b sans les côtés de moins d'un millimètre laissés entre deux droites qui se prolongent."""
+    L = list(b)
+    for c in b:
+        i = [k for k, x in enumerate(L) if x is c]
+        if not i:
+            continue
+        i = i[0]
+        p, s = L[i - 1], L[(i + 1) % len(L)]
+        if len(L) > 3 and p.droit and s.droit and abs(C._tourne(p.tan[0], s.tan[0])) < 0.5 and math.hypot(c.pts[-1][0] - c.pts[0][0], c.pts[-1][1] - c.pts[0][1]) < 1e-3:
+            q = C.segment(p.pts[0], s.pts[-1])
+            L = [q if x is p else x for x in L if x is not c and x is not s]
+    return L
+
+
 def dessus(b, h):
     """(contour rehaussé de h, panneau ajouté, rang du côté droit qui le porte ou None s'il prend toute la largeur)."""
     x0, _y0, x1, y1 = C.boite(b)
@@ -191,6 +206,69 @@ def panneaux(base, e, imposte, allege):
             raise W.Refus(u"%s ne laisse pas de place au vitrage : l'agrandir, ou réduire la largeur du cadre." % quoi)
         out[nom] = vides
     return T, out, P
+
+
+# ----------------------------------------------------------------------------
+# Encadrement logé dans la baie : le châssis tient dans ce qu'il laisse
+# ----------------------------------------------------------------------------
+PIED_FRANC = 20.0       # degrés : un bas droit relié plus doucement à ses côtés n'arrête pas l'encadrement, qui fait alors le tour
+
+
+def _pied(b, h):
+    """Le contour b, ses côtés prolongés de h sous son bas droit ; None s'il n'a pas de bas droit, ou s'il s'y raccorde en douceur."""
+    n, out, vu = len(b), [], False
+    for i, c in enumerate(b):
+        if not (c.droit and base(b, c)):
+            out.append(c)
+            continue
+        a, d = b[i - 1].tan[-1], b[(i + 1) % n].tan[0]
+        if min(C._tourne(a, c.tan[0]), C._tourne(c.tan[0], d)) < PIED_FRANC or a[1] > -0.2 or d[1] < 0.2:
+            return None
+        (xa, ya), (xb, yb) = c.pts
+        p, q = (xa - a[0] * h / a[1], ya - h), (xb - d[0] * h / d[1], yb - h)
+        if q[0] - p[0] < 1e-3:
+            return None
+        out += [C.segment((xa, ya), p), C.segment(p, q), C.segment(q, (xb, yb))]
+        vu = True
+    return out if vu else None
+
+
+def pied_franc(b):
+    """Vrai si l'encadrement peut s'arrêter sur le bas du contour b : droit, avec un angle net à chaque bout."""
+    return _pied(b, 0.01) is not None
+
+
+def _resserrer(b, d, pose):
+    """Le contour b rentré de d ; pose : son bas droit ne bouge pas. None s'il n'en reste pas un seul morceau."""
+    if pose:
+        L = C.couper(C.decaler(_pied(b, 2 * d), d), 1, min(p[1] for c in b for p in c.pts), 1)
+    else:
+        L = C.decaler(b, d)
+    return C.orienter(L[0]) if len(L) == 1 else None
+
+
+def loger(b, d, imposte, allege, pose):
+    """Place laissée par un encadrement de largeur d dans la baie tendue autour du contour b : (contour de la fenêtre, contour hors tout, imposte,
+    allège vitrée, vrai si l'encadrement est plus large que d par endroits). pose : il s'arrête sur le bas de la baie. Lève Refus."""
+    etroit = W.Refus(u"un encadrement de %.0f cm ne laisse pas la place d'une fenêtre dans cette baie." % (100 * d))
+    T = etendre(b, imposte, allege)[0]
+    f = _resserrer(b, d, pose and not allege)
+    if f is None:
+        raise etroit
+    (_x0, y0, _x1, y1), (_x2, y2, _x3, y3) = C.boite(b), C.boite(f)
+    if imposte:                                      # sous une pointe, la fenêtre perd plus que d : son imposte rattrape la différence
+        imposte += y1 - d - y3
+    if allege:
+        allege += y2 - y0 - (0.0 if pose else d)
+    N = etendre(f, imposte, allege)[0]
+    P, bas, bords = C.points(T), C.boite(T)[1], [C.points(q) for q in (T, N)]
+    L = [C.distance(p, P) for p in C.points(N) if not pose or p[1] > bas + 1.01 * d]
+    if not all(C.dedans(p, P) or C.distance(p, P) < 1e-6 for p in bords[1]) or not L or min(L) < d - 1e-3:
+        raise W.Refus(u"cet encadrement ne tient pas dans la baie avec son imposte ou son allège : le mettre autour de la baie, ou le faire moins large.")
+    coins = [p for p, _a in C.pointes(N)]
+    large = [p for p in C.points(N) if (not pose or p[1] > bas + 1.01 * d) and C.distance(p, P) > d + 2e-3 and not any(math.hypot(p[0] - q[0], p[1] - q[1]) < 3 * d for q in coins)]
+    milieux = [C._en(c, (len(c.pts) - 1) / 2.0)[0] for c in N if not (pose and base(N, c))]
+    return f, N, imposte, allege, bool(large) or any(C.distance(p, P) > d + 2e-3 for p in milieux)
 
 
 # ----------------------------------------------------------------------------
@@ -339,6 +417,16 @@ def angle(reg, avant):
     return reg["angle_ext" if _dit_exterieur(reg, avant) else "angle_int"]
 
 
+def loge(reg):
+    """Vrai si l'encadrement est dans la baie."""
+    return reg["encadrement"] != "aucun" and reg["enc_place"] == "dans"
+
+
+def encadre(reg, avant):
+    """Vrai s'il y a un encadrement du côté de la face de la courbe (avant) ou de l'autre."""
+    return reg["encadrement"] in ("deux", "ext" if _dit_exterieur(reg, avant) else "int")
+
+
 def evasee(reg):
     return bool(reg["angle_ext"] or reg["angle_int"])
 
@@ -417,12 +505,14 @@ def tour(reg, r):
     g, e, t = r["guide"], reg["mur"], reg["retrait"]
     out = {"barres": [], "faces": {}, "notes": []}
     suit = r["suit"] or r["baie_suit"] or g.droit
-    S = decouper(r["baie"])
+    dans = loge(reg)
+    S = decouper(_net(r["baie"]) if dans else r["baie"])
     if not g.droit:                                  # un côté droit suit le mur : il lui faut des points
         S = [c if not c.droit or abs(c.pts[0][0] - c.pts[1][0]) < 1e-9 else
              C.Cote([tuple(p + (q - p) * i / 24 for p, q in zip(*c.pts)) for i in range(25)], [c.tan[0]] * 25, False, c.src) for c in S]
     x0, _y0, x1, _y1 = C.boite(r["baie"])
     marge = 1.0 + 3 * e
+    paires = _paires(S, _net(r["vide"]), r["pose"]) if dans else []
 
     def bloc(s, y, z):
         (x, v), (nx, ny) = g.en(s)
@@ -430,7 +520,9 @@ def tour(reg, r):
     for avant in (True, False):
         ext = _dit_exterieur(reg, avant)
         a, mat = angle(reg, avant), reg["mat_paroi_ext" if ext else "mat_paroi_int"]
-        enc = reg["encadrement"] in ("deux", "ext" if ext else "int")
+        enc = encadre(reg, avant)
+        if enc and dans:                             # il tient lieu d'habillage
+            mat = ""
         zd, zf = (t, 0.0) if avant else (t + W.EP, e)
         prof, cote = abs(zf - zd) if (zf < zd) == avant else 0.0, u"à l'extérieur" if ext else u"à l'intérieur"
         if suit and prof < FAIBLE:
@@ -478,7 +570,9 @@ def tour(reg, r):
         garde = [i for i, c in enumerate(S) if not (pose and base(S, c))]
         if mat:
             out["barres"] += [{"role": "paroi", "exterieur": ext, "rives": [A[i], B[i], B2[i], A2[i]]} for i in garde]
-        if enc:
+        if enc and dans:
+            out["barres"] += _loger_barres(reg, r, S, paires, D, B, avant, zd, zf if prof else zd, prof, tan, suit, bloc, None if suit else (x0 - marge, x1 + marge))
+        elif enc:
             K = contour(D)
             O = ecarter(K, reg["enc_largeur"], False, 0.0, pose)
             if se_recoupe(K, O):
@@ -488,6 +582,93 @@ def tour(reg, r):
                 out["barres"].append({"role": "encadrement", "exterieur": ext,
                                       "rives": [[bloc(s, y, h) for s, y in L] for L, h in ((D[i], zf), (O[i], zf), (O[i], z), (D[i], z))]})
             out.setdefault("dehors", {})[avant] = O
+    return out
+
+
+def _au_long(L, F):
+    """Points de la suite de côtés L aux fractions F de sa longueur."""
+    P = [(0.0, 0, 0.0)]
+    for i, c in enumerate(L):
+        for k, (p, q) in enumerate(zip(c.pts, c.pts[1:])):
+            P.append((P[-1][0] + math.hypot(q[0] - p[0], q[1] - p[1]), i, k + 1.0))
+    out, j = [], 0
+    for f in F:
+        s = f * P[-1][0]
+        while j < len(P) - 2 and P[j + 1][0] < s:
+            j += 1
+        (a, _i, _u), (b, i, u) = P[j], P[j + 1]
+        out.append(_lisse(L[i], u - 1.0 + (s - a) / ((b - a) or 1.0))[0])
+    out[0], out[-1] = L[0].pts[0], L[-1].pts[-1]
+    return out
+
+
+def _paires(S, vide, pose):
+    """L'encadrement logé, morceau par morceau : [(rangs des côtés de la baie S, points du bord de la fenêtre en face, points à ajouter)] ; lève Refus."""
+    M = apparier(S, vide, pose)
+    if M is None:
+        raise W.Refus(u"cette baie a des creux ou des arrondis trop serrés pour un encadrement aussi large.")
+    out = []
+    for rangs, dedans in M:
+        P = [p for j, i in enumerate(rangs) for p in S[i].pts[1 if j else 0:]]
+        n = 24 if len(P) == 2 and not all(c.droit for c in dedans) or len(P) == 2 and len(dedans) > 1 else 1
+        F = [0.0]
+        for p, q in zip(P, P[1:]):
+            F.append(F[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+        F = [f / F[-1] for f in F] if n == 1 else [i / n for i in range(n + 1)]
+        out.append((rangs, _au_long(dedans, F), n))
+    return out
+
+
+def _loger_barres(reg, r, S, paires, D, B, avant, zd, zf, prof, tan, suit, bloc, T):
+    """Encadrement logé dans la baie, d'un côté du mur : du châssis, qu'il entoure, jusqu'à son débord. D : bord de la baie au nu du mur (s, y),
+    B : le même dans le bloc."""
+    g, t, sens = r["guide"], reg["retrait"], -1 if avant else 1
+    ext, plan = _dit_exterieur(reg, avant), not r["suit"] and not g.droit
+    fond = zd if not avant and encadre(reg, True) else t + W.EP if avant else t        # l'un des deux encadrements entoure le châssis
+    z = zf + sens * reg["enc_saillie"]
+    pose = r["pose"]
+    dedans = [p for _r, p, _n in paires]
+    large = ecarter(contour(dedans), prof * tan, a_plat(reg), 0.0, pose) if suit and tan else dedans
+    if not suit:
+        table = _table(g, zf, *T)
+        nez = _table(g, z, *T)
+        loin = max(prof, 0.05)
+        evase = ecarter(contour(dedans), loin * tan, a_plat(reg), 0.0, pose) if tan else dedans
+
+    def chassis(p, h):                               # point du contour p à la profondeur h du châssis
+        if not plan:
+            return bloc(p[0], p[1], h)
+        return (g.au_plan(p[0], -h) if suit else p[0]), t - h, p[1]
+
+    def face(p, q):                                  # arrivée au nu du mur de la paroi intérieure qui part de p vers q
+        x, y, _s, u = _toucher(table, (p[0], -zd), (q[0], -zd - sens * loin))
+        return x, y + t, p[1] + u * (q[1] - p[1])
+
+    def devant(m):                                   # le même point, avancé du débord dans l'axe de la fenêtre
+        return m[0], _lire(nez, m[0])[1] + t, m[2]
+
+    def suite(L, rangs, n):
+        P = [p for j, i in enumerate(rangs) for p in L[i][1 if j else 0:]]
+        return P if n == 1 else [tuple(a + (b - a) * i / n for a, b in zip(*P)) for i in range(n + 1)]
+    out = []
+    for k, (rangs, I, n) in enumerate(paires):
+        if pose and all(base(S, S[i]) for i in rangs):
+            continue
+        O = suite([c.pts for c in S], rangs, n)
+        lignes = [[chassis(p, fond) for p in I], [chassis(p, fond) for p in O]]
+        if suit:
+            bouts = [[bloc(p[0], p[1], z) for p in suite(D, rangs, n)], [bloc(p[0], p[1], z) for p in large[k]]]
+            mi = [[bloc(p[0], p[1], zf) for p in L] for L in (suite(D, rangs, n), large[k])]
+        else:
+            mi = [suite(B, rangs, n), [face(p, q) for p, q in zip(I, evase[k])]]
+            bouts = [[devant(m) for m in L] for L in mi]
+        if plan and min(-sens * (p[1] - t + zd) for L in (mi if tan else bouts) for p in L) < 0.002:
+            raise W.Refus(u"le mur courbe s'écarte trop du châssis plan pour un encadrement dans la baie %s : %s le retrait, ou choisir « Suit le mur »." % (
+                u"à l'extérieur" if ext else u"à l'intérieur", u"augmenter" if avant else u"réduire"))
+        coupes = [lignes[::-1]] + ([[[chassis(p, zd) for p in L] for L in (O, I)], mi] if tan and prof else []) + [bouts]
+        for u, v in zip(coupes, coupes[1:]):         # (dehors, dedans) d'une profondeur à la suivante
+            if max(math.sqrt(sum((x - y) ** 2 for x, y in zip(p, q))) for a, b in zip(u, v) for p, q in zip(a, b)) > 1e-6:
+                out.append({"role": "encadrement", "exterieur": ext, "rives": [u[1], u[0], v[0], v[1]]})
     return out
 
 
@@ -547,6 +728,20 @@ def _suite(b, a, z):
 def debiter(dehors, dedans):
     """Un cadre (contour, vide) en morceaux : [(contour du morceau, ligne de sa longueur)], ou None s'il ne se débite pas proprement."""
     b = decouper(dehors)
+    M = apparier(b, dedans)
+    return M and [(_morceau_de_cadre([b[i] for i in rangs], S), [p for j, i in enumerate(rangs) for p in b[i].pts[1 if j else 0:]]) for rangs, S in M]
+
+
+def _morceau_de_cadre(cotes, S):
+    loin = lambda p, q: math.hypot(p[0] - q[0], p[1] - q[1])
+    q, r = S[0].pts[0], S[-1].pts[-1]
+    return cotes + ([C.segment(cotes[-1].pts[-1], r)] if loin(cotes[-1].pts[-1], r) > 1e-6 else []) + [c.inverse() for c in reversed(S)] + \
+        ([C.segment(q, cotes[0].pts[0])] if loin(cotes[0].pts[0], q) > 1e-6 else [])
+
+
+def apparier(b, dedans, pose=False):
+    """Les côtés du contour b et ce qui leur fait face sur le vide qu'il entoure : [(rangs des côtés, morceaux du vide)], ou None.
+    pose : le vide touche le bas de b, sans rien entre eux."""
     n = len(b)
     pointe = [abs(C._tourne(b[i - 1].tan[-1], b[i].tan[0])) > 3.0 for i in range(n)]       # au début du côté i
     coins = [(k, C.pointes([a, c])[0][0]) for k, (a, c) in enumerate(zip(dedans[-1:] + dedans[:-1], dedans)) if abs(C._tourne(a.tan[-1], c.tan[0])) > 3.0]
@@ -576,16 +771,13 @@ def debiter(dehors, dedans):
     out, total = [], 0.0
     for k, i in enumerate(debuts):
         fin = debuts[(k + 1) % len(debuts)]
-        cotes = [b[(i + q) % n] for q in range((fin - i) % n or n)]
+        rangs = [(i + q) % n for q in range((fin - i) % n or n)]
         S = _suite(dedans, place[i], place[fin])
         if len(debuts) == 1 or not S or sum(len(c.pts) for c in S) > sum(len(c.pts) for c in dedans):
             return None
-        q, r = S[0].pts[0], S[-1].pts[-1]
-        m = cotes + ([C.segment(cotes[-1].pts[-1], r)] if loin(cotes[-1].pts[-1], r) > 1e-6 else []) + [c.inverse() for c in reversed(S)] + \
-            ([C.segment(q, b[i].pts[0])] if loin(b[i].pts[0], q) > 1e-6 else [])
-        a = C.aire(m)
-        if a <= 1e-7:
+        a = C.aire(_morceau_de_cadre([b[j] for j in rangs], S))
+        if a <= 1e-7 and not (pose and all(base(b, b[j]) for j in rangs)):
             return None
         total += a
-        out.append((m, [p for j, c in enumerate(cotes) for p in c.pts[1 if j else 0:]]))
-    return out if abs(total - (C.aire(dehors) - C.aire(dedans))) < 1e-4 else None
+        out.append((rangs, S))
+    return out if abs(total - (C.aire(b) - C.aire(dedans))) < 1e-4 else None

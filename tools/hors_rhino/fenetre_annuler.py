@@ -28,6 +28,8 @@ import gdl_mur_hote as H
 import gdl_fenetre_courbe as G
 import gdl_menuiserie as A
 import gdl_lien
+import fenetre_mur as M
+import fenetre_plan as W
 
 n = lambda v: round(float(str(v)), 4)
 fautes, faits = [], []
@@ -226,5 +228,38 @@ doc.Objects.Transform(F1, va(-2), True)
 r = gdl_lien.mettre_a_jour(doc, None, False)
 if n(f1().InstanceXform.M03) != round(x - 2, 4) or centre(c1()) != round(x - 2, 4) or r["regeneres"]:
     fautes.append(u"fenêtre d'un fichier rouvert : revenue à son ancienne place, ou courbe restée en arrière (%s, %s)" % (n(f1().InstanceXform.M03), centre(c1())))
+# dessin fait avec une version d'avant la battue : la fenêtre refaite aux mêmes réglages, puis une neuve aux mêmes réglages, ont la battue
+VERSION, FEUILLURE = M.VERSION, W._feuillure
+
+
+def battues(o):
+    """(battues dans le bloc du dessin, battues que le calcul demande), reconnues à leur boîte."""
+    k = lambda g: [n(getattr(p, c)) for b in [g.GetBoundingBox(True)] for p in (b.Min, b.Max) for c in "XYZ"]
+    la = [k(q.Geometry) for q in o.InstanceDefinition.GetObjects()]
+    veut = [k(b) for b, _c, role in G.pieces(G.reglages(o)) if role == "battue"]
+    return len([q for q in veut if q in la]), len(veut)
+
+
+for forme, x in ((lambda x: rond(x, .5), 11), (lambda x: rg.Rectangle3d(plan(x), rg.Interval(-.7, .7), rg.Interval(-.6, .6)).ToNurbsCurve(), 14)):
+    M.VERSION, W._feuillure = u"1", lambda *a, **k: None
+    G._CALCULS.clear()
+    ancienne = G.poser_sur_courbe(doc, doc.Objects.AddCurve(forme(x)), {}, [MUR])
+    ancienne = [o.Id for o in fen() if n(o.InstanceXform.M03) == x][0]
+    M.VERSION, W._feuillure = VERSION, FEUILLURE
+    G._CALCULS.clear()
+    o = doc.Objects.FindId(ancienne)
+    vieux = o.InstanceDefinition.Name
+    if battues(o)[0] or not battues(o)[1]:
+        fautes.append(u"ancien bloc : l'essai ne part pas d'une fenêtre sans battue %s" % (battues(o),))
+    # une neuve pendant que l'ancien bloc est encore là, l'ancienne refaite, puis une autre neuve
+    G.poser_sur_courbe(doc, doc.Objects.AddCurve(forme(x + 1.5)), {}, [MUR])
+    G.remplacer(doc, o, G.reglages(o))
+    G.poser_sur_courbe(doc, doc.Objects.AddCurve(forme(x + 5 if x < 12 else x + 4.5)), {}, [MUR])
+    L = [o for o in fen() if n(o.InstanceXform.M03) in (x, x + 1.5, x + 5 if x < 12 else x + 4.5)]
+    if len(L) != 3 or any(a != b or not b for a, b in map(battues, L)):
+        fautes.append(u"ancien bloc : la fenêtre refaite ou la neuve n'a pas sa battue %s" % [(n(o.InstanceXform.M03), battues(o)) for o in L])
+    if doc.InstanceDefinitions.Find(vieux) is not None:
+        fautes.append(u"ancien bloc : resté dans le dessin alors qu'il ne sert plus")
+faits.append(u"ancien bloc, fenêtre refaite puis neuve")
 with io.open(SORTIE, "w", encoding="utf-8") as f:
     f.write(u"" + json.dumps({"fautes": fautes, "faits": faits}, ensure_ascii=False))

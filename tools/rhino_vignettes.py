@@ -46,6 +46,7 @@ REGARD = rg.Vector3d(*cat.REGARD)            # de l'avant droit, un peu au-dessu
 ESCALIER = rg.Vector3d(*cat.REGARD_ESCALIER)
 DESSOUS = rg.Vector3d(-0.55, 0.80, 0.22)     # corniches : vues d'en bas, comme au plafond
 ILOT = [(0.0, 0.0), (0.9, -0.12), (1.9, 0.0), (2.5, 0.55), (2.25, 1.2), (1.6, 1.25), (1.05, 1.02), (0.45, 1.2), (-0.2, 1.1), (-0.45, 0.55)]
+TAPIS = rg.Vector3d(-0.42, 0.62, -0.95)
 MUR = rg.Vector3d(-0.42, 0.88, -0.16)        # cadres, fenêtres : presque de face
 
 doc = Rhino.RhinoDoc.ActiveDoc
@@ -108,14 +109,23 @@ def scene(choix):
         if var.startswith(u"Fer à cheval") or var.startswith("Fosse"):
             return "banquette:" + var, ligne((0, 0), (0, 2.4), (3.0, 2.4), (3.0, 0)), {}, REGARD, False
         return "banquette:" + var, ligne((2.6, 0), (0, 0)), {}, REGARD, False
+    if outil == "COUSSIN":               # se font aussi sans Rhino : tools/vignettes_coussins.py
+        return "coussin:" + var, rectangle(0.45, 0.45, 0.1), {}, REGARD, False
     if outil == "PIEDS":
         return "pieds:" + var, rectangle(0.9, 0.45, 0), {}, REGARD, True
     if outil == "CADRE":
         return "cadre:" + var, pt(0, 0, 1.5), {"direction": -90}, MUR, False
+    if outil == "TAPIS":                 # vu de plus haut : c'est son dessin qu'on choisit
+        img = os.path.join(os.path.expanduser("~/Library/Application Support/Curiosity/images"), "peinture-02-water-lilies-agapanthus.jpg")
+        return "tapis:" + var, pt(0, 0), {"fichier": img} if var == "image" else {}, TAPIS, False
+    if outil == "TAPIS-ENSEMBLE":
+        return "tapis-superposes:" + var, pt(0, 0), {}, TAPIS, False
     if outil == "DISPOSITION":           # se font aussi sans Rhino : tools/vignettes_mobilier.py
         return "disposition:" + var, pt(0, 0), {}, REGARD, False
     if outil == "PARTERRE":              # de même
         return "parterre", (rectangle(9.0, 9.0), ligne((2.5, 0.6), (4.5, 1.0), (6.5, 0.6))), {}, REGARD, False
+    if outil == "RIDEAU":                # la vignette livrée est faite sans Rhino : tools/vignettes_mobilier.py RIDEAU:rideau
+        return "rideau", rg.NurbsSurface.CreateFromCorners(pt(0, 0), pt(2.0, 0), pt(2.0, 0, 2.4), pt(0, 0, 2.4)), {"ouverture": 0.35}, REGARD, True
     if outil == "EMPRISE":
         if var == "cadres":                  # un mur, vu presque de face
             return "emprise:" + var, ligne((0, 0, 0.9), (1.9, 0, 0.9), (1.9, 0, 2.1), (0, 0, 2.1), (0, 0, 0.9)), {}, MUR, True
@@ -372,7 +382,7 @@ def importer_familles():
     fams = {}
     esc = importlib.import_module("escalier").SPEC
     fams["Escaliers"] = {"Escalier": [(l, "MAIN:GDL_Escalier|%s" % v if v else "MAIN:GDL_Escalier", None) for l, v in esc["variantes"]]}
-    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_cadre",
+    noms = ("gdl_garde_corps", "gdl_cuisine", "gdl_disposer", "gdl_parterre", "gdl_rideau_tissu", "gdl_pieds", "gdl_moulure", "gdl_banquette", "gdl_coussin", "gdl_cadre", "gdl_tapis", "gdl_tapis_ensemble",
             "gdl_vegetation", "gdl_mur_rideau", "gdl_fenetre_courbe", "gdl_mobilier_pieces")
     for n in noms:
         for c, f in importlib.import_module(n).familles().items():
