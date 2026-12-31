@@ -42,7 +42,7 @@ Lien, copies et annulation : ceux des deux sections précédentes. `rhino/gdl_su
 - **Forme impossible.** L'objet reste, une ligne dit pourquoi ; il se refait dès que la courbe convient.
 - **Objet posé avant la 0.5.4.** Il ne bouge pas. `gdl_suivi_courbe.modifier` lui donne son lien quand on valide ses options, s'il est encore à la place de sa courbe. Le cadre y passe déjà ; pour la moulure, la corniche et les pieds, `gdl.py` et `curiosity.py` appellent encore `gdl_core.edit_object`.
 - **Temps, Rhino 9 (Mac), Python 3** : 0,03 à 0,16 s par geste, pour un à cinq objets.
-- **Essais** : `tools/test_suivi_courbe.py` (vraie annulation, sans ouvrir Rhino, 10 s) ; dans Rhino, `tools/rhino_essai_suivi.py`.
+- **Essais** : `tools/test_suivi_courbe.py` (vraie annulation, sans ouvrir Rhino, 10 s) ; dans Rhino, `tools/rhino_essai_suivi_moulures.py`.
 
 # Socle courbe : l'objet suit sa courbe (07/12/2026)
 
