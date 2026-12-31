@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# ruff: noqa: F821  (noms définis par le fichier exécuté au-dessus : banc.py ou lien_annuler.py)
 """Objets liés à leur courbe : un geste, UN Ctrl+Z, UN Ctrl+Maj+Z, avec la vraie annulation de Rhino, sans ouvrir Rhino.
 
     python3 -B tools/hors_rhino.py tools/hors_rhino/lien_annuler.py <dossier du code> <outil>
@@ -16,7 +17,7 @@ CODE, OUTIL = sys.argv[1:3]
 sys.argv[1:] = [CODE, "-", "-"]
 ICI = os.path.join(CODE, "tools", "hors_rhino", "banc.py")
 exec(compile(open(ICI).read().split("def main(")[0].replace("# -*- coding: utf-8 -*-", ""), ICI, "exec"))
-preparer()  # noqa: F821 (défini par banc.py, exécuté au-dessus)
+preparer()
 
 import Rhino
 import Rhino.DocObjects as rdo

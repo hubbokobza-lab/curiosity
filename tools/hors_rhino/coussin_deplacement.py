@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# ruff: noqa: F821  (noms définis par le fichier exécuté au-dessus : banc.py ou lien_annuler.py)
 """Coussin et forme déplacés, ensemble ou l'un sans l'autre, seuls, empilés ou sur un meuble. Suite de lien_annuler.py (outil « coussin-deplace »), qui
 fournit le document, le geste, Ctrl+Z et Ctrl+Maj+Z : essai() les vérifie deux fois à chaque geste. La place attendue est écrite ici, et le coussin
 refait est comparé à un coussin calculé à neuf au même endroit."""
