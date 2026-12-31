@@ -123,6 +123,11 @@ curiosity.poser("vegetation:pelouse", rg.Box(rg.Plane.WorldXY, rg.Interval(0, 60
 ids = curiosity.poser("cadre:Baguette chêne", pt(0, 55, 1.5), direction=-90)
 ids = curiosity.modifier(ids[0], pp_largeur=0.04)
 
+# Tapis : une courbe fermée à plat, ou un point du sol
+ids = curiosity.poser("tapis:persan_medaillon", pt(0, 58))
+ids = curiosity.modifier(ids[0], franges="tous")
+ids = curiosity.poser("tapis-superposes:berberes", pt(5, 58), disposition="eventail")
+
 # Dispositions de mobilier : un point
 ids = curiosity.poser("disposition:table_rect", pt(0, 60))
 ids = curiosity.modifier(ids[0], longueur=2.4)

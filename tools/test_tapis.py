@@ -114,13 +114,13 @@ def essai_modeles(m0):
         M = MO.MODELES[m]
         for forme, l, h, pts in (("rectangle",) + M["format"] + (None,), ("rectangle", 0.8, 2.5, None), ("rectangle", 3.0, 4.0, None), ("ovale", 2.0, 2.0, None), ("courbe", 3.0, 2.4, EN_L)):
             C = PL.contour(forme, l, h, pts) if forme != "rectangle" else None
-            t = time.time()
+            t = time.process_time()          # temps de calcul : une machine occupée ne fait pas une faute
             D = MO.dessin(m, l, h, dens[M["densite"]], None, C)
             verifier(len(D.cases) == D.nx * D.ny and max(D.cases) < len(M["laines"]), "%s %s %gx%g : laine inconnue" % (m, forme, l, h))
             if M["peindre"] and forme == "rectangle":
                 emploi = [D.cases.count(bytearray([k])) / float(len(D.cases)) for k in range(len(M["laines"]))]
                 verifier(max(emploi) < 0.97, "%s %gx%g : dessin vide" % (m, l, h))
-            verifier(time.time() - t < 6, "%s %s : %.1f s" % (m, forme, time.time() - t))
+            verifier(time.process_time() - t < 6, "%s %s : %.1f s de calcul" % (m, forme, time.process_time() - t))
         verifier(bytes(MO.dessin(m, 1.6, 2.3, 60, graine=3).cases) == bytes(MO.dessin(m, 1.6, 2.3, 60, graine=3).cases), m + " : deux tirages différents")
 
 

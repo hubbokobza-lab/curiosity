@@ -13,7 +13,8 @@ import tapis_plan as PL
 
 MAXI = 6                  # tapis réglables un par un
 MAXI_PATCH = 24           # morceaux d'un patchwork
-FACES_MAXI = 600000       # brins de tout l'ensemble, en faces
+FACES_MAXI = 600000       # brins de tout l'ensemble, en faces ; compte avant de retirer ceux qui sont cachés dessous
+LOURD = 560000            # au-delà, on propose de tout poser ras
 DISPOSITIONS = [("pile", u"Empilés, le plus grand dessous"), ("decale", u"Décalés, en suivant"), ("eventail", u"En éventail"),
                 ("patchwork", u"Patchwork, dans une emprise"), ("hasard", u"Au hasard")]
 
@@ -98,11 +99,12 @@ def _patchwork(v, T, r, des, rnd):
         nx, ny = (nx - 1, ny) if nx * mh >= ny * ml and nx > 1 else (nx, max(1, ny - 1))
     pl, ph = L / nx, H / ny
     d = 0.5 * r
-    out, prec = [], None
+    out, grille = [], {}
     for j in range(ny):
         for i in range(nx):
-            t = dict(rnd.choice([q for q in T if q["modele"] != prec] or T))
-            prec = t["modele"]
+            autour = [grille.get((i - 1, j)), grille.get((i, j - 1))]          # jamais deux voisins du même modèle
+            t = dict(rnd.choice([q for q in T if q["modele"] not in autour] or T))
+            grille[(i, j)] = t["modele"]
             # l'ensemble tient dans l'emprise : un tapis du bord ne déborde que vers l'intérieur
             x0 = -L / 2 + i * pl - (d * pl * rnd.uniform(0.5, 1.0) if i else 0.0)
             x1 = -L / 2 + (i + 1) * pl + (d * pl * rnd.uniform(0.5, 1.0) if i < nx - 1 else 0.0)

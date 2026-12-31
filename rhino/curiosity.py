@@ -1041,9 +1041,9 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "parterre", "pieds", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "tapis", "tapis-superposes", "emprise", "parterre", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
-            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
+            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme"), "tapis": vals.get("modele")}.get(n)
             m = _mod(OUTILS[n]["module"])
             return n, v or "", m.spec(None, vals) if n == "emprise" else m.spec(v), vals
     raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
@@ -1118,6 +1118,11 @@ def modifier(objet, **reglages_):
         with rep:
             ME.modifier(oid)
         r = oid
+    elif nom in ("tapis", "tapis-superposes"):
+        G = _mod(OUTILS[nom]["module"])
+        rep.autres = [(G, "_alleger", lambda v: v)]
+        with rep:
+            r = G.modifier(oid)
     elif nom in ("vegetation", "banquette", "cadre"):
         with rep:
             r = _mod(OUTILS[nom]["module"]).modifier(oid)

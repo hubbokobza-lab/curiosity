@@ -8,6 +8,17 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+### Tapis (nouveau)
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+
+- **Un tapis d'après n'importe quelle image**, ou l'un des 16 modèles dessinés par Curiosity ; rectangle, ovale, rond ou courbe fermée quelconque.
+- **Ras, tissé, bouclé ou à vrais poils**, avec franges nouées ou libres. Le nombre de faces et le temps sont annoncés avant le calcul.
+- **Tapis superposés** : de 2 à 6 tapis qui se chevauchent, avec leurs épaisseurs. Un tapis posé sur un autre se met dessus de lui-même.
+- Commande `CuriosityTapis` et bouton « Tapis » de la palette.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.

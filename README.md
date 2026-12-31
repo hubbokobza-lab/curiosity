@@ -60,6 +60,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 | [Dispositions](#dispositions) | une courbe fermée, une surface plane ou la face d'un volume ; une courbe ouverte pour un alignement | des objets répartis dans l'emprise ou le long de la courbe |
 | [Végétation](#végétation) | des points, des courbes ou des surfaces | arbres, arbustes, touffes |
 | [Cadres](#cadres) | un rectangle ou un point au mur | un cadre, un sous-verre, une toile ou un miroir |
+| [Tapis](#tapis) | une courbe fermée ou un point du sol | un tapis d'après un modèle ou votre image, ou plusieurs superposés |
 | [Mobilier](#mobilier) | un point | une pièce de mobilier réglable |
 | [Luminaires](#luminaires) | un point, une courbe, un plafond ou un mur | un luminaire, ou plusieurs alignés, en trame, en grappe ou en rangée |
 | [Import IFC](#import-ifc) | un fichier `.ifc` | un maillage par élément |
@@ -188,6 +189,14 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 - **Après coup** : tous les réglages ; un cadre posé sur un rectangle peut être remis sur son rectangle modifié.
 - Pour un mur entier, voir la disposition « Accrochage de cadres ».
 - Note : [docs/generateur-cadres.md](docs/generateur-cadres.md).
+
+### Tapis
+
+- **On part d'** une courbe fermée à plat (rectangle, cercle, contour libre), ou d'un point du sol.
+- **Il pose** un tapis d'après un des 16 modèles dessinés en code (berbères, persans, kilims, art déco, années 70…), uni, ou d'après n'importe quelle image ; ou plusieurs tapis superposés, dont les épaisseurs s'additionnent.
+- **Réglages** : poil ras, tissé, bouclé ou vrais brins ; nombre de laines et finesse du nouage ; bord et franges.
+- **Après coup** : tous les réglages ; le tapis suit sa courbe. Le dessin se voit en mode Rendu.
+- Note : [docs/generateur-tapis.md](docs/generateur-tapis.md).
 
 ### Mobilier
 

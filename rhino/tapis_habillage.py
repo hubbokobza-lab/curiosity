@@ -148,8 +148,8 @@ def habiller_ensemble(spec, T, EN):
 
     def controle(v):
         n, P = GE.compte(v), EN.placer(v)
-        return {"etat": H.CONSEIL if n > PL.LOURD else H.OK, "titre": u"%d tapis, %s faces de poils" % (len(P), T.milliers(n)), "points": [], "jauges": [],
-                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(n)))) + (u"Lourd : Curiosity proposera de tout poser ras." if n > PL.LOURD else "")}
+        return {"etat": H.CONSEIL if n > EN.LOURD else H.OK, "titre": u"%d tapis, %s faces de poils au plus" % (len(P), T.milliers(n)), "points": [], "jauges": [],
+                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(n)))) + (u"Lourd : Curiosity proposera de tout poser ras." if n > EN.LOURD else "")}
     tapis = [(t, [p.name for p in ps]) for t, ps in spec["tabs"]]
     parties = dict(("%s_%d" % (c, i), "tapis%d" % i) for i in range(1, EN.MAXI + 1) for c in ("modele", "forme", "larg", "long", "dx", "dy", "rot", "rang"))
     return {"onglets": [(u"Disposition", "melange", [("", [p.name for p in spec["general"]])])] + [(t, "contour", [("", ns)]) for t, ns in tapis],

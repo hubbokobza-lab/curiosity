@@ -20,10 +20,10 @@ import tapis_plan as PL
 
 ID = "TAPIS-ENSEMBLE"
 PREFIX = ID + ":"
-VERSION = "1"
+VERSION = "2"
 MODELES_ENSEMBLE = {
     "berberes": (u"Berbères superposés", dict(disposition="pile", recouvrement=45), [("berbere_losanges", 2.0, 3.0), ("berbere_signes", 1.4, 2.2), ("damier", 1.2, 1.7)]),
-    "persans": (u"Persans superposés", dict(disposition="decale", recouvrement=35), [("persan_medaillon", 2.0, 3.0), ("turkmene", 1.6, 2.3), ("caucasien", 1.4, 2.4)]),
+    "persans": (u"Persans superposés", dict(disposition="decale", recouvrement=42), [("persan_medaillon", 2.0, 3.0), ("turkmene", 1.6, 2.3), ("caucasien", 1.4, 2.4)]),
     "kilims": (u"Patchwork de kilims", dict(disposition="patchwork", recouvrement=30, emprise_l=4.0, emprise_h=5.0), [("kilim_losanges", 1.4, 1.8), ("kilim_bandes", 1.4, 1.8), ("rayures", 1.4, 1.8), ("turkmene", 1.4, 1.8)]),
 }
 ORDRE = ["berberes", "persans", "kilims"]
@@ -181,7 +181,7 @@ def _separer(doc, v, plan, obj, journal):
 
 def _alleger(v):
     n = compte(v)
-    if v.get("poils") == "ras" or n <= T.LOURD:
+    if v.get("poils") == "ras" or n <= EN.LOURD:
         return v
     r = rs.MessageBox(u"Ces tapis auront ensemble %s faces de poils : environ %d s de calcul, et un fichier plus lourd de %d Mo environ.\n\nMontrer tous les poils ?\n"
                       u"Non : tous ras." % (T.milliers(n), max(1, round(T.secondes(n))), max(1, round(T.mega(n)))), 4 | 32, u"Tapis superposés")

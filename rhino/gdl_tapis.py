@@ -294,6 +294,7 @@ def _tableau(genre, nombres, par, code="f"):
 def maillage(p):
     m = rg.Mesh()
     m.Vertices.AddVertices(_tableau(rg.Point3d, p["S"], 3, "d"))
+    m.Vertices.UseDoublePrecisionVertices = False      # le double de chaque sommet pèserait autant que tout le reste
     m.TextureCoordinates.AddRange(_tableau(rg.Point2f, p["UV"], 2))
     F = []
     for f in p["F"]:
@@ -797,7 +798,7 @@ def mega(faces):
 
 
 CLARTE_POILS = 1.15
-SECONDES_PAR_FACE, OCTETS_PAR_FACE = 4.0e-6, 60.0
+SECONDES_PAR_FACE, OCTETS_PAR_FACE = 1.5e-6, 90.0
 
 
 def _point_au_sol(v):
