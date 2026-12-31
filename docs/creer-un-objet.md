@@ -83,7 +83,7 @@ Dans `gdl_etagere.py`, changer le texte de présentation (entre `"""`, pas la me
 
 - `ID` est écrit dans chaque objet posé : ne plus le changer ensuite. `PREFIX` vaut `ID + ":"`.
 - Dans `spec()`, `"id"` vaut `PREFIX + cle` pour un objet en un point, et `ID` pour un objet qui a sa fonction `creer`. Les deux modèles sont justes, ne pas les mélanger.
-- `CATEGORIE` est l'une de : Garde-corps, Escaliers, Murs-rideaux et fenêtres, Moulures et boiseries, Cuisines, Banquettes, Cadres et tableaux, Chaises et tabourets, Fauteuils, Canapés, Tables et bureaux, Rangements, Lits et chevets, Extérieur, Pieds de meuble, Luminaires, Végétation.
+- `CATEGORIE` est l'une de : Garde-corps, Escaliers, Murs-rideaux et fenêtres, Moulures et boiseries, Cuisines, Banquettes, Rideaux, Cadres et tableaux, Chaises et tabourets, Fauteuils, Canapés, Tables et bureaux, Rangements, Lits et chevets, Extérieur, Pieds de meuble, Luminaires, Végétation.
 - Objet sur une courbe : garder `LIEN`, `PLACE`, `lire_courbe`, `creer`, `modifier` et `EXEMPLE`, la courbe d'essai du contrôle. Changer aussi les textes « Claire-voie » des messages, la forme de `VARIANTES` (ici un nom et un écart), la clé par défaut de `spec()`, l'ordre des entrées dans `familles()`, et `AUTRES_TRACES` si l'objet refuse certains tracés. `constrain(v)` accorde les réglages entre eux : y laisser la borne du nombre d'éléments.
 
 ### Les réglages

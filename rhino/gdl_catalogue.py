@@ -23,7 +23,7 @@ MAISON = u"Dessinés par Curiosity"
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
     (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries"]),
-    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Cadres et tableaux"]),
+    (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Rideaux", u"Cadres et tableaux"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
     (u"Éclairer", [u"Luminaires"]),
@@ -46,6 +46,7 @@ DISPOSITIONS = {"cadres": u"Cadres et tableaux", "vitrines": u"Rangements", "lum
                 "ilot": u"Tables et bureaux", "lineaire": u"Tables et bureaux",
                 "parterre": u"Chaises et tabourets"}
 
+PAN = u"sur une surface verticale, puis le sol"
 COURBE, FERMEE, EMPRISE, RECTANGLE, SURFACE, MUR, POINT, PLANTER, CADRE = (
     u"le long d'une courbe", u"sous une courbe fermée", u"dans une courbe fermée ou sur une surface plane",
     u"sur un rectangle", u"sur une surface", u"dans un mur en volume", u"en un point", u"sur des points, des courbes ou des surfaces", u"sur un rectangle, ou en un point au mur")
@@ -65,6 +66,7 @@ OUTILS = {
     "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
     "CUISINE": (u"Cuisines", COURBE, u"Cuisine composée le long du pied du mur, module par module."),
     "BANQUETTE": (u"Banquettes", COURBE, u"Banquette continue ; la courbe est le fond, côté mur."),
+    "RIDEAU": (u"Rideaux", PAN, u"Une surface verticale, même courbe ou découpée, devient un rideau plissé pendu à sa tringle."),
     "PIEDS": (u"Pieds de meuble", FERMEE, u"Pieds répartis sous le contour d'un meuble."),
     "COUSSIN": (u"Coussins", PLANS, u"Coussin gonflé et posé par le calcul ; plusieurs formes, plusieurs coussins, l'un après l'autre."),
     "CADRE": (u"Cadres et tableaux", CADRE, u"Cadre avec passe-partout et image."),

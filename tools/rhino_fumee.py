@@ -201,6 +201,7 @@ ESSAIS = [
     ("disposition:canape", POINT, {}, {}, False),
     ("emprise:tables", lambda l: l.rect(8, 6), {}, {"graine": 2}, False),
     ("parterre", lambda l: (l.rect(12, 12), l.ligne((4, 1), (8, 1))), {}, {"centrales": 2}, False),
+    ("rideau", lambda l: rg.Brep.CreateFromSurface(rg.Extrusion.CreateExtrusion(l.ligne((0, 0), (2, 0)), rg.Vector3d(0, 0, 2.5 * l.k))), {}, {"ouverture": 0.5}, False),
     ("emprise:vegetation", lambda l: l.rect(20, 15), {}, {"graine": 2}, False),
     ("cuisine", lambda l: l.ligne((0, 0), (4, 0)), {}, {"debord": 0.03}, False),
     ("pieds", lambda l: l.rect(1.6, 0.6), {}, None, False),

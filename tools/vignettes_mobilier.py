@@ -161,6 +161,13 @@ def scene_parterre():
     return [(cle, dict(reg, A=A, B=B, ZZYZX=Z), s["x"], s["y"], 0.0, s["rotation"]) for s in pl["sieges"]], [(x, y, 0.012) for x, y in ligne]
 
 
+def rideau():
+    """Le rideau du sélecteur : lin, deux vantaux entrouverts, par le vrai outil."""
+    import gdl_rideau_tissu as GR
+    v = dict(GR.RT.DEFAUT, ouverture=0.35, ligne=[[0, 0], [2.0, 0]], contours=[[[0, 0.01], [2.0, 0.01], [2.0, 2.3], [0, 2.3]]], sol=[[0, 0]])
+    return [(m, rgb) for m, rgb, _k in GR.build(v)]
+
+
 def scene(cle):
     """Une disposition de luminaires : ([(pièce, réglages, x, y, z, rotation)], [ligne bleue], [pan de mur (4 coins)], regard).
     Places calculées par gdl_emprise, le calcul du vrai outil, sur une géométrie d'exemple."""
@@ -240,12 +247,14 @@ def preparer(demandes, sortie):
     for cle, reg, chemin in demandes:
         sc_ = scene(cle)
         nue, _s, format_ = cle.partition("|")
-        places, filet, pans, regard = sc_ or ([(nue, dict(reg, **({"format": format_} if format_ else {})), 0, 0, 0, None)], [], [], cat.REGARD)
+        places, filet, pans, regard = ([], [], [], (-0.45, 1.0, -0.22)) if cle.startswith("RIDEAU:") else sc_ or ([(nue, dict(reg, **({"format": format_} if format_ else {})), 0, 0, 0, None)], [], [], cat.REGARD)
         geo, ms = [], []
         for c, r, x, y, z, rot in places:
             pieces = (mp if c in mp.PIECES else mo).construire(c, dict(r, detail=r.get("detail", "complet")))
             place, normale = _pose(pieces, x, y, z, rot)
             geo += [(m, rgb, place, normale) for m, rgb, _k in pieces]
+        if cle.startswith("RIDEAU:"):
+            geo = [(m, rgb, tuple, tuple) for m, rgb in rideau()]
         for k, rgb, (v, f) in ([("filet", (31, 97, 196), _filet(filet))] if filet else []) + [
                 ("mur", (232, 230, 226), ([tuple(p) for p in q], [(0, 1, 2, 3)])) for q in pans]:
             lot["matieres"][k] = {"rgb": rgb, "metal": 0.0, "rugosite": 0.8, "opacite": 1.0, "lumiere": 0.0, "reflet": None, "image": None}
@@ -324,10 +333,11 @@ def main():
     import gdl_dispositions as GD
     toutes.update((GD.PREFIX + t, GD.PREFIX + t) for t, _n in GD.VARIANTES)      # « DISPOSITION:table_rect »
     toutes["PARTERRE:parterre"] = "PARTERRE:parterre"
+    toutes["RIDEAU:rideau"] = "RIDEAU:rideau"
     chemin = lambda c: os.path.join(sortie or cat.VIGNETTES, cat.fichier(toutes[c]) + ".jpg")
     dem = []
     for n, a in enumerate(arg):              # « clé » ou « clé:réglage=valeur,… » : une seule ouverture de Blender pour tout
-        c, _s, r = a.partition(":") if not a.startswith(("DISPOSITION:", "PARTERRE:")) else (a, "", "")
+        c, _s, r = a.partition(":") if not a.startswith(("DISPOSITION:", "PARTERRE:", "RIDEAU:")) else (a, "", "")
         fiche = mp.PIECES.get(c) or {}
         q = dict(reg)
         for k, v in (z.split("=") for z in r.split(",") if z):

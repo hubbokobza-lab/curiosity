@@ -89,6 +89,12 @@ VITRAGE_FUME = (93, 85, 77)
 VITRAGE_DEPOLI = (225, 231, 229)
 VITRAGE_REFLECHISSANT = (168, 184, 190)      # verre à couche : on voit au travers, il reflète fort (MIROIR, lui, est opaque)
 PORCELAINE = (249, 247, 243)
+# rideaux (gdl_rideau_tissu)
+VOILAGE = (236, 232, 222)                    # on voit au travers
+RIDEAU_VERT = (44, 74, 66)
+RIDEAU_NUIT = (54, 62, 82)
+RIDEAU_TERRE = (166, 92, 66)
+RIDEAU_OCRE = (158, 112, 42)                 # uni : l'image du velours ocre fait un damier sur un rideau entier
 
 # Matériaux de rendu, retrouvés par la couleur d'objet (chaque couleur n'a qu'un matériau) :
 # nom, métal (0 à 1), rugosité, opacité, lumière propre (0 à 1).
@@ -133,6 +139,11 @@ MATERIAUX = {
     CUIR_ANTHRACITE: ("Cuir anthracite", 0.0, 1.0, 1.0, 0.0),
     CHENE_BRUT: ("Chêne brossé", 0.0, 0.88, 1.0, 0.0),
     TOILE_ECRUE: ("Toile écrue", 0.0, 1.0, 1.0, 0.0),
+    VOILAGE: ("Voilage", 0.0, 1.0, 0.62, 0.0),
+    RIDEAU_VERT: ("Tissu vert sapin", 0.0, 1.0, 1.0, 0.0),
+    RIDEAU_NUIT: ("Tissu bleu nuit", 0.0, 1.0, 1.0, 0.0),
+    RIDEAU_TERRE: ("Tissu terre cuite", 0.0, 1.0, 1.0, 0.0),
+    RIDEAU_OCRE: ("Tissu ocre", 0.0, 1.0, 1.0, 0.0),
     PAILLE: ("Corde tressée", 0.0, 1.0, 1.0, 0.0),
     TISSU_ANTHRACITE: ("Laine anthracite", 0.0, 1.0, 1.0, 0.0),
     VELOURS_TAUPE: ("Velours taupe", 0.0, 1.0, 1.0, 0.0),

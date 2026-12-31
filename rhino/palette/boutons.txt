@@ -9,6 +9,7 @@ moulure | CuriosityMoulure | Moulure : corniche, plinthe, cimaise | sur une cour
 cuisine | CuriosityCuisine | Cuisine | sur le pied du mur, une courbe | Cuisines
 banquette | CuriosityBanquette | Banquette | sur une courbe, côté mur | Banquettes
 coussins | CuriosityCoussins | Coussins | sur des formes planes, puis l'élément qui les reçoit | Coussins
+rideau | CuriosityRideau | Rideau | sur une surface verticale, puis le sol | Rideaux
 cadres | CuriosityCadres | Cadres | un à un, ou en accrochage sur un mur | Cadres et tableaux
 mobilier | CuriosityMobilier | Mobilier | un à un, ou en disposition dans une pièce | Sélection Boîte à Part
 luminaires | CuriosityLuminaires | Luminaires | un à un, alignés, en trame, en grappe ou en rangée | Luminaires

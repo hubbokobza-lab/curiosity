@@ -75,6 +75,18 @@ import parterre_habillage
 _reload(parterre_habillage)
 import gdl_parterre
 _reload(gdl_parterre)
+import tissu
+_reload(tissu)
+import rideau_chute
+_reload(rideau_chute)
+import rideau_embrasse
+_reload(rideau_embrasse)
+import rideau_tissu
+_reload(rideau_tissu)
+import rideau_tissu_habillage
+_reload(rideau_tissu_habillage)
+import gdl_rideau_tissu
+_reload(gdl_rideau_tissu)
 import gdl_pieds
 _reload(gdl_pieds)
 import gdl_corniches
@@ -163,6 +175,8 @@ def _spec_du_choix(choix):
         return gdl_disposer.spec(choix[len(gdl_disposer.PREFIX):])
     if choix.startswith(gdl_parterre.PREFIX):  # rangs de sièges face à une scène
         return gdl_parterre.spec()
+    if choix.startswith(gdl_rideau_tissu.PREFIX):  # rideau de tissu, sur une surface verticale
+        return gdl_rideau_tissu.spec()
     if choix.startswith(gdl_cuisine.PREFIX):
         return gdl_cuisine._spec_preset(choix)
     if choix.startswith(gdl_vegetation.PREFIX):
@@ -222,7 +236,7 @@ def _familles():
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
     for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_banquette, gdl_coussin, gdl_cadre,
-                gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
+                gdl_rideau_tissu, gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
     return fams
@@ -305,6 +319,9 @@ def main():
             return
         if nom == gdl_parterre.ID:  # parterre : salle, scène et poteaux relus à l'OK
             gdl_core.edit_object(gdl_parterre.spec(), oid, changeur(oid))
+            return
+        if nom == gdl_rideau_tissu.ID:  # rideau : surface et sol relus à l'OK
+            gdl_core.edit_object(gdl_rideau_tissu.spec(), oid, changeur(oid))
             return
         if nom == gdl_cuisine.ID:
             gdl_core.edit_object(gdl_cuisine.spec(), oid, changeur(oid))
