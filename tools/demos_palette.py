@@ -36,9 +36,9 @@ FILS = 5
 COLONNES = 4
 
 # Réglages : ceux de l'outil, sauf quand on n'y verrait rien (tools/test_demos.py en donne la liste). Pieds : une table, à 18 cm ils ne se voient pas.
-# Mur-rideau : trois rangs pour lire la surface, sans les plaques de couleur de l'analyse. Végétation : des arbres espacés, et un autre tirage avec l'espèce,
-# pour un semis neuf : sinon le palmier, trop large pour le premier contour, ne viendrait pas. Coussins : la forme de départ reste
-# visible, sinon l'outil la cache.
+# Mur-rideau : trois rangs, pour lire la surface. Végétation : des arbres espacés, et un autre tirage avec l'espèce,
+# pour un semis neuf : sinon le palmier, trop large pour le premier contour, ne viendrait pas. Coussins : d'origine, l'outil cache la forme
+# de départ ; la carte la montre quand même, pour qu'on voie d'où vient le coussin.
 # clé du bouton : outil et réglages (curiosity.poser) ; types montrés à la fin [(outil, nom affiché, ses réglages s'ils changent)] ;
 # forme de la courbe (tools/hors_rhino/demos.py, entree ; « spline » si rien n'est dit) et ses points de passage, en mètres ; point qu'on tire et
 # de combien ; regard (tour et hauteur, en degrés). Au besoin : titre (phrase des types, « Changer de type » sinon), plein (1 : la surface tracée est
@@ -56,11 +56,11 @@ DEMOS = {
                         types=[("garde-corps:Panneaux", "Panneaux"), ("garde-corps:Lisses", "Lisses"), ("garde-corps:Fonte", "Fonte")],
                         points=[(0, 0, 0), (1.25, -0.55, 0), (2.7, 0.35, 0), (4.0, -0.25, 0)], tire=1, de=(0.1, -1.0, 0),
                         regard=(-18, 32)),
-    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "1400", "analyse": 0}, forme="nappe", plein=1, poses=10, tons=(4, 9), lisse=1,
+    "mur-rideau": dict(outil="mur-rideau:Mur-rideau", reglages={"hauteurs": "1400"}, forme="nappe", plein=1, poses=10, tons=(4, 9), lisse=1,
                        titre="Changer le mur",
-                       types=[("mur-rideau:Mur-rideau", "travées alternées", {"largeurs": "1500, 500", "hauteurs": "1400", "analyse": 0}),
-                              ("mur-rideau:Mur-rideau", "trame décalée", {"largeurs": "1200", "hauteurs": "900", "decalage_u": 0.5, "analyse": 0}),
-                              ("mur-rideau:Mur-rideau", "facettes planes", {"largeurs": "1000", "hauteurs": "1050", "mode": 0, "forme": 0, "analyse": 0})],
+                       types=[("mur-rideau:Mur-rideau", "travées alternées", {"largeurs": "1500, 500", "hauteurs": "1400"}),
+                              ("mur-rideau:Mur-rideau", "trame décalée", {"largeurs": "1200", "hauteurs": "900", "decalage_u": 0.5}),
+                              ("mur-rideau:Mur-rideau", "facettes planes", {"largeurs": "1000", "hauteurs": "1050", "mode": 0, "forme": 0})],
                        points=[(2.7 * i, 0, 1.4 * j) for i in range(4) for j in range(4)], tire=6, de=(0.9, -3.0, 0.3), puis=(15, (0.2, 2.6, 0.2)), regard=(-26, 17)),
     "escalier": dict(outil="escalier:tremie", reglages={}, forme="fermee",
                      types=[("escalier:tremie", "Quart tournant balancé", {"type_tremie": "quart_balance"}), ("escalier:tremie", "Demi-tour balancé", {"type_tremie": "demi_jour"}),
@@ -95,7 +95,7 @@ DEMOS = {
     "tapis": dict(outil="tapis:losanges", reglages={}, forme="fermee", poses=10, titre="Changer de modèle",
                   types=[("tapis:kilim_bandes", "Kilim à bandes"), ("tapis:berbere_losanges", "Berbère à poils"), ("tapis:deco_eventails", "Art déco à éventails")],
                   points=RECT(2.0, 1.5), regard=(-28, 40), **AGRANDI(1.2, 0.6)),
-    "coussins": dict(outil="coussin:Décor", reglages={"cacher": 0}, forme="fermee", poses=10, lisse=1, titre="Changer de coussin",
+    "coussins": dict(outil="coussin:Décor", reglages={}, forme="fermee", poses=10, lisse=1, titre="Changer de coussin",
                      types=[("coussin:À passepoil", "À passepoil"), ("coussin:À bouton", "À bouton"), ("coussin:Galette capitonnée", "Galette capitonnée")],
                      points=RECT(0.45, 0.45), regard=(-28, 30), **AGRANDI(0.25, 0.0)),
     "rideau": dict(outil="rideau", reglages={}, forme="surface", haut=2.5, plein=1, poses=10, titre="Changer le rideau",
