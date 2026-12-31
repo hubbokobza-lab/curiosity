@@ -8,6 +8,9 @@ Le geste par défaut de la disposition dans une emprise : on coche autant d'él�
         familles_de() -> [(famille, [(source, libellé)])]
         valeur du paramètre : [[source, part], …] des éléments cochés, dans l'ordre de la liste
 
+Chaque famille se replie : un clic sur son nom l'ouvre ou la ferme. Au départ, seules celles qui ont un élément coché sont
+ouvertes ; le filtre cherche partout, repliées comprises.
+
 Composant de fenêtre au sens de gdl_fenetre (valeur, definir, actualiser, signaler).
 """
 from __future__ import division, print_function, absolute_import
@@ -42,7 +45,8 @@ class ListeCoches(ef.Panel):
     def configurer(self, valeur, familles):
         self.signaler = None
         self.lignes = []        # (famille, libellé, case, part, ligne)
-        self.entetes = []       # (famille, label, bouton)
+        self.entetes = []       # (famille, ligne, titre)
+        self.ouvertes = set()   # familles dépliées
         self._muet = False
         self.filtre = ef.TextBox()
         self.filtre.PlaceholderText = "Filtrer (chêne, chaise…)"
@@ -52,13 +56,15 @@ class ListeCoches(ef.Panel):
         pile.Orientation = ef.Orientation.Vertical
         pile.Spacing = 2
         pile.HorizontalContentAlignment = ef.HorizontalAlignment.Stretch
-        gras = ed.Fonts.Sans(9, ed.FontStyle.Bold)
+        gras = ed.Fonts.Sans(10, ed.FontStyle.Bold)
         for famille, items in familles:
             if not items:
                 continue
             tete = ef.Label()
-            tete.Text = famille
             tete.Font = gras
+            tete.Cursor = ef.Cursors.Pointer
+            tete.ToolTip = "Cliquer pour replier ou déplier"
+            tete.MouseDown += _sans_plantage((lambda f: lambda s, e: self._plier(f))(famille))
             tout = ef.LinkButton()
             tout.Text = "tout / rien"
             tout.Click += _sans_plantage((lambda f: lambda s, e: self._basculer(f))(famille))
@@ -66,7 +72,7 @@ class ListeCoches(ef.Panel):
             lt.Spacing = ed.Size(8, 0)
             lt.Rows.Add(ef.TableRow(ef.TableCell(tete, True), ef.TableCell(tout, False)))
             pile.Items.Add(ef.StackLayoutItem(lt))
-            self.entetes.append((famille, lt))
+            self.entetes.append((famille, lt, tete))
             for src, lab in items:
                 case = ef.CheckBox()
                 case.Text = lab
@@ -85,7 +91,12 @@ class ListeCoches(ef.Panel):
         defil.ExpandContentWidth = True
         lay = ef.DynamicLayout()
         lay.Spacing = ed.Size(6, 6)
-        lay.AddRow(self.filtre, self.compte)
+        self.tous = ef.LinkButton()
+        self.tous.Click += _sans_plantage(self._plier_tout)
+        haut = ef.TableLayout()
+        haut.Spacing = ed.Size(8, 0)
+        haut.Rows.Add(ef.TableRow(ef.TableCell(self.filtre, True), ef.TableCell(self.compte, False), ef.TableCell(self.tous, False)))
+        lay.AddRow(haut)
         lay.AddRow(defil)
         self.Content = lay
         self.definir(valeur)
@@ -122,7 +133,9 @@ class ListeCoches(ef.Panel):
             self._activer()
         finally:
             self._muet = False
+        self.ouvertes = set(x[0] for x in self.lignes if x[2].Checked)
         self._compter()
+        self._montrer()
 
     def actualiser(self, vals):
         pass
@@ -138,6 +151,7 @@ class ListeCoches(ef.Panel):
     def _compter(self):
         n = sum(1 for x in self.lignes if x[2].Checked)
         self.compte.Text = "%d coché%s" % (n, "s" if n > 1 else "")
+        self._titrer()
 
     def _change(self, sender, e):
         muet, self._muet = self._muet, True       # créer un champ ne doit pas relancer le calcul
@@ -149,8 +163,38 @@ class ListeCoches(ef.Panel):
         if not self._muet and self.signaler is not None:
             self.signaler(None, None)
 
+    # -- replier
+    def _cherche(self):
+        return (self.filtre.Text or "").strip().lower()
+
+    def _titrer(self):
+        """« ▸ Arbres (6), 2 cochés » : une famille repliée dit ce qu'elle contient."""
+        for fam, _lt, tete in self.entetes:
+            cases = [x[2] for x in self.lignes if x[0] == fam]
+            n = sum(1 for c in cases if c.Checked)
+            tete.Text = "%s %s (%d)%s" % ("▾" if fam in self.ouvertes or self._cherche() else "▸", fam, len(cases),
+                                          ", %d coché%s" % (n, "s" if n > 1 else "") if n else "")
+        self.tous.Text = "Tout replier" if self.ouvertes else "Tout déplier"
+
+    def _plier(self, famille):
+        if self._cherche():
+            return                                # pendant une recherche, tout ce qui est trouvé reste visible
+        self.ouvertes ^= set([famille])
+        self._titrer()
+        self._montrer()
+
+    def _plier_tout(self, sender, e):
+        self.ouvertes = set() if self.ouvertes else set(x[0] for x in self.entetes)
+        self._titrer()
+        self._montrer()
+
+    def _trouvee(self, ligne):
+        t = self._cherche()
+        return not t or t in ligne[1].lower() or t in ligne[0].lower() or bool(ligne[2].Checked)
+
     def _basculer(self, famille):
-        cases = [x[2] for x in self.lignes if x[0] == famille and x[4].Visible]
+        """« tout / rien » : les éléments de la famille que montre le filtre ; elle s'ouvre, pour voir ce qui est coché."""
+        cases = [x[2] for x in self.lignes if x[0] == famille and self._trouvee(x)]
         etat = not all(c.Checked for c in cases)
         self._muet = True
         try:
@@ -158,17 +202,24 @@ class ListeCoches(ef.Panel):
                 c.Checked = etat
         finally:
             self._muet = False
+        self.ouvertes.add(famille)
+        self._montrer()
         self._change(None, None)
 
     def _filtrer(self, sender, e):
-        t = (self.filtre.Text or "").strip().lower()
-        vues = set()
-        for fam, lab, case, part, ligne, _s in self.lignes:
-            vu = (not t) or t in lab.lower() or t in fam.lower() or case.Checked
-            ligne.Visible = vu
-            if vu:
-                vues.add(fam)
-        for fam, lt in self.entetes:
+        self._titrer()
+        self._montrer()
+
+    def _montrer(self):
+        t, vues = self._cherche(), set()
+        for x in self.lignes:
+            trouvee = self._trouvee(x)
+            if trouvee:
+                vues.add(x[0])
+            vu = trouvee and (bool(t) or x[0] in self.ouvertes)
+            if x[4].Visible != vu:                # sur Mac, chaque changement refait la mise en page
+                x[4].Visible = vu
+        for fam, lt, _tete in self.entetes:
             lt.Visible = fam in vues
 
 
