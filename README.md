@@ -6,6 +6,10 @@
 
 Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
 
+<a href="https://www.bouchaudarchitectes.com/hors-piste/curiosity"><img src="https://raw.githubusercontent.com/hubbokobza-lab/curiosity/film-presentation/film/apercu.webp" alt="Le film de Curiosity : une ligne traverse une maison et fait apparaître banquette, garde-corps, mur-rideau, mobilier et végétation" width="100%"></a>
+
+**[Voir le film avec le son](https://www.bouchaudarchitectes.com/hors-piste/curiosity)** (38 s). Les rideaux, les tapis et les coussins que l'on y voit arriveront dans la prochaine version. Musique : « Touch of Funk », JMHBM / Beat Mekanik, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), morceau adapté au montage.
+
 - Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 8 et 9
 - Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
 - Fabriquer son propre objet, seul ou avec une IA : [docs/creer-un-objet.md](docs/creer-un-objet.md), avec un modèle à copier
