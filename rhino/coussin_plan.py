@@ -640,7 +640,7 @@ def adoucir(P, F, fixes, tours=2):
     return P
 
 
-def quadrilateres(P, plat, F, angle=20.0):
+def quadrilateres(P, plat, F, angle=27.0):
     """Triangles réunis d'après le patron à plat, où ce sont des carrés (sur la forme gonflée, le choix serait pris au hasard des plis).
     Une paire pliée de plus de angle degrés reste en deux triangles : Rhino la couperait par l'autre diagonale, d'où des facettes."""
     out = []
@@ -728,7 +728,8 @@ def boutons_en_relief(res, r, rayon=0.012, haut=0.005, cotes=12):
             for j in range(cotes):
                 e = (j + 1) % cotes
                 F += [(d + q * cotes + j, d + q * cotes + e, d + (q + 1) * cotes + e, d + (q + 1) * cotes + j) for q in (0, 1)]
-                F.append((d + 2 * cotes + j, d + 2 * cotes + e, d + 3 * cotes))
+                if j % 2 == 0:             # sommet en quadrilatères : un sur deux points du cercle
+                    F.append((d + 2 * cotes + j, d + 2 * cotes + e, d + 2 * cotes + (j + 2) % cotes, d + 3 * cotes))
     return (S, F) if S else None
 
 

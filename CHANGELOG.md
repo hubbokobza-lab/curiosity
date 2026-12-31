@@ -8,6 +8,15 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.4 (en préparation)
+
+### Coussins
+
+- **Un outil nouveau, « Coussins »** : on dessine une ou plusieurs formes fermées à plat (carré, rond, haricot) ou des surfaces planes, on désigne ce qui les reçoit (canapé, banquette, bloc, sol), et chaque forme devient un coussin cousu, gonflé, tombé sur son support. Une forme dressée contre un dossier donne un coussin adossé. Les coussins se posent aussi les uns sur les autres.
+- **Un coussin après l'autre**, affiché dès qu'il est prêt ; Échap arrête et garde ceux qui sont finis. Environ 2, 8 ou 26 secondes par coussin selon la finesse.
+- Gonflage, fermeté, épaisseur, fronces, plis de coin, passepoil, bouton ou capiton, matière de chaque face. Changer une matière ne relance pas le calcul.
+- Vu dans Rhino 9 (Mac), posé par script. La fenêtre et la désignation à la souris n'ont pas été essayées à la main ; ni Rhino 8, ni Windows.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.

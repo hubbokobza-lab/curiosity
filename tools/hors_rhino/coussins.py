@@ -122,6 +122,53 @@ dit(tuple((q.Attributes.ObjectColor.R, q.Attributes.ObjectColor.G, q.Attributes.
     and q.Geometry.Vertices.Count == g.Vertices.Count, u"matière changée sans calcul")
 dit(len([d for d in doc.InstanceDefinitions if d is not None and not d.IsDeleted and d.Name.startswith("COUSSIN_")]) == 3, u"les blocs abandonnés sont effacés")
 
+# annulation : une file de deux, refaite avec un autre gonflage ; un pas d'annulation par geste, comme dans une commande
+def etat():
+    return sorted((str(o.Id), o.InstanceDefinition.Name, CO._reglages(o).get("gonflage"), len(o.InstanceDefinition.GetObjects())) for o in CO.coussins(doc))
+
+
+def geste(f):
+    n = doc.BeginUndoRecord("geste")
+    x = f()
+    doc.EndUndoRecord(n)
+    return x
+
+
+f2 = [doc.Objects.Add(rect(3.05 + 0.6 * i, 2.1, 0.9, 0.4, 0.4)) for i in (0, 1)]
+e0 = etat()
+deux, ko = geste(lambda: poser(f2, [meuble]))
+e1 = etat()
+geste(lambda: CO.recalculer(doc, [doc.Objects.FindId(i) for i in deux], {"gonflage": 60.0}, False))
+e2 = etat()
+ok = [len(e1) == len(e0) + 2, len(e2) == len(e1), e2 != e1]
+for f, e in ((doc.Undo, e1), (doc.Undo, e0), (doc.Redo, e1), (doc.Redo, e2)):
+    f()
+    if doc.CurrentUndoRecordSerialNumber:          # hors d'une commande, Rhino laisse le pas ouvert
+        doc.EndUndoRecord(doc.CurrentUndoRecordSerialNumber)
+    ok.append(etat() == e)
+dit(all(ok), u"deux coussins posés, puis modifiés : un seul Ctrl+Z et un seul Ctrl+Y par geste %s" % ok)
+
+# Échap au milieu du deuxième : le premier est gardé, la barre rendue ; une forme refusée au milieu de la file ne décale rien
+f3 = [doc.Objects.Add(rect(x, 5.0, 0.5, 0.4, 0.4)) for x in (0.0, 0.6, 1.2)]
+T, ko = CO.taches_de(doc, [doc.Objects.FindId(i) for i in f3], CO.SOL, valeurs())
+vrai, vus = CO.File.avance, []
+
+
+def avance(self, part):
+    vus.append(self.i)
+    if self.i == 2 and part > 0.4:
+        raise CO.Arret()
+
+
+CO.File.avance = avance
+r = CO.executer(doc, T, False)
+CO.File.avance = vrai
+dit(r["arret"] and len(r["faits"]) == 1 and r["sources"] == [str(f3[0])], u"Échap au deuxième : le premier est gardé (%d fait)" % len(r["faits"]))
+T, ko = CO.taches_de(doc, [doc.Objects.FindId(i) for i in f3], CO.SOL, valeurs())
+T[1]["contour"] = [(0, 0), (0.01, 0), (0.01, 0.01), (0, 0.01)]
+r = CO.executer(doc, T, False)
+dit(len(r["faits"]) == 2 and len(r["refus"]) == 1 and r["sources"] == [str(f3[0]), str(f3[2])], u"un refus au milieu de la file : les autres suivent")
+
 # refus
 for quoi, geo in ((u"courbe ouverte", rg.LineCurve(pt(0, 0), pt(1, 0))), (u"volume", boite(0, 0, 0, 1, 1, 1)), (u"trop petit", rect(0, 0, 0, 0.03, 0.03)),
                   (u"pas plane", rg.PolylineCurve([pt(0, 0), pt(1, 0), pt(1, 1, 0.4), pt(0, 1), pt(0, 0)]))):

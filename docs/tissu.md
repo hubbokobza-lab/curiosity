@@ -43,7 +43,7 @@ resultat = t.points()
 | `seuil` | vitesse (m/s) sous laquelle on se dit au repos |
 
 Autour : `ContactMaillage(maillages, portee, zone)` (obstacle en triangles, morceaux fermés ou feuilles, sans Rhino ; `enfoncement(x, y, z)` pour vérifier),
-`contact_plan`, `contacts` (réunion), `affiner` et `milieux` (chaque triangle en quatre), `aretes`, `bords`, `volume`, `morceaux`.
+`contact_plan`, `contacts` (réunion), `Obstacles(liste)` (plusieurs obstacles, dont des feuilles ouvertes : retient de quel côté se trouve chaque point ; après `affiner`, appeler `heriter(milieux, n)`), `affiner` et `milieux` (chaque triangle en quatre), `aretes`, `bords`, `volume`, `morceaux`.
 
 ## À savoir
 

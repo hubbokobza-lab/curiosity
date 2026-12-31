@@ -157,6 +157,10 @@ def principal():
         os.remove(os.path.join(SORTIE, "refaire"))
         for o in list(doc.Objects.GetObjectList(Rhino.DocObjects.ObjectEnumeratorSettings(HiddenObjects=True))):
             doc.Objects.Delete(o.Id, True)
+        import gdl_core
+        for d in list(doc.InstanceDefinitions):             # sinon un coussin de même calcul reprendrait son ancien maillage
+            if d is not None and not d.IsDeleted and d.Name.startswith("COUSSIN_"):
+                gdl_core.effacer_bloc(doc, d, "COUSSIN")
         e["faits"] = 0
         dire(u"--- refait")
     sc.doc = doc

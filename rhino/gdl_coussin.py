@@ -42,7 +42,7 @@ ETOFFES = [("lin", u"Lin", GM.LIN), ("toile", u"Toile écrue", GM.TOILE_ECRUE), 
            ("ocre", u"Velours ocre", GM.VELOURS), ("taupe", u"Velours taupe", GM.VELOURS_TAUPE), ("cuir", u"Cuir patiné", GM.CUIR),
            ("cuir_noir", u"Cuir noir", GM.CUIR_NOIR), ("peau", u"Peau de mouton", GM.PEAU), (LIBRE, u"Couleur unie, au choix", None)]
 PAREIL = "pareil"
-FINESSES = [("legere", u"Légère (environ 1 000 faces)"), ("moyenne", u"Moyenne (environ 2 700 faces)"), ("fine", u"Fine (environ 8 500 faces)")]
+FINESSES = [("legere", u"Légère (1 000 faces, 2 s par coussin)"), ("moyenne", u"Moyenne (2 700 faces, 8 s par coussin)"), ("fine", u"Fine (8 500 faces, 26 s par coussin)")]
 BOUTONS = [("aucun", u"Aucun"), ("centre", u"Un bouton au centre"), ("capiton", u"Capiton : boutons en quinconce")]
 PRESETS = {
     u"Décor": {},
@@ -511,9 +511,9 @@ def _etiqueter(doc, attr, v, source=None):
 
 def executer(doc, taches, bavard=True):
     """Calcule et pose les coussins l'un après l'autre. taches : réglages complets, avec « source » et, pour un coussin à refaire,
-    « objet ». Rend {"faits": [id], "refus": [message], "arret": bool, "secondes": durée}."""
+    « objet ». Rend {"faits": [id], "sources": [leur forme de départ], "refus": [message], "arret": bool, "secondes": durée}."""
     k, t0 = core.unit_factor(doc), time.time()
-    out = {"faits": [], "refus": [], "arret": False}
+    out = {"faits": [], "sources": [], "refus": [], "arret": False}
     objets = [v.pop("objet", None) for v in taches]
     supports = Supports(doc, taches, [o.Id for o in objets if o is not None])
     f = File(len(taches))
@@ -539,6 +539,7 @@ def executer(doc, taches, bavard=True):
             else:
                 oid = _remplacer(doc, obj, idx, _transf(v, k), _etiqueter(doc, obj.Attributes.Duplicate(), v, source))
             out["faits"].append(oid)
+            out["sources"].append(source)
             if bavard:
                 faces = sum(g.Geometry.Faces.Count for g in doc.InstanceDefinitions[idx].GetObjects())
                 Rhino.RhinoApp.WriteLine(u"Coussin %d sur %d : %d faces, %.1f s%s" % (f.i, f.n, faces, time.time() - t, u" ; " + res["avis"] if res.get("avis") else u""))
@@ -664,14 +665,13 @@ def creer(spec_, sources=None, values=None, supports=None):
     for i, t in enumerate(prets):
         t.update(regles)
         t["graine"] = t["graine"] - int(base.get("graine") or 1) + int(v.get("graine") or 1)
-    sources = [t["source"] for t in prets]
     r = executer(doc, prets)
     r["refus"] += ko
     _annoncer(r, len(prets))
     if not r["faits"]:
         return None
     if v.get("cacher"):
-        for i in sources[:len(r["faits"])]:
+        for i in r["sources"]:
             doc.Objects.Hide(_g(i), True)
         Rhino.RhinoApp.WriteLine(u"Les formes de départ sont cachées (Afficher les objets : _Show). Modifiées, elles refont leur coussin.")
     doc.Views.Redraw()
