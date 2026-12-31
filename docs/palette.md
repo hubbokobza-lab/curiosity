@@ -12,7 +12,7 @@ Un panneau ancrable, un bouton par outil. Il s'installe et se désinstalle avec 
 - **Clic** : lance l'outil directement, sur la sélection s'il y en a une. Sans sélection, l'outil demande ce qu'il lui faut.
 - **Clic sur un bouton quand un objet du même outil est sélectionné** : rouvre ses options.
 - **Clic droit** (Ctrl+clic sur Mac) : le catalogue ouvert sur la catégorie de l'outil, ses macros, et « Enregistrer l'objet sélectionné comme macro… ».
-- **Nom de l'outil** : dans l'infobulle.
+- **Nom de l'outil** : laisser la souris une demi-seconde sur le bouton. Une carte s'ouvre à côté de la palette, avec le nom, ce sur quoi l'outil se pose et, quand elle existe, une démonstration animée. Clic droit, « Démonstrations au survol » décoché : l'infobulle du système revient. Voir « Démonstrations au survol ».
 
 Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un type par défaut. Trois cas à part :
 
@@ -66,11 +66,33 @@ Les noms des outils et des réglages sont ceux du pilotage par script ([piloter-
 
 Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic ou un fichier à chaque fois.
 
+## Démonstrations au survol
+
+Toujours la même histoire, en 4,9 secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait. Faite pour le garde-corps seulement ; les autres boutons ont une carte avec le nom et la phrase.
+
+**Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
+
+**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (1 min 30, sans ouvrir Rhino). L'outil est posé par `curiosity.poser` sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Hors de Rhino, le balayage de la main courante et de la lisse est remplacé par la même section coupée d'onglet de point en point. Pour un autre outil : une ligne dans `DEMOS`. Le banc ne trace que des courbes : les outils posés sur une surface ou en un point demanderont un complément.
+
+**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
+
+**Format retenu** : l'objet en images, la courbe, les points et le curseur dessinés par la carte (`plugin/PaletteDemo.cs`), avec un `UITimer` à 30 images par seconde.
+
+| | Garde-corps | Remarque |
+|---|---|---|
+| Planche et dessin direct (retenu) | 216 Ko, deux thèmes | n'emploie que `DrawImage` et des tracés, comme les icônes ; bords transparents ; mouvement du curseur continu |
+| GIF animé | 866 Ko, deux thèmes | transparence sans demi-teinte ; lecture par Eto non essayée |
+| Tout en vectoriel | non fait | un arbre ou un meuble compte des milliers de faces à redessiner à chaque image |
+
+**Rien n'est lu avant l'arrêt de la souris** : le bouton arme un minuteur, les fichiers sont ouverts avec la carte et libérés à sa fermeture. La carte se ferme à la sortie du bouton, au clic, et d'elle-même si la souris n'est plus sur le bouton, si la palette disparaît ou si Rhino n'est plus au premier plan.
+
+**Voir sans Rhino** : `python3 -B tools/voir_demos.py images garde-corps DOSSIER` (images, GIF et MP4), `… places` (placement), `… carte garde-corps DOSSIER` (la carte à l'écran).
+
 ## Désinstaller
 
 Le Gestionnaire de paquets retire le dossier du paquet : le plugin, donc le panneau et ses commandes, les icônes, les macros livrées et le témoin de premier lancement (`palette-ouverte.txt`). La palette n'ajoute rien aux barres d'outils ni à l'espace de travail de Rhino.
 
-Reste, comme avant la palette, le dossier de données de Curiosity : pièces téléchargées, et désormais `macros.txt` (les macros de l'utilisateur) `palette.json` (dernier type choisi par outil) et, si on a refusé l'ouverture au démarrage, `palette-pas-au-demarrage.txt`. Il est gardé exprès, pour retrouver ses macros en réinstallant. Pour tout effacer, supprimer ce dossier :
+Reste, comme avant la palette, le dossier de données de Curiosity : pièces téléchargées, et désormais `macros.txt` (les macros de l'utilisateur) `palette.json` (dernier type choisi par outil) et, si on a refusé l'ouverture au démarrage, `palette-pas-au-demarrage.txt`, ou les démonstrations, `palette-sans-demonstrations.txt`. Il est gardé exprès, pour retrouver ses macros en réinstallant. Pour tout effacer, supprimer ce dossier :
 
 - Mac : `~/Library/Application Support/Curiosity`
 - Windows : `%APPDATA%\Curiosity`
@@ -127,6 +149,7 @@ Un effet du chargement au démarrage : un objet lié à une courbe suit sa courb
 |---|---|
 | Boutons, ordre, infobulles, catégorie du clic droit | `rhino/palette/boutons.txt` |
 | Icônes | `rhino/palette/icones/<clé>.svg` |
+| Démonstrations | `rhino/palette/demos/`, faites par `tools/demos_palette.py` ; carte dans `plugin/PaletteDemo.cs` |
 | Macros livrées | `rhino/palette/macros.txt` |
 | Panneau et commandes | `plugin/Palette.cs`, lecture des fichiers dans `plugin/PaletteDonnees.cs` |
 | Type par défaut, reconnaissance des objets posés | `rhino/gdl_palette.py` |
@@ -157,5 +180,6 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 12. **Temps de démarrage.** Palette laissée ouverte, relancer Rhino, attendre l'affichage de la palette, puis `_-CuriosityPalette _Mesures _Enter` : la ligne de commande donne le chargement du plugin (`OnLoad`), la fabrication du panneau et la lecture des icônes. Noter trois lancements et comparer aux plafonds de « Coût au démarrage ». Pour ce que Rhino y ajoute, chronométrer du clic sur l'icône de Rhino à la fenêtre prête, cinq fois par cas, le premier lancement écarté : palette ouverte ; palette fermée mais réglage à Oui ; réglage à Non. Comparer les médianes. Recommencer un lancement avec `CuriosityDev` sur le serveur, serveur débranché : aucune attente.
 13. **Réglage « au démarrage ».** Décocher « Ouvrir la palette avec Rhino », palette ouverte, relancer deux fois : la palette ne revient pas ; au second lancement, le Gestionnaire de plug-ins montre Curiosity non chargé. `CuriosityPalette` l'ouvre et elle reste ouverte. Recocher, relancer : noter s'il faut un ou deux lancements pour qu'elle revienne.
 14. **Désinstallation.** Désinstaller, relancer : plus de panneau « Curiosity », plus de commandes, plus de dossier du paquet ; le dossier de données est toujours là.
+15. **Démonstrations.** Laisser la souris sur Garde-corps : la carte s'ouvre à côté de la palette, entière, sans prendre le clavier (taper une commande pendant qu'elle est là). Passer vite sur tous les boutons : rien ne s'ouvre. Cliquer, clic droit, quitter le bouton, fermer la palette : la carte disparaît. Palette flottante, ancrée à gauche, à droite, puis sur un second écran ; thème clair puis sombre. Décocher « Démonstrations au survol » : l'infobulle du système revient.
 
 À faire dans Rhino 9 Mac d'abord, puis Rhino 7 et 8 Mac, puis sous Windows.

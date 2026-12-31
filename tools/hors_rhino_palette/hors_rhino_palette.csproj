@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- La vraie palette (plugin/Palette*.cs) dans une fenêtre, sans Rhino. Lancé par tools/voir_demos.py, qui range tout dans cache/. Mac seulement. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>MSB3277;CA1416;NU1701;CS8632;CS0436</NoWarn>
+    <UseAppHost>false</UseAppHost>
+    <MacBundleDotNet>false</MacBundleDotNet>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../plugin/Palette.cs;../../plugin/PaletteDonnees.cs;../../plugin/PaletteDemo.cs" />
+    <PackageReference Include="RhinoCommon" Version="8.0.23304.9001" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    <PackageReference Include="Eto.Platform.Mac64" Version="2.8.3" ExcludeAssets="build;buildTransitive" />
+  </ItemGroup>
+</Project>

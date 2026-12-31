@@ -98,21 +98,31 @@ namespace Curiosity
         }
 
         /// Réglage « Ouvrir la palette avec Rhino » : un fichier présent dans le dossier de données = non.
-        static string Refus => Path.Combine(Path.GetDirectoryName(MesMacros), "palette-pas-au-demarrage.txt");
-
         public static bool AuDemarrage
         {
-            get
-            {
-                try { return !File.Exists(Refus); }
-                catch (Exception) { return true; }
-            }
-            set
-            {
-                if (value) { File.Delete(Refus); return; }
-                Directory.CreateDirectory(Path.GetDirectoryName(Refus));
-                File.WriteAllText(Refus, "La palette de Curiosity ne s'ouvre pas avec Rhino. Effacer ce fichier la rouvre.");
-            }
+            get => !Refuse("palette-pas-au-demarrage.txt");
+            set => Refuser("palette-pas-au-demarrage.txt", !value, "La palette de Curiosity ne s'ouvre pas avec Rhino. Effacer ce fichier la rouvre.");
+        }
+
+        /// Réglage « Démonstrations au survol », de la même façon.
+        public static bool Demonstrations
+        {
+            get => !Refuse("palette-sans-demonstrations.txt");
+            set => Refuser("palette-sans-demonstrations.txt", !value, "La palette de Curiosity ne montre pas de démonstration au survol. Effacer ce fichier les remet.");
+        }
+
+        static bool Refuse(string nom)
+        {
+            try { return File.Exists(Path.Combine(Path.GetDirectoryName(MesMacros), nom)); }
+            catch (Exception) { return false; }
+        }
+
+        static void Refuser(string nom, bool refus, string texte)
+        {
+            var f = Path.Combine(Path.GetDirectoryName(MesMacros), nom);
+            if (!refus) { File.Delete(f); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            File.WriteAllText(f, texte);
         }
 
         // -- durées, en millisecondes : _-CuriosityPalette _Mesures ---------------------------------------------------
@@ -316,7 +326,16 @@ namespace Curiosity
         public CasePalette(BoutonPalette b)
         {
             _b = b;
-            ToolTip = b.Nom + (b.Pose.Length > 0 ? " (" + b.Pose + ")" : "") + (b.Categorie.Length > 0 ? "\nClic droit : catalogue et macros" : "");
+            Infobulle();
+        }
+
+        /// Démonstrations refusées : l'infobulle du système, avec le même texte que la carte. Rend le réglage.
+        bool Infobulle()
+        {
+            var demo = Palette.Demonstrations;
+            var t = demo ? null : _b.Nom + (_b.Pose.Length > 0 ? " (" + _b.Pose + ")" : "") + (_b.Categorie.Length > 0 ? "\nClic droit : catalogue et macros" : "");
+            if (ToolTip != t) ToolTip = t;
+            return demo;
         }
 
         static List<TracePalette> Lire(string cle)
@@ -368,14 +387,28 @@ namespace Curiosity
             }
         }
 
-        protected override void OnMouseEnter(MouseEventArgs e) { _survol = true; Invalidate(); }
-        protected override void OnMouseLeave(MouseEventArgs e) { _survol = _appui = false; Invalidate(); }
+        protected override void OnMouseEnter(MouseEventArgs e)
+        {
+            _survol = true;
+            Invalidate();
+            try { if (Infobulle()) CarteDemo.Attendre(this, _b); }
+            catch (Exception ex) { Palette.Dire(ex); }
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            _survol = _appui = false;
+            Invalidate();
+            try { CarteDemo.Fermer(); }
+            catch (Exception ex) { Palette.Dire(ex); }
+        }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             try
             {
                 e.Handled = true;
+                CarteDemo.Fermer();
                 if (e.Buttons == MouseButtons.Alternate || (e.Buttons == MouseButtons.Primary && e.Modifiers == Keys.Control)) Menu();
                 else if (e.Buttons == MouseButtons.Primary) { _appui = true; Invalidate(); }
             }
@@ -415,6 +448,9 @@ namespace Curiosity
             var demarrage = new CheckMenuItem { Text = "Ouvrir la palette avec Rhino", Checked = Palette.AuDemarrage };
             demarrage.Click += (s, e) => { try { Palette.AuDemarrage = !Palette.AuDemarrage; } catch (Exception ex) { Palette.Dire(ex); } };
             _menu.Items.Add(demarrage);
+            var demos = new CheckMenuItem { Text = "Démonstrations au survol", Checked = Palette.Demonstrations };
+            demos.Click += (s, e) => { try { Palette.Demonstrations = !Palette.Demonstrations; Infobulle(); } catch (Exception ex) { Palette.Dire(ex); } };
+            _menu.Items.Add(demos);
             Ligne("Masquer la palette", () => Palette.Commande("CuriosityPalette"));
             _menu.Show(this);
         }

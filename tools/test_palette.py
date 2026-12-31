@@ -6,6 +6,7 @@ import glob
 import io
 import os
 import re
+import struct
 import sys
 import tempfile
 import types
@@ -21,6 +22,7 @@ import gdl_palette as P
 
 PLUGIN = os.path.join(TV.RACINE, "plugin")
 fautes = []
+DEMO = (".txt", "-clair.png", "-sombre.png")          # les fichiers d'une démonstration
 
 
 def verifier(ok, texte):
@@ -94,6 +96,40 @@ def icones(bs):
                 n, pas = v.split(), {"H": 1, "V": 1, "C": 6, "Z": 0}.get(op, 2)
                 verifier(len(n) == 0 if pas == 0 else n and len(n) % pas == 0, "%s : « %s%s » mal formé" % (f, op, v))
                 verifier(all(0.7 <= float(x) <= 19.3 for x in n), "%s : trait coupé au bord" % f)
+
+
+def demos(bs):
+    """Démonstrations au survol : fichiers complets, poids, et rien de lu avant que la souris s'arrête sur un bouton."""
+    d, total = os.path.join(P.DOSSIER, "demos"), 0
+    noms = set(os.listdir(d))
+    cles = sorted(f[:-4] for f in noms if f.endswith(".txt"))
+    verifier(noms == set(c + x for c in cles for x in DEMO), "demos : fichiers en trop ou manquants : %s" % sorted(noms ^ set(c + x for c in cles for x in DEMO)))
+    c = lire("plugin", "PaletteDemo.cs")
+    import demos_palette as D
+    verifier("Largeur = %d, Hauteur = %d, Net = %d;" % (D.L, D.H, D.NET) in c, "taille des images différente entre PaletteDemo.cs et demos_palette.py")
+    for k in cles:
+        verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
+        verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
+        ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points"))
+        n = len(v["courbe"])
+        verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)
+        x, y, l, h, col = [int(a) for a in v["image"][0]]
+        verifier(x >= 0 and y >= 0 and x + l <= D.L and y + h <= D.H, "demos/%s : l'image sort de la carte" % k)
+        verifier(all(0 <= int(v["tire"][0][0]) < len(p) // 2 for p in v["points"]), "demos/%s : point tiré inconnu" % k)
+        verifier(all(0 <= float(a) <= m for s in v["courbe"] + v["points"] for a, m in zip(s, [D.L, D.H] * len(s))), "demos/%s : courbe hors de la carte" % k)
+        for theme in DEMO[1:]:
+            with open(os.path.join(d, k + theme), "rb") as f:
+                w2, h2 = struct.unpack(">II", f.read(24)[16:])
+            verifier((w2, h2) == (col * l * D.NET, -(-n // col) * h * D.NET), "demos/%s%s : planche de %d x %d" % (k, theme, w2, h2))
+        poids = sum(os.path.getsize(os.path.join(d, k + x)) for x in DEMO)
+        total += poids
+        verifier(poids < 300 * 1024, "demos/%s : %d Ko, 300 au plus" % (k, poids // 1024))
+    verifier(total < 5 * 1024 * 1024, "demos : %d Ko, 5 Mo au plus" % (total // 1024))
+    # attendre, passer, quitter : aucune lecture ; tout est lu à l'ouverture de la carte
+    attente = c[c.index("public static void Attendre"):c.index("static void Ouvrir()")]
+    verifier(not re.search(r"\b(File|Bitmap|DessinDemo|Palette\.Fichier)\b", attente), "démonstration lue avant l'arrêt de la souris")
+    return len(cles)
 
 
 def outils(G):
@@ -212,6 +248,7 @@ if __name__ == "__main__":
     bs = boutons_et_commandes()
     demarrage()
     icones(bs)
+    nb = demos(bs)
     G = commande()
     outils(G)
     macros(bs)
@@ -220,4 +257,4 @@ if __name__ == "__main__":
         print(f)
     if fautes:
         sys.exit("%d défaut(s) dans la palette." % len(fautes))
-    print("Palette : %d boutons, tous avec leur commande et leur icône ; %d macros livrées." % (len(bs), len([l for l in P._lignes(os.path.join(P.DOSSIER, "macros.txt")) if l])))
+    print("Palette : %d boutons, tous avec leur commande et leur icône ; %d macros livrées ; %d démonstration(s)." % (len(bs), len([l for l in P._lignes(os.path.join(P.DOSSIER, "macros.txt")) if l]), nb))
