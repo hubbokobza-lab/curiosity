@@ -36,6 +36,8 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - **Une forme impossible ne casse rien** : le mur reste tel quel et une ligne dit pourquoi. Il se refait dès que la surface redevient bonne. Échap pendant le calcul garde aussi l'ancien mur.
 - **Un mur copié devient un mur à part.** Copié avec sa surface, il suit la sienne après une ouverture de ses options ou la commande `CuriosityRegenerer`.
 - Un mur posé avant cette version ne bouge pas ; il suit sa surface une fois ses options ouvertes et validées.
+- **Une surface libre, tirée dans l'espace**, vrillée ou penchée, donne le même mur qu'une pose neuve sur la forme obtenue. Avec les réglages d'origine, cadres et vitrages sont cintrés.
+- **« Colorer les panneaux selon leur écart de planéité » est éteint d'origine.** L'option reste dans la fenêtre ; un mur déjà posé garde son réglage. Elle ne sert qu'aux facettes planes : un vitrage cintré n'a jamais été coloré.
 - **Loin de l'origine, plus d'attente.** À 130 m de l'origine, un mur ondulé de 6 x 3 m demandait 48 secondes ; il en demande une, comme à l'origine. La correction est dans le maillage commun à tous les outils ; seul le mur-rideau a été mesuré.
 
 ### Coussins
