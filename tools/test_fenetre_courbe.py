@@ -4,6 +4,7 @@ dormant), mur courbe, refus expliqués. Puis, avec le vrai RhinoCommon : volumes
 
     python3 -B tools/test_fenetre_courbe.py        environ 40 s. Rend 0 : tout est bon ; 1 : une faute ; 2 : la partie Rhino n'a pas pu être vérifiée."""
 from __future__ import division, print_function
+import hashlib
 import io
 import json
 import math
@@ -155,6 +156,26 @@ def ouvertures(courbes=COURBES):
                     if touche(z, t, axes.get(t)) < 0.2:
                         f.append(u"%s, %s : refusé (%s), mais ne touche rien" % (nom, t, P[t]))
     return f, permis, refuses
+
+
+EMPREINTE = ("3", "efb56833a2")                  # (fenetre_mur.VERSION, ce que rend empreinte())
+
+
+def empreinte():
+    """Résumé des pièces de quelques fenêtres : il change quand leur géométrie change."""
+    L = []
+    for forme, v in (("rectangle", {}), ("rectangle", {"l": 1.0}), ("rond", {}), ("goutte", {"imposte": 0.3}), ("cintre", {"encadrement": "deux", "enc_place": "dans"}), ("rectangle", {"encadrement": "ext", "enc_place": "autour", "angle_int": 20.0})):
+        r = M.calculer(M.normaliser(dict({"forme": forme, "mur": 0.3}, **v)))
+        L += [(p["role"], round(C.aire(p["contour"]) - sum(C.aire(t) for t in p["trous"]), 4), round(p["z0"], 4), round(p["z1"], 4)) for p in r["pieces"]]
+        L += [(p["role"], [round(x, 3) for q in p["rives"] for x in q[0]]) for p in r["barres"]] + [(len(r["bavette"]),)]
+    return hashlib.md5(repr(L).replace("-0.0,", "0.0,").encode("utf-8")).hexdigest()[:10]
+
+
+def version():
+    """Un bloc déjà dans le dessin est réemployé tant que son nom est le même : sans nouvelle VERSION, une fenêtre posée garderait son ancienne géométrie."""
+    if (M.VERSION, empreinte()) == EMPREINTE:
+        return []
+    return [u"la géométrie de la fenêtre a changé : avancer fenetre_mur.VERSION si ce n'est pas fait, puis écrire ici EMPREINTE = %r" % ((str(M.VERSION), empreinte()),)]
 
 
 def _traverse(pieces, contour):
@@ -756,7 +777,7 @@ def main():
     B_ = [p.apply_async(appuis, (COURBES[i::3], place)) for place in ("autour", "dans") for i in range(3)]
     J = [p.apply_async(feuillures, q) for q in COURBES]
     G = [p.apply_async(loges, (nom, b, s)) for nom, b in COURBES for s in LOGES]
-    fautes = calcul() + bavettes() + retournees() + raccords() + refus() + loges_regles() + M_.get() + A.get()
+    fautes = version() + calcul() + bavettes() + retournees() + raccords() + refus() + loges_regles() + M_.get() + A.get()
     B_, G = [q.get() for q in B_], [q.get() for q in G]
     J = [q.get() for q in J]
     fautes += sum([q[0] for q in B_ + G + J], [])

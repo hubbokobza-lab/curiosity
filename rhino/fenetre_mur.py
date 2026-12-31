@@ -20,7 +20,7 @@ import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_baie as B
 
-VERSION = "1"
+VERSION = "3"
 RECOUVRE = 0.01         # de combien les volumes retirés dépassent du mur, de chaque côté
 SOUS_LE_PIED = 0.02
 COURBE = "courbe"       # forme : celle que l'utilisateur a dessinée
