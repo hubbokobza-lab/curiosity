@@ -816,7 +816,116 @@ def creer(spec_, cid=None, values=None, demander=True):
     xf = rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, vals)
-    attr.SetUserString(COURBE, str(cid))
-    new_id = doc.Objects.AddInstanceObject(idx, xf, attr)
+    import gdl_lien
+    import gdl_suivi_courbe
+    gdl_suivi_courbe.lier(doc, attr, cid)      # la corniche suit sa courbe
+    new_id = gdl_lien.poser(doc, idx, xf, attr)
     doc.Views.Redraw()
     return new_id
+
+
+# ----------------------------------------------------------------------------
+# Le tracé relu sur la courbe retouchée (gdl_suivi_courbe) ; sert aussi à la moulure
+# ----------------------------------------------------------------------------
+SENS = "trace_sens"      # -1 : courbe retournée (Inverser) depuis la pose, elle est lue à l'envers
+
+
+def cote_reel(tr, cote):
+    """1 : la moulure est à gauche du tracé (haut x tangente) ; -1 : à droite."""
+    if cote not in ("exterieur", "interieur"):
+        return -1.0 if cote == "droite" else 1.0
+    haut, aire = _v(tr["haut"]), rg.Vector3d(0, 0, 0)
+    tous = [_v(p) for t in tr["travees"] for p in t["pts"][:-1]]
+    for a, b in zip(tous, tous[1:] + tous[:1]):
+        aire += rg.Vector3d.CrossProduct(a, b)
+    return (1.0 if aire * haut > 0 else -1.0) * (1.0 if cote == "interieur" else -1.0)
+
+
+def _pli(tr):
+    """De quel côté tourne le tracé, vu de « haut » (invariant quand on le tourne d'un bloc)."""
+    P = [_v(p) for t in tr["travees"] for p in t["pts"]]
+    s = rg.Vector3d(0, 0, 0)
+    for a, b in zip(P, P[1:]):
+        s += rg.Vector3d.CrossProduct(a - P[0], b - P[0])
+    return s * _v(tr["haut"])
+
+
+def _longueurs(tr):
+    return [(_v(t["pts"][-1]) - _v(t["pts"][0])).Length for t in tr["travees"]]
+
+
+def relire_trace(doc, obj, crv, values):
+    """(réglages, tracé relatif, place) d'après la courbe retouchée. La moulure reste du côté où elle était : sens de la
+    courbe inversé, ou plan du mur dont la normale change de signe. Lève gdl_lien.Refus."""
+    import gdl_core as core
+    import gdl_lien
+    import gdl_suivi_courbe
+    k = core.unit_factor(doc)
+    values = dict(values)
+
+    def lire_courbe(envers):
+        c = crv
+        if envers:
+            c = crv.DuplicateCurve()
+            c.Reverse()
+        tr, refus = decrire(c, k)
+        if tr is None:
+            raise gdl_lien.Refus(refus)
+        return tr
+
+    envers = values.get(SENS) == -1
+    tr, avant = lire_courbe(envers), values.get("trace")
+    bouts = lambda t: (rg.Point3d(_v(t["travees"][0]["pts"][0])), rg.Point3d(_v(t["travees"][-1]["pts"][-1])))
+    if avant and not tr["ferme"] and not avant.get("ferme"):
+        xf = gdl_suivi_courbe.pose(obj)
+        dep = rg.Vector3d(xf[0, 3] / k, xf[1, 3] / k, xf[2, 3] / k)
+        (a0, a1), (b0, b1) = bouts(avant), bouts(tr)
+        a0, a1 = a0 + dep, a1 + dep
+        if a0.DistanceTo(a1) > 1e-3 and b0.DistanceTo(a1) < 1e-4 and b1.DistanceTo(a0) < 1e-4:
+            envers = not envers
+            tr = lire_courbe(envers)
+    if avant:
+        h0, h1 = _v(avant["haut"]), _v(tr["haut"])
+        if abs(h1.Z) < 0.1 and abs(h0.Z) < 0.1 and h0 * h1 < 0.9999:      # courbe sur un mur ; même normale : retouche ou miroir
+            l0, l1 = _longueurs(avant), _longueurs(tr)
+            d_un_bloc = len(l0) == len(l1) and all(abs(a - b) < 1e-4 for a, b in zip(l0, l1)) and abs(_pli(avant)) > 1e-6
+            if (_pli(avant) * _pli(tr) < 0) if d_un_bloc else h0 * h1 < 0:
+                tr["haut"] = [-x for x in tr["haut"]]
+    if envers:
+        values[SENS] = -1
+    else:
+        values.pop(SENS, None)
+    o = tr["travees"][0]["pts"][0]
+    for t in tr["travees"]:
+        t["pts"] = [[round(p[0] - o[0], 6), round(p[1] - o[1], 6), round(p[2] - o[2], 6)] for p in t["pts"]]
+    values["trace"] = tr
+    return values, avant, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k)
+
+
+def retourne(obj):
+    """Vrai si l'objet a été mis en miroir avec sa courbe : la moulure passe de l'autre côté du tracé."""
+    return obj.InstanceXform.Determinant < 0
+
+
+def relire_lien(doc, obj, crv, values):
+    values, avant, xf = relire_trace(doc, obj, crv, values)
+    tr, c = values["trace"], values.get("corniche_cote") or "auto"
+    auto = _EMPLOI.get(values.get("corniche_emploi"), _EMPLOI["corniche"])[2]
+    vrai = lambda t, x: (auto if t.get("ferme") else "gauche") if x == "auto" else x
+    if not tr["ferme"] and retourne(obj):
+        values["corniche_cote"] = "gauche" if cote_reel(tr, vrai(tr, c)) < 0 else "droite"
+    elif avant and c == "auto" and bool(avant.get("ferme")) != bool(tr["ferme"]):      # contour ouvert ou refermé
+        s = cote_reel(avant, vrai(avant, c))
+        if s != cote_reel(tr, vrai(tr, c)):
+            values["corniche_cote"] = "gauche" if s > 0 else "droite"
+    return values, xf
+
+
+def prendre_lien(doc, curve_ids=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.prendre(doc, sys.modules[__name__], curve_ids)
+
+
+def modifier(oid, choisir_type=None):
+    import gdl_suivi_courbe
+    return gdl_suivi_courbe.modifier(oid, sys.modules[__name__], choisir_type)
