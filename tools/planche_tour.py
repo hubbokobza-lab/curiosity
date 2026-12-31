@@ -76,12 +76,13 @@ def scene_terre():
         x = jeu
         for c, l in zip(r, larg):
             v = C.valeurs(c)
-            _c, _n, rgb, rug, op, haut = mats[v["matiere"]]
+            _c, _n, rgb, rug, op = mats[v["matiere"]]
+            coul = dict((q[0], q[2]) for q in C.COULURES)[v["coulure"]]
             rgb = rgb or (FUME if "fume" in _c else VERRE)
             M = C.morceaux(v)
             x0 = min(p[0] for _k, S, _f in M for p in S)
             for _k, S, F in M:
-                out.append(objet(bouge((S, F), x - x0, 0, z), rgb, rug, op, 0, [haut, z + 0.60 * v["hauteur"], z + 0.86 * v["hauteur"]] if haut else None))
+                out.append(objet(bouge((S, F), x - x0, 0, z), coul if _k == "coulure" else rgb, .14 if _k == "coulure" else rug, op, 0, None))
             x += l + jeu
         out.append(objet(pave(-0.03, W + 0.03, -0.26, 0.26, z - 0.022, z), (214, 206, 194), .8))
     return out, W / 2.0, 0.83, W + 0.16, 1.76

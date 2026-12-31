@@ -23,14 +23,14 @@ import math
 # identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
 OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
-    "TOUR": "TOUR", "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "TOUR": "TOUR", "TERRE": "TERRE", "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "TAPIS": "TAPIS", "TAPIS-ENSEMBLE": "TAPIS-ENSEMBLE",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
     "FENETRE-COURBE": "FENETRE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
-TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele", "TOUR": "modele"}
+TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele", "TOUR": "modele", "TERRE": "modele"}
 TAPIS = ("TAPIS", "TAPIS-ENSEMBLE")
 FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
 # réglages de même sens d'un outil à l'autre
@@ -222,7 +222,7 @@ class Changeur(object):
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
                 "Curiosity Support", "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN)) if t), [])
         if not liens:
-            if self.outil in ("MAIN", "CADRE", "TOUR") + TAPIS:
+            if self.outil in ("MAIN", "CADRE", "TOUR", "TERRE") + TAPIS:
                 return POINT, None
             s = self.valeurs.get("supports") or []
             seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1

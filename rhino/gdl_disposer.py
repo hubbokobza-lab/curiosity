@@ -56,7 +56,7 @@ LETTRES = ("A", "B", "C", "D", "E")
 # ----------------------------------------------------------------------------
 _REGISTRE = {}
 MOBILIER = ("gdl_mobilier", "gdl_mobilier_pieces", "gdl_luminaires")
-MODULES = MOBILIER + ("gdl_cadres", "gdl_vegetation", "gdl_armoire")  # modules qui fournissent DISPOSABLES
+MODULES = MOBILIER + ("gdl_cadres", "gdl_vegetation", "gdl_armoire", "gdl_terre")  # modules qui fournissent DISPOSABLES
 
 
 def enregistrer(nom, objet, tailles=None, reglages=None, encombrement=None, libelle=None, famille=None,

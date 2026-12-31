@@ -191,6 +191,19 @@ Les animations : on trace, l'objet se pose, on tire un point, il se refait, puis
 - **Après coup** : tous les réglages ; rouvrir la banquette relit sa courbe.
 - Note : [docs/generateur-banquette.md](docs/generateur-banquette.md).
 
+### Tour
+
+- **On part d'** un modèle prêt, ou d'une courbe et d'un point de l'axe.
+- **Il pose** une pièce tournée (balustre, poteau, pied) ou une moulure, composée d'éléments empilés.
+- **Il enregistre** la pièce comme bloc, aussitôt proposé au garde-corps, aux pieds de meuble et à la moulure.
+- Note : [docs/generateur-tour.md](docs/generateur-tour.md).
+
+### Céramiques et verres
+
+- **On part d'** un point, ou d'une disposition.
+- **Il pose** un vase, un bol, un pichet, un verre… 22 modèles réglables, en terre, en émail ou en verre.
+- Note : [docs/generateur-ceramiques.md](docs/generateur-ceramiques.md).
+
 ### Pieds de meuble
 
 - **On part d'** un contour fermé tracé à plat : le dessous du meuble.

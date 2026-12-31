@@ -5,7 +5,8 @@ La pièce se décrit par quelques points, dans les mots du potier : pied, talon,
 eux ; celui du dedans en est écarté de l'épaisseur de paroi. Anse, bec, couvercle et bouton sont en option.
 
     v = valeurs("vase_epaule", hauteur=0.32)       réglages d'un modèle (MODELES), complétés et bornés
-    morceaux(v)       [(nom, sommets, faces)] : corps, anse, couvercle, chacun fermé, en quadrilatères
+    morceaux(v)       [(nom, sommets, faces)] : corps, anse, couvercle, chacun fermé, en quadrilatères ; avec une coulure, le corps est
+                      en deux morceaux, « corps » et « coulure », qui se touchent bord à bord
     dehors(v), dedans(v)      les deux profils [(r, z)], du bas vers le haut
 
 Essai : python3 -B tools/test_terre.py"""
@@ -28,12 +29,11 @@ REGLAGES = {
 }
 ORDRE = ["hauteur", "pied", "talon", "panse", "z_panse", "col", "z_col", "levre", "epaisseur", "irregularites"]
 ANSES = [("", u"Sans"), ("une", u"Une anse"), ("deux", u"Deux anses")]
-OPTIONS = [("anse", u"Anse"), ("bec", u"Bec verseur"), ("couvercle", u"Couvercle"), ("goulot", u"Bouton du couvercle")]
 
 
 def _m(cle, nom, matiere, h, pied, talon, panse, zp, col, zc, levre, ep, **k):
     v = {"hauteur": h, "pied": pied, "talon": talon, "panse": panse, "z_panse": zp, "col": col, "z_col": zc, "levre": levre, "epaisseur": ep,
-         "irregularites": 0.0, "anse": "", "bec": 0, "couvercle": 0, "matiere": matiere, "graine": 1, "jambe": 0.0}
+         "irregularites": 0.0, "anse": "", "bec": 0, "couvercle": 0, "bouton": 1, "coulure": "", "matiere": matiere, "graine": 1, "jambe": 0.0}
     v.update(k)
     return cle, nom, v
 
@@ -55,7 +55,7 @@ MODELES = [
     _m("cruche", u"Cruche à deux anses", "terre", .36, .13, .006, .25, .52, .090, .84, .112, .007, anse="deux", irregularites=.5),
     _m("pot_couvert", u"Pot couvert", "celadon", .19, .115, .005, .185, .50, .118, .95, .122, .005, couvercle=1, irregularites=.2),
     _m("bougeoir", u"Bougeoir", "email_noir", .16, .115, .0, .118, .06, .034, .60, .046, .006, irregularites=.15, plein=.72),
-    _m("pied_lampe", u"Pied de lampe", "email_coule", .38, .15, .006, .24, .42, .055, .90, .058, .006, irregularites=.3),
+    _m("pied_lampe", u"Pied de lampe", "gres", .38, .15, .006, .24, .42, .055, .90, .058, .006, irregularites=.3, coulure="bleu"),
     _m("bouteille", u"Bouteille", "verre_vert", .31, .078, .0, .082, .30, .029, .80, .031, .003),
     _m("carafe", u"Carafe", "verre", .26, .115, .0, .150, .20, .044, .74, .082, .003),
     _m("verre_eau", u"Verre à eau", "verre", .095, .062, .0, .074, .60, .076, .90, .077, .0022),
@@ -65,18 +65,23 @@ MODELES = [
 ]
 NOMS = dict((c, n) for c, n, _v in MODELES)
 
-# clé -> (nom, couleur, rugosité, opacité, seconde couleur : coulure du haut)
+# (clé, nom, couleur, rugosité, opacité) ; couleur None : verre clair ou fumé de gdl_matieres
 MATIERES = [
-    ("terre", u"Terre cuite", (186, 102, 66), .90, 1.0, None), ("terre_blanche", u"Terre blanche", (226, 215, 196), .90, 1.0, None),
-    ("gres", u"Grès brut", (146, 130, 112), .75, 1.0, None), ("gres_noir", u"Grès noir", (58, 54, 50), .80, 1.0, None),
-    ("email_blanc", u"Émail blanc mat", (236, 233, 224), .55, 1.0, None), ("email_noir", u"Émail noir brillant", (28, 28, 31), .10, 1.0, None),
-    ("email_bleu", u"Émail bleu brillant", (44, 76, 118), .12, 1.0, None), ("email_ocre", u"Émail ocre brillant", (190, 132, 54), .14, 1.0, None),
-    ("celadon", u"Émail vert d'eau", (158, 186, 168), .15, 1.0, None),
-    ("email_coule", u"Émail coulé, bleu sur grès", (150, 134, 114), .60, 1.0, (40, 78, 104)),
-    ("verre", u"Verre clair", None, .05, .28, None), ("verre_vert", u"Verre vert", (92, 138, 104), .05, .42, None),
-    ("verre_ambre", u"Verre ambre", (190, 122, 46), .05, .45, None), ("verre_bleu", u"Verre bleu", (70, 112, 168), .05, .42, None),
-    ("verre_fume", u"Verre fumé", None, .05, .55, None), ("verre_givre", u"Verre givré", (232, 238, 238), .55, .60, None),
+    ("terre", u"Terre cuite", (186, 102, 66), .90, 1.0), ("terre_blanche", u"Terre blanche", (226, 215, 196), .90, 1.0),
+    ("gres", u"Grès brut", (146, 130, 112), .75, 1.0), ("gres_noir", u"Grès noir", (58, 54, 50), .80, 1.0),
+    ("email_blanc", u"Émail blanc mat", (236, 233, 224), .55, 1.0), ("email_noir", u"Émail noir brillant", (28, 28, 31), .10, 1.0),
+    ("email_bleu", u"Émail bleu brillant", (44, 76, 118), .12, 1.0), ("email_ocre", u"Émail ocre brillant", (190, 132, 54), .14, 1.0),
+    ("celadon", u"Émail vert d'eau", (158, 186, 168), .15, 1.0),
+    ("verre", u"Verre clair", None, .05, .28), ("verre_vert", u"Verre vert", (92, 138, 104), .05, .42),
+    ("verre_ambre", u"Verre ambre", (190, 122, 46), .05, .45), ("verre_bleu", u"Verre bleu", (70, 112, 168), .05, .42),
+    ("verre_fume", u"Verre fumé", None, .05, .55), ("verre_givre", u"Verre givré", (232, 238, 238), .55, .60),
 ]
+
+
+# émail versé par le haut : il descend en langues inégales. (clé, nom, couleur, rugosité)
+COULURES = [("", u"Sans", None, 0), ("bleu", u"Émail bleu", (40, 78, 104), .14), ("blanc", u"Émail blanc", (240, 237, 229), .16),
+            ("brun", u"Émail brun", (78, 46, 30), .12), ("vert", u"Émail vert", (84, 112, 82), .14)]
+VERRES = [m[0] for m in MATIERES if m[0].startswith("verre")]
 
 
 def valeurs(cle, **reglages):
@@ -88,11 +93,13 @@ def valeurs(cle, **reglages):
 
 def accorder(v):
     """Réglages complétés, bornés et tenus ensemble : la panse sous le col, le col sous la lèvre, la paroi moins épaisse que le col."""
-    w = dict(MODELES[0][2], anse="", bec=0, couvercle=0, jambe=0.0, plein=0.0)
+    w = dict(MODELES[0][2], anse="", bec=0, couvercle=0, bouton=1, coulure="", jambe=0.0, plein=0.0)
     w.update((k, x) for k, x in v.items() if x is not None)
     for k, (_l, a, b) in REGLAGES.items():
         w[k] = min(b, max(a, float(w[k])))
     w["talon"] = min(w["talon"], 0.2 * w["hauteur"])
+    if w["jambe"]:
+        w["jambe"] = min(0.75, max(0.15, float(w["jambe"])))
     w["z_panse"] = min(w["z_panse"], 0.93)
     w["z_col"] = min(0.985, max(w["z_col"], w["z_panse"] + 0.04))
     w["epaisseur"] = min(w["epaisseur"], 0.30 * min(w["col"], w["levre"], w["pied"]), 0.22 * w["hauteur"])
@@ -125,15 +132,20 @@ PLEIN = 0.50          # longueur des poignées de Bézier, en part de la hauteur
 
 
 def _tendre(pts, n):
-    """Courbe pleine par ces points, morceau par morceau : verticale à la panse et au col, inclinée au pied et à la lèvre."""
+    """Courbe pleine par ces points, morceau par morceau : verticale là où la pièce est la plus large ou la plus serrée, inclinée ailleurs
+    (un bol qui s'ouvre jusqu'au bord n'a pas de ressaut)."""
     P = list(pts)
     m = len(P)
+    pente = [0.0] * m
+    for i in range(1, m - 1):
+        a, b = [(P[k + 1][0] - P[k][0]) / max(1e-9, P[k + 1][1] - P[k][1]) for k in (i - 1, i)]
+        pente[i] = 2.0 * a * b / (a + b) if a * b > 0 else 0.0
     out = [P[0]]
     for i in range(m - 1):
         (r0, z0), (r1, z1) = P[i], P[i + 1]
         dz, dr = z1 - z0, r1 - r0
-        a = (r0 + 0.52 * dr, z0 + 0.22 * dz) if i == 0 else (r0, z0 + PLEIN * dz)
-        b = (r1 - 0.5 * dr, z1 - 0.40 * dz) if i == m - 2 and m > 2 else (r1, z1 - PLEIN * dz)
+        a = (r0 + 0.52 * dr, z0 + 0.22 * dz) if i == 0 else (r0 + PLEIN * dz * pente[i], z0 + PLEIN * dz)
+        b = (r1 - 0.5 * dr, z1 - 0.40 * dz) if i == m - 2 and m > 2 else (r1 - PLEIN * dz * pente[i + 1], z1 - PLEIN * dz)
         k = max(6, int(round(n * dz / (P[-1][1] - P[0][1]))))
         for j in range(1, k + 1):
             t = j / float(k)
@@ -187,20 +199,22 @@ def dedans(v):
         fond = v["plein"] * v["hauteur"]
         droit = 0.5 * min(v["col"], v["levre"]) - e
         return [(droit * 0.96, fond), (droit, v["hauteur"])]
-    q = [p for p in ecarter(c, e) if p[1] > fond + 0.15 * e]
-    if not q:
-        q = [(max(0.001, c[-1][0] - e), v["hauteur"])]
-    haut = (max(0.001, c[-1][0] - e), v["hauteur"])
-    q = [p for p in q if p[1] < haut[1] - 0.25 * e] + [haut]
+    (ra, za), (rb, zb) = c[-2], c[-1]
+    L = math.hypot(rb - ra, zb - za)
+    haut = (max(0.001, rb - e * (zb - za) / L), zb + e * (rb - ra) / L)            # d'équerre à la paroi : une lèvre évasée garde son épaisseur
+    q = [p for p in ecarter(c, e) if p[1] > fond + 0.15 * e and math.hypot(p[0] - haut[0], p[1] - haut[1]) > 0.25 * e and p[1] < max(haut[1], zb)]
+    q.append(haut)
     r0 = max(0.0008, q[0][0] - 0.8 * (q[0][1] - fond) - 0.15 * e)
-    return [(min(r0, q[0][0]), fond)] + q
+    r0, d = min(r0, q[0][0]), dehors(v)
+    while r0 > 0.002 and min(_distance((r0, fond), a, b) for a, b in zip(d, d[1:])) < 0.99 * e:       # le coin du fond ne perce pas le talon
+        r0 *= 0.97
+    return [(r0, fond)] + q
 
 
 def _levre(a, b, n=4):
     """Demi-rond qui relie le dehors au dedans par-dessus la lèvre."""
-    c = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
-    r = (a[0] - b[0]) / 2.0
-    return [(c[0] + r * math.cos(PI * i / n), c[1] + 0.8 * r * math.sin(PI * i / n)) for i in range(1, n)]
+    cr, cz, ur, uz = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[0] - b[0]) / 2.0, (a[1] - b[1]) / 2.0
+    return [(cr + ur * math.cos(t) - 0.8 * uz * math.sin(t), cz + uz * math.cos(t) + 0.8 * ur * math.sin(t)) for t in [PI * i / n for i in range(1, n)]]
 
 
 def _echantillon(pts, n):
@@ -249,13 +263,56 @@ def morceaux(v, finesse="complet"):
     th = [2 * PI * j / n for j in range(n)]
     onde, bec = _onde(v), _bec(v)
     rangs = [[(max(0.0004, r * onde(t, z) + bec(t, min(z, v["hauteur"]))), z) for t in th] for r, z in prof]
-    out = [("corps",) + T._fermer(rangs, [th] * len(rangs))]
+    if v["coulure"]:
+        i = _couler(v, rangs, ext, th, onde, bec)
+    S, F = T._fermer(rangs, [th] * len(rangs))
+    if v["coulure"]:           # le dedans et la lèvre sont émaillés, le dehors jusqu'au bord de la coulure
+        c = (len(rangs) - 1) * n
+        out = [("corps",) + _garder(S, F[:i * n] + F[c:c + n // 2]), ("coulure",) + _garder(S, F[i * n:c] + F[c + n // 2:])]
+    else:
+        out = [("corps", S, F)]
     if v["anse"]:
         for s in ((1.0,) if v["anse"] == "une" else (1.0, -1.0)):
             out.append(("anse",) + anse(v, s, finesse))
     if v["couvercle"]:
         out.append(("couvercle",) + couvercle(v, n))
     return out
+
+
+def _garder(S, F):
+    """Les faces F et leurs seuls sommets."""
+    ou = {}
+    for f in F:
+        for a in f:
+            ou.setdefault(a, len(ou))
+    return [S[a] for a in sorted(ou, key=ou.get)], [tuple(ou[a] for a in f) for f in F]
+
+
+def _couler(v, rangs, ext, th, onde, bec):
+    """Déplace les rangs du dehors pour que l'un d'eux suive le bord de l'émail versé par le haut ; rend le numéro de ce rang."""
+    h, z0 = v["hauteur"], v["jambe"] * v["hauteur"]
+    g = random.Random(77 + int(v.get("graine") or 1))
+    langues = [(2 * PI * (k + g.uniform(-.3, .3)) / 7.0, g.uniform(.15, 1.0), g.uniform(.13, .26)) for k in range(7)]
+    H = h - z0
+    bord = lambda t: z0 + H * (0.70 - 0.30 * max(a * math.exp(-(((t - c + PI) % (2 * PI) - PI) / l) ** 2) for c, a, l in langues))
+    m = len(ext)
+    i = min(range(1, m - 1), key=lambda q: abs(ext[q][1] - (z0 + 0.62 * H)))
+    zi, bas = ext[i][1], max(z0 + v["talon"], ext[1][1]) + 1e-6
+    for q in range(1, m - 1):
+        z = ext[q][1]
+        if z <= bas:
+            continue
+        for j, t in enumerate(th):
+            b = max(bas + 0.02 * H, bord(t))
+            w = bas + (z - bas) * (b - bas) / (zi - bas) if q <= i else b + (z - zi) * (h - b) / (h - zi)
+            rangs[q][j] = (max(0.0004, rayon_a(ext, w) * onde(t, w) + bec(t, w)), w)
+    return i
+
+
+def taille(v):
+    """(largeur, profondeur, hauteur) hors tout."""
+    P = [p for _n, S, _F in morceaux(v, "silhouette") for p in S]
+    return tuple(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3))
 
 
 def rayon_a(pts, z):
@@ -322,16 +379,21 @@ def _catmull(P, k):
 
 
 def couvercle(v, n):
-    """Couvercle bombé posé sur la lèvre, son bouton d'un seul tenant, et une feuillure qui entre dans le col."""
+    """Couvercle bombé posé sur la lèvre, une feuillure qui entre dans le col, et son bouton d'un seul tenant, s'il en a un."""
     e, h, R = v["epaisseur"], v["hauteur"], 0.5 * v["levre"]
-    z0 = h + 0.40 * e          # posé sur l'arrondi de la lèvre
+    b = dedans(v)[-1]
+    z0 = max([h, b[1]] + [z for _r, z in _levre(_corps(v)[-1], b, 8)])          # posé sur l'arrondi de la lèvre
     d, bt = 0.30 * R, max(0.008, 0.20 * R)
-    jeu = R - e - 0.0012
+    jeu = max(0.004, min(r for r, z in dedans(v) if z > h - 2.5 * e) - 0.0012)
     p = [(jeu - e, z0 - 1.6 * e), (jeu, z0 - 1.6 * e), (jeu, z0), (R + 0.3 * e, z0), (R + 0.3 * e, z0 + 0.6 * e)]
     for i in range(1, 9):
         a = PI / 2.0 * i / 9.0
         p.append(((R + 0.3 * e - 0.45 * bt) * math.cos(a) + 0.45 * bt, z0 + 0.6 * e + d * math.sin(a)))
     zt = z0 + 0.6 * e + d
+    if not v["bouton"]:
+        p = p[:5] + [(max(0.0005, (R + 0.3 * e) * math.cos(PI / 2.0 * i / 12.0)), z0 + 0.6 * e + d * math.sin(PI / 2.0 * i / 12.0)) for i in range(1, 13)]
+        th = [2 * PI * j / n for j in range(n)]
+        return T._fermer([[q] * n for q in p], [th] * len(p))
     p.append((0.45 * bt, zt))
     for i in range(1, 9):
         a = -1.1 + (PI / 2.0 + 1.1) * i / 8.0

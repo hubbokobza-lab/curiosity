@@ -154,6 +154,13 @@ if os.path.isfile(fichier):
     ids = curiosity.poser("ifc", fichier, par_etage=True)
 ```
 
+Tour et céramiques (`axe` : un point de l'axe, avec « tour:courbe ») :
+
+```python
+ids = curiosity.poser("tour:poire", (0, 0, 0), hauteur=0.90)
+ids = curiosity.poser("ceramique:pichet", (100, 0, 0), matiere="celadon", irregularites=0.5)
+```
+
 Pieds de meuble, avec le cadre sous le plateau et les pieds intermédiaires (longueurs en mètres) :
 
 ```python

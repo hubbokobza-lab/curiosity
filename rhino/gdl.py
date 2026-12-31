@@ -144,6 +144,9 @@ for _m in (tissu, coussin_plan, gdl_coussin):
 import tour_plan, tour_edit, gdl_tour_bloc, gdl_tour_options, gdl_tour
 for _m in (tour_plan, tour_edit, gdl_tour_bloc, gdl_tour_options, gdl_tour):
     _reload(_m)
+import terre_plan, terre_edit, gdl_terre_options, gdl_terre
+for _m in (terre_plan, terre_edit, gdl_terre_options, gdl_terre):
+    _reload(_m)
 import gdl_type
 _reload(gdl_type)
 import gdl_palette
@@ -202,6 +205,8 @@ def _spec_du_choix(choix):
         return gdl_banquette.spec(choix[len(gdl_banquette.PREFIX):])
     if choix.startswith(gdl_cadre.PREFIX):
         return gdl_cadre.spec(choix[len(gdl_cadre.PREFIX):])
+    if choix.startswith(gdl_terre.PREFIX):
+        return gdl_terre.spec(choix[len(gdl_terre.PREFIX):])
     if choix.startswith(gdl_tour.PREFIX):
         return gdl_tour.spec(choix[len(gdl_tour.PREFIX):])
     if choix.startswith(gdl_coussin.PREFIX):
@@ -252,7 +257,7 @@ def _familles():
         fams.setdefault(cat, {})[s.get("name", k)] = [
             (lab, "MAIN:%s|%s" % (k, val) if val else "MAIN:" + k, None, "Essentiel", GENERATEURS)
             for lab, val in vs]
-    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_tour, gdl_banquette, gdl_coussin, gdl_cadre, gdl_tapis, gdl_tapis_ensemble,
+    for gen in (gdl_garde_corps, gdl_cuisine, gdl_disposer, gdl_dispositions, gdl_parterre, gdl_pieds, gdl_moulure, gdl_tour, gdl_terre, gdl_banquette, gdl_coussin, gdl_cadre, gdl_tapis, gdl_tapis_ensemble,
                 gdl_rideau_tissu, gdl_vegetation, gdl_mur_rideau, gdl_fenetre_courbe, gdl_mobilier_pieces, gdl_luminaires):  # générateurs, puis mobilier
         for cat, f in gen.familles().items():
             fams.setdefault(cat, {}).update(f)
@@ -370,6 +375,9 @@ def main():
             return
         if nom == gdl_banquette.ID:  # banquette : sa courbe est relue, la géométrie refaite sur place
             gdl_banquette.modifier(oid, changeur(oid))
+            return
+        if nom == gdl_terre.ID:
+            gdl_core.edit_object(gdl_terre.spec(), oid, changeur(oid))
             return
         if nom == gdl_tour.ID:  # pièce tournée : son demi-profil dessiné est relu, le bloc nommé mis à jour
             gdl_tour.modifier(oid, changeur(oid))
