@@ -1,6 +1,6 @@
 name: Contrôles
 
-# Syntaxe Python 3, compatibilité Rhino 7 (déclarations d'encodage) et construction du lanceur C#.
+# Syntaxe Python 3, déclarations d'encodage (IronPython) et construction du lanceur C#.
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Encodage (Rhino 7, IronPython 2.7)
+      - name: Encodage (IronPython 2.7)
         run: python tools/verif_py27.py
       - name: Syntaxe
         run: python -m compileall -q gdl rhino tools modeles "editeurs"

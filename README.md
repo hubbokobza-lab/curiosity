@@ -6,7 +6,7 @@
 
 Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
 
-- Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 7, 8 et 9
+- Paquet Rhino : `curiosity`, dans le Gestionnaire de paquets de Rhino 8 et 9
 - Journal des modifications : [CHANGELOG.md](CHANGELOG.md)
 - Fabriquer son propre objet, seul ou avec une IA : [docs/creer-un-objet.md](docs/creer-un-objet.md), avec un modèle à copier
 - Version publique, version de test et ce qui a été vérifié : voir [État](#état)
@@ -26,10 +26,10 @@ Jusqu'à la version 0.4, Curiosity proposait toute la bibliothèque d'Archicad. 
 
 ## Installation
 
-1. Dans Rhino 7, 8 ou 9 : commande `PackageManager`, rechercher **curiosity**, installer, puis redémarrer Rhino.
+1. Dans Rhino 8 ou 9 : commande `PackageManager`, rechercher **curiosity**, installer, puis redémarrer Rhino.
 2. Lancer la commande `Curiosity` (ou son raccourci `GDL`). La cuisine, le garde-corps et le mur-rideau téléchargent quelques pièces (2,5 Mo) depuis ce dépôt à leur première utilisation ; le reste fonctionne sans connexion.
 
-Rhino 7 doit être à jour (Service Release 38 ou plus). Les outils décrits ici sont ceux de la version 0.5.3 ; ce qui en a été essayé, et dans quelle version de Rhino, est dit dans [État](#état).
+**Rhino 7 n'est pas pris en charge** : Curiosity n'y fonctionne pas, même si le Gestionnaire de paquets de Rhino 7 propose encore la 0.5.3 et les précédentes. Les outils décrits ici sont ceux de la version 0.5.3 ; ce qui en a été essayé, et dans quelle version de Rhino, est dit dans [État](#état).
 
 ## Utilisation
 
@@ -240,7 +240,7 @@ Le détail, version par version, est dans le [CHANGELOG.md](CHANGELOG.md).
 
 1. **Un interpréteur GDL en Python pur** (0.1, 4 décembre 2026). Les objets d'Archicad sont des programmes GDL. Curiosity les exécute avec son propre interpréteur, qui produit une scène neutre et n'importe rien de Rhino : il se teste en ligne de commande. Première bibliothèque publiée : 684 objets d'Archicad 27, dont 401 classés essentiels et 233 avancés.
 2. **Des objets modifiables après la pose.** Chaque objet est un bloc ; ses réglages sont rangés dans son texte utilisateur. Le resélectionner rouvre ses options et le refait à la même place. « Changer de type… » arrive en 0.1.1.
-3. **Trois versions de Rhino, un seul code.** Un lanceur C# commun déclare les commandes ; le code Python tourne en IronPython 2.7 (Rhino 7) comme en Python 3 (Rhino 8 et 9). Un contrôle de compatibilité est fait avant chaque construction du paquet.
+3. **Un seul code pour Rhino 8 et 9.** Un lanceur C# commun déclare les commandes et lance le code Python. Rhino 7, visé au départ, est abandonné le 31 décembre 2026 : Curiosity n'y fonctionne pas.
 4. **D'autres sources que la bibliothèque d'Archicad.** Les lampes Rivage sont là dès la première version ; la 0.2 change de nom pour accueillir d'autres bibliothèques, et la 0.3 ajoute 189 modèles 3D de Poly Haven.
 5. **Les outils de dessin** (0.4, 28 décembre 2026) : garde-corps, mur-rideau, escalier, fenêtre dans un mur, moulure, banquette, pieds de meuble, cuisine, dispositions, végétation, cadres, import IFC. Chaque outil sépare le calcul, en Python pur et testable sans Rhino, de la pose dans Rhino. Le pilotage par script suit en 0.4.1.
 6. **La version légère** (0.5.0). Curiosity n'est plus une copie de la bibliothèque d'Archicad : elle garde ses outils de dessin et reçoit son propre mobilier, 38 pièces modélisées en code à cette date (211 aujourd'hui). Le téléchargement du premier lancement (52 Mo) disparaît ; il reste une archive de 2,5 Mo pour les 46 pièces d'Archicad qu'emploient la cuisine, le garde-corps et le mur-rideau.
@@ -255,9 +255,9 @@ Le détail, version par version, est dans le [CHANGELOG.md](CHANGELOG.md).
 - **Vu dans Rhino 9 sur Mac, en 0.5.3**, posé par script et regardé sur captures : fenêtres d'après une courbe sur murs droits et courbes, bois, parois du trou, embrasure, encadrement, imposte et allège vitrées, bavette, trou et courbe qui suivent la fenêtre ; façades, angles, hottes et îlots de cuisine ; mur-rideau et boiseries, à plat et sur une surface ondulée ; garde-corps en facettes et en verre ; paliers, retournements, lignes tendues et arrêts de l'escalier ; tables, assises et moulures ; parterre de sièges ; végétation en mode Rendu ; modèle d'objet.
 - **Vu dans Rhino 9 sur Mac, en 0.5.2** : le maillage en quadrilatères des volumes (garde-corps, escalier, cuisine, moulure, pieds, mur-rideau, cadres).
 - **Vérifié par script dans Rhino 9 sur Mac, en 0.5.1**, en Python 3 et en IronPython : la pose des outils et des 38 premiers meubles, ceux-ci par les vraies fenêtres, boutons actionnés par script.
-- **Essayé à la main** : très peu. Une commode posée par le catalogue dans Rhino 9, en 0.5.1 ; la plupart des fenêtres d'options ne l'ont pas été.
+- **Essayé à la main**, en 0.5.3 : la fenêtre d'après une courbe et ses options, le mur-rideau, l'annulation par Ctrl+Z. La plupart des autres fenêtres d'options ne l'ont pas été.
 - **Pas encore vu dans Rhino** : le maniement à la main des fenêtres d'options et de la palette, les dispositions de luminaires et de mobilier en un point, le contrôle du garde-corps contre la norme, « Aucun » pour retirer un élément, l'onglet « Règlement » de l'escalier, plusieurs de ses constructions, les coussins réguliers de la banquette, la mise à jour depuis les blocs, les 170 pièces de mobilier ajoutées et les lampes Rivage, plusieurs corrections des dispositions et de la végétation. Le journal le dit entrée par entrée.
-- **Rhino 7** : les versions 0.1 à 0.3 y ont été essayées sur macOS, et les outils de la 0.4.1 par script dans Rhino 7.38. La 0.5 n'y a pas été essayée. L'import IFC n'y fonctionne pas.
+- **Rhino 7** : abandonné le 31 décembre 2026, Curiosity n'y fonctionne pas.
 - **Rhino 8 et Windows** : non essayés.
 
 Le détail, outil par outil, est dans [diag.html](diag.html).
@@ -286,13 +286,13 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 ## Contenu du dépôt
 
 - `gdl/` : l'interpréteur GDL en Python pur (lexer, expressions, transformations, primitives 3D, bibliothèque, classement des objets). Il produit une scène neutre et n'importe rien de Rhino.
-- `rhino/` : la couche Rhino (catalogue, fenêtres d'options à onglets, blocs, outils de dessin, mobilier, synchronisation des pièces `gdl_sync.py`). Compatible Python 3 (Rhino 8 et 9) et IronPython 2.7 (Rhino 7). Le calcul de chaque outil est dans un module sans Rhino (`*_plan.py`, `gdl_emprise.py`, `mur_rideau_surface.py`), sa pose dans le module `gdl_*.py` correspondant.
+- `rhino/` : la couche Rhino (catalogue, fenêtres d'options à onglets, blocs, outils de dessin, mobilier, synchronisation des pièces `gdl_sync.py`). Exécuté en Python 3 ; la syntaxe reste lisible par IronPython 2.7. Le calcul de chaque outil est dans un module sans Rhino (`*_plan.py`, `gdl_emprise.py`, `mur_rideau_surface.py`), sa pose dans le module `gdl_*.py` correspondant.
 - `rhino/vignettes/` : une vignette par entrée du catalogue.
 - `rhino/palette/` : les boutons, les icônes et les macros de la palette.
 - `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`, et celles de la palette), la palette elle-même (`Palette.cs`), et le manifeste du paquet.
 - `docs/` : une note par outil et par interface commune ; les notes de revue et d'étude sont datées en tête (« Note historique »).
 - `rhino/gdl_maillage.py` : les modèles figés (fiche, téléchargement, pose, remplacement).
-- `sources/Poly Haven/selection.json` : les modèles Poly Haven retenus, avec leur nom français et leur catégorie. `tools/polyhaven.py` les télécharge et produit les fiches, `tools/rhino_maillages.py` (dans Rhino 8 ou 9) les convertit au format Rhino 7.
+- `sources/Poly Haven/selection.json` : les modèles Poly Haven retenus, avec leur nom français et leur catégorie. `tools/polyhaven.py` les télécharge et produit les fiches, `tools/rhino_maillages.py` (dans Rhino 8 ou 9) les convertit en .3dm (format Rhino 7, lu par les suivants).
 - `editeurs/` : les objets d'éditeurs, hors bibliothèque Archicad. `editeurs/Boîte à Part/build_rivage.py` produit les lampes Rivage (sources HSF et .gsm).
 - `tools/` :
   - `run_part.py "<objet>"` : essai d'un objet ;
@@ -303,7 +303,7 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
   - `pieces.py` : inventaire des pièces d'Archicad par outil et archive réduite (ne publie rien) ;
   - `release.py --publier` : publie une version de la bibliothèque complète (plugin 0.4) ;
   - `paquet.sh` : construit le paquet Rhino (`--test`, `--public` pour le publier) ;
-  - `verif_py27.py` : contrôle la compatibilité avec Rhino 7 ;
+  - `verif_py27.py` : contrôle les déclarations d'encodage (IronPython) ;
   - `stats.py` : nombre de téléchargements.
 - `convert.sh` : convertit la bibliothèque Archicad en sources HSF avec `LP_XMLConverter` (dossiers `gsm/` et `hsf/`, non versionnés).
 - `tri_manuel.csv` : classement manuel des objets (essentiel, avancé, écarté).

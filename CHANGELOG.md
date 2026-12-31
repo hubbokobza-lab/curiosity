@@ -8,11 +8,13 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## À venir
+## Plugin 0.5.4 (en préparation)
+
+- **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
 
 ### Tapis (nouveau)
 
-Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; rien n'est essayé à la main, ni dans Rhino 8, ni sous Windows.
 
 - **Un tapis d'après n'importe quelle image**, ou l'un des 16 modèles dessinés par Curiosity ; rectangle, ovale, rond ou courbe fermée quelconque.
 - **Ras, tissé, bouclé ou à vrais poils**, avec franges nouées ou libres. Le nombre de faces et le temps sont annoncés avant le calcul.

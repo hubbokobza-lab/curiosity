@@ -65,7 +65,7 @@ Plafond : 400 000 faces de brins par tapis, 600 000 par ensemble ; au-delà, la 
 
 **Pas vérifié**
 - Aucun geste à la souris : choix du fichier image, point au sol, sens, changement d'un réglage dans la fenêtre, bouton et macros de la palette (le plugin compile, il n'a pas été installé).
-- Rhino 7, Rhino 8 et Windows.
+- Rhino 8 et Windows.
 - Les modèles ont été comparés à des références de mémoire, pas à des photos posées à côté.
 - Enregistrement puis réouverture du fichier, et rendu dans un autre moteur que le mode Rendu.
 

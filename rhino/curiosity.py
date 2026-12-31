@@ -738,7 +738,7 @@ def _cuisine_de(obj):
 def _poser_ifc(d):
     if sys.version_info[0] < 3:
         raise Erreur(u"L'import IFC demande Python 3 (Rhino 8 ou 9) : la bibliothèque qui lit l'IFC n'existe pas pour "
-                     u"Rhino 7 ni pour IronPython.")
+                     u"IronPython : commencer le script par « #! python 3 ».")
     f = u"%s" % d.brut
     if not os.path.isfile(f):
         raise Erreur(u"Fichier IFC introuvable : %s" % f)

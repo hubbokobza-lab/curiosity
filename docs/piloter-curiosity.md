@@ -175,19 +175,19 @@ Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Ch
 - **Garde-corps posé avant la 0.5.2** : il est lu avec `sur_courbe="facettes"` et garde son aspect ; `modifier(objet, sur_courbe="suivre")` le cintre.
 - **Première pose lente.** Cuisine, garde-corps et mur-rideau téléchargent leurs pièces (2,5 Mo) la première fois. Fenêtre posée avant la 0.5.3 : jusqu'à deux minutes si FRA-SUI est sur un serveur. Un pont qui coupe à 60 secondes signale alors une erreur, mais le script continue dans Rhino : écrire le résultat dans un fichier et le relire.
 - **Pièces d'Archicad ou FRA-SUI absentes.** L'erreur le dit. Relancer l'outil avec internet pour les pièces ; FRA-SUI vient d'une installation d'Archicad et n'est jamais livrée (variable `CURIOSITY_FRASUI` : dossier converti).
-- **IFC.** Python 3 seulement, donc ni Rhino 7 ni IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.
-- **Moteur Python.** Sans `#! python 3` en première ligne, Rhino 8 et 9 lancent le script avec IronPython ; les deux marchent. Rhino 7 n'a qu'IronPython 2.7.
-- **Rhino 7** ouvre une alerte modale si une exception sort du script : l'entourer de `try`. Refermer aussi les fichiers écrits, sinon ils restent vides.
+- **IFC.** Python 3 seulement, donc pas IronPython. IfcOpenShell s'installe en lançant une fois `CuriosityIFC`.
+- **Moteur Python.** Sans `#! python 3` en première ligne, Rhino 8 et 9 lancent le script avec IronPython ; les deux marchent.
+- **Exceptions.** Une exception qui sort du script peut ouvrir une alerte modale : l'entourer de `try`. Refermer aussi les fichiers écrits, sinon ils restent vides.
 - **Cadre** : l'image par défaut est prise sur internet ; hors ligne, le cadre est posé sans image.
 - **Porte ou fenêtre de la bibliothèque** : le trou ne suit pas une modification de taille. Préférer `fenetre`.
 - **Rhino de quelqu'un d'autre** : lire `AGENTS.md`, §9.
 
 ## 5. Vérifier
 
-`tools/rhino_fumee.py` essaie tous les outils dans le Rhino ouvert, efface ce qu'il a créé et écrit un rapport (`tools/rhino_fumee_py3.py` : la même chose en Python 3). Sur Mac, Rhino 7 fermé :
+`tools/rhino_fumee.py` essaie tous les outils dans le Rhino ouvert, efface ce qu'il a créé et écrit un rapport (`tools/rhino_fumee_py3.py` : la même chose en Python 3). Sur Mac, Rhino fermé :
 
 ```bash
-open "/Applications/Rhino 7.app" --args -nosplash -runscript "-_RunPythonScript <dossier sans espace>/tools/rhino_fumee.py"
+open "/Applications/Rhino 9.app" --args -nosplash -runscript "-_RunPythonScript <dossier sans espace>/tools/rhino_fumee.py"
 ```
 
 Réglages ajoutés en 0.5.2 (vérifiés hors Rhino, par les essais `tools/test_escalier_mains.py`, `tools/test_banquette.py`, `tools/test_garde_corps_normes.py`) :
