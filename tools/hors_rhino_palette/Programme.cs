@@ -51,8 +51,14 @@ namespace Curiosity
             {
                 try
                 {
+                    var repos = Mouse.Position;
+                    for (int calme = 0; calme < 30; calme++)        // trois secondes sans que la souris bouge
+                    {
+                        await System.Threading.Tasks.Task.Delay(100);
+                        if (Mouse.Position != repos) { repos = Mouse.Position; calme = 0; }
+                    }
                     var palette = new PalettePanneau();
-                    var f = new Form { Title = "Essai de la palette", Content = palette, ClientSize = new Size(92, 420), ShowActivated = true };
+                    var f = new Form { Title = "Essai de la palette", Content = palette, ClientSize = new Size(92, 420), ShowActivated = false, Topmost = true };
                     f.Show();
                     await System.Threading.Tasks.Task.Delay(300);
                     var cases = ((List<Control>)Champ(typeof(PalettePanneau), "_elements", palette)).OfType<CasePalette>().ToList();
@@ -72,9 +78,14 @@ namespace Curiosity
                     var m = System.Diagnostics.Stopwatch.StartNew();
                     while (carte() == null && m.ElapsedMilliseconds < 1500) await attendre(10);
                     dire(carte() != null, "carte ouverte après " + (350 + m.ElapsedMilliseconds) + " ms");
-                    if (carte() == null) return;
+                    if (carte() == null)
+                    {
+                        Console.WriteLine("bouton {0},{1} ; souris {2} ; fenêtre {3}, visible {4} ; application active {5}", c.PointToScreen(PointF.Empty), c.Size,
+                            Mouse.Position, c.ParentWindow, c.ParentWindow?.Visible, Application.Instance.IsActive);
+                        return;
+                    }
                     await attendre(100);
-                    dire(f.HasFocus && !carte().HasFocus, "le clavier reste à la fenêtre d'avant");
+                    dire(!carte().HasFocus, "la carte ne prend pas le clavier");
                     var r = new RectangleF(carte().Location, carte().Size);
                     dire(!r.Intersects(new RectangleF(f.Location, f.Size)), "carte hors de la palette : " + r + ", palette " + new RectangleF(f.Location, f.Size));
                     dire(Screen.FromPoint(r.Center).WorkingArea.Contains(r), "carte entière dans l'écran");

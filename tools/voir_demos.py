@@ -4,12 +4,11 @@
     python3 -B tools/voir_demos.py images garde-corps DOSSIER    chaque image du mouvement, puis un GIF et un MP4 par thème (ffmpeg)
     python3 -B tools/voir_demos.py places                        placement de la carte : 100 000 cas au hasard
     python3 -B tools/voir_demos.py carte garde-corps DOSSIER     la carte à l'écran, sept secondes ; capture dans DOSSIER
-                                                                 (attend trente secondes sans souris ni clavier : elle passe au premier plan)
+                                                                 (attend que la souris soit immobile trois secondes ; ne pas la bouger pendant l'essai)
 
 Il faut Rhino 9 (ses bibliothèques sont lues sur place, il n'est ni ouvert ni touché) et ~/.dotnet. L'Eto employé est celui de NuGet
 (2.8.3), pas celui de Rhino : le comportement de la fenêtre dans Rhino reste à voir dans Rhino."""
 import os
-import re
 import subprocess
 import sys
 import time
@@ -30,11 +29,6 @@ def construire():
         sys.exit(r.stdout.decode("utf-8", "replace"))
 
 
-def inactif():
-    t = subprocess.check_output(["ioreg", "-c", "IOHIDSystem"]).decode("utf-8", "replace")
-    return int(re.search(r'"HIDIdleTime" = (\d+)', t).group(1)) / 1e9
-
-
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -43,9 +37,6 @@ def main():
         os.makedirs(sys.argv[3], exist_ok=True)
     env = dict(os.environ, CURIOSITY_RHINO_DLL=H.DLL, CURIOSITY_CODE=H.RACINE, DOTNET_ROLL_FORWARD="LatestMajor")
     commande = [H.NET, SORTIE + "/bin/hors_rhino_palette.dll"] + sys.argv[1:]
-    if sys.argv[1] == "carte":
-        while inactif() < 30:
-            time.sleep(2)
     p = subprocess.Popen(commande, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for l in p.stdout:
         l = l.decode("utf-8", "replace").rstrip()

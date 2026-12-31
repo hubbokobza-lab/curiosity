@@ -84,7 +84,7 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | GIF animé | 984 Ko, deux thèmes | transparence sans demi-teinte ; lecture par Eto non essayée |
 | Tout en vectoriel | non fait | un arbre ou un meuble compte des milliers de faces à redessiner à chaque image |
 
-**Rien n'est lu avant l'arrêt de la souris** : le bouton arme un minuteur, les fichiers sont ouverts avec la carte et libérés à sa fermeture. La carte se ferme à la sortie du bouton, au clic, et d'elle-même si la souris n'est plus sur le bouton, si la palette disparaît ou si Rhino n'est plus au premier plan.
+**Rien n'est lu avant l'arrêt de la souris** : le bouton arme un minuteur, les fichiers sont ouverts avec la carte et libérés à sa fermeture. La carte se ferme à la sortie du bouton, au clic, et d'elle-même si la souris n'est plus sur le bouton, si la palette disparaît ou si Rhino passe derrière une autre application.
 
 **Voir sans Rhino** : `python3 -B tools/voir_demos.py images garde-corps DOSSIER` (images, GIF et MP4), `… places` (placement), `… carte garde-corps DOSSIER` (la carte à l'écran).
 

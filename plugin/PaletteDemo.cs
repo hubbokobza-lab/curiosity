@@ -172,6 +172,7 @@ namespace Curiosity
         static Control _case;
         static BoutonPalette _bouton;
         static CarteDemo _carte;
+        static bool _devant;            // Rhino était au premier plan à l'ouverture
 
         /// La souris arrive sur un bouton. Rien n'est lu ni fabriqué avant la fin de l'attente.
         public static void Attendre(Control c, BoutonPalette b)
@@ -200,14 +201,14 @@ namespace Curiosity
             c._demo?.Dispose();
         }
 
-        /// Toujours sur ce bouton, palette visible, Rhino au premier plan ? L'événement de sortie se perd parfois (palette fermée au
+        /// Toujours sur ce bouton, palette visible, Rhino pas passé derrière une autre application ? L'événement de sortie se perd parfois (palette fermée au
         /// clavier, défilement) : la carte vérifie elle-même.
         static bool Survole
         {
             get
             {
                 var f = _case?.ParentWindow;
-                return f != null && f.Visible && Application.Instance.IsActive && Cadre(_case).Contains(Mouse.Position);
+                return f != null && f.Visible && (!_devant || Application.Instance.IsActive) && Cadre(_case).Contains(Mouse.Position);
             }
         }
 
@@ -215,6 +216,7 @@ namespace Curiosity
 
         static void Ouvrir()
         {
+            _devant = false;
             if (!Survole) { Fermer(); return; }
             var c = new CarteDemo(_bouton);
             var bouton = Cadre(_case);
@@ -222,6 +224,7 @@ namespace Curiosity
             var ecran = Screen.FromPoint(bouton.Center) ?? Screen.PrimaryScreen;
             c.Location = Point.Round(Placer(panneau == null ? bouton : Cadre(panneau), bouton, c.ClientSize, ecran.WorkingArea));
             _carte = c;
+            _devant = Application.Instance.IsActive;
             c.Show();
             c._depart.Start();
             c._battement.Start();
