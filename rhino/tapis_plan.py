@@ -491,8 +491,8 @@ def compte(r):
 
 
 def brins(t, dessus=()):
-    """Un seul maillage pour tous les brins. dessus : contours (dans le repère du tapis) des tapis posés par-dessus ; il
-    n'y pousse rien, et les brins de leur bord s'en écartent."""
+    """Un seul maillage pour tous les brins. dessus : [(contour dans le repère du tapis, franges ?)] des
+    tapis posés par-dessus ; il n'y pousse rien, et les brins de leur bord se couchent."""
     c = compte(t.r)
     if not c["brins"]:
         return None
@@ -548,8 +548,13 @@ def brins(t, dessus=()):
     plat = t.appui is None and t.ond is None
     # la hauteur du sol est lue sur une grille, pas brin par brin
     sol = None if plat else _grille(t, x0, y0, x1, y1, 0.02 if t.appui is not None else 0.06)
-    gene = [(Q, boite(Q)) for Q in dessus]
-    portee = 0.8 * H + 0.004
+    # près d'un tapis posé dessus, un brin se couche d'autant plus qu'il en est proche : sa pointe ne l'atteint jamais.
+    # Sous ses franges, et sous l'extrême bord, il est écrasé plus bas que l'épaisseur vue par le tapis du dessus.
+    gene = [(Q, boite(Q), fr) for Q, fr in dessus]
+    bas = 0.8 * ECRASE
+    marge = max(0.5 * larg, 0.55 * larg if boucle else 0.0) * 1.42 + 0.002
+    lean = max(math.hypot(w[0], w[1]) for f, _n in formes for w in f) if gene else 1.0
+    portee = marge + lean
     for j in range(ny):
         yj = y0 + (y1 - y0) * (j + 0.5) / ny
         ab = intervalles(I, yj)
@@ -563,29 +568,24 @@ def brins(t, dessus=()):
                 px, py = (x, y) if t.def_ is None else t.place(x, y)
                 fam = (int((px + 0.012 * alea()) * 28.0) * 7 + int((py + 0.012 * alea()) * 28.0) * 13 + int((px + py) * 9.0) * 5) % 16
                 f, nn = formes[fam * 32 + int(alea() * 32)]
-                ex = ey = 0.0
-                if gene:
-                    sous = False
-                    for Q, bb in gene:
-                        if px < bb[0] - portee or px > bb[2] + portee or py < bb[1] - portee or py > bb[3] + portee:
-                            continue
-                        if dedans(Q, px, py):
-                            sous = True
-                            break
-                        d, qx, qy = proche(Q, px, py)
-                        if d < 0.003:
-                            sous = True
-                            break
-                        if d < portee:           # le brin est repoussé hors du tapis du dessus
-                            k = (portee - d) / d
-                            ex, ey = ex + (px - qx) * k, ey + (py - qy) * k
-                    if sous:
+                k = 1.0
+                for Q, bb, fr in gene:
+                    if px < bb[0] - portee or px > bb[2] + portee or py < bb[1] - portee or py > bb[3] + portee:
                         continue
+                    d = proche(Q, px, py)[0]
+                    if dedans(Q, px, py):
+                        if not fr and d > 0.008:
+                            k = 0.0
+                            break
+                        d = 0.0
+                    k = min(k, max(bas, (d - marge) / lean))
+                if k == 0.0:
+                    continue
                 z = t.e if plat else t.e + sol(px, py)
-                if ex or ey:
+                if k < 1.0:
                     for w in f:
-                        k = max(0.0, w[2]) / H
-                        S += (px + w[0] + ex * k * k, py + w[1] + ey * k * k, z + w[2])
+                        q_ = k if w[2] > 0.0 else 1.0
+                        S += (px + w[0] * q_, py + w[1] * q_, z + w[2] * q_)
                 else:
                     for w in f:
                         S += (px + w[0], py + w[1], z + w[2])
@@ -792,7 +792,7 @@ def fabriquer(r, pose=None, dessus=()):
     poils = t.poil != "ras" and r.get("affichage") != "ras"
     out = piece_corps(t, "fond" if poils else "velours")
     if poils:
-        Q = [[pose.local(*p) for p in q.P] for q in dessus] if pose is not None else []
+        Q = [([pose.local(*p) for p in N[0]], k > 0) for q in dessus for k, N in enumerate(q.nappes)] if pose is not None else []
         b = brins(t, Q)
         if b:
             out.append(b)

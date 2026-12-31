@@ -114,3 +114,45 @@ def habiller(spec, T):
             "courts": noms, "lettres": {"largeur": "A", "longueur": "B", "frange_longueur": "C", "epaisseur": "D", "poil_hauteur": "E"},
             "schemas": {u"Dimensions": _plan, u"Bord": _plan, u"Poil": _coupe}, "sans_effet": sans_effet, "controle": controle,
             "vides": {}}
+
+
+def habiller_ensemble(spec, T, EN):
+    """Tapis superposés. T : gdl_tapis ; EN : tapis_ensemble."""
+    import gdl_tapis_ensemble as GE
+    # le plan : les tapis à leur place, du dessous au dessus, et celui de l'onglet ouvert en couleur
+
+    def plan(v, W, Ht):
+        P = EN.placer(v)
+        formes, cotes = [], []
+        for t in P:
+            c, s = math.cos(t["angle"]), math.sin(t["angle"])
+            Q = [(t["x"] + c * x - s * y, t["y"] + s * x + c * y) for x, y in PL.contour(t["forme"], t["largeur"], t["longueur"])]
+            formes.append(("f", Q, "el%d" % ((t["rang"] - 1) % 5), "tapis%d" % t["rug"]))
+        if v.get("disposition") == "patchwork":
+            a, b = v["emprise_l"] / 2.0, v["emprise_h"] / 2.0
+            formes.append(("l", [(-a, -b), (a, -b), (a, b), (-a, b), (-a, -b)], "fil", None))
+            cotes = [("emprise_l", "A", (-a, -b), (a, -b), 0, 16), ("emprise_h", "B", (-a, -b), (-a, b), -16, 0)]
+        return cadrer(formes, cotes, W, Ht)
+
+    def rien(v):
+        s, n = set(), int(v.get("nombre") or 3)
+        pat = v.get("disposition") == "patchwork"
+        if not pat:
+            s.update(("emprise_l", "emprise_h"))
+        for i in range(1, EN.MAXI + 1):
+            if i > n:
+                s.update("%s_%d" % (c, i) for c in ("modele", "forme", "larg", "long", "dx", "dy", "rot", "rang"))
+            elif pat:
+                s.update("%s_%d" % (c, i) for c in ("dx", "dy", "rot", "rang"))
+        return s
+
+    def controle(v):
+        n, P = GE.compte(v), EN.placer(v)
+        return {"etat": H.CONSEIL if n > PL.LOURD else H.OK, "titre": u"%d tapis, %s faces de poils" % (len(P), T.milliers(n)), "points": [], "jauges": [],
+                "texte": (u"Environ %d s de calcul. " % max(1, round(T.secondes(n)))) + (u"Lourd : Curiosity proposera de tout poser ras." if n > PL.LOURD else "")}
+    tapis = [(t, [p.name for p in ps]) for t, ps in spec["tabs"]]
+    parties = dict(("%s_%d" % (c, i), "tapis%d" % i) for i in range(1, EN.MAXI + 1) for c in ("modele", "forme", "larg", "long", "dx", "dy", "rot", "rang"))
+    return {"onglets": [(u"Disposition", "melange", [("", [p.name for p in spec["general"]])])] + [(t, "contour", [("", ns)]) for t, ns in tapis],
+            "courts": {"separes": u"Tapis séparés"}, "lettres": {"emprise_l": "A", "emprise_h": "B"}, "parties": parties,
+            "schemas": dict([(u"Disposition", plan)] + [(t, plan) for t, _n in tapis]), "sans_effet": rien, "controle": controle,
+            "vides": dict((t, u"Ce tapis n'est pas employé : augmentez le nombre.") for t, _n in tapis)}

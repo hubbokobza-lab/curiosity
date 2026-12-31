@@ -259,7 +259,8 @@ def couleur(v, mat):
         return v.get("coul_frange") or ECRU
     if mat == "dessous":
         return (176, 164, 142)
-    return (205, 190, 165)
+    L = v.get("coul_1")                  # hors du mode Rendu : la laine de fond
+    return tuple(L) if L and v.get("modele") != IMAGE else (205, 190, 165)
 
 
 # ----------------------------------------------------------------------------
@@ -678,16 +679,22 @@ def definition(doc, e, signature, journal=None):
     for p in PL.fabriquer(e.r, e.pose, e.pose.dessus):
         m = maillage(p)
         m.Scale(k)
-        mat = "poils" if p["nom"] in ("Poils", "Boucles") else p["mat"]
-        a = rdo.ObjectAttributes()
-        a.Name = p["nom"]
-        a.ObjectColor = Color.FromArgb(*[int(c) for c in couleur(e.r, mat)])
-        a.ColorSource = rdo.ObjectColorSource.ColorFromObject
-        a.MaterialIndex = materiau(doc, e.r, mat)
-        a.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
+        a = attributs(doc, e.r, p, p["nom"])
         geoms.append(m)
         attrs.append(a)
     return doc.InstanceDefinitions.Add(nom, "Tapis", rg.Point3d.Origin, geoms, attrs)
+
+
+def attributs(doc, r, p, nom):
+    """Attributs d'une pièce dans son bloc : nom, couleur, matériau."""
+    mat = "poils" if p["nom"] in ("Poils", "Boucles") else p["mat"]
+    a = rdo.ObjectAttributes()
+    a.Name = nom
+    a.ObjectColor = Color.FromArgb(*[int(c) for c in couleur(r, mat)])
+    a.ColorSource = rdo.ObjectColorSource.ColorFromObject
+    a.MaterialIndex = materiau(doc, r, mat)
+    a.MaterialSource = rdo.ObjectMaterialSource.MaterialFromObject
+    return a
 
 
 def milliers(n):
@@ -731,6 +738,12 @@ def placer(doc, v, plan, obj=None, attr=None, journal=None):
     moi.neuf = True
     autres = [Element(o, lire(o), plan_de(o)) for o in tapis_poses(doc) if obj is None or o.Id != obj.Id]
     return _construire(doc, autres + [moi], journal).get(moi)
+
+
+def placer_tous(doc, neufs, journal=None):
+    """Pose plusieurs tapis d'un coup (Element sans objet), empilés entre eux et avec ceux du document. Rend leurs identifiants."""
+    faits = _construire(doc, [Element(o, lire(o), plan_de(o)) for o in tapis_poses(doc)] + list(neufs), journal)
+    return [faits[e] for e in neufs if e in faits]
 
 
 def au_dessus(doc, v, plan):
