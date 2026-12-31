@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Essai de tous les outils de Curiosity dans le Rhino ouvert (7, 8 ou 9), par rhino/curiosity.py :
+"""Essai de tous les outils de Curiosity dans le Rhino ouvert (8 ou 9), par rhino/curiosity.py :
     _-RunPythonScript "<dossier Curiosity>/tools/rhino_fumee.py"
 Pour chaque outil : crée l'entrée à 1 km de l'origine, pose avec les réglages par défaut, change un réglage, relit,
 contrôle la géométrie, puis efface ce qu'il a créé (par identifiant). Aucune fenêtre, aucune question ; une erreur
@@ -185,7 +185,7 @@ POINT = lambda l: l.p()
 ESSAIS = [
     ("garde-corps:Panneaux", L4, {}, {"hauteur": 1.1}, False),
     ("garde-corps:Barreaux", L4, {}, {"espacement": 0.15}, False),
-    ("mur-rideau", lambda l: l.surface(5, 3), {}, {"decalage": 2}, False),
+    ("mur-rideau", lambda l: l.surface(5, 3), {}, {"decalage_u": 0.5}, False),
     ("mur-rideau:Boiseries", lambda l: l.surface(4, 2.5), {}, {"marge": 0.1}, False),
     ("moulure", L4, {}, {"echelle": 1.5}, True),
     ("banquette", L4, {}, {"largeur_motif": 0.2}, False),
@@ -201,7 +201,9 @@ ESSAIS = [
     ("disposition:canape", POINT, {}, {}, False),
     ("emprise:tables", lambda l: l.rect(8, 6), {}, {"graine": 2}, False),
     ("parterre", lambda l: (l.rect(12, 12), l.ligne((4, 1), (8, 1))), {}, {"centrales": 2}, False),
-    ("rideau", lambda l: rg.Brep.CreateFromSurface(rg.Extrusion.CreateExtrusion(l.ligne((0, 0), (2, 0)), rg.Vector3d(0, 0, 2.5 * l.k))), {}, {"ouverture": 0.5}, False),
+    ("rideau", lambda l: rg.Brep.CreateFromSurface(rg.Surface.CreateExtrusion(rg.LineCurve(l.p(), l.p(2)), rg.Vector3d(0, 0, 2.5 * l.k))), {}, {"ouverture": 0.5}, False),
+    ("tapis", lambda l: l.rect(2, 3), {}, None, False),
+    ("coussin", lambda l: l.rect(0.45, 0.45), {}, {}, False),
     ("emprise:vegetation", lambda l: l.rect(20, 15), {}, {"graine": 2}, False),
     ("cuisine", lambda l: l.ligne((0, 0), (4, 0)), {}, {"debord": 0.03}, False),
     ("pieds", lambda l: l.rect(1.6, 0.6), {}, None, False),
