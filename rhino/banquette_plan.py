@@ -169,6 +169,70 @@ class Trace(object):
         return ""
 
 
+# ----------------------------------------------------------------------------
+# Une courbe relue après retouche : l'assise reste du même côté
+# ----------------------------------------------------------------------------
+def _reguliers(trace, origine=(0.0, 0.0), n=96):
+    """n + 1 points à pas égaux le long d'un tracé {"pts", "ferme"}."""
+    t = Trace(trace["pts"], (), trace.get("ferme"), 1)
+    out = []
+    for k in range(n + 1):
+        p = t.en(t.L * k / float(n))[0] if not (t.ferme and k == n) else t.pts[0]
+        out.append((p[0] + origine[0], p[1] + origine[1]))
+    return out, t.L
+
+
+def retournee(avant, o_avant, apres, o_apres, tol=0.002):
+    """True si la courbe est la même, à la même place, parcourue dans l'autre sens (commande Flip)."""
+    if avant.get("ferme") or apres.get("ferme"):
+        return False
+    a, la = _reguliers(avant, o_avant)
+    b, lb = _reguliers(apres, o_apres)
+    if abs(la - lb) > tol * 2:
+        return False
+    return max(_len(_sub(p, q)) for p, q in zip(a, reversed(b))) < tol and _len(_sub(a[0], b[0])) > tol
+
+
+def miroir(avant, apres):
+    """True si le tracé d'après est l'image de celui d'avant dans un miroir (à un déplacement, une rotation et une
+    échelle près), False sinon, None si la forme ne permet pas de le dire (ligne droite)."""
+    a, la = _reguliers(avant)
+    b, lb = _reguliers(apres)
+    a = [complex(p[0], p[1]) for p in a]
+    b = [complex(p[0], p[1]) for p in b]
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    a, b = [x - ma for x in a], [x - mb for x in b]
+    na = sum(abs(x) ** 2 for x in a)
+
+    def reste(src):         # écart moyen au mieux, rapporté à la longueur
+        c = sum(x.conjugate() * y for x, y in zip(src, b)) / max(na, 1e-12)
+        return math.sqrt(sum(abs(y - c * x) ** 2 for x, y in zip(src, b)) / len(b)) / max(lb, 1e-9)
+    direct, reflet = reste(a), reste([x.conjugate() for x in a])
+    if direct < 1e-4:
+        return None if reflet < 1e-4 else False
+    return reflet < 1e-4
+
+
+def reste_en_place(avant, o_avant, apres, o_apres, tol=0.001):
+    """True si un sommet au moins n'a pas bougé : la courbe a été déformée, pas passée au miroir."""
+    return any(abs(p[0] + o_avant[0] - q[0] - o_apres[0]) < tol and abs(p[1] + o_avant[1] - q[1] - o_apres[1]) < tol
+               for p, q in zip(avant["pts"], apres["pts"]))
+
+
+def cote_garde(inverser, avant, apres, reflet):
+    """« Inverser le côté » après une retouche. L'assise reste du même côté de la courbe ; un miroir la retourne avec
+    elle ; une courbe qu'on ferme ou qu'on rouvre garde l'assise où elle était (sur une courbe fermée, le tracé est
+    relu dans le sens qui met l'assise dedans : apres["retourne"])."""
+    inv = bool(inverser)
+    fa, fb = bool(avant.get("ferme")), bool(apres.get("ferme"))
+    if fa != fb:
+        if (apres if fb else avant).get("retourne"):
+            inv = not inv
+    elif not fa and reflet:
+        inv = not inv
+    return 1 if inv else 0
+
+
 def arrondir(tr, rayon, D_de_s):
     """Angles remplacés par des arcs. rayon : celui de la ligne la plus serrée (nez d'assise pour un
     angle rentrant, fond pour un angle sortant). Rend (nouveau tracé, notes)."""

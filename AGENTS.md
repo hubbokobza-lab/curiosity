@@ -227,6 +227,7 @@ python3 -B tools/test_escalier_rampe.py          # le bas des rampes maçonnées
 python3 -B tools/test_escalier_construction.py   # volumes fermés de chaque construction et de chaque forme (13 min, en arrière-plan)
 python3 -B tools/test_banquette.py               # chaque pièce balayée est un volume fermé (3 min)
 python3 -B tools/test_banquette_coussins.py      # coussins réguliers : rectangulaires, égaux par portion droite, séparés par un joint
+python3 -B tools/test_banquette_suit.py          # la banquette suit sa courbe : côté du mur, réglages gardés, refus, copie, annulation, avec le vrai RhinoCommon (30 s ; rend 2 sans Rhino 9)
 python3 -B tools/test_tissu.py                   # moteur de tissu : longueurs, volume, contact, répétition (5 s)
 python3 -B tools/test_coussins.py                # coussins : couture fermée, volume, aucune traversée, répétition ; puis pose, reprise, annulation avec le vrai RhinoCommon (1 min ; --court)
 python3 -B tools/test_pieds.py                   # piètements : positions, pieds intermédiaires, ceinture, traverse
