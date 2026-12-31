@@ -395,6 +395,10 @@ def _sections(values, doc):
         d = R.definition(doc, R.BLOC + nom) if t == "bloc" else None
         bb = _boite_m(d, core.unit_factor(doc)) if d is not None else None
         x, y, z = (bb.Diagonal.X, bb.Diagonal.Y, bb.Diagonal.Z) if bb is not None else (0.04, 0.04, 0.04)
+        if role in ("poteau", "barreau") and d is not None:       # pièce du tour : le vide se mesure à son endroit le plus mince
+            import gdl_tour_bloc
+            mince = gdl_tour_bloc.largeur_mini(d)
+            x, y = (mince, mince) if mince else (x, y)
         e = min(x, z)      # lisse en bloc : l'autre dimension devient la longueur
         out[role] = {"lisse": (e / 2.0, e / 2.0, y), "main_courante": (e, y)}.get(role, (x, y))
         blocs.append(dict(SOURCES)[role].lower())
@@ -581,7 +585,7 @@ class _Pose(object):
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
         self.vitrage = vitrage
         self.loi = loi
-        self.compte = {}
+        self.compte, self.tours = {}, {}
         self.courbe = rg.PolylineCurve(pts)
         self.L = max(1e-9, self.courbe.GetLength())
 
@@ -594,15 +598,24 @@ class _Pose(object):
         dom = self.courbe.Domain
         return self.courbe.GetLength(rg.Interval(dom.Min, t)) / self.L if ok and t > dom.Min else 0.0
 
+    def tournee(self, source, d, h):
+        """La pièce du tour à la hauteur h, ou None pour un bloc dessiné (gdl_tour_bloc)."""
+        cle = (source, round(h, 4))
+        if cle not in self.tours:
+            import gdl_tour_bloc
+            self.tours[cle] = gdl_tour_bloc.a_hauteur(self.doc, d, h)
+        return self.tours[cle]
+
     def poser(self, role, source, xf, ctx=None, cle=None, cellule=None, p=None, taille=None, bloc=None,
-              cintrage=None):
+              cintrage=None, debout=None):
         """xf : repère de l'élément (mètres). Composant GDL : exécuté avec ctx. Bloc : ajusté à
         cellule = (X, Z, mode) exprimée dans ce repère. p : position pour la loi de variation.
         taille : dimensions GDL (A, B, ZZYZX) imposées à un objet Curiosity qui n'est pas un composant
         de garde-corps. bloc : bloc Rhino quelconque, fonction (boîte du bloc en mètres) -> transformation
         vers le repère de l'élément (gdl_ajuste_bloc) ; prioritaire sur cellule.
         cintrage : gdl_garde_corps_courbe.Cintrage ; l'élément, droit dans son repère, est déformé sur la
-        courbe (xf est alors cintrage.pose). Lève GC.Echec si Rhino n'y arrive pas."""
+        courbe (xf est alors cintrage.pose). Lève GC.Echec si Rhino n'y arrive pas.
+        debout : hauteur demandée à un poteau ou un barreau ; une pièce du tour y est refaite au lieu d'être étirée."""
         i = self.compte.get(role, 0)
         self.compte[role] = i + 1
         vals = {}
@@ -644,6 +657,10 @@ class _Pose(object):
         d = R.definition(self.doc, source)
         if d is None:
             return
+        if debout and cintrage is None:      # pièce du tour : refaite à la hauteur, dés et bagues gardent leur forme
+            tournee = self.tournee(source, d, debout)
+            if tournee is not None:
+                d, bloc, cellule = tournee, None, None
         bb = _boite_m(d, self.k) if bloc is not None else None
         if cintrage is not None and bb is not None:
             d, bloc = cintrage.bloc(self.doc, d, bloc(bb), self.k), None   # déjà ajusté
@@ -804,7 +821,7 @@ def _build(values, pts, tr):
         for p, d in posts:
             hp = h_poteaux[(round(p.X, 6), round(p.Y, 6))]
             pose.poser("poteau", src, R.repere(p, d), hote.poteau(hp), ("poteau", round(hp, 4)),
-                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer))
+                       (X1, rg.Vector3d(0, 0, hp), "z"), p, {"ZZYZX": hp}, bloc=_bloc_debout(hp, etirer), debout=hp if etirer else None)
 
     nommer("poteau")
 
@@ -953,7 +970,7 @@ def _build(values, pts, tr):
                     pose.poser("barreau", src, R.repere(p + rg.Vector3d(0, 0, zbas), v),
                                hote.poteau(hbp, hote.POST_BALUSTER), ("barreau", round(hbp, 4)),
                                (X1, rg.Vector3d(0, 0, hbp), "z"), p, {"ZZYZX": hbp},
-                               bloc=_bloc_debout(hbp, etirer))
+                               bloc=_bloc_debout(hbp, etirer), debout=hbp if etirer else None)
     nommer("barreau")
     msg = M.message_bornes()
     if rates:

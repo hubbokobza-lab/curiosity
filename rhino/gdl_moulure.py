@@ -181,6 +181,13 @@ def _definition(doc, source):
         return None
 
 
+def _profil_du_tour(doc, source):
+    """Segments du profil d'un bloc enregistré « extrusion » par le tour, ou None (gdl_tour_bloc)."""
+    import gdl_tour_bloc
+    r = gdl_tour_bloc.lire(_definition(doc, source))
+    return gdl_tour_bloc.segments(r) if r is not None and r.get("usage") == gdl_tour_bloc.EXTRUSION else None
+
+
 def _pieces(doc, defn, k):
     """[(géométrie en mètres, couleur)] d'une définition de bloc (blocs imbriqués laissés de côté), et sa boîte."""
     import Rhino.DocObjects as rdo
@@ -370,6 +377,11 @@ def moulure(trace, forme="corniche_doucine", echelle=1.0, pas=0.0, ajustement="e
     else:
         sigma = -1.0 if cote == "droite" else 1.0
     cote_run = "droite" if sigma < 0 else "gauche"     # les parcours découpés sont ouverts
+
+    if forme == ELEMENT:                   # moulure du tour : son profil est balayé, avec de vrais onglets, au lieu d'être répété
+        profil_tour = _profil_du_tour(doc, element)
+        if profil_tour is not None:
+            forme, profil_libre = DESSINE, profil_tour
 
     # découpe aux angles quand un motif d'angle les occupe
     d_angle = _largeur(doc, motif_angle, k) * echelle if motif_angle else 0.0

@@ -471,7 +471,31 @@ def _fermer(rangs, angles):
     return S, F
 
 
+def souder(S, F):
+    """Sommets confondus réunis : un quadrilatère écrasé devient un triangle, un triangle écrasé disparaît. Le morceau reste fermé."""
+    vus, S2, ou = {}, [], []
+    for q in S:
+        k = tuple(int(round(v * 1e7)) for v in q)
+        if k not in vus:
+            vus[k] = len(S2)
+            S2.append(q)
+        ou.append(vus[k])
+    F2 = []
+    for f in F:
+        g = []
+        for i in f:
+            if ou[i] not in g:
+                g.append(ou[i])
+        if len(g) > 2:
+            F2.append(tuple(g))
+    return S2, F2
+
+
 def mailler(p, finesse="complet"):
+    return [souder(S, F) for S, F in _mailler(p, finesse)]
+
+
+def _mailler(p, finesse):
     """[(sommets, faces)] de la pièce, chaque morceau fermé, faces tournées vers le dehors. Une torsade ajourée coupe la pièce en
     morceaux : ses brins sont à part."""
     es = p.elements

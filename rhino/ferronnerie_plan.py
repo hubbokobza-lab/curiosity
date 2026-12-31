@@ -275,7 +275,7 @@ BARREAUDAGES = ["droits", "courts", "ondules", "torsades", "arceaux", "entrecroi
 # clé, nom, (frise haute, sa hauteur), barreaudage, (frise basse, sa hauteur), pas de la frise haute, du barreaudage, de la frise basse
 MODELES = [
     ("simple", u"Barreaux droits", ("", 0), "droits", ("", 0), .11),
-    ("pointes", u"Barreaux courts à pointes", ("", 0), "courts", ("", 0), .12),
+    ("pointes", u"Barreaux courts à pointes", ("", 0), "courts", ("", 0), .115),
     ("arceaux", u"Arceaux", ("", 0), "arceaux", ("", 0), .115),
     ("entrecroises", u"Arceaux entrecroisés", ("", 0), "entrecroises", ("", 0), .115),
     ("ogives", u"Ogives", ("", 0), "ogives", ("", 0), .115),

@@ -552,6 +552,36 @@ def definition(doc, modele, vals, local=0.0, longueur=None):
     return doc.InstanceDefinitions[idx] if idx >= 0 else None
 
 
+BLOC = "bloc"                              # modèle « Bloc massif » : celui dont un bloc du dessin peut prendre la place
+
+
+class _PiedBloc(object):
+    """Un bloc du dessin mis à la hauteur d'un pied, son axe au milieu de sa section : boite, debord et transformation xf (mètres)."""
+    def __init__(self, d, xf, boite):
+        self.definition, self.xf, self.boite = d, xf, boite
+        self.debord = max(-boite.Min.X, boite.Max.X, -boite.Min.Y, boite.Max.Y)
+
+
+def pied_bloc(doc, source, hauteur):
+    """Le bloc « bloc:Nom » à la hauteur voulue, ou None s'il manque. Une pièce du tour est refaite à cette hauteur (dés et bagues gardent
+    leur forme) ; un bloc dessiné est étiré en hauteur, sa section gardée."""
+    import gdl_bloc_source
+    import gdl_repartition as R
+    import gdl_tour_bloc
+    d = gdl_bloc_source.definition(doc, source)
+    if d is None:
+        return None
+    k = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Meters, doc.ModelUnitSystem)
+    d = gdl_tour_bloc.a_hauteur(doc, d, hauteur) or d
+    bb = R.boite(d, k)
+    if not bb.IsValid or bb.Diagonal.Z < 1e-6:
+        return None
+    xf = rg.Transform.Multiply(rg.Transform.Scale(rg.Plane.WorldXY, 1.0, 1.0, hauteur / bb.Diagonal.Z),
+                               rg.Transform.Translation(-bb.Center.X, -bb.Center.Y, -bb.Min.Z))
+    bb.Transform(xf)
+    return _PiedBloc(d, xf, bb)
+
+
 class Pietement(object):
     """geometrie, poses, boite, hauteur, pieces (nombre de pieds), cadre (nombre de traverses), messages."""
     def __init__(self):
@@ -616,6 +646,7 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         _ctr, _ex, _ey, Lx, Ly = c.boite_orientee()
         surch["bas"] = max(0.25, 0.55 * min(Lx, Ly))
     v = valeurs(modele, **surch)
+    source = (vals or {}).get("source") if modele == BLOC and doc is not None else None      # un bloc du dessin sert de pied
     exacte = (vals or {}).get("hauteur_exacte")      # pieds raccourcis de l'épaisseur d'un plateau : pas d'arrondi au pas
     if exacte:
         v["hauteur"] = max(0.01, min(REGLAGES["hauteur"][3], float(exacte)))
@@ -626,6 +657,14 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         out.messages.append("Contour vide ou ouvert : aucun pied posé.")
         return out
     _ctr, _ex, _ey, Lx, Ly = c.boite_orientee()
+    du_dessin = None
+    if source:
+        du_dessin = pied_bloc(doc, source, v["hauteur"])
+        if du_dessin is None:
+            out.messages.append(u"Le bloc « %s » est vide ou n'existe plus : pieds « %s » à la place." % (source.partition(":")[2], info["nom"]))
+        else:
+            d_ = du_dessin.boite.Diagonal
+            v["haut"] = v["bas"] = max(d_.X, d_.Y)
     if info["genre"] != "central" and 2 * v.get("retrait", 0.0) >= min(Lx, Ly):
         out.messages.append("Retrait trop grand pour ce contour (%.0f mm de large) : ramené à zéro."
                             % (min(Lx, Ly) * 1000))
@@ -662,6 +701,8 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
             except (TypeError, ValueError):
                 rot = 0.0
         cle = _cle(modele, vp, pose["local"], pose.get("longueur"))
+        if du_dessin is not None:
+            cache[cle] = (du_dessin, du_dessin.definition)
         if cle not in cache:
             p = pied(modele, direction=pose["local"], longueur=pose.get("longueur"),
                      **dict((n, vp[n]) for n in GEOMETRIQUES if n in vp))
@@ -672,6 +713,8 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
                                    rg.Transform.Rotation(pose["angle"] + rot, rg.Vector3d.ZAxis, rg.Point3d.Origin))
         if d is not None:
             x = rg.Transform.Multiply(xf, rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k))
+            if du_dessin is not None:
+                x = rg.Transform.Multiply(rg.Transform.Multiply(xf, p.xf), rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k))
             out.geometrie.append((rg.InstanceReferenceGeometry(d.Id, x), (200, 200, 200), "bloc"))
         else:
             for g, col, kind in p.geometrie:
@@ -695,6 +738,9 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
 # ----------------------------------------------------------------------------
 # Réglages dans une fenêtre d'options (onglet « Pieds » d'un autre générateur, ou la commande Pieds)
 # ----------------------------------------------------------------------------
+SOURCE = "source"       # réglage « pied_source » : "bloc:Nom", à la place du modèle
+
+
 def parametres(prefixe="pied_", modele="fuseau"):
     """Liste de gdl_core.P : modèle, cadre, pieds intermédiaires, puis réglages, aux défauts du modèle donné."""
     from gdl_core import P, avance
@@ -703,6 +749,8 @@ def parametres(prefixe="pied_", modele="fuseau"):
     ps = [P(prefixe + "modele", "Modèle", "choice", modele, options=modeles())]
     for n in ("cadre", "intermediaires"):
         ps.append(P(prefixe + n, CHOIX[n][0], "choice", ch[n], options=CHOIX[n][1]))
+    import gdl_fenetre as F
+    ps.append(F.choix_bloc(prefixe + SOURCE, u"Pied d'après un bloc du dessin", [], None, u"Aucun (le modèle choisi)", ""))
     for n in ORDRE_REGLAGES:
         lab, genre, lo, hi, _pas = REGLAGES[n]
         defaut = d.get(n, {"inclinaison": 0.0, "sabot": 0.0, "bagues": 3, "retrait": 0.04, "portee": 1.2,
@@ -724,12 +772,18 @@ def contraindre(values, changed="", prefixe="pied_"):
     m = values.get(prefixe + "modele")
     if m not in CATALOGUE:
         return values
+    if changed == prefixe + SOURCE and values.get(changed) and m != BLOC:       # un bloc prend la place du modèle « Bloc massif »
+        garde = dict((prefixe + n, values.get(prefixe + n)) for n in (SOURCE, "hauteur"))
+        values = contraindre(dict(values, **{prefixe + "modele": BLOC}), prefixe + "modele", prefixe)
+        return dict(values, **garde)
     if changed == prefixe + "modele":
         values = dict(values)
         for n, x in CATALOGUE[m]["defauts"].items():
             values[prefixe + n] = x
         for n, x in CATALOGUE[m]["choix"].items():
             values[prefixe + n] = x
+        if values.get(prefixe + SOURCE):
+            values[prefixe + SOURCE] = ""          # un modèle choisi remplace le bloc
     elif changed in (prefixe + "retrait", prefixe + "haut", prefixe + "cadre_epaisseur") and m in CADRES:
         values = dict(values)
         values[prefixe + "cadre_retrait"] = cadre_dans_l_axe(m, lire(values, prefixe)[1])
@@ -747,6 +801,8 @@ def lire(values, prefixe="pied_"):
     for n in ORDRE_CHOIX:
         if values.get(prefixe + n) is not None:
             v[n] = values[prefixe + n]
+    if m == BLOC and (values.get(prefixe + SOURCE) or "")[:5].lower() == "bloc:":
+        v[SOURCE] = values[prefixe + SOURCE]
     return m, v
 
 
@@ -807,7 +863,8 @@ HAUTEUR_TABLE, TABLE_BASSE = 0.74, 0.30   # hauteur donnée à la table quand on
 NB_COTES = 8                      # réglages « côté n » proposés (assises_plan.MAX_COTES)
 NOM_OBJET = u"Table"              # phrases de gdl_bloc_source
 MASCULIN = False
-LIBELLES_ROLES = {ASSISE: u"siège"}
+PIED = "pied_" + SOURCE
+LIBELLES_ROLES = {ASSISE: u"siège", PIED: u"pied"}
 
 
 def sieges():
@@ -925,9 +982,11 @@ def plan_assises(values, doc=None, prefixe="pied_"):
 
 
 def blocs_sources(values):
-    """{rôle: "bloc:Nom"} du siège quand c'est un bloc du dessin (gdl_bloc_source)."""
-    s = values.get(ASSISE) or ""
-    return {ASSISE: s} if s[:5].lower() == "bloc:" else {}
+    """{rôle: "bloc:Nom"} du siège et du pied quand ce sont des blocs du dessin (gdl_bloc_source)."""
+    out = dict((r, values.get(r)) for r in (ASSISE, PIED) if (values.get(r) or "")[:5].lower() == "bloc:")
+    if values.get("pied_modele") != BLOC:
+        out.pop(PIED, None)
+    return out
 
 
 def refaire_blocs(doc, obj):
@@ -1056,7 +1115,7 @@ def spec(modele=None):
         "constrain": constrain, "build": build, "creer": creer, "habiller": habiller,
         "version": gdl_lib.version_moteur() + "+pieds" + VERSION,
         "modulation": cibles, "changer_type": changer_type,
-        "roles": (ASSISE,), "blocs_sources": blocs_sources, "apres_options": apres_options,
+        "roles": (ASSISE, PIED), "blocs_sources": blocs_sources, "apres_options": apres_options,
         "habillage": lambda s: outils_habillage.pieds(s, sys.modules[__name__]),
         "meta": {"source": "Générateur de pieds de Curiosity",
                  "comment": "Modèle d'après : " + CATALOGUE[modele]["reference"]},
@@ -1064,9 +1123,9 @@ def spec(modele=None):
 
 
 def apres_options(values, doc):
-    """Après OK : un siège « à désigner dans le modèle » devient un bloc."""
+    """Après OK : un siège ou un pied « à désigner dans le modèle » devient un bloc."""
     import gdl_repartition as R
-    return R.resoudre_selections(doc, values, (ASSISE,))
+    return R.resoudre_selections(doc, values, (ASSISE, PIED))
 
 
 def familles():
