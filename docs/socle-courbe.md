@@ -27,6 +27,7 @@ générateurs (escalier, garde-corps, cuisine, banquette, mur-rideau…).
 - `mettre_a_jour(doc, curve_ids=None)` — régénère ce qui a changé ; renvoie les comptes (régénérés, refus, orphelins).
 - Pour brancher un générateur, il suffit d'une ligne dans `GENERATEURS` (id de spec → module). Le module fournit `relire_courbe(doc, crv, values) -> (values, origine)`, qui lève `Refus(message)` si l'objet est impossible, et `spec_lien(values)`. Branchés : `escalier`, `gdl_garde_corps`, `gdl_fenetre_courbe`.
 - `gdl_suivi.py` fait ce travail pour les objets à plusieurs supports (végétation, disposition dans une emprise, parterre) : liens, copies, objet déplacé seul, bloc refait sur place pour que Ctrl+Z retrouve l'état d'avant.
+- Un objet en plusieurs pièces qui ne porte pas `GDL_ID` se fait reconnaître par `identifiant(obj)` : le mur-rideau y rend « MUR-RIDEAU ». `etat`, `regenerer` et `mettre_a_jour` passent par elle.
 - Un module qui a `prendre_lien(doc, curve_ids)` traite lui-même tous ses objets : la fenêtre s'en sert pour que la courbe la suive et que Ctrl+Z ne compte qu'un pas.
 - Plugin (`plugin/Curiosity.cs`) :
   - `LienCourbes` écoute `RhinoDoc.ReplaceRhinoObject`. Si l'objet est dans l'index, il est noté, puis `gdl_lien_maj.py` tourne au premier moment libre, enregistrement d'annulation coupé.

@@ -189,6 +189,10 @@ class Changeur(object):
         ident = a.GetUserString(core.USER_ID) or ""
         MR = _mod("gdl_mur_rideau")
         self.mur = a.GetUserString(MR.MR_ID)
+        if self.mur and MR.separer(doc, self.mur):      # copie faite dans Rhino : un mur à part
+            self.obj = doc.Objects.FindId(oid)
+            a = self.obj.Attributes
+            self.mur = a.GetUserString(MR.MR_ID)
         self.outil = MUR if self.mur else OUTILS.get(ident, POINT)
         self.choix = ident.replace("DISPOSITION-", "DISPOSITION:", 1) if self.outil == POINT else None
         try:

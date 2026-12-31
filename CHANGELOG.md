@@ -26,6 +26,17 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main,
 - Une baie trop petite pour la largeur demandée est refusée, avec la largeur possible.
 - **Plus de jour autour des ouvrants.** Le dormant recouvre le vantail de 12 mm sur tout le tour ; on voyait au travers par un jeu de 6 mm. Une fenêtre déjà posée est corrigée quand elle est refaite.
 
+### Mur-rideau et boiseries
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 8, ni sous Windows.
+
+- **Le mur suit sa surface.** Tirer un point, déplacer, tourner, étirer ou plier la surface, ou le volume dont il suit une face : le mur est refait avec ses réglages. Ctrl+Z ramène la surface, et le mur avec elle.
+- **Les cases réglées à la main gardent leur rang**, compté depuis la gauche et le bas. Si la surface raccourcit, une case sans travée disparaît ; elle revient quand la surface rallonge.
+- **Une forme impossible ne casse rien** : le mur reste tel quel et une ligne dit pourquoi. Il se refait dès que la surface redevient bonne. Échap pendant le calcul garde aussi l'ancien mur.
+- **Un mur copié devient un mur à part.** Copié avec sa surface, il suit la sienne après une ouverture de ses options ou la commande `CuriosityRegenerer`.
+- Un mur posé avant cette version ne bouge pas ; il suit sa surface une fois ses options ouvertes et validées.
+- **Loin de l'origine, plus d'attente.** À 130 m de l'origine, un mur ondulé de 6 x 3 m demandait 48 secondes ; il en demande une, comme à l'origine. La correction est dans le maillage commun à tous les outils ; seul le mur-rideau a été mesuré.
+
 ### Coussins
 
 - **Un outil nouveau, « Coussins »** : on dessine une ou plusieurs formes fermées à plat (carré, rond, haricot) ou des surfaces planes, on désigne ce qui les reçoit (canapé, banquette, bloc, sol), et chaque forme devient un coussin cousu, gonflé, tombé sur son support. Une forme dressée contre un dossier donne un coussin adossé. Les coussins se posent aussi les uns sur les autres.
