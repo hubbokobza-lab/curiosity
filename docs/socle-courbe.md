@@ -1,4 +1,17 @@
-Note historique du 07/12/2026.
+Note historique du 07/12/2026, sauf la section qui suit.
+
+## Annuler (0.5.4, 31/12/2026)
+
+Un geste sur une courbe, un seul Ctrl+Z : la courbe et l'objet reviennent ; un seul Ctrl+Maj+Z les refait.
+
+- **Comment.** `gdl_lien_maj.py` appelle `gdl_menuiserie.suivre_courbes` : les objets sont refaits dans un pas d'annulation à nous. La veille (`gdl_menuiserie.Veille`) l'apparie au pas de l'utilisateur ; quand il annule ou refait l'un, elle enchaîne l'autre. Le plugin ne change pas.
+- **Pendant une annulation, rien n'est recalculé.** Le plugin lance le script dès qu'une courbe est remplacée, annulation comprise ; la veille, elle, sait que c'en est une, et le script s'arrête là. Un rideau de 38 s revient donc aussitôt.
+- **Avant**, les objets étaient refaits sans enregistrement : après un Ctrl+Z, deux objets superposés si on avait déplacé la courbe et l'objet ensemble, et un objet seul si on remontait avant la pose.
+- **Forme refusée, ou Échap** : l'objet reste entier ; Ctrl+Z ne rend que la courbe. Rien ne repart tout seul.
+- **Un générateur n'a rien à faire** : ni pas d'annulation, ni coupure de l'enregistrement dans `relire_courbe`, `regenerer_lien` ou `prendre_lien`.
+- **Limite** : plusieurs gestes enchaînés sans que Rhino passe au repos (une macro) comptent pour le dernier.
+- **Vu dans Rhino 9 (Mac), par script**, dans un document à part, avec les vrais événements : escalier, garde-corps, îlot, tapis, coussin, rideau ; courbe tirée, courbe et objet ensemble, retour avant la pose, tout refait. L'essai appelait lui-même le script et l'enchaînement : restent à voir Ctrl+Z au clavier, le Gumball, et le plugin qui lance le script.
+- **Essai** : `tools/test_lien_annuler.py` (six outils), `tools/test_fenetre_annuler.py` (la fenêtre).
 
 # Socle courbe : l'objet suit sa courbe (07/12/2026)
 
@@ -54,7 +67,7 @@ Document sans nom de 22 464 objets (pas à moi), calque « Revue escaliers », v
 
 ## Risques et non vérifié
 
-- **Annuler / Rétablir non testés.** Ctrl+Z ne se pilote pas de l'intérieur d'Almond : `doc.Undo()` y renvoie False, et `_Undo` ne s'exécute pas.
+- **Annuler / Rétablir non testés** (à cette date ; voir la première section)**.** Ctrl+Z ne se pilote pas de l'intérieur d'Almond : `doc.Undo()` y renvoie False, et `_Undo` ne s'exécute pas.
   - Pendant la séquence, le premier escalier et sa courbe ont disparu, et je n'en ai pas établi la cause. C'est peut-être ce `_Undo` exécuté en différé.
   - À essayer par Hubert : Ctrl+Z après une modification de courbe doit ramener la courbe **et** l'objet.
 - Le .rhp de la branche n'a jamais été chargé : même identifiant que le paquet installé.
