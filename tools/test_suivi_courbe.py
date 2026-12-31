@@ -13,7 +13,7 @@ import hors_rhino  # noqa: E402
 
 if hors_rhino.manque():
     print("Essai sauté : il manque %s." % hors_rhino.manque())
-    sys.exit(0)
+    sys.exit(2)
 r = subprocess.run([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "suivi_courbe.py"),
                     os.path.dirname(ICI)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 t = r.stdout.decode("utf-8", "replace")

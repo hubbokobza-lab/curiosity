@@ -7,7 +7,6 @@ Lancé par tools/test_suivi_courbe.py. Les événements d'objets ne partent pas 
 plugin/Curiosity.cs quand une courbe suivie est remplacée (gdl_menuiserie.suivre_courbes, annulation coupée). Le clavier et le Gumball restent à voir
 dans Rhino."""
 from __future__ import division, print_function
-import json
 import os
 import sys
 import traceback
