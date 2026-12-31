@@ -4,7 +4,7 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
-Curiosity est un plug-in Rhino (7, 8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** (211 pièces) et un **import IFC**. Tout se lance par la commande `Curiosity` ou par une **palette** ancrable, un bouton par outil. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
+Curiosity est un plug-in Rhino (8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps, mur-rideau, escalier, fenêtre, moulures, banquette, cuisine, dispositions, végétation), du **mobilier modélisé en code** (211 pièces) et un **import IFC**. Tout se lance par la commande `Curiosity` ou par une **palette** ancrable, un bouton par outil. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
 
@@ -17,7 +17,7 @@ Le dépôt a quatre étages, et le travail monte dans cet ordre : branche d'outi
 | `integration` | Branche de passage : **elle reçoit les branches d'outil avant `main`**. C'est là qu'on les réunit, qu'on règle les conflits et qu'on lance tous les essais ; `main` ne reçoit que `integration`, d'un bloc. | Tenue par la session qui coordonne ; ne pas y développer. Une branche d'outil y fusionne `origin/integration` avant d'être reprise. |
 | une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `interface` (sélecteur, fenêtres, vignettes), `pilotage`, `ifc`, `light`, `modulation`, `poignees`, `perf` (vitesse), `tables`, `armoire` ; des branches de session `claude/…` (palette, mobilier) | Chaque sujet se développe sur sa branche. Avant de reprendre une branche, y fusionner `origin/integration` (à défaut `origin/main`) : plusieurs sont en retard. |
 
-État au 31/12/2026 : `main`, `recette` et `integration` portent la 0.5.3, publiée le 30/12/2026 (étiquette `plugin-0.5.3`). La 0.5.4 se prépare sur les branches `fenetres-portes`, `claude/tapis…`, `claude/coussins…` et `claude/rideaux…`. Peu de choses ont été essayées à la main, et rien dans Rhino 8 ni sous Windows (voir l'« État » du `README.md`).
+État au 31/12/2026 : `main`, `recette` et `integration` portent la 0.5.3, publiée le 30/12/2026 (étiquette `plugin-0.5.3`). La 0.5.4 est réunie sur `fin-054` et en cours d'essai ; elle n'est pas publiée. Peu de choses ont été essayées à la main, et rien dans Rhino 8 ni sous Windows (voir l'« État » du `README.md`).
 
 ## 3. Architecture
 

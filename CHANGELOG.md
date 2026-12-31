@@ -11,10 +11,10 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.4 (en préparation)
 
 - **On part de ce qu'on a dessiné.** Lancer `Curiosity` avec une courbe, un rectangle, une surface, un mur ou des points sélectionnés ouvre le catalogue sur « Avec cette courbe » : huit propositions au plus, une par outil, seulement ce qui peut s'y poser. Un clic pose l'outil. Si un outil est écarté pour une raison simple (courbe trop courte, pas à plat), une ligne le dit ; si rien ne convient, la page dit pourquoi et quoi dessiner. « Tout le catalogue » reste à un clic. Sans sélection, rien ne change.
-- **Annuler.** Quand un objet suit sa courbe (escalier, garde-corps, cuisine, tapis, coussin, rideau, banquette), un seul Ctrl+Z rend la courbe et l'objet, un seul Ctrl+Maj+Z les refait, sans rien recalculer. Un objet pouvait rester en double, ou seul après avoir annulé sa pose.
+- **Annuler.** Quand un objet suit sa courbe (escalier, garde-corps, cuisine, banquette, moulure, table, cadre, mur-rideau, végétation, dispositions, tapis, coussin, rideau), un seul Ctrl+Z rend la courbe et l'objet, un seul Ctrl+Maj+Z les refait, sans rien recalculer. Un objet pouvait rester en double, ou seul après avoir annulé sa pose.
 - **Copier.** Un objet copié avec sa courbe suit la courbe copiée ; copié seul, il reste où il est. Avant, retoucher la courbe ramenait toutes les copies sur l'original.
 - **Végétation : l'emprise d'abord.** « Végétation dans une emprise » ouvre le catalogue des plantes : on dessine une courbe fermée, arbres, arbustes et plantes se répartissent dedans.
-- **Végétation, dispositions et parterre suivent leur contour.** Tirer un point, déplacer ou tourner la courbe refait l'objet avec ses réglages, sans redistribuer les plantes : celles qui sont encore dedans restent en place. Une forme impossible laisse l'objet comme il est et dit pourquoi. Un objet posé avant suit dès qu'on rouvre et valide ses options.
+- **Végétation, dispositions et parterre suivent leur contour.** Tirer un point, déplacer ou tourner la courbe refait l'objet avec ses réglages, sans redistribuer les plantes : celles qui sont encore dedans restent en place, et une espèce trop large pour le premier contour arrive quand on l'agrandit. Une forme impossible laisse l'objet comme il est et dit pourquoi. Un objet posé avant suit dès qu'on rouvre et valide ses options.
 - **Éléments d'une disposition : les familles se replient.** Un clic sur leur nom les ouvre ou les ferme, « Tout replier » les ferme toutes ; repliée, une famille dit combien d'éléments elle a et combien sont cochés.
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
 - **La palette montre ce que fait chaque outil.** Laisser la souris une demi-seconde sur un bouton ouvre une petite démonstration animée : la courbe tracée, l'objet posé dessus, refait quand on tire un point, puis changé de type. Les quinze outils en ont une. Clic droit sur la palette, « Démonstrations au survol », pour les couper.
@@ -70,13 +70,22 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; pas essayé à la main
 - Une copie devient une cuisine à part : la régler ne change plus l'original.
 - Une cuisine posée avant cette version ne bouge pas ; valider ses options la relie à sa courbe.
 
+### Moulure, table, cadre et banquette
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026. Pas essayé à la main, ni dans Rhino 8, ni sous Windows.
+
+- **La table suit son contour.** Un point tiré, le contour déplacé ou agrandi : plateau, pieds et sièges se refont avec leurs réglages.
+- **Corniche, plinthe et cimaise suivent leur courbe**, du même côté du mur, onglets recalculés. Le cadre suit aussi son rectangle. Un seul Ctrl+Z rend la courbe et l'objet.
+- **La banquette suit sa courbe** : l'assise reste du même côté, les travées et les angles se recalculent.
+- Un objet posé avant cette version ne bouge pas ; il suit sa courbe une fois ses options ouvertes et validées.
+- Des coussins posés sur une banquette ne la suivent pas : les refaire par leurs options.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.
 
 ### Pieds de meuble
 
-- **La table suit son contour.** Un point tiré, le contour déplacé ou agrandi : plateau, pieds et sièges se refont avec leurs réglages.
 - **Le plateau est dessiné.** Un nouvel onglet « Plateau » : le plateau suit le contour désigné, avec son épaisseur (3 cm par défaut) et un débord au-delà du contour. « Aucun » le retire. Sous un contour rectangulaire, le rayon des angles en plan se règle, jusqu'au bout arrondi.
 - **Profil du chant, choisi en images** : droit, arrondi (rayon réglable, jusqu'au demi-rond), quart-de-rond, biseauté (dessus, dessous ou les deux ; taille et angle réglables), aminci par dessous (le plateau paraît fin).
 - **La hauteur réglée est celle du dessus du plateau** : les pieds sont raccourcis de son épaisseur, le sol ne bouge pas. Il reste toujours au moins 3 cm de pied.
@@ -88,7 +97,6 @@ Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont ét
 
 ### Moulure
 
-- **Corniche, plinthe et cimaise suivent leur courbe**, du même côté du mur, onglets recalculés. Le cadre suit aussi son rectangle. Un seul Ctrl+Z rend la courbe et l'objet.
 - **Le motif principal se choisit dans la fenêtre, avec les autres.** Quatre lignes de même forme, dans l'ordre : motif principal, motif d'angle, motif de début, motif de fin. Pour chacune, « Choisir un bloc… » propose un bloc du dessin, une géométrie à désigner après OK, ou « Aucun » ; le motif principal propose en plus les douze profils prédéfinis et le profil dessiné. Un bloc choisi comme motif principal est répété le long du tracé, au pas et avec l'ajustement réglés dessous (étirer, espacer, couper). Jusqu'ici le motif principal ne se changeait que par les images du haut de la fenêtre, sous le nom « Forme », et le bloc répété ne pouvait plus être changé une fois la moulure posée.
 - **Début et fin séparés** : un motif différent à chaque bout, ou à un seul. Le motif de fin est posé tel que dessiné, celui de début en miroir.
 - **« Aucun » motif principal** : les motifs d'angle et de bout seuls.
