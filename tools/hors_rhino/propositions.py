@@ -102,7 +102,7 @@ FORMES = [      # (nom, géométries, choix attendus)
     (u"contour au plafond, 5 x 4 m", [rect(5.0, 4.0, 2.7)], [u"EMPRISE:luminaires", u"MOULURE"]),
     (u"rectangle dressé, 0,60 x 0,80 m", [rect(0.6, 0.8, 1.2, debout=True)], [u"CADRE"]),
     (u"contour dressé, 4 x 2,50 m", [rect(4.0, 2.5, 0.0, debout=True)], [u"EMPRISE:cadres", u"EMPRISE:appliques", u"MOULURE"]),
-    (u"surface verticale plane", [face((0, 0, 0), (5, 0, 0), (5, 0, 3), (0, 0, 3))], [u"MUR-RIDEAU:Mur-rideau", u"MUR-RIDEAU:Boiseries", u"EMPRISE:appliques", u"EMPRISE:cadres"]),
+    (u"surface verticale plane", [face((0, 0, 0), (5, 0, 0), (5, 0, 3), (0, 0, 3))], [u"MUR-RIDEAU:Mur-rideau", u"RIDEAU", u"MUR-RIDEAU:Boiseries", u"EMPRISE:appliques", u"EMPRISE:cadres"]),
     (u"surface horizontale", [face((0, 0, 0), (6, 0, 0), (6, 5, 0), (0, 5, 0))], [u"EMPRISE:tables", u"EMPRISE:vegetation"]),
     (u"volume, mur de 20 cm", [boite(0, 0, 0, 5, 0.2, 2.7)], [u"FENETRE", u"MUR-RIDEAU:Boiseries"]),
     (u"dalle", [boite(0, 0, -0.2, 6, 5, 0)], [u"EMPRISE:tables"]),
@@ -122,8 +122,8 @@ def ajouter(geos):
 
 def outil(choix):
     p, _s, v = choix.partition(u":")
-    if p == u"PARTERRE":
-        return u"parterre"
+    if p in (u"PARTERRE", u"RIDEAU"):          # une seule variante, sans nom
+        return p.lower()
     if p == u"MAIN":
         v = v.partition(u"|")[2]
         return u"escalier:" + v
