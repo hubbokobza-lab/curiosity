@@ -37,7 +37,7 @@ MODIFIEES = "courbes_modifiees"  # doc.Strings : courbes à traiter, écrit par 
 GENERATEURS = {
     "GDL_Escalier": "escalier",
     "GARDE-CORPS": "gdl_garde_corps",
-    "CUISINE_PIECE": "gdl_cuisine",     # îlot d'après une courbe : seul son plan de travail porte l'empreinte
+    "CUISINE_PIECE": "gdl_cuisine",     # contre un mur ou en îlot : seul le plan de travail porte l'empreinte
     "FENETRE-COURBE": "gdl_fenetre_courbe",
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
@@ -168,7 +168,7 @@ def etat(doc, obj, lien):
     if _module(obj.Attributes.GetUserString(core.USER_ID)) is None:
         return "inconnu", None
     if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
-        return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
+        return "inconnu", None             # meuble d'une cuisine (son plan suit pour lui), ou cuisine d'avant la 0.5.4
     g = _guid(lien.partition("|")[0])
     c = doc.Objects.FindId(g) if g is not None else None
     if c is None or not _suivable(c.Geometry):

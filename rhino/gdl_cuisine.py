@@ -36,6 +36,7 @@ import gdl_cuisine_plan as C
 import cuisine_facades as CF
 import cuisine_hottes as CH
 import cuisine_ilot as CI
+import cuisine_suivi as CS
 import gdl_lien
 from gdl_cuisine_dalle import dalle_biaise as _dalle_biaise
 import gdl_matieres
@@ -1264,7 +1265,7 @@ PIECE_ID = "CUISINE_PIECE"           # GDL_ID d'une pièce de cuisine (module, c
 T_CUISINE = "Curiosity cuisine"      # identifiant de la cuisine (commun à ses pièces)
 T_COURBE = "Curiosity courbe"        # id de la courbe d'origine (régénération future)
 T_CLE = "Curiosity position"         # m:<tronçon>:<rang>, c:<coin>, i:<rang> (îlot), plan
-T_PLACE = "Curiosity place"          # îlot : place de la pièce à la pose (x, y, z en unités du document, cosinus et sinus)
+T_PLACE = "Curiosity place"          # place de la pièce à la pose (x, y, z en unités du document, cosinus et sinus)
 T_ORIGINE = "Curiosity origine"      # premier sommet du tracé (unités du document)
 STICKY_COURBE = "Curiosity cuisine courbe"
 
@@ -1328,6 +1329,14 @@ def refus_courbe(crv, doc):
     except Exception:
         pass
     return None
+
+
+def lire_trace(crv, k):
+    """(sommets en m depuis le départ, départ en m) d'une ligne ou d'une polyligne."""
+    ok, pl = crv.TryGetPolyline()
+    pts = [(p.X / k, p.Y / k, p.Z / k) for p in (pl if ok else [crv.PointAtStart, crv.PointAtEnd])]
+    o = pts[0]
+    return [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts], o
 
 
 def forme_de(crv, doc):
@@ -1475,9 +1484,9 @@ def _image_du_plan(values):
     return [((0.0, 0.0), (x * d[0] + y * d[1], y * d[0] - x * d[1])) for x, y in axes], r["H"] + r["ep"]
 
 
-def _mouvement(o):
-    """Déplacement d'une pièce d'îlot depuis sa pose (copie, objet déplacé ou tourné à la main) ; identité par défaut."""
-    t = o.Attributes.GetUserString(T_PLACE)
+def _mouvement(o, places=None):
+    """Déplacement d'une pièce depuis sa pose (copie, objet déplacé ou tourné à la main) ; identité par défaut. places : voir _places."""
+    t = o.Attributes.GetUserString(T_PLACE) or (places or {}).get(o.Attributes.GetUserString(T_CLE))
     if not t:
         return rg.Transform.Identity
     x, y, z, c, s = [float(q) for q in t.split(",")]
@@ -1485,12 +1494,45 @@ def _mouvement(o):
     return rg.Transform.Multiply(o.InstanceXform, pose.TryGetInverse()[1])
 
 
-def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouvement=None):
-    """Pose la cuisine en pièces (une instance par module, coin et plan de travail). origine : premier
-    sommet du tracé, unités du document. mouvement : îlot déplacé depuis sa courbe. Renvoie {clé: id}."""
-    import json
-    libre = CF.est_libre(values)
+def _place(cadre, origine, k):
+    """(repère de la pièce dans le document, le même en texte)"""
+    xf = rg.Transform.Multiply(rg.Transform.Scale(rg.Point3d.Origin, k), rg.Transform.Multiply(cadre, rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k)))
+    xf = rg.Transform.Multiply(rg.Transform.Translation(origine[0], origine[1], origine[2]), xf)
+    return xf, "%r,%r,%r,%r,%r" % (xf[0, 3], xf[1, 3], xf[2, 3], xf[0, 0], xf[1, 0])
+
+
+def _places(doc, o):
+    """{position: place à la pose} recalculées pour une cuisine posée avant que chaque pièce note la sienne."""
+    a = o.Attributes
+    origine = [float(x) for x in a.GetUserString(T_ORIGINE).split(",")]
+    return dict((_cle_txt(cle), _place(cadre, origine, core.unit_factor(doc))[1]) for cle, cadre, _i in pieces(json.loads(a.GetUserString(core.USER_PARAMS))))
+
+
+def _lier(doc, a, courbe_id, values, origine):
+    """Le plan de travail suit la courbe. Si la cuisine posée n'est pas celle de la courbe d'aujourd'hui (courbe refusée, ou
+    retouchée avant que le lien existe), elle est marquée à refaire : elle suivra au prochain mouvement."""
+    g = gdl_lien._guid(str(courbe_id))
+    if g is None or not gdl_lien.lier(doc, a, g) or CF.est_libre(values):
+        return
     k = core.unit_factor(doc)
+    try:
+        q, o = lire_trace(doc.Objects.FindId(g).Geometry, k)
+        pareil = len(q) == len(values["courbe"]) and all(abs(x - y) < 1e-4 for p, t in zip(q, values["courbe"]) for x, y in zip(p, t)) \
+            and all(abs(x * k - y) < 1e-4 * k for x, y in zip(o, origine))
+    except Exception:
+        pareil = False
+    if not pareil:
+        a.SetUserString(gdl_lien.CLE_EMPREINTE, "a refaire")
+
+
+def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouvement=None, anciens=None):
+    """Pose la cuisine en pièces (une instance par module, coin et plan de travail). origine : premier sommet du tracé, unités du
+    document. mouvement : cuisine déplacée depuis sa courbe. anciens : {position: pièce} à remplacer, qui garde son identifiant,
+    son calque et ses groupes ; une pièce de plus prend ceux du plan de travail. Renvoie {clé: id}."""
+    k = core.unit_factor(doc)
+    anciens = dict(anciens or {})
+    modele = anciens.get("plan") or (list(anciens.values()) or [None])[0]
+    modele = modele.Attributes.Duplicate() if modele is not None else None
     ids = {}
     vtxt = json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON)
     for cle, cadre, items in pieces(values):
@@ -1498,12 +1540,17 @@ def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouveme
         idx = _definition_piece(doc, nom, cadre, items, k, _image_du_plan(values) if cle == ("plan",) else None)
         if idx < 0:
             continue
-        cadre_doc = rg.Transform.Multiply(rg.Transform.Scale(rg.Point3d.Origin, k),
-                                          rg.Transform.Multiply(cadre, rg.Transform.Scale(rg.Point3d.Origin, 1.0 / k)))
-        xf = rg.Transform.Multiply(rg.Transform.Translation(origine[0], origine[1], origine[2]), cadre_doc)
-        a = rdo.ObjectAttributes()
-        if calque >= 0:
-            a.LayerIndex = calque
+        xf, place = _place(cadre, origine, k)
+        vieux = anciens.get(_cle_txt(cle))
+        if vieux is not None:
+            a = vieux.Attributes.Duplicate()
+        elif modele is not None:
+            a = modele.Duplicate()
+            a.ObjectId = System.Guid.Empty
+        else:
+            a = rdo.ObjectAttributes()
+            if calque >= 0:
+                a.LayerIndex = calque
         a.Name = u"Cuisine : " + _libelle_piece(values, cle)
         a.SetUserString(core.USER_ID, PIECE_ID)
         a.SetUserString(core.USER_PARAMS, vtxt)
@@ -1511,13 +1558,13 @@ def poser_pieces(doc, values, origine, cuisine_id, courbe_id, calque=-1, mouveme
         a.SetUserString(T_COURBE, str(courbe_id or ""))
         a.SetUserString(T_CLE, _cle_txt(cle))
         a.SetUserString(T_ORIGINE, "%r,%r,%r" % tuple(origine))
-        if libre:
-            a.SetUserString(T_PLACE, "%r,%r,%r,%r,%r" % (xf[0, 3], xf[1, 3], xf[2, 3], xf[0, 0], xf[1, 0]))
-            if cle == ("plan",) and courbe_id:         # le plan porte le lien : un seul rappel par îlot
-                gdl_lien.lier(doc, a, System.Guid(str(courbe_id)))
-            if mouvement is not None:
-                xf = rg.Transform.Multiply(mouvement, xf)
-        ids[cle] = doc.Objects.AddInstanceObject(idx, xf, a)
+        a.SetUserString(T_PLACE, place)
+        a.SetUserString(gdl_lien.CLE_EMPREINTE, None)
+        if cle == ("plan",) and courbe_id:             # le plan porte le lien : un seul rappel par cuisine
+            _lier(doc, a, courbe_id, values, origine)
+        if mouvement is not None:
+            xf = rg.Transform.Multiply(mouvement, xf)
+        ids[cle] = gdl_lien._remplacer(doc, vieux, idx, xf, a) if vieux is not None else doc.Objects.AddInstanceObject(idx, xf, a)
     return ids
 
 
@@ -1526,49 +1573,177 @@ def pieces_de(doc, cuisine_id):
             and o.Attributes.GetUserString(core.USER_ID) == PIECE_ID]
 
 
-def ensemble(doc, obj):
-    """Pièces du même exemplaire que obj : un îlot copié garde l'identifiant de l'original, pas sa place."""
-    ps = pieces_de(doc, obj.Attributes.GetUserString(T_CUISINE))
-    if not obj.Attributes.GetUserString(T_PLACE):
-        return ps
-    m, eps = _mouvement(obj), 0.001 * core.unit_factor(doc)
+def exemplaires(doc, cuisine_id):
+    """[(mouvement, pièces)] : la cuisine et ses copies, qui gardent son identifiant, pas sa place."""
+    ps, eps = pieces_de(doc, cuisine_id), 0.001 * core.unit_factor(doc)
+    cles = [p.Attributes.GetUserString(T_CLE) for p in ps]
+    places = None
+    if len(set(cles)) < len(cles) and any(not p.Attributes.GetUserString(T_PLACE) for p in ps):
+        places = _places(doc, ps[0])
+    out = []
+    for p in ps:
+        m = _mouvement(p, places)
+        for q, L in out:
+            if all(abs(q[i, j] - m[i, j]) < (eps if j == 3 else 1e-5) for i in range(3) for j in range(4)):
+                L.append(p)
+                break
+        else:
+            out.append((m, [p]))
+    return out
 
-    def pareil(o):
-        q = _mouvement(o)
-        return all(abs(q[i, j] - m[i, j]) < (eps if j == 3 else 1e-5) for i in range(3) for j in range(4))
-    return [o for o in ps if pareil(o)] or [obj]
+
+def _exemplaire(doc, obj):
+    """(mouvement, pièces) de l'exemplaire de obj, et les autres."""
+    E = exemplaires(doc, obj.Attributes.GetUserString(T_CUISINE))
+    moi = [e for e in E if any(p.Id == obj.Id for p in e[1])] or [(rg.Transform.Identity, [obj])]
+    return moi[0], [e for e in E if e is not moi[0]]
+
+
+def ensemble(doc, obj):
+    """Pièces du même exemplaire que obj."""
+    return _exemplaire(doc, obj)[0][1]
+
+
+def _jumelle(doc, crv, courbe_id):
+    """Courbe du dessin, encore à personne, au même endroit que crv : copiée en même temps que la cuisine. Ou None."""
+    eps, a = 0.001 * core.unit_factor(doc), crv.ToNurbsCurve()
+    prises = set(l.partition("|")[0].lower() for _o, l in gdl_lien.objets_lies(doc)) | set([str(courbe_id).lower()])
+    st = rdo.ObjectEnumeratorSettings()
+    st.ObjectTypeFilter = rdo.ObjectType.Curve
+    st.HiddenObjects = st.LockedObjects = True
+    for o in doc.Objects.GetObjectList(st):
+        if str(o.Id).lower() in prises:
+            continue
+        b = o.Geometry.ToNurbsCurve()
+        if a.Points.Count == b.Points.Count and all(a.Points[i].Location.DistanceTo(b.Points[i].Location) < eps for i in range(a.Points.Count)):
+            return o.Id
+    return None
+
+
+def _separer(doc, exemplaire):
+    """Une copie de cuisine contre un mur devient une cuisine à part, là où elle est : son identifiant, et la courbe copiée avec
+    elle s'il y en a une ; sinon elle ne suit plus rien. Sa forme ne change pas."""
+    import uuid
+    mouvement, ps = exemplaire
+    a0, neuf = ps[0].Attributes, str(uuid.uuid4())
+    k = core.unit_factor(doc)
+    values = json.loads(a0.GetUserString(core.USER_PARAMS))
+    o = [float(x) for x in a0.GetUserString(T_ORIGINE).split(",")]
+    trace_ = rg.PolylineCurve([rg.Point3d(o[0] + p[0] * k, o[1] + p[1] * k, o[2] + p[2] * k) for p in values["courbe"]])
+    trace_.Transform(mouvement)
+    courbe = _jumelle(doc, trace_, a0.GetUserString(T_COURBE))
+    if courbe is not None:                 # posée comme si elle l'avait été d'après cette courbe
+        values["courbe"], depart = lire_trace(doc.Objects.FindId(courbe).Geometry, k)
+        values.pop("depart", None)
+    out = []
+    for p in ps:
+        a = p.Attributes.Duplicate()
+        a.SetUserString(T_CUISINE, neuf)
+        a.SetUserString(gdl_lien.CLE_EMPREINTE, None)
+        a.SetUserString(T_COURBE, str(courbe) if courbe is not None else None)
+        if courbe is not None:
+            xf, org = p.InstanceXform, [x * k for x in depart]
+            a.SetUserString(core.USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
+            a.SetUserString(T_ORIGINE, "%r,%r,%r" % tuple(org))
+            a.SetUserString(T_PLACE, "%r,%r,%r,%r,%r" % (xf[0, 3], xf[1, 3], xf[2, 3], xf[0, 0], xf[1, 0]))
+            if a.GetUserString(T_CLE) == "plan":
+                _lier(doc, a, courbe, values, org)
+        doc.Objects.ModifyAttributes(p.Id, a, True)
+        out.append(doc.Objects.FindId(p.Id))
+    return out
+
+
+def _copie(moi, autres):
+    """Vrai si cet exemplaire est une copie : il a bougé depuis sa pose, et un autre, moins."""
+    d = lambda m: math.hypot(m[0, 3], m[1, 3]) + abs(m[2, 3]) + abs(m[1, 0])
+    return d(moi[0]) > min(d(e[0]) for e in autres)
+
+
+def _loin(e, crv, doc):
+    """Écart entre une cuisine, là où elle est, et sa courbe : départ et arrivée du tracé."""
+    a, k = e[1][0].Attributes, core.unit_factor(doc)
+    o = [float(x) for x in a.GetUserString(T_ORIGINE).split(",")]
+    q, d = json.loads(a.GetUserString(core.USER_PARAMS))["courbe"], 0.0
+    for p, c in ((q[0], crv.PointAtStart), (q[-1], crv.PointAtEnd)):
+        p = rg.Point3d(o[0] + p[0] * k, o[1] + p[1] * k, o[2] + p[2] * k)
+        p.Transform(e[0])
+        d += p.DistanceTo(c)
+    return d
+
+
+def suivre_courbe(values, origine, crv, doc):
+    """(réglages, départ en unités du document) de la cuisine contre un mur sur sa courbe modifiée ; lève CS.Refus."""
+    refus = refus_courbe(crv, doc)
+    if refus:
+        raise CS.Refus(refus)
+    k, v = core.unit_factor(doc), dict(values)
+    pts, _z = trace(values)
+    v["courbe"], o = lire_trace(crv, k)
+    neuf, _z = trace(v)
+    if len(neuf) < 2 or not v.get("modules"):
+        raise CS.Refus(u"la courbe est trop courte")
+    dx, dy = o[0] - origine[0] / k, o[1] - origine[1] / k          # les deux tracés depuis le même point
+    neuf = [(x + dx, y + dy) for x, y in neuf]
+    r = _reglages(v)
+    d = values.get("depart")
+    v["modules"], v["depart"] = CS.suivre(d, v["modules"], pts, neuf, r["prof"], r["angle"])
+    if not CF.est_ilot(v, neuf):
+        v["modules"]["ilot"] = ""
+    return constrain(v), [x * k for x in o]
 
 
 def regenerer_lien(doc, obj, crv):
-    """Îlot refait d'après sa courbe modifiée (appelé par gdl_lien) : (True, id) ou (False, raison)."""
+    """Cuisine ou îlot refait d'après sa courbe modifiée (appelé par gdl_lien) : (True, id) ou (False, raison)."""
+    obj = doc.Objects.FindId(obj.Id)
+    if obj is None:                        # refait avec un autre exemplaire
+        return True, None
     values = json.loads(obj.Attributes.GetUserString(core.USER_PARAMS) or "{}")
+    cid = obj.Attributes.GetUserString(T_CUISINE)
+    if CF.est_libre(values):
+        try:
+            values["contour"], o = forme_de(crv, doc)
+            CI.de_valeurs(values)          # rien n'est effacé si la nouvelle forme est refusée
+        except CI.Refus as ex:
+            return False, u"%s" % ex
+        return True, regenerer(doc, cid, values, ("plan",), ensemble(doc, obj), (o.X, o.Y, o.Z))
+    moi, autres = _exemplaire(doc, obj)
+    if autres and _loin(moi, crv, doc) > min(_loin(e, crv, doc) for e in autres) + 1e-6:      # une copie : la courbe n'est pas la sienne
+        plan = [p for p in _separer(doc, moi) if p.Attributes.GetUserString(T_CLE) == "plan"]
+        return True, plan[0].Id if plan else None
     try:
-        values["contour"], o = forme_de(crv, doc)
-        CI.de_valeurs(values)              # rien n'est effacé si la nouvelle forme est refusée
-    except CI.Refus as ex:
-        return False, u"%s" % ex
-    return True, regenerer(doc, obj.Attributes.GetUserString(T_CUISINE), values, ("plan",), ensemble(doc, obj), (o.X, o.Y, o.Z))
+        values, o = suivre_courbe(values, [float(x) for x in obj.Attributes.GetUserString(T_ORIGINE).split(",")], crv, doc)
+    except CS.Refus as ex:
+        return False, u"la cuisine garde sa forme, %s" % ex
+    return True, regenerer(doc, cid, values, ("plan",), moi[1], o, sur_courbe=True)
 
 
-def regenerer(doc, cuisine_id, values, cle_a_selectionner=None, anciens=None, origine=None):
-    """Remplace toutes les pièces de la cuisine par celles de `values` (même origine, même courbe,
-    même calque). Renvoie l'id de la pièce `cle_a_selectionner` (ou None). anciens : les pièces à remplacer (sinon toutes) ;
-    origine : nouveau départ de la courbe."""
+def regenerer(doc, cuisine_id, values, cle_a_selectionner=None, anciens=None, origine=None, sur_courbe=False):
+    """Remplace toutes les pièces de la cuisine par celles de `values` (même origine, même courbe). Une pièce qui existait à la
+    même position garde son identifiant, son calque et ses groupes. Renvoie l'id de la pièce `cle_a_selectionner` (ou None).
+    anciens : les pièces à remplacer (sinon toutes) ; origine : nouveau départ de la courbe ; sur_courbe : une cuisine déplacée à
+    part revient sur sa courbe."""
     anciens = anciens or pieces_de(doc, cuisine_id)
     if not anciens:
         return None
     a0 = anciens[0].Attributes
     origine = origine or [float(x) for x in a0.GetUserString(T_ORIGINE).split(",")]
-    mouvement = _mouvement(anciens[0]) if a0.GetUserString(T_PLACE) else None
+    mouvement = _mouvement(anciens[0]) if a0.GetUserString(T_PLACE) and not sur_courbe else None
     courbe = a0.GetUserString(T_COURBE)
-    calque = a0.LayerIndex
-    defs = set()
+    defs = set(o.InstanceDefinition.Index for o in anciens)
+    garde = {}
     for o in anciens:
-        defs.add(o.InstanceDefinition.Index)
-        doc.Objects.Delete(o, True)
+        cle = o.Attributes.GetUserString(T_CLE)
+        if cle in garde:                   # deux pièces à la même place, après une annulation : une seule reste
+            doc.Objects.Delete(o, True)
+        else:
+            garde[cle] = o
+    ids = poser_pieces(doc, values, origine, cuisine_id, courbe, a0.LayerIndex, mouvement, garde)
+    faits = set(_cle_txt(c) for c in ids)
+    for cle, o in garde.items():
+        if cle not in faits:
+            doc.Objects.Delete(o, True)
     for i in defs:
         core.effacer_bloc(doc, doc.InstanceDefinitions[i])
-    ids = poser_pieces(doc, values, origine, cuisine_id, courbe, calque, mouvement)
     doc.Views.Redraw()
     return ids.get(cle_a_selectionner) if cle_a_selectionner else None
 
@@ -1612,13 +1787,9 @@ def creer(spec_, cid=None, values=None):
         return None
     t0 = time.time()
     k = core.unit_factor(doc)
-    ok, pl = crv.TryGetPolyline()
-    if not ok:
-        pl = [crv.PointAtStart, crv.PointAtEnd]
-    pts = [(p.X / k, p.Y / k, p.Z / k) for p in pl]
-    o = pts[0]
     values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
-    values["courbe"] = [[round(x - o[0], 6), round(y - o[1], 6), round(z - o[2], 6)] for (x, y, z) in pts]
+    values["courbe"], o = lire_trace(crv, k)
+    values.pop("depart", None)
     values = constrain(values)
     cuisine_id = uuid.uuid4()
     ids = poser_pieces(doc, values, (o[0] * k, o[1] * k, o[2] * k), cuisine_id, cid, doc.Layers.CurrentLayerIndex)
@@ -1669,6 +1840,7 @@ def _resume(values, n, duree):
     print(u"Cuisine posée : %d modules, %d pièces, en %.1f s%s." % (nmod, n, duree, tri))
     for a in alertes:
         print(u"Curiosity : " + a + u".")
+    print(u"La cuisine suit sa courbe : tirez un point, elle se refait.")
     print(u"Pour changer un module : sélectionnez-le, puis lancez Curiosity. Pour les réglages de toute "
           u"la cuisine : sélectionnez le plan de travail, puis Curiosity.")
 
@@ -1787,7 +1959,6 @@ def changer(oid, choisir_type=None):
     doc = sc.doc
     o = doc.Objects.FindId(oid)
     values = json.loads(o.Attributes.GetUserString(core.USER_PARAMS) or "{}")
-    cid = o.Attributes.GetUserString(T_CUISINE)
     cle = _cle_de(o.Attributes.GetUserString(T_CLE))
     REGLAGES = u"Réglages de toute la cuisine…"
     choix = choix_pour(values, cle)
@@ -1819,6 +1990,13 @@ def changer(oid, choisir_type=None):
     else:
         v = appliquer(values, choix[libelles.index(rep)][1])
     cle = cle_choisie(v, cle)
+    v.pop("depart", None)                  # réglée par l'utilisateur : c'est d'elle qu'on partira quand la courbe changera
+    moi, autres = _exemplaire(doc, o)
+    if autres and not CF.est_libre(v) and _copie(moi, autres):
+        separees = _separer(doc, moi)      # une copie : la modifier ne touche pas à l'original
+        o = [p for p in separees if p.Id == o.Id][0]
+        v["courbe"] = json.loads(o.Attributes.GetUserString(core.USER_PARAMS))["courbe"]
+    cid = o.Attributes.GetUserString(T_CUISINE)
     nid = regenerer(doc, cid, v, cle, ensemble(doc, o))
     if nid is None and cle != ("plan",):   # îlot : le découpage a changé, la pièce choisie n'existe plus
         restes = pieces_de(doc, cid)
