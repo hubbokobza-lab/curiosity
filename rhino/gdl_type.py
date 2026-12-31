@@ -472,10 +472,6 @@ class Changeur(object):
             a.ColorSource, a.ObjectColor = avant.ColorSource, avant.ObjectColor
             for g in avant.GetGroupList() or []:
                 a.AddToGroup(g)
-            if o == "CUISINE" and xf is not None:
-                C = _mod("gdl_cuisine")
-                p = [float(x) for x in a.GetUserString(C.T_ORIGINE).split(",")]
-                a.SetUserString(C.T_ORIGINE, "%r,%r,%r" % (p[0] + d.X, p[1] + d.Y, p[2] + d.Z))
             self.doc.Objects.ModifyAttributes(oid, a, True)
             neufs[i] = self.doc.Objects.FindId(oid)
 

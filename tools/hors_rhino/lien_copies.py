@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# ruff: noqa: F821  (noms définis par le fichier exécuté au-dessus : lien_annuler.py)
 """Copies d'objets liés à leur courbe : seul l'original suit la courbe d'origine, une copie faite avec sa courbe suit la sienne, une copie seule ne
 bouge plus. Même document et même imitation du plugin que lien_annuler.py. Lancé par tools/test_lien_copies.py, un outil à la fois :
 

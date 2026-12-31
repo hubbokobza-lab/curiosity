@@ -761,7 +761,7 @@ def _poser_cuisine(d):
 def _cuisine_de(obj):
     """Toutes les pièces de la cuisine, plan de travail en tête."""
     CU = _mod("gdl_cuisine")
-    ps = CU.pieces_de(_doc(), obj.Attributes.GetUserString(CU.T_CUISINE))
+    ps = CU.ensemble(_doc(), obj)
     ps.sort(key=lambda o: (o.Attributes.GetUserString(CU.T_CLE) or "") != "plan")
     return [o.Id for o in ps]
 
@@ -1144,8 +1144,8 @@ def modifier(objet, **reglages_):
         pieces = _cuisine_de(obj)
         rep.liste = lambda items: items[-1]   # « Réglages de toute la cuisine… »
         with rep:
-            CU.changer(pieces[0])
-            r = _cuisine_de_id(obj.Attributes.GetUserString(CU.T_CUISINE))
+            nid = CU.changer(pieces[0])
+            r = _cuisine_de(doc.Objects.FindId(nid)) if nid else []
     elif nom == "fenetre":
         G = _mod("gdl_fenetre_courbe")
         with rep:
@@ -1180,11 +1180,6 @@ def modifier(objet, **reglages_):
     if not ids:
         raise Erreur(u"« %s » n'a pas été modifié. %s" % (nom, u" ".join(rep.messages()[-4:])))
     return _rendre(ids, rep)
-
-
-def _cuisine_de_id(cuisine_id):
-    ps = _mod("gdl_cuisine").pieces_de(_doc(), cuisine_id)
-    return _cuisine_de(ps[0]) if ps else []
 
 
 def mettre_a_jour(objet=None):

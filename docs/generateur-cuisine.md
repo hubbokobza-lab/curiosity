@@ -10,7 +10,7 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 - **0.5.2** : les meubles déjà calculés sont gardés d'une commande à l'autre ; rouvrir les options ou changer un module ne les recalcule plus (pas encore mesuré dans Rhino). La fenêtre de toute la cuisine a un schéma coté en coupe, en plus du plan du linéaire. Le maillage de rendu est en quadrilatères.
 - « Changer de type… » : une cuisine se change en tout outil qui accepte la même ligne (`rhino/gdl_type.py`).
 - L'onglet Modulation est retiré de l'interface : l'« Ajout du 06/12 » décrit, pour les modulateurs, un code toujours présent mais caché.
-- La courbe modifiée n'est toujours pas suivie d'elle-même.
+- **0.5.4** : contre un mur, la cuisine suit sa courbe (section suivante).
 - Le rapport qui suit est celui du 06/12/2026.
 
 ## Façades dessinées par Curiosity (0.5.3, à venir)
@@ -69,6 +69,32 @@ Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150�
 - `cuisine_facades.branches_plan` coupe un plan en bois d'onglet à chaque angle de plus de 5°, sur la bissectrice, pan coupé et arrondi partagés en leur milieu ; chaque morceau suit le fil de son mur. Une coupe qui traverserait une découpe n'est pas faite. Un plan de pierre reste d'un seul morceau.
 
 Calcul vérifié hors de Rhino, puis dans Rhino 9 sur Mac le 30/12/2026 : sur les faces planes, l'image est à l'échelle vraie. Seule exception, le petit coin du chant où le plan tourne dans la retombée : l'image y est déformée sur l'épaisseur du plan.
+
+## Contre un mur, la cuisine suit sa courbe (0.5.4)
+
+Calcul dans `rhino/cuisine_suivi.py`, sans Rhino ; pose dans `gdl_cuisine.regenerer_lien`.
+
+**Ce qui est gardé.** Un module est « choisi » s'il est autre chose qu'un meuble bas ordinaire (réfrigérateur, évier, lave-vaisselle, plaques, colonne, vide…) ou si l'utilisateur l'a touché : épinglé, façade propre, élément ou bloc choisi, dessus changé. Il garde sa largeur, son ordre et tous ses réglages ; deux modules choisis qui se touchent restent collés. Une fenêtre au-dessus de la cuisine n'a pas de réglage à elle : c'est le dessus « Rien » d'un module, donc un choix, gardé à sa place relative ; il ne se recale pas sur la fenêtre.
+
+**Ce qui s'adapte.** Entre les modules choisis, les meubles bas ordinaires s'allongent ou se raccourcissent dans la même proportion que le mur, par pas de 15 cm : des 60, puis un 30 ou un 45, ou le dernier élargi à 75. Une suite de meubles dont la longueur change de moins de 15 cm n'est pas touchée. Le reste va à une fileuse en bout, de moins de 30 cm. Sans aucun meuble ordinaire, les nouveaux vont en bout.
+
+**Un mur ajouté ou retiré.** Chaque module choisi va sur le mur le plus proche de l'endroit où il était, ou sur le suivant s'il n'y tient pas ; un mur neuf reçoit des meubles bas.
+
+**Point de départ.** Le calcul part de la cuisine telle que l'utilisateur l'a réglée (`values["depart"]`), pas de la dernière étape : allonger puis raccourcir rend la cuisine d'avant. Valider les options remet ce point de départ à la cuisine du moment.
+
+**Refus.** Les modules choisis ne tiennent plus, courbe penchée, arrondie, trop courte : la cuisine reste telle quelle, une ligne dit pourquoi, et elle suit de nouveau dès que la courbe convient.
+
+**Copies et cas particuliers.**
+- Copiée avec sa courbe, la copie prend la courbe copiée et devient une cuisine à part, quand l'une des deux courbes change. Copiée sans courbe, elle ne suit plus rien. L'original seul suit la courbe d'origine. (La copie d'un îlot, elle, continue de suivre la courbe de l'original, à sa place.)
+- Déplacée sans sa courbe, la cuisine reste où on la met et revient sur sa courbe à la modification suivante, comme le garde-corps.
+- Courbe effacée : la cuisine reste.
+- Courbe retournée (`Inverser`) : la cuisine passe de l'autre côté du mur, puisque la pièce est à droite du tracé.
+- Posée avant la 0.5.4 : elle ne bouge pas, jusqu'à ce qu'on valide ses options ; elle rejoint alors sa courbe.
+- Une pièce qui reste à la même position dans le linéaire garde son identifiant, son calque et ses groupes.
+
+**Annulation.** Un Ctrl+Z rend la courbe et la cuisine, un Ctrl+Maj+Z les refait. Jusqu'avant la pose aussi : c'est le socle qui s'en charge (`docs/socle-courbe.md`), comme des copies.
+
+**Essais** : `tools/test_cuisine_suivi.py` (règle, tirages au hasard, puis vrai RhinoCommon et vraie annulation, hors de Rhino). Vu dans Rhino 9 sur Mac le 31/12/2026, par script : mur allongé, raccourci, angle, troisième mur ajouté, cuisine d'origine ; de 0,07 à 0,17 s par reprise. Pas tiré à la souris, pas vu lancé par le plugin, ni Rhino 8, ni Windows.
 
 ## Îlot d'après une courbe (0.5.3)
 
@@ -189,8 +215,7 @@ Vu dans Rhino 9, par script, sur des calques d'essai vidés ensuite (`tools/essa
 
 ## (b) Ce qui reste
 
-- **Régénération quand la courbe change.** Les données sont gardées, mais rien ne suit la courbe
-  automatiquement. Le mécanisme commun est étudié par la branche `escaliers`.
+- **Régénération quand la courbe change.** Fait en 0.5.4, voir plus haut.
 - **Modulateurs (bornes et pas).** Les réglages de la cuisine n'en déclarent pas encore (point 4 de
   la consigne). Candidats :
   - profondeur : 0,55 à 0,70 m, pas de 0,05 ;

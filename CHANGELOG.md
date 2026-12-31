@@ -59,6 +59,16 @@ Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; rien n'est essayé à 
 - **Tapis superposés** : de 2 à 6 tapis qui se chevauchent, avec leurs épaisseurs. Un tapis posé sur un autre se met dessus de lui-même.
 - Commande `CuriosityTapis` et bouton « Tapis » de la palette.
 
+### Cuisine
+
+Posé par script et vu dans Rhino 9 (Mac) le 31/12/2026 ; pas essayé à la main, ni dans Rhino 8, ni sous Windows.
+
+- **Contre un mur, la cuisine suit sa courbe**, comme l'îlot : on tire un point, on déplace, on tourne, elle se refait en moins de 0,2 seconde.
+- **Vos choix restent** : évier, plaques, réfrigérateur, façades, modules et blocs choisis gardent leur largeur et leur place relative ; les meubles bas entre eux s'ajoutent, s'élargissent ou se retirent. Ramener la courbe rend la cuisine d'avant.
+- Un mur trop court pour les appareils est refusé, avec la longueur qu'il faut ; la cuisine ne bouge pas.
+- Une copie devient une cuisine à part : la régler ne change plus l'original.
+- Une cuisine posée avant cette version ne bouge pas ; valider ses options la relie à sa courbe.
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.

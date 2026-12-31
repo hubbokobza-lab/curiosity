@@ -81,6 +81,12 @@ def _ilot(c):
     return K.creer(K.spec(K.ILOT), c, {})
 
 
+def _cuisine(c):
+    import gdl_cuisine as K
+    K.rs.MessageBox = lambda *a: print(a[0])
+    return K.creer(K._spec_preset(u"CUISINE:Complète"), c, {})
+
+
 def _tapis(c):
     import gdl_tapis as T
     plan, q = T.contour_de(doc.Objects.FindId(c).Geometry, doc)
@@ -156,6 +162,7 @@ carre = lambda a, z=0.0: ligne((0, 0, z), (a, 0, z), (a, .5, z), (0, .5, z), (0,
 OUTILS = {
     "escalier": (_escalier, ligne((0, 0), (2.24, 0), (2.24, 2.24)), ligne((0, 0), (2.8, 0), (2.8, 2.8)), ligne((0, 0), (1.3, 0))),
     "garde-corps": (_garde_corps, ligne((0, 0), (3, 0)), ligne((0, 0), (4, 0), (4, 2)), None),
+    "cuisine": (_cuisine, ligne((0, 0), (3.6, 0), (3.6, 2.4)), ligne((0, 0), (4.2, 0), (4.2, 2.4)), ligne((0, 0), (.2, 0))),
     "ilot": (_ilot, ligne((0, 0), (2.7, 0), (2.7, 1.1), (0, 1.1), (0, 0)), ligne((0, 0), (3.6, 0), (3.6, 1.2), (0, 1.2), (0, 0)), ligne((0, 0), (2.7, 0), (2.7, .2), (0, .2), (0, 0))),
     "banquette": (_banquette, ligne((0, 0), (3, 0), (3, 2)), ligne((0, 0), (4, 0), (4, 2.5)), ligne((0, 0), (.2, 0))),
     "tapis": (_tapis, ligne((0, 0), (2, 0), (2, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (3, 0), (3, 1.4), (0, 1.4), (0, 0)), ligne((0, 0), (2, 0))),
@@ -329,7 +336,7 @@ def ensemble():
 
 
 a, b = essai(u"courbe et objet ensemble", ensemble)
-verifie(len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL == "ilot", u"courbe et objet ensemble : mal placés")
+verifie(len(a) == len(b) and all(n3(y[3][1] - x[3][1]) == 2 for x, y in zip(sorted(e for e in a if e[0] == "objet"), sorted(e for e in b if e[0] == "objet"))) or OUTIL in ("ilot", "cuisine"), u"courbe et objet ensemble : mal placés")
 
 # une autre chose dessinée entre deux gestes, puis tout annulé jusqu'avant la pose, et tout refait
 geste(lambda: doc.Objects.AddCurve(ligne((30, 0), (31, 0))))
@@ -349,7 +356,7 @@ verifie(etat() == fin, u"tout refait : le dessin de la fin n'est pas revenu")
 geste(poser_)
 nb = len(objets())
 essai(u"deux objets sur la courbe", lambda: doc.Objects.Replace(S["c"], AUTRE), 2)
-verifie(len(objets()) == nb or OUTIL in ("ilot", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
+verifie(len(objets()) == nb or OUTIL in ("ilot", "cuisine", "mur-rideau", "boiseries"), u"deux objets sur la courbe : %d pièces au lieu de %d" % (len(objets()), nb))
 
 # forme refusée : rien ne change, un Ctrl+Z rend la courbe, un Ctrl+Maj+Z la refuse de nouveau sans rien faire
 if IMPOSSIBLE is not None:
