@@ -64,6 +64,17 @@ Sac gonflé posé sur un maillage, 400 pas. Rhino 9 (Mac), 31/12/2026, Python 3.
 | 1 460 | 2 916 | 7,0 ms | 2,8 s |
 | 4 052 | 8 100 | 20,6 ms | 8,2 s |
 
+Ces temps sont ceux du calcul en Python. Depuis la 0.5.6, le plugin fait le même calcul en C# quand il est installé : voir ci-dessous.
+
 Sous IronPython (script sans cette ligne), le même calcul prend 10 à 35 % de plus. Rhino 8 et Windows : non mesurés.
 
 Essai : `python3 -B tools/test_tissu.py` (5 s) ; `--temps` pour la mesure.
+
+## Le même calcul dans le plugin
+
+`plugin/Tissu.cs` (`MoteurTissu`, `CordeTissu`, `ObstacleTissu`) refait le pas de `tissu.py` dans le même ordre d'opérations : les deux donnent les mêmes nombres, à l'égalité exacte. `rhino/natif.py` va le chercher ; sans plugin, ou avec un plugin plus ancien, le Python calcule, plus lentement. `CURIOSITY_SANS_NATIF=1` force le Python.
+
+- **Changer une formule, c'est la changer des deux côtés**, dans le même ordre, puis lancer `python3 -B tools/test_natif.py` (30 s), qui compare les deux à l'égalité exacte. Si le C# change de façon incompatible, augmenter `Version` dans la classe et dans l'appel à `natif.moteur`.
+- Un `contact` écrit en Python (une fonction quelconque) marche toujours, mais fait repasser chaque contact par Python.
+
+Mesuré dans Rhino 9 (Mac), 31/12/2026, avec le même script avant et après : un coussin de 50 cm, 4,0 s puis 0,8 s ; un coussin capitonné, 3,2 s puis 0,8 s ; un rideau de velours avec 20 cm de traîne, 5,7 s puis 2,5 s ; un rideau à embrasse, calcul seul, 11,8 s puis 3,2 s.

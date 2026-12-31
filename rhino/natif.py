@@ -24,11 +24,14 @@ def moteur(nom, version):
         return None
     if nom not in _types:
         _types[nom] = None
-        for a in System.AppDomain.CurrentDomain.GetAssemblies():
-            if a.GetName().Name == "Curiosity":
-                t = a.GetType("Curiosity." + nom)
-                if t is not None:
-                    _types[nom] = t                     # plusieurs fois chargé (essais) : le dernier
+        try:
+            for a in System.AppDomain.CurrentDomain.GetAssemblies():
+                if a.GetName().Name == "Curiosity":
+                    t = a.GetType("Curiosity." + nom)
+                    if t is not None:
+                        _types[nom] = t                 # plusieurs fois chargé (essais) : le dernier
+        except Exception:                               # System de remplacement (essais hors de Rhino)
+            pass
     if _types[nom] is None:
         return None
     try:
