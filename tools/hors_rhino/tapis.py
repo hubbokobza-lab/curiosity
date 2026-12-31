@@ -185,7 +185,6 @@ def essai():
     verifier(len(T.tapis_poses(doc)) == n + len(L) and len(L) > 2 and doc.Objects.FindId(i[0]) is None, "assemblage mal séparé")
     verifier(T.remettre(doc) == 0, "tapis séparés aussitôt refaits")
     # pilotage par script : poser, lire, modifier, à la même place
-    import curiosity
     a = curiosity.poser("tapis:rayures", rg.Point3d(4000, 0, 0))
     place = T.plan_de(curiosity._objet(a[0])).Origin
     a = curiosity.modifier(a[0], franges="tous", largeur=1.5)
