@@ -57,6 +57,12 @@ def entrees(outil, variante, reglages):
         import gdl_parterre
         r = gdl_parterre.designer(sc.doc)
         return [] if r is None else [((r[0][0], r[1]), dict({"poteaux": r[2]}, **({} if r[0][1] is None else {"face": r[0][1]})))]
+    if outil == "rideau":
+        import gdl_disposer
+        import gdl_rideau_tissu
+        r = gdl_disposer.designer(sc.doc, "Surface verticale du rideau, ou face d'un volume", "Cet objet a plusieurs faces : cliquez celle du rideau", False)
+        sol = gdl_rideau_tissu.designer_sol(sc.doc) if r else False
+        return [] if sol is False else [(r[0], {"face": r[1], "sol": sol})]
     if outil == "vegetation":
         r = _objets("Points, courbes ou surfaces à planter", COURBE | SURFACE | POINT, True)
         return [(r, {})] if r else []

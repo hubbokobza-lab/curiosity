@@ -168,6 +168,7 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 - **Tables et chaises** : le premier onglet choisit la chaise, la table (rectangulaire ou ronde), leur nombre et les dimensions ; la fenêtre annonce le nombre de places.
 - **En un point** : table et ses chaises, rangs de chaises, salon, lit et chevets, bureaux, chaque pièce au choix, sont rangés avec le mobilier.
 - **Parterre de sièges face à une scène** : on désigne la salle et la ligne de scène ; l'outil pose les rangs, les allées et les places PMR, et compte les places. Note : [docs/generateur-parterre.md](docs/generateur-parterre.md).
+- **Rideau** : une surface verticale, même courbe ou découpée, devient un rideau plissé pendu à sa tringle. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
 - Note : [docs/generateur-dispositions.md](docs/generateur-dispositions.md).
 
 ### Végétation

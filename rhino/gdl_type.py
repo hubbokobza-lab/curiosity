@@ -24,7 +24,7 @@ OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
     "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
-    "FENETRE-COURBE": "FENETRE",
+    "FENETRE-COURBE": "FENETRE", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
@@ -201,7 +201,7 @@ class Changeur(object):
             return _mod("gdl_cadre").rectangle(g, doc)[0].Origin
         if self.outil in ("MOULURE", "CORNICHE"):
             o = _mod("gdl_corniches").decrire(g, k)[0]["travees"][0]["pts"][0]
-        elif self.outil in ("BANQUETTE", "EMPRISE", "PARTERRE"):
+        elif self.outil in ("BANQUETTE", "EMPRISE", "PARTERRE", "RIDEAU"):
             o = v.get("origine")
         elif self.outil == "VEGETATION":
             V = _mod("gdl_vegetation")
@@ -242,7 +242,7 @@ class Changeur(object):
                 return u"la courbe d'origine n'existe plus"
         if meme and not self._autre_entree(o, variante) and (o != "MAIN" and (o != "EMPRISE" or (self.nature == PERDUE or self.ecart is None) and self._meme_courbe(variante))):
             return None
-        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", MUR) \
+        sur_courbe = o in ("GARDE-CORPS", "MOULURE", "BANQUETTE", "CUISINE", "PIEDS", "EMPRISE", "PARTERRE", "RIDEAU", MUR) \
             or variante in ("courbe", "tremie")
         if self.nature == POINT:
             if o == "CADRE" or self.outil == "CADRE":
@@ -281,6 +281,8 @@ class Changeur(object):
                 return u"se pose sur l'objet entier, pas sur une de ses faces"
             s, refus = _mod("gdl_vegetation").lire_supports(doc, [self.entree])
             return None if s else u" ; ".join(refus) or u"rien à planter"
+        if o == "RIDEAU":
+            return _mod("gdl_rideau_tissu").refus(doc, oid, self.face) if self.nature == SURFACE else u"se pose sur une surface verticale"
         if o == "PARTERRE":
             return u"demande aussi une ligne de scène"
         if o == "EMPRISE":
@@ -396,7 +398,7 @@ class Changeur(object):
             r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
         else:
             communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
-            r = spec["creer"](spec, (cid, self.face) if o == "EMPRISE" else cid, communs)
+            r = spec["creer"](spec, (cid, self.face) if o in ("EMPRISE", "RIDEAU") else cid, communs)
         if not r:
             return None
         neufs = self._neufs(o, r)

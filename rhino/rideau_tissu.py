@@ -46,7 +46,7 @@ DEFAUT = {"tete": "pince", "tissu": "lin", "ampleur": 2.0, "profondeur": 0.095, 
           "doublure": 0, "finesse": "normal",
           # étape suivante (simulation) : la place est gardée, rien ne les lit encore
           "chute": "calculee", "embrasse_g": None, "embrasse_d": None, "rail_g": "coulisse", "rail_d": "coulisse"}
-JEU = 0.004                 # entre deux vantaux fermés
+JEU = 0.001                 # entre deux vantaux fermés
 SOL = 0.002                 # le tissu qui traîne est posé, pas enfoncé
 MAXI_COLONNES = 6000
 
@@ -98,6 +98,18 @@ class Ligne(object):
         ty = self.T[i][1] + (self.T[i + 1][1] - self.T[i][1]) * r
         k = math.hypot(tx, ty) or 1.0
         return a[0] + (b[0] - a[0]) * q + d * ty / k, a[1] + (b[1] - a[1]) * q - d * tx / k
+
+    def projeter(self, x, y):
+        """(s, écart) du point de la ligne le plus proche de (x, y), à plat."""
+        best = None
+        for i in range(len(self.P) - 1):
+            a, b = self.P[i], self.P[i + 1]
+            u, v, l = b[0] - a[0], b[1] - a[1], self.S[i + 1] - self.S[i]
+            q = min(1.0, max(0.0, ((x - a[0]) * u + (y - a[1]) * v) / (l * l)))
+            e = math.hypot(x - a[0] - q * u, y - a[1] - q * v)
+            if best is None or e < best[1]:
+                best = (self.S[i] + q * l, e)
+        return best
 
     def rayon_mini(self):
         r = 1e9
@@ -667,17 +679,20 @@ class Maille(object):
         self.partie, self.V, self.F, self.UV = partie, [], [], []
 
     def grille(self, lignes, uv=None, garde=None, ferme=False, envers=False):
-        """lignes[j][c] : points ; garde(j, c) : faux pour ne pas faire la face."""
+        """lignes[j][c] : points ; garde(j, c) : 1, 0 pour ne pas faire la face, ou les coins (0 à 3) du seul triangle à garder."""
         n0, w = len(self.V), len(lignes[0])
         for j, l in enumerate(lignes):
             self.V.extend(l)
             self.UV.extend(uv[j] if uv else [(0.0, 0.0)] * w)
         for j in range(len(lignes) - 1):
             for c in range(w if ferme else w - 1):
-                if garde is not None and not garde(j, c):
+                g = garde(j, c) if garde is not None else 1
+                if not g:
                     continue
                 e = (c + 1) % w
                 f = (n0 + j * w + c, n0 + (j + 1) * w + c, n0 + (j + 1) * w + e, n0 + j * w + e)
+                if g != 1:
+                    f = tuple(f[i] for i in g)
                 self.F.append(tuple(reversed(f)) if envers else f)
 
 
@@ -831,7 +846,7 @@ def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f):
     garde = None
     if C.troue:
         L, vides = _percer(C, F, s0f, fils, L)
-        garde = lambda j, c: not vides[j][c]
+        garde = lambda j, c: vides[j][c]
     creux = [0.0018 if (g, x) == ("ourlet", 0.0) else 0.0 for g, x in lignes]       # la couture de l'ourlet marque le tissu
     pts = [[point(c, L[j][c], creux[j]) for c in range(n)] for j in range(len(L))]
     uv = [[(K.U[c], L[j][c]) for c in range(n)] for j in range(len(L))]
@@ -850,7 +865,7 @@ def _draper(G, C, K, s0, fils, sol, v, toile, doublure, F, s0f):
         court = lambda j, c: L[j][c] if j != rangs[-1] else max(L[rangs[-2]][c] if len(rangs) > 1 else 0.0, L[-1][c] - 0.025)
         doublure.grille([[point(c, court(j, c), e) for c in range(n)] for j, e in zip(rangs, ecarts)],
                         [[(K.U[c], L[j][c]) for c in range(n)] for j in rangs],
-                        (lambda j, c: not vides[rangs[j]][c]) if garde else None, envers=True)
+                        (lambda j, c: vides[rangs[j]][c]) if garde else None, envers=True)
 
 
 def _rayon(K, h):
@@ -880,7 +895,9 @@ def recul_doublure(K, h):
 
 
 def _percer(C, F, s0, fils, L):
-    """Trous de la surface : la rangée la plus proche vient au bord du trou, les faces dedans ne sont pas faites."""
+    """Trous de la surface : la rangée la plus proche vient au bord du trou, les faces dedans ne sont pas faites. Là où le bord passe
+    d'une rangée à l'autre, il coupe une face en biais : on n'en garde que le triangle qui est dehors. Rend les rangées et, par face, ce que
+    « garde » attend dans Maille.grille."""
     R, n = len(L), len(L[0])
     L = [list(l) for l in L]
     place = []
@@ -896,9 +913,17 @@ def _percer(C, F, s0, fils, L):
     for j in range(R - 1):
         rang = []
         for c in range(n - 1):
-            q = (place[c][j], place[c][j + 1], place[c + 1][j], place[c + 1][j + 1])
-            s, z = sum(p[0] for p in q) / 4.0, sum(p[1] for p in q) / 4.0
-            rang.append(any(a < z < b for a, b in C.trous(s)))
+            q = (place[c][j], place[c][j + 1], place[c + 1][j + 1], place[c + 1][j])
+
+            def dedans(*k):
+                s, z = sum(q[i][0] for i in k) / len(k), sum(q[i][1] for i in k) / len(k)
+                return any(a < z < b for a, b in C.trous(s))
+            g = 0 if dedans(0, 1, 2, 3) else 1
+            for i in range(4):
+                a, b = (i, (i + 1) % 4, (i + 2) % 4), ((i + 2) % 4, (i + 3) % 4, i)
+                if dedans(*b) and not dedans(*a) and not dedans(a[1]) and dedans(b[1]):
+                    g = a
+            rang.append(g)
         vides.append(rang)
     return L, vides
 

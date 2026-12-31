@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+- **Rideau** (nouvel outil) : une surface verticale, plane ou courbe, découpée ou non, devient un rideau plissé pendu à sa tringle ; on désigne ensuite le sol. Cinq tissus, six têtes, ampleur, un ou deux vantaux plus ou moins tirés, doublure, tringle ou rail. Le rideau suit sa surface. Les plis sont calculés, pas encore simulés. Note : [docs/generateur-rideau.md](docs/generateur-rideau.md).
+
 ## Plugin 0.5.3 (30 décembre 2026)
 
 Posé par script et vu dans Rhino 9 (Mac) le 30/12/2026. Les fenêtres n'ont été ouvertes et manipulées que par script, hors de Rhino ; rien n'est essayé à la main, ni dans Rhino 7 et 8, ni sous Windows.

@@ -546,6 +546,17 @@ def _poser_parterre(d):
         return d.spec["creer"](d.spec, (rs.coerceguid(salle), d.extras.get("face"), rs.coerceguid(scene), [rs.coerceguid(p) for p in poteaux]))
 
 
+def _poser_rideau(d):
+    """Une surface verticale, puis les options. sol : objet, niveau (unités du dessin), ou rien : le bas de la surface."""
+    cid, sol = d.objet(("surface",), OUTILS["rideau"]["entree"]), d.extras.get("sol")
+    if isinstance(sol, (int, float)):
+        sol = float(sol) / core.unit_factor(d.doc)
+    elif sol is not None:
+        sol = str(rs.coerceguid(sol))
+    with d.avec():
+        return d.spec["creer"](d.spec, (rs.coerceguid(cid), d.extras.get("face"), sol))
+
+
 def _poser_moulure(d):
     cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
     M = _mod("gdl_moulure")
@@ -817,6 +828,10 @@ OUTILS = {
                      poser=_poser_parterre, variantes=lambda: [("", "")],
                      extras=[("poteaux", u"liste", u"Contours fermés ou volumes à éviter", None),
                              ("face", u"nombre", u"Salle prise sur un volume ou une polysurface : numéro de la face", None)]),
+    "rideau": dict(module="gdl_rideau_tissu", entree=u"une surface verticale, plane ou courbe, découpée ou non", poser=_poser_rideau,
+                   variantes=lambda: [("", "")],
+                   extras=[("sol", u"objet ou longueur", u"Objet du dessin, ou hauteur du sol ; sans lui, le bas de la surface", None),
+                           ("face", u"nombre", u"Surface prise sur un volume ou une polysurface : numéro de la face", None)]),
     "cuisine": dict(module="gdl_cuisine", entree=u"une ligne ou polyligne horizontale (le pied du mur) ; Îlot : toute courbe horizontale, "
                     u"fermée (bord du plan de travail) ou ouverte (axe)", poser=_poser_cuisine,
                     spec=lambda v: _mod("gdl_cuisine").spec(None if v == u"Complète" else v),
@@ -833,7 +848,7 @@ OUTILS = {
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
 ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "escalier", "fenetre", "vegetation", "cadre", "disposition",
-         "emprise", "parterre", "cuisine", "pieds", "corniche", "mobilier", "ifc")
+         "emprise", "parterre", "rideau", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
                     ("inverse", u"oui/non", u"Symétrie gauche / droite", False),
@@ -1021,7 +1036,7 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "parterre", "pieds", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "vegetation", "cadre", "emprise", "parterre", "rideau", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
             v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
             m = _mod(OUTILS[n]["module"])

@@ -29,6 +29,7 @@ OUTILS = {
     "moulure": (u"MOULURE:corniche_doucine", (u"MOULURE", u"CORNICHE")),
     "banquette": (u"BANQUETTE:Art déco cannelée", (u"BANQUETTE",)),
     "cuisine": (u"CUISINE:Complète", (u"CUISINE",)),
+    "rideau": (u"RIDEAU:rideau", (u"CURIOSITY-Rideau",)),
     "pieds": (u"PIEDS:fuseau", (u"PIEDS",)),
     "cadres": (None, (u"CADRE",)),
     "mobilier": (None, (u"MOBILIER", u"DISPOSITION-", PARTERRE)),
@@ -44,7 +45,7 @@ ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escal
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
 BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
           "corniche": "moulure", "banquette": "banquette", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres",
-          "vegetation": "vegetation", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
+          "vegetation": "vegetation", "rideau": "rideau", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
           "mobilier": "mobilier"}
 
 

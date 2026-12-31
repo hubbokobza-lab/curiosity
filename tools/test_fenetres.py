@@ -886,6 +886,30 @@ controle(GR.contraindre(dict(v1)) == v1, "parterre : contraindre n'est pas stabl
 controle(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places"] == str(n0 + int(GR._textes(dict(v0, scene=DROITE, **SALLE_P))["Places PMR"])), "parterre : places rangées sur l'objet")
 controle(len(GR.build(dict(v0, scene=DROITE, **SALLE_P))) == len(GR._dernier["plan"]["elements"]), "parterre : pose et plan ne comptent pas pareil")
 
+# ---- rideau de tissu : bilan sous l'aperçu, coupe des plis et élévation, tissu qui apporte ses plis, refus dit
+import gdl_rideau_tissu as GT
+GT._maillage = lambda q: q.partie
+GT.mt.plaquer_tout = lambda l: l
+fiche_r = GT.spec()
+PAN = {"ligne": [[0, 0], [1.8, 0]], "contours": [[[0, 0], [1.8, 0.4], [1.8, 2.5], [0, 2.5]]], "sol": [[0, 0]]}
+d = ouvrir(fiche_r, dict(PAN), apercu=fiche_r["apercu"])
+controle(d.bandeau.verdict.c["etat"] == H.OK and "affleure" in d.bandeau.verdict.c["titre"], "rideau de départ : %s" % d.bandeau.verdict.c)
+plans["rideau0"] = d
+regler(d, "tissu", "velours")
+controle(abs(d.values["profondeur"] - 0.13) < 1e-6 if d.values.get("tissu") == "velours" else True, "rideau : le velours n'apporte pas ses plis")
+regler(d, "tete", "oeillets")
+regler(d, "tringle", "rail")
+controle(d._collect()["tete"] == "vague", "rideau : un rail ne traverse pas des œillets (%s)" % d._collect()["tete"])
+dans(d, d._ouvrir, 1)
+regler(d, "allonge", 20.0)
+controle("traîne" in d.bandeau.verdict.c["titre"] and [x for x in d.schema.dessin if x[0] == "c" and x[1] == "allonge"], "rideau allongé : %s" % d.bandeau.verdict.c["titre"])
+controle("cote" in d.sans and "diametre" in d.sans, "rideau : réglages sans effet montrés")
+m = [l for l in d.messages.getvalue().splitlines() if l.startswith(("habillage", "fenêtre"))]
+controle(not m, "rideau : %s" % m[:2])
+plans["rideau1"] = d
+d = ouvrir(fiche_r, dict(PAN, sol=[[0, 2.6]]), apercu=fiche_r["apercu"])
+controle(d.bandeau.verdict.c["etat"] == H.IMPOSSIBLE and "sol" in d.bandeau.verdict.c["texte"], "sol trop haut : %s" % d.bandeau.verdict.c)
+
 # outil Fenêtre : le bouton « Retourner » du plan, cliqué
 import gdl_fenetre_courbe as FC
 import fenetre_plan as FP
@@ -1015,6 +1039,7 @@ if "--page" in sys.argv:
         (2, {}, "Finitions"), (2, {"matiere_cadres": "libre", "alternance": "u", "panneau_b_src": "plein"}, "Finitions, couleur libre et panneau B plein"))]
     P["dispositions"] = [(plans[n], n) for n in ("tables", "cadres", "contour", "luminaires", "vegetation", "salons", "massif", "alignement")]
     P["mobilier"] = [(plans[n], n) for n in ("table_rect", "table_ronde", "sieges", "canape", "lit", "ilot", "lineaire", "chaises")]
+    P["rideau"] = [(plans["rideau0"], "rideau0"), (plans["rideau1"], "rideau1")]
     P["parterre"] = [(dans(plans[n], plans[n]._ouvrir, r) or plans[n], n) for n, r in (("parterre0", 0), ("parterre1", 1), ("parterre2", 2), ("parterre3", 3), ("parterre_faute", 4))]
     P["blocs"] = [(etat_blocs, "Banquette, bloc retouché, mis à jour")]
     P["outils"] = [(dans(d, d._ouvrir, r) or d, n) for n, q, r in (("PIEDS", 0, 0), ("PIEDS", 5, 0), ("Mur-rideau", 0, 0), ("Boiseries", 0, 0), ("BANQUETTE", 0, 0), ("CUISINE", 0, 3), ("PIEDS", 3, 0), ("PIEDS", 8, 0)) for d in outils[n][q:q + 1]]

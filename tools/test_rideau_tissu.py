@@ -2,7 +2,8 @@
 """Rideau de tissu, calcul sans Rhino (rhino/rideau_tissu.py) : la découpe se retrouve vue de face, le tissu garde sa longueur à toutes les
 hauteurs, il ne se traverse pas (doublure comprise), même graine même rideau, refus expliqués.
 
-    python3 -B tools/test_rideau_tissu.py          (1 min, quatre calculs à la fois)
+    python3 -B tools/test_rideau_tissu.py          (1 min, quatre calculs à la fois) ; puis lecture, pose et
+    mise à jour sur de vraies surfaces, avec RhinoCommon (hors_rhino/rideau.py) ; rend 2 si cette partie n'a pas pu être essayée
 Le tissu couché au sol est hors du contrôle de traversée : sa forme n'est qu'une mise en place, la simulation viendra ensuite."""
 from __future__ import division, print_function
 import math
@@ -113,6 +114,23 @@ def decoupe(nom, res, dire):
     return pire
 
 
+def trou(res, dire):
+    """Bord libre du tissu, vu de face, contre le cercle decoupe dans la surface : 1 cm au plus (2 mm en finesse normale)."""
+    C, G, V, compte = res["contour"], res["ligne"], res["mailles"][0].V, {}
+    for f in res["mailles"][0].F:
+        for a, b in zip(f, f[1:] + f[:1]):
+            k = (min(a, b), max(a, b))
+            compte[k] = compte.get(k, 0) + 1
+    ss = [s for s in [C.s0 + (C.s1 - C.s0) * i / 2000.0 for i in range(2001)] if C.trous(s)]
+    zs = [z for s in ss for t in C.trous(s) for z in t]
+    cs, cz, r = (ss[0] + ss[-1]) / 2.0, (min(zs) + max(zs)) / 2.0, (max(zs) - min(zs)) / 2.0
+    q = [math.hypot(G.projeter(V[i][0], V[i][1])[0] - cs, V[i][2] - cz) - r for k, x in compte.items() if x == 1 for i in k]
+    q = [abs(x) for x in q if x < 0.4 * r]
+    if not q or max(q) > (0.010 if res["reglages"]["finesse"] == "leger" else 0.005):
+        dire("le bord du trou s'ecarte de la decoupe de %.0f mm" % (1000 * max(q or [9])))
+    return max(q or [9])
+
+
 def un(cas):
     nom, reg = cas
     maux = []
@@ -126,6 +144,8 @@ def un(cas):
     bord = 0.0
     if res["reglages"]["ouverture"] == 0.0 and nom != "trou":
         bord = decoupe(nom, res, dire)
+    elif res["reglages"]["ouverture"] == 0.0:
+        bord = trou(res, dire)
     return nom, reg, maux, "longueur a %.1f %% ; bord a %.1f mm ; %d faces" % (100 * pire, 1000 * bord, sum(len(m.F) for m in res["mailles"]))
 
 
@@ -175,7 +195,13 @@ def main():
                 rates += 1
                 print("RATE  refus sans explication : " + quoi)
     print("%d rideaux, %d rates" % (len(lot), rates))
-    sys.exit(1 if rates else 0)
+    import subprocess
+    import hors_rhino
+    if hors_rhino.manque():
+        print("SAUTE : pose avec RhinoCommon (%s)" % hors_rhino.manque())
+        sys.exit(1 if rates else 2)
+    r = subprocess.call([sys.executable, "-B", os.path.join(ICI, "hors_rhino.py"), os.path.join(ICI, "hors_rhino", "rideau.py"), os.path.normpath(os.path.join(ICI, "..")), "-", "-"])
+    sys.exit(1 if rates or r else 0)
 
 
 if __name__ == "__main__":
