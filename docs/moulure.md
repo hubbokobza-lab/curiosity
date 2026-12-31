@@ -4,7 +4,7 @@ Module `rhino/gdl_moulure.py` (identifiant `MOULURE`), commande `CuriosityMoulur
 Corniche, plinthe et cimaise sont le même outil : on choisit une forme, on désigne
 une courbe (ouverte ou fermée), on règle deux ou trois valeurs.
 
-## Les quatre motifs dans la fenêtre (0.5.3, à venir)
+## Les quatre motifs dans la fenêtre (depuis la 0.5.3)
 
 Retour d'Hubert sur la 0.5.2 : on choisissait un motif d'angle, de début et de fin, pas le motif principal.
 

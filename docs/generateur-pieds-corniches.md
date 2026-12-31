@@ -3,7 +3,7 @@
 Rapport du 06/12/2026, mis à jour le 30/12/2026 (plugin 0.5.2). Interface pour les autres outils :
 [pieds-corniches-interface.md](pieds-corniches-interface.md).
 
-## Plateau (0.5.3, à venir)
+## Plateau (depuis la 0.5.3)
 
 Retour d'Hubert sur la 0.5.2 : l'outil ne dessinait pas le plateau.
 
@@ -75,7 +75,7 @@ Les modèles sont des archétypes, décrits par leur forme. Aucun ne reproduit u
 | Patin (cadre en fer plat) | années 70 | cadre de fer plat posé au sol |
 | Plinthe en retrait | Art déco, années 70 | socle plein en retrait du bord |
 
-### Assises autour de la table (0.5.3, à venir)
+### Assises autour de la table (depuis la 0.5.3)
 
 L'onglet « Assises » pose des sièges autour du plateau. Sans siège choisi (« Aucun », la valeur de départ), rien ne change : une table déjà posée se rouvre comme avant.
 

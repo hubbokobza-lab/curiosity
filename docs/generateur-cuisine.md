@@ -13,7 +13,7 @@ capable, et l'utilisateur peut sélectionner chaque module et les remplacer un p
 - **0.5.4** : contre un mur, la cuisine suit sa courbe (section suivante).
 - Le rapport qui suit est celui du 06/12/2026.
 
-## Façades dessinées par Curiosity (0.5.3, à venir)
+## Façades dessinées par Curiosity (depuis la 0.5.3)
 
 Vérifié hors de Rhino (`tools/test_cuisine_facades.py`, `tools/test_cuisine.py`, `tools/test_fenetres.py`) ; vu dans Rhino 9 sur Mac le 30/12/2026, posé par script (la fenêtre d'options n'y a pas été ouverte).
 
@@ -46,7 +46,7 @@ Cotes de principe (`cuisine_facades.py`, en tête) : façade de 19 mm, joint de 
 
 **Reste à faire** : vignettes du sélecteur (dans Rhino) ; tablette en couronnement de crédence ; crédence en carreaux ; four sous plan ; deux fours côte à côte ; hauts jusqu'au plafond d'un seul réglage ; prise de main découpée dans le chant ; charnières à gauche ou à droite par meuble.
 
-## Angle de transition (0.5.3, à venir)
+## Angle de transition (depuis la 0.5.3)
 
 Réglage `angles` : `transition` (cuisines nouvelles) ou `meuble` (meuble d'angle de rangement ; c'est aussi ce que vaut un réglage absent, donc une cuisine déjà posée). Calcul dans `gdl_cuisine_plan.coins_transition`, pièce dans `cuisine_facades.coin_transition`, contour et cotes du plan dans `cuisine_facades.plan_angle`.
 
@@ -61,7 +61,7 @@ Réglage `angles` : `transition` (cuisines nouvelles) ou `meuble` (meuble d'angl
 
 Vérifié hors de Rhino (`tools/test_cuisine_facades.py`) : angles de 30 à 150°, L, U, Z ; ni jour, ni chevauchement, ni choc à l'ouverture. Angles à 90° rentrants et sortants, 135° et U : vu dans Rhino 9 sur Mac le 30/12/2026, posé par script (la fenêtre d'options n'y a pas été ouverte).
 
-## Table de cuisson, joues, image du plan (0.5.3, à venir)
+## Table de cuisson, joues, image du plan (depuis la 0.5.3)
 
 - `cuisine_facades.table_cuisson` : verre de 4 mm posé sur le plan, corps dans la découpe (`decoupe_plaque`), rien dessous. Elle remplace le premier composant du rôle `plaques` ; un bloc du dessin ou l'autre modèle de la bibliothèque est posé tel quel, avec une découpe.
 - `joues` vaut `deux` dans une cuisine nouvelle. L'outil ne sait pas si un bout touche un mur : `aucune` est là pour cela. Pas de joue à un bout arrondi ou à une retombée.
