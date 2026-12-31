@@ -23,12 +23,14 @@ import json
 OUTILS = {
     "GARDE-CORPS": "GARDE-CORPS", "MOULURE": "MOULURE", "CORNICHE": "CORNICHE", "BANQUETTE": "BANQUETTE",
     "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
+    "TAPIS": "TAPIS", "TAPIS-ENSEMBLE": "TAPIS-ENSEMBLE",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
     "FENETRE-COURBE": "FENETRE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
-TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset"}
+TYPE = {"MOULURE": "forme", "PIEDS": "pied_modele", "VEGETATION": "espece", "MAIN": "forme", MUR: "preset", "TAPIS": "modele"}
+TAPIS = ("TAPIS", "TAPIS-ENSEMBLE")
 FORMAT_CADRE = ("format", "orientation", "largeur", "hauteur", "cote")
 # réglages de même sens d'un outil à l'autre
 COMMUNS = {("EMPRISE", "VEGETATION"): ("marge", "distance"), ("VEGETATION", "EMPRISE"): ("marge", "distance"),
@@ -165,7 +167,7 @@ class Changeur(object):
             liens = next((t.split(",") for t in (a.GetUserString(c) for c in (
                 "Curiosity Courbe", gdl_lien.CLE_COURBE, "Curiosity Emprise", core.LIEN, "Curiosity Support")) if t), [])
         if not liens:
-            if self.outil in ("MAIN", "CADRE"):
+            if self.outil in ("MAIN", "CADRE") + TAPIS:
                 return POINT, None
             s = self.valeurs.get("supports") or []
             seul = len(s) == 1 and s[0].get("type") == "points" and len(s[0].get("pts") or []) == 1
@@ -217,6 +219,8 @@ class Changeur(object):
         if self.entree is None or self.outil in (MUR, "CUISINE"):
             return zero
         xf = self.obj.InstanceXform
+        if self.outil in TAPIS:            # il se tourne comme on veut : seule sa place compte
+            return zero
         if self.outil != "CADRE":
             for i in range(3):
                 for j in range(3):
@@ -249,6 +253,8 @@ class Changeur(object):
         if self.nature == POINT:
             if o == "CADRE" or self.outil == "CADRE":
                 return u"un cadre est accroché à un mur"
+            if o in TAPIS or self.outil in TAPIS:
+                return u"un tapis est à plat, et suit ceux qu'il touche"
             return u"se pose sur une courbe ou une surface" if sur_courbe else None
         if meme and variante == self.valeurs.get("forme"):
             return None
@@ -256,7 +262,7 @@ class Changeur(object):
             return u"la géométrie d'origine n'existe plus"
         if self.ecart is None:
             return u"l'objet a été tourné à part de sa géométrie d'origine"
-        if not sur_courbe and o not in ("VEGETATION", "CADRE"):
+        if not sur_courbe and o not in ("VEGETATION", "CADRE") + TAPIS:
             return u"se pose en un point"
         cle = choix if o in ("MAIN", "EMPRISE", "CUISINE") else o
         if cle not in self._vus:
@@ -296,6 +302,8 @@ class Changeur(object):
             if self.nature != SURFACE:
                 return u"se pose sur une surface"
             return None if _mod("gdl_mur_rideau")._face_preselection(doc, [oid])[1] is not None else u"plusieurs faces"
+        if o == "TAPIS":
+            return _mod("gdl_tapis").refus(g, doc, self.face)
         if self.nature != COURBE:
             return u"se pose sur une courbe"
         if o == "GARDE-CORPS":
@@ -313,6 +321,8 @@ class Changeur(object):
         if o == "CADRE":
             plan, raison = _mod("gdl_cadre").rectangle(g, doc)
             return raison if plan is None else None
+        if o in TAPIS:
+            return _mod("gdl_tapis").refus(g, doc)
         E = _mod("escalier")
         if variante == "tremie":
             E.lire_tremie(doc, g)
@@ -402,7 +412,7 @@ class Changeur(object):
             r = _mod("gdl_mur_rideau").commande(preset=variante, objets=[cid])
         else:
             communs = dict((n, valeurs[n]) for n in COMMUNS.get((self.outil, o), ()) if n in valeurs)
-            r = spec["creer"](spec, (cid, self.face) if o in ("EMPRISE", "RIDEAU") else cid, communs)
+            r = spec["creer"](spec, (cid, self.face) if o in ("EMPRISE", "RIDEAU", "TAPIS") else cid, communs)
         if not r:
             return None
         neufs = self._neufs(o, r)

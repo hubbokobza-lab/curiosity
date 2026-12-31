@@ -731,6 +731,20 @@ def _poser_cadre(d):
         return CA.creer(d.spec)
 
 
+def _poser_tapis(d):
+    """Tapis (courbe fermée, surface ou face d'un volume : face=n) ou tapis superposés (courbe fermée), ou un point du sol. « direction » : sens de la longueur."""
+    T, G = _mod("gdl_tapis"), _mod(OUTILS[d.outil]["module"])
+    p = _nombres(d.brut)
+    if p is None and _guid(d.brut) is not None and isinstance(_objet(d.brut).Geometry, rg.Point):
+        p = _point(d.brut, d.outil)
+    cid = d.objet(("courbe", "surface") if G is T else ("courbe",), OUTILS[d.outil]["entree"]) if p is None else None
+    a = math.radians(float(90.0 if d.extras.get("direction") is None else d.extras["direction"]))
+    plan = None if p is None else rg.Plane(p, rg.Vector3d(math.sin(a), -math.cos(a), 0), rg.Vector3d(math.cos(a), math.sin(a), 0))
+    with d.avec(autres=[(_mod("gdl_cadre"), "designer_rectangle", lambda *x, **k: (cid, True)),
+                        (T, "designer", lambda *x: ((cid, d.extras.get("face")) if cid else None, True)), (T, "_point_au_sol", lambda *x: plan)]):
+        return G.creer(d.spec)
+
+
 def _poser_cuisine(d):
     CU = _mod("gdl_cuisine")
     cid = d.objet(("courbe",), OUTILS[d.outil]["entree"])
@@ -840,6 +854,13 @@ OUTILS = {
                   variantes=lambda: [(n, n) for n in _mod("gdl_cadre").ORDRE_PRESETS],
                   extras=[("direction", u"nombre", u"Posé en un point : direction du regard du cadre vers la pièce, en "
                            u"degrés (défaut : -90, vers le sud)", None)]),
+    "tapis": dict(module="gdl_tapis", entree=u"une courbe fermée à plat, une surface, ou un point du sol (le centre)", poser=_poser_tapis,
+                  variantes=lambda: [(c, _mod("gdl_tapis").nom(c)) for c in _mod("gdl_tapis").CHOIX],
+                  extras=[("direction", u"nombre", u"Posé en un point : sens de la longueur, en degrés", 90),
+                          ("face", u"nombre", u"Posé sur un volume ou une polysurface : numéro de la face à couvrir (0 = la première)", None)]),
+    "tapis-superposes": dict(module="gdl_tapis_ensemble", entree=u"une courbe fermée à plat (l'emprise), ou un point du sol (le centre)", poser=_poser_tapis,
+                             variantes=lambda: [(c, _mod("gdl_tapis_ensemble").MODELES_ENSEMBLE[c][0]) for c in _mod("gdl_tapis_ensemble").ORDRE],
+                             extras=[("direction", u"nombre", u"Posés en un point : sens de la longueur, en degrés", 90)]),
     "disposition": dict(module="gdl_dispositions", entree=u"un point", poser=_poser_point, extras=[DIRECTION],
                         variantes=lambda: [(t, _mod("gdl_dispositions").TYPES[t]["famille"]) for t in _mod("gdl_dispositions").ORDRE]),
     "emprise": dict(module="gdl_disposer", entree=u"une courbe fermée, une surface plane ou un volume (avec face=n) ; "
@@ -872,7 +893,7 @@ OUTILS = {
                 extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
-ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "vegetation", "cadre", "disposition",
+ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "vegetation", "cadre", "tapis", "tapis-superposes", "disposition",
          "emprise", "parterre", "rideau", "cuisine", "pieds", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
@@ -1061,9 +1082,9 @@ def _outil_de(obj):
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
-    for n in ("garde-corps", "moulure", "banquette", "coussin", "vegetation", "cadre", "emprise", "parterre", "rideau", "pieds", "corniche"):
+    for n in ("garde-corps", "moulure", "banquette", "coussin", "vegetation", "cadre", "tapis", "tapis-superposes", "emprise", "parterre", "rideau", "pieds", "corniche"):
         if ident == _mod(OUTILS[n]["module"]).ID:
-            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme")}.get(n)
+            v = {"vegetation": vals.get("espece") or "chene", "moulure": vals.get("forme"), "tapis": vals.get("modele")}.get(n)
             m = _mod(OUTILS[n]["module"])
             return n, v or "", m.spec(None, vals) if n == "emprise" else m.spec(v), vals
     raise Erreur(u"Objet Curiosity d'un type inconnu de cette version : « %s »." % ident)
@@ -1138,6 +1159,10 @@ def modifier(objet, **reglages_):
         with rep:
             ME.modifier(oid)
         r = oid
+    elif nom in ("tapis", "tapis-superposes"):
+        G = _mod(OUTILS[nom]["module"])
+        with rep:
+            r = G.modifier(oid)
     elif nom in ("vegetation", "banquette", "cadre", "coussin"):
         with rep:
             r = _mod(OUTILS[nom]["module"]).modifier(oid)

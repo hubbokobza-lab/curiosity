@@ -8,6 +8,8 @@ moulure | Corniche à doucine | moulure:corniche_doucine | {}
 moulure | Plinthe droite | moulure:plinthe_droite | {}
 cuisine | Cuisine sans meubles hauts | cuisine:Sans hauts | {}
 banquette | Banquette cannelée | banquette:Art déco cannelée | {}
+tapis | Berbère à losanges | tapis:berbere_losanges | {}
+tapis | Berbères superposés | tapis-superposes:berberes | {}
 cadres | Cadre en chêne | cadre:Baguette chêne | {}
 pieds | Pieds de table ronds | pieds:rond | {"pied_hauteur": 0.72}
 mobilier | Tables et chaises | emprise:tables | {}

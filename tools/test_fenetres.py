@@ -170,6 +170,8 @@ def regler(d, nom, v):
         c.Value = v
     elif isinstance(c, FE.CheckBox):
         c.Checked = v
+    elif isinstance(c, FE.TextBox):
+        c.Text = v
     else:
         p = [q for q in d._params() if q.name == nom][0]
         c.SelectedIndex = [x for x, _l in p.options].index(v)
@@ -1017,6 +1019,27 @@ dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
 dans(d, d._refresh, None, None)
 controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
 
+# Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
+for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
+    d = ouvrir(E["TAPIS:" + m], None)
+    dans(d, d._ouvrir, rang_onglet(d, u"Motif"))
+    dans(d, d._refresh, None, None)
+    q = cotes_de(d)
+    controle("habillage" not in d.messages.getvalue(), "Tapis, %s : %s" % (m, d.messages.getvalue()[:300]))
+    controle(("marge" if m == "filets" else "largeurs") in q, "Tapis, %s : schéma sans sa cote, %s" % (m, sorted(q)))
+    controle("KeyError" not in d.messages.getvalue(), "Tapis : onglet sans icône")
+    import gdl_tapis
+    import tapis_habillage
+    controle(all(ic in H.ICONES for _t, ic, _g in tapis_habillage.habiller(E["TAPIS:" + m], gdl_tapis)["onglets"]), "Tapis : icône d'onglet inconnue")
+    controle(("filets" in d.sans) == (m != "filets") and ("pente" in d.sans) == (m != "chevrons") and "proportions_u" in d.sans, "Tapis, %s : réglages sans effet encore montrés" % m)
+d = ouvrir(E["TAPIS:damier"], None)
+regler(d, "rythme_u", "proportions")
+dans(d, d._refresh, None, None)
+controle("proportions_u" not in d.sans and "coul_3" in d.sans, "Tapis : proportions masquées, ou laine C montrée sans servir")
+regler(d, "alternance_suite", "A, B, C")
+dans(d, d._refresh, None, None)
+controle("coul_3" not in d.sans, "Tapis : la troisième laine reste masquée")
+
 if "--page" in sys.argv:
     dossier = sys.argv[sys.argv.index("--page") + 1]
 
@@ -1038,6 +1061,8 @@ if "--page" in sys.argv:
         "autres": [(etat(E["PIEDS:fuseau"]), "Pieds"), (etat(E["MOULURE:corniche_doucine"], type_="Moulure"), "Moulure, objet posé"), (etat(E["VEGETATION:chene"]), "Végétation"),
                    (etat(E["MUR-RIDEAU:Mur-rideau"]), "Mur-rideau"), (etat(E["CADRE:Baguette chêne"]), "Cadre"), (etat(E["CUISINE:Complète"]), "Cuisine"),
                    (etat(E["MOBILIER2:chaise_coque"]), "Meuble"), (etat(E["BANQUETTE:Brasserie capitonnée"]), "Banquette")]}
+    P["tapis"] = [(etat(E["TAPIS:" + m], rang_onglet(ouvrir(E["TAPIS:" + m], None), u"Motif"), regles=r), m) for m, r in (
+        ("damier", [("rythme_u", "progressif"), ("decalage_v", 0.5)]), ("rayures", []), ("losanges", []), ("chevrons", []), ("cercles", []), ("filets", []))] + [(etat(E["TAPIS:damier"], 0), "Tapis, dimensions")]
     HO = dict(facades="lisse", hauts=0, plafond=2.6)
     rang = [i for i, p in enumerate(etat(E["CUISINE:Complète"]).pages) if p[0] == "Électroménager"][0]
     P["hottes"] = [(etat(E["CUISINE:Complète"], rang, dict(HO, hotte_mur=m)), m) for m in ("voile", "coffre", "tablette", "plan", "origine")]

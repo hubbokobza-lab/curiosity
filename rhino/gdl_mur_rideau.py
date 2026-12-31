@@ -244,6 +244,30 @@ def _designer_bloc(doc, role):
     return R.BLOC + nom
 
 
+def params_rythme(s, quoi, plancher=0.3):
+    """Réglages du rythme d'un côté ; ceux qui ne servent pas au rythme choisi sont masqués (outils_habillage, tapis_habillage)."""
+    import gdl_fenetre as F
+    P = core.P
+    return [P("rythme_" + s, "Rythme : " + quoi.lower(), "choice", MT.REGULIER, options=list(MT.RYTHMES)),
+            P("proportions_" + s, quoi + " : proportions, ex. 1, 2, 1", "string", "1, 2, 1"),
+            P("mini_" + s, quoi + " : la plus petite (% de la moyenne)", "int", 60, 20, 100),
+            P("maxi_" + s, quoi + " : la plus grande (% de la moyenne)", "int", 140, 100, 300),
+            P("plancher_" + s, quoi + " : jamais moins de", "length", plancher, 0.05, 10.0),
+            P("tirage_" + s, quoi + " : tirage n°", "int", 1, 0, 99999),
+            F.bouton("autre_tirage_" + s, "Garder les bornes, changer l'ordre", "Un autre tirage", lambda v: {"tirage_" + s: MT.autre_tirage(v.get("tirage_" + s))})]
+
+
+def params_decalages():
+    P = core.P
+    return [
+        P("decalage_u", "Un rang sur deux, en u (fraction de travée)", "choice", 0.0, options=list(MT.DECALAGES)),
+        P("decalage_u_libre", "Décalage en u : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
+        P("decalage_v", "Une travée sur deux, en v (fraction de rang)", "choice", 0.0, options=list(MT.DECALAGES)),
+        P("decalage_v_libre", "Décalage en v : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
+        P("aide_decalage", "Le décalage en u demande au moins deux rangs, le décalage en v au moins deux travées.", "title"),
+    ]
+
+
 def options_spec(comp, apercu=None, doc=None, preset=None):
     """Fenêtre d'options, comme les autres générateurs (gdl_fenetre). Peu de réglages visibles
     (tailles, rythme, décalages, alternance, marge) ; composants dans les réglages avancés ; finitions dans leur onglet.
@@ -258,16 +282,6 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
     defaut = lambda noms: G + noms[0] if noms else ""
     panneau0 = defaut(comp["Panneau"])
     blocs = R._blocs_du_modele(doc) if doc is not None else []
-
-    def rythme(s, quoi):
-        """Réglages du rythme d'un côté ; ceux qui ne servent pas au rythme choisi sont masqués (outils_habillage)."""
-        return [P("rythme_" + s, "Rythme : " + quoi.lower(), "choice", MT.REGULIER, options=list(MT.RYTHMES)),
-                P("proportions_" + s, quoi + " : proportions, ex. 1, 2, 1", "string", "1, 2, 1"),
-                P("mini_" + s, quoi + " : la plus petite (% de la moyenne)", "int", 60, 20, 100),
-                P("maxi_" + s, quoi + " : la plus grande (% de la moyenne)", "int", 140, 100, 300),
-                P("plancher_" + s, quoi + " : jamais moins de", "length", 0.3, 0.05, 10.0),
-                P("tirage_" + s, quoi + " : tirage n°", "int", 1, 0, 99999),
-                F.bouton("autre_tirage_" + s, "Garder les bornes, changer l'ordre", "Un autre tirage", lambda v: {"tirage_" + s: MT.autre_tirage(v.get("tirage_" + s))})]
 
     def autre(role, libelle):
         return P(role + "_src", libelle, "choice", "", options=[("", "Comme le panneau A"), (PLEIN, "Panneau plein"), (R.SANS, "Aucun (vide)")] + lst([G + n for n in comp["Panneau"]])
@@ -287,12 +301,7 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
           options=[(FORME_CINTRES, "Suivent la surface (cintrés)"),
                    (FORME_TRIANGLES, "Facettes planes, triangulées si besoin"),
                    (FORME_PLANS, "Facettes planes, une par maille")]),
-    ] + rythme("u", "Largeurs") + rythme("v", "Hauteurs") + [
-        P("decalage_u", "Un rang sur deux, en u (fraction de travée)", "choice", 0.0, options=list(MT.DECALAGES)),
-        P("decalage_u_libre", "Décalage en u : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
-        P("decalage_v", "Une travée sur deux, en v (fraction de rang)", "choice", 0.0, options=list(MT.DECALAGES)),
-        P("decalage_v_libre", "Décalage en v : valeur (0 à 0,95)", "real", 0.4, 0.05, 0.95),
-        P("aide_decalage", "Le décalage en u demande au moins deux rangs, le décalage en v au moins deux travées.", "title"),
+    ] + params_rythme("u", "Largeurs") + params_rythme("v", "Hauteurs") + params_decalages() + [
         P("alternance", "Types de panneau", "choice", MT.UN_SEUL, options=list(MT.ALTERNANCES)),
         P("alternance_suite", "Suite qui se répète : A, B ou A, A, B ou A, B, C", "string", "A, B"),
         autre("panneau_b", "Panneau B"), autre("panneau_c", "Panneau C"),
@@ -461,29 +470,7 @@ def _interp(xs, rows, x, idx):
 DECALE_LIGNES, DECALE_COLONNES = 0, 1
 
 
-def suite(texte, k=1.0):
-    """« 120, 60, 60 » -> [120.0, 60.0, 60.0] (unités du modèle). Séparateurs : virgule suivie
-    d'une espace, espace ou point-virgule ; avec un point-virgule, la virgule est décimale."""
-    if texte is None:
-        return []
-    if isinstance(texte, (int, float)):
-        return [float(texte)] if texte > 0 else []
-    t = texte.strip()
-    if ";" in t:
-        morceaux = [m.replace(",", ".") for m in t.split(";")]
-    elif "," in t and " " not in t and t.count(",") == 1 and "." not in t:
-        morceaux = [t.replace(",", ".")]            # « 1,5 » : décimale
-    else:
-        morceaux = t.replace(",", " ").split()
-    out = []
-    for m in morceaux:
-        try:
-            v = float(m.strip())
-        except ValueError:
-            continue
-        if v > 0:
-            out.append(v)
-    return out
+suite, _modules, _travees = MT.tailles, MT.modules, MT.travees      # le calcul est dans mur_rideau_trame, que les tapis emploient aussi
 
 
 def _texte_suite(vals):
@@ -496,36 +483,6 @@ def _suite_opt(opt, cle, ancienne, k):
     if not s and opt.get(ancienne):
         s = [opt[ancienne] * k]
     return s
-
-
-def _modules(L, tailles, marge):
-    """Positions (fractions 0..1 de L) des divisions d'une longueur L, marges comprises : la suite
-    se répète, puis le tout est mis à l'échelle pour tomber juste. Rend (positions, 1er module)."""
-    lo, hi = marge / L if L > 0 else 0.0, 1.0 - (marge / L if L > 0 else 0.0)
-    if hi - lo <= 1e-9 or not tailles:
-        return [lo, max(hi, lo + 1e-9)], hi - lo
-    utile = L * (hi - lo)
-    sommes, s, n = [0.0], 0.0, 0
-    while s < utile and n < 5000:
-        s += tailles[n % len(tailles)]
-        sommes.append(s)
-        n += 1
-    # nombre de modules dont le total est le plus proche de la longueur utile
-    N = min(range(1, len(sommes)), key=lambda q: abs(sommes[q] - utile))
-    f = (hi - lo) / sommes[N]
-    pos = [lo + sommes[q] * f for q in range(N + 1)]
-    pos[-1] = hi
-    return pos, pos[1] - pos[0]
-
-
-def _travees(L, tailles, marge, opt, sens, k):
-    """Divisions d'un côté du mur : la suite de tailles telle quelle, ou un rythme autour de sa moyenne (mur_rideau_trame)."""
-    rythme = opt.get("rythme_" + sens) or MT.REGULIER
-    if rythme == MT.REGULIER or not tailles:
-        return _modules(L, tailles, marge)
-    plancher = float(opt.get("plancher_" + sens) or 0.0) * k
-    return MT.rythmer(L, sum(tailles) / len(tailles), marge, rythme, mini=opt.get("mini_" + sens, 60) / 100.0, maxi=opt.get("maxi_" + sens, 140) / 100.0,
-                      graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens), plancher=plancher)
 
 
 def _decale(pos, decal, ecart):

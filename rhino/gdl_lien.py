@@ -41,6 +41,7 @@ GENERATEURS = {
     "FENETRE-COURBE": "gdl_fenetre_courbe",
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
+    "TAPIS": "gdl_tapis",
 }
 
 
@@ -107,6 +108,12 @@ def empreinte(crv):
     return hashlib.md5(";".join(parts).encode("utf-8")).hexdigest()
 
 
+def face(obj):
+    """Face du volume que suit l'objet, ou None."""
+    f = (obj.Attributes.GetUserString(CLE_COURBE) or "").partition("|")[2]
+    return int(f) if f.isdigit() else None
+
+
 def _guid(texte):
     import System
     try:
@@ -126,14 +133,15 @@ def _indexer(doc, curve_id):
         doc.Strings.SetString(SECTION, INDEX, ";".join(ids))
 
 
-def lier(doc, attr, curve_id, autres=()):
-    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe (et l'ajoute à l'index). autres : objets suivis en plus."""
+def lier(doc, attr, curve_id, autres=(), face=None):
+    """À la pose : écrit sur les attributs de l'objet le lien vers sa courbe ou sa surface (et l'ajoute à l'index). autres : objets suivis en plus ;
+    face : la face suivie d'un volume, le lien s'écrit alors « identifiant|face »."""
     obj = doc.Objects.FindId(curve_id)
     crv = obj.Geometry if obj is not None else None
     if not _suivable(crv):
         return False
     autres = [str(i) for i in autres]
-    attr.SetUserString(CLE_COURBE, str(curve_id))
+    attr.SetUserString(CLE_COURBE, str(curve_id) + ("" if face is None else "|%d" % face))
     attr.SetUserString(CLE_AUTRES, ";".join(autres) or None)
     attr.SetUserString(CLE_EMPREINTE, _empreinte_liens(doc, crv, autres))
     for i in [curve_id] + autres:
@@ -150,7 +158,7 @@ def objets_lies(doc, curve_ids=None):
     es.LockedObjects = True
     for o in doc.Objects.GetObjectList(es):
         lien = o.Attributes.GetUserString(CLE_COURBE)
-        if lien and (voulus is None or lien.lower() in voulus or any(i.lower() in voulus for i in _autres(o.Attributes))):
+        if lien and (voulus is None or lien.partition("|")[0].lower() in voulus or any(i.lower() in voulus for i in _autres(o.Attributes))):
             out.append((o, lien))
     return out
 
@@ -161,7 +169,7 @@ def etat(doc, obj, lien):
         return "inconnu", None
     if obj.Attributes.GetUserString(core.USER_ID) == "CUISINE_PIECE" and not obj.Attributes.GetUserString(CLE_EMPREINTE):
         return "inconnu", None             # cuisine contre un mur, ou meuble d'un îlot : ne suit pas de lui-même
-    g = _guid(lien)
+    g = _guid(lien.partition("|")[0])
     c = doc.Objects.FindId(g) if g is not None else None
     if c is None or not _suivable(c.Geometry):
         return "supprimée", None

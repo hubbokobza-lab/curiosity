@@ -522,6 +522,13 @@ namespace Curiosity
     }
 
     [CommandStyle(Style.ScriptRunner)]
+    public class TapisCommand : OutilCommand
+    {
+        public override string EnglishName => "CuriosityTapis";
+        protected override string Cle => "tapis";
+    }
+
+    [CommandStyle(Style.ScriptRunner)]
     public class MobilierCommand : OutilCommand
     {
         public override string EnglishName => "CuriosityMobilier";

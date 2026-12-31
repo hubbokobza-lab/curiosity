@@ -34,6 +34,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Banquette | `CuriosityBanquette` | sur une courbe, côté mur |
 | Coussins | `CuriosityCoussins` | sur des formes fermées à plat, puis l'élément qui les reçoit |
 | Cadres | `CuriosityCadres` | un à un (rectangle, ou point au mur), ou en accrochage sur un mur |
+| Tapis | `CuriosityTapis` | dans une courbe fermée, sur une surface, ou en un point du sol ; seul ou superposés |
 | Mobilier | `CuriosityMobilier` | un à un, ou en disposition dans une pièce |
 | Luminaires | `CuriosityLuminaires` | un à un, alignés sur une courbe, en trame, en grappe, ou en rangée sur un mur |
 | Pieds de meuble | `CuriosityPieds` | sous une courbe fermée |
@@ -50,7 +51,7 @@ Chaque commande peut aussi servir d'alias ou de raccourci clavier dans Rhino. `C
 
 Une macro est un outil et ses réglages, posés sans fenêtre d'options sur la sélection. On la trouve au clic droit sur le bouton de l'outil.
 
-Livrées : Garde-corps à barreaux ; Boiseries ; Escalier dans la trémie ; Corniche à doucine ; Plinthe droite ; Cuisine sans meubles hauts ; Banquette cannelée ; Cadre en chêne ; Pieds de table ronds (hauteur 72 cm) ; Tables et chaises ; Salons ; Suspensions au pas de 1 m ; Rangée d'appliques ; Alignement de tilleuls ; Pelouse.
+Livrées : Garde-corps à barreaux ; Boiseries ; Escalier dans la trémie ; Corniche à doucine ; Plinthe droite ; Cuisine sans meubles hauts ; Banquette cannelée ; Cadre en chêne ; Berbère à losanges ; Berbères superposés ; Pieds de table ronds (hauteur 72 cm) ; Tables et chaises ; Salons ; Suspensions au pas de 1 m ; Rangée d'appliques ; Alignement de tilleuls ; Pelouse.
 
 **En ajouter une, sans rien écrire** : poser l'objet, le régler, le sélectionner, puis clic droit sur un bouton, « Enregistrer l'objet sélectionné comme macro… », et donner un nom. Seuls les réglages qui diffèrent du défaut sont gardés.
 
@@ -144,7 +145,7 @@ Un effet du chargement au démarrage : un objet lié à une courbe suit sa courb
 
 Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans option, puis l'installer depuis un dossier local ajouté aux sources du Gestionnaire de paquets. Noter la version de Rhino et la plateforme à chaque passage.
 
-1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 18 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
+1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 20 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
 4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.
@@ -152,7 +153,7 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 6. **Clic pendant une commande.** Lancer `_Line`, puis cliquer un bouton : la ligne est abandonnée, l'outil part.
 7. **Objet sélectionné.** Garde-corps posé et sélectionné : le bouton Garde-corps rouvre ses options, le bouton Pieds non ; « Modifier l'objet sélectionné » les rouvre aussi.
 8. **Clic droit.** Le catalogue s'ouvre sur la bonne catégorie. Y choisir un autre type, puis cliquer le bouton : c'est ce type qui est posé.
-9. **Macros.** Poser les 15 macros livrées. Enregistrer un garde-corps modifié, le poser par le clic droit, puis par `_CuriosityMacro`. Ouvrir le fichier des macros.
+9. **Macros.** Poser les 17 macros livrées. Enregistrer un garde-corps modifié, le poser par le clic droit, puis par `_CuriosityMacro`. Ouvrir le fichier des macros.
 10. **Deux documents ouverts (Mac).** L'outil pose dans le document au premier plan.
 11. **Mise à jour.** Installer par-dessus un paquet de version supérieure : la palette ne se rouvre pas d'elle-même si elle était fermée, les macros de l'utilisateur sont gardées.
 12. **Temps de démarrage.** Palette laissée ouverte, relancer Rhino, attendre l'affichage de la palette, puis `_-CuriosityPalette _Mesures _Enter` : la ligne de commande donne le chargement du plugin (`OnLoad`), la fabrication du panneau et la lecture des icônes. Noter trois lancements et comparer aux plafonds de « Coût au démarrage ». Pour ce que Rhino y ajoute, chronométrer du clic sur l'icône de Rhino à la fenêtre prête, cinq fois par cas, le premier lancement écarté : palette ouverte ; palette fermée mais réglage à Oui ; réglage à Non. Comparer les médianes. Recommencer un lancement avec `CuriosityDev` sur le serveur, serveur débranché : aucune attente.

@@ -33,6 +33,7 @@ OUTILS = {
     "rideau": (u"RIDEAU:rideau", (u"CURIOSITY-Rideau",)),
     "pieds": (u"PIEDS:fuseau", (u"PIEDS",)),
     "cadres": (None, (u"CADRE",)),
+    "tapis": (None, (u"TAPIS",)),
     "mobilier": (None, (u"MOBILIER", u"DISPOSITION-", PARTERRE)),
     "luminaires": (None, ()),
     "vegetation": (None, (u"VEGETATION",)),
@@ -40,12 +41,12 @@ OUTILS = {
 }
 # Bouton d'une famille -> catégories du catalogue qu'il montre : ses objets un à un, puis ses dispositions. Il n'y a pas de
 # bouton « Dispositions » : on cherche une disposition avec ce qu'elle pose (même règle que gdl_catalogue.DISPOSITIONS).
-FAMILLES = {"cadres": (OUTILS_CAT["CADRE"][0],), "mobilier": tuple(MEUBLES), "luminaires": (gdl_luminaires.CATEGORIE,),
+FAMILLES = {"cadres": (OUTILS_CAT["CADRE"][0],), "tapis": (OUTILS_CAT["TAPIS"][0],), "mobilier": tuple(MEUBLES), "luminaires": (gdl_luminaires.CATEGORIE,),
             "vegetation": (OUTILS_CAT["VEGETATION"][0],)}
 ESCALIER_COURBE, ESCALIER_TREMIE = u"MAIN:GDL_Escalier|courbe", u"MAIN:GDL_Escalier|tremie"
 # outil de rhino/curiosity.py -> bouton où ranger une macro ; un outil absent ne s'enregistre pas (il lui faut un clic)
 BOUTON = {"garde-corps": "garde-corps", "mur-rideau": "mur-rideau", "escalier": "escalier", "moulure": "moulure",
-          "corniche": "moulure", "banquette": "banquette", "coussin": "coussins", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres",
+          "corniche": "moulure", "banquette": "banquette", "coussin": "coussins", "cuisine": "cuisine", "pieds": "pieds", "cadre": "cadres", "tapis": "tapis", "tapis-superposes": "tapis",
           "vegetation": "vegetation", "rideau": "rideau", "emprise": "mobilier", "disposition": "mobilier", "parterre": "mobilier",
           "mobilier": "mobilier"}
 
@@ -160,7 +161,7 @@ def famille_du_choix(choix):
     elif p in (u"MOBILIER", u"MOBILIER2"):
         return "mobilier"
     else:
-        c = OUTILS_CAT[p][0] if p in (u"CADRE", u"VEGETATION") else None
+        c = OUTILS_CAT[p][0] if p in (u"CADRE", u"TAPIS", u"TAPIS-ENSEMBLE", u"VEGETATION") else None
     return next((k for k, cats in FAMILLES.items() if c in cats), None)
 
 
