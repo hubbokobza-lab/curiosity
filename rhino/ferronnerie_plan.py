@@ -6,7 +6,7 @@ barreaudage, frise haute, séparées par des traverses (ou sommiers). Un motif e
 
     r = reglages("anneaux_frise", hauteur=0.90)          un modèle (MODELES) et ses réglages
     t = travee(r, 1.42)            la travée entière : nombre de modules, pas retenu, fers ; ses volutes ne sont pas déformées de plus de 12 %
-    vides(t, 0.10)                 les plus grandes sphères qui passent, mesurées sur les fers eux-mêmes
+    plus_grand_vide(t, 0.10)                 les plus grandes sphères qui passent, mesurées sur les fers eux-mêmes
     mailler(t)                     [(sommets, faces)] fermés, en quadrilatères
 
 Un fer : {"p": [(x, z)], "w": largeur vue de face, "e": épaisseur, "f": "rond" | "carre" | "plat", "bouts": 0..1 amincissement, "vrille": tours}
@@ -385,6 +385,7 @@ def couper(p, x0, x1):
         if q and x0 - 1e-9 <= b[0] <= x1 + 1e-9:
             q.append(b)
         elif q:
+            out.append(q)            # sorti juste sur la verticale : le morceau s'arrête là, il n'est pas perdu
             q = []
     if len(q) > 1:
         out.append(q)
