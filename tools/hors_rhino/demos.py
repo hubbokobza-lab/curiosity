@@ -97,14 +97,21 @@ def pieces(geo, xf, out):
             pieces(o.Geometry, x, out)
             continue
         cle = "%s/%d" % (d.Id, i)
+        if relus is not None and cle in blocs and cle not in relus and "T" not in (blocs[cle] or ()) and "C" not in (blocs[cle] or ()):
+            relus.add(cle)                           # un bloc refait sur place garde son identifiant : les étapes d'avant seraient faussées
+            if maillage(o.Geometry) != blocs[cle]:
+                raise RuntimeError("bloc relu après avoir changé")
         if cle not in blocs:
             blocs[cle] = maillage(o.Geometry)
+            if relus is not None:
+                relus.add(cle)
             if laines and blocs[cle]:
                 laine(blocs[cle], o)
         if blocs[cle]:
             out.append([cle, matrice(x)])
 
 
+relus = None                    # pendant une étape « suit » : pièces de blocs déjà relues
 laines = {}                     # dessin du tapis dont on lit les pièces
 
 
@@ -284,7 +291,8 @@ def suivre(e):
     r = gdl_lien.mettre_a_jour(sc.doc, None, False)
     if r["refus"] or not r["regeneres"]:
         raise RuntimeError("l'objet n'a pas suivi sa courbe : %r" % (r["refus"],))
-    return [o.Id for o in sc.doc.Objects if not o.IsDeleted and isinstance(o.Geometry, rg.InstanceReferenceGeometry)]
+    return [o.Id for o in sc.doc.Objects if not o.IsDeleted and o.Id != c and
+            (isinstance(o.Geometry, rg.InstanceReferenceGeometry) or o.Attributes.GetUserString("Curiosity cuisine"))]      # une cuisine : plusieurs objets
 
 
 def pieces_de(i):
@@ -303,10 +311,11 @@ def pieces_de(i):
 
 
 def main():
+    global relus
     with io.open(DEMANDE, encoding="utf-8") as f:
         dem = json.loads(f.read())
     preparer()
-    etapes, vus = [], []
+    etapes = []
     for e in dem["etapes"]:
         c, E = entree(e)
         r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
@@ -314,13 +323,9 @@ def main():
             r["isos"] = [[[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in l] for l in nappe(e["points"])[2]]
         if e["forme"] == "mur":
             r["pieces"].append(mur(E))
+        relus = set() if e.get("suit") else None
         ids = suivre(e) if e.get("suit") else poser(e, c)
         for i in ids:
-            if e.get("suit"):                        # un bloc refait sur place garde son identifiant : ses pièces déjà lues seraient périmées
-                d = sc.doc.Objects.FindId(i).Geometry.ParentIdefId
-                if d in vus:
-                    raise RuntimeError("bloc relu après avoir changé")
-                vus.append(d)
             r["pieces"] += pieces_de(i)
         r["messages"] = [u"%s" % m for m in getattr(ids, "messages", ())][-4:]
         etapes.append(r)

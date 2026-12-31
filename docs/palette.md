@@ -79,7 +79,7 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Escalier | le rectangle d'une trémie, qu'il agrandit | quart tournant balancé, demi-tour balancé, hélicoïdal |
 | Fenêtre | une courbe fermée sur un mur | deux vantaux, trois vantaux, rectangle |
 | Moulure | une courbe | corniche à gradins, plinthe, cimaise |
-| Cuisine | une ligne, qu'il allonge | sans meubles hauts, façades à cadre et tiroirs, îlot |
+| Cuisine | une ligne, qu'il allonge | sans meubles hauts, façades à cadre et tiroirs, îlot ; pendant qu'il l'allonge, les appareils gardent leur place, comme dans l'outil |
 | Banquette | une courbe | capitonnée, cannelée, dossier haut |
 | Cadres | un rectangle sur un mur | accrochage en grille, en rangées, serré |
 | Mobilier | le contour d'une pièce, qu'il agrandit | salons, le long des murs, bibliothèques |
@@ -90,11 +90,11 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Tapis | un rectangle au sol, qu'il agrandit | kilim à bandes, berbère à poils, art déco à éventails |
 | Végétation | un contour fermé au sol, que les plantes remplissent (semis dans l'emprise) | bouleau, palmier, cyprès, chacun avec ses arbustes ; pendant qu'il tire le point, les plantes restent en place et d'autres s'ajoutent, comme dans l'outil |
 
-**Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche ; et la cuisine, la moulure et les pieds ne suivent pas encore leur courbe (liste `PAS_ENCORE` de `tools/test_demos.py`).
+**Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
 
-**L'animation dit-elle vrai ?** `python3 -B tools/test_demos.py` (sans ouvrir Rhino) relit `DEMOS` et vérifie, pour chaque outil : que l'objet posé, une fois sa courbe changée et `CuriosityRegenerer` passé, est le même que posé à neuf, à 1 mm près (pour un semis : aucune plante n'a bougé) ; que chaque type de la fin est proposé par « Changer de type… », ou chaque réglage présent dans la fenêtre, et donne l'objet de l'image ; et quels réglages de la démonstration ne sont pas ceux d'une pose ordinaire. Avec `--exiger` et un nom d'outil, « pas encore » devient un défaut : c'est le critère pour une branche qui ajoute le lien.
+**L'animation dit-elle vrai ?** `python3 -B tools/test_demos.py` (sans ouvrir Rhino) relit `DEMOS` et vérifie, pour chaque outil : que l'objet posé, une fois sa courbe changée et `CuriosityRegenerer` passé, est le même que posé à neuf, à 1 mm près (pour un semis : aucune plante n'a bougé ; pour une cuisine : les mêmes appareils, dans le même ordre) ; que chaque type de la fin est proposé par « Changer de type… », ou chaque réglage présent dans la fenêtre, et donne l'objet de l'image ; et quels réglages de la démonstration ne sont pas ceux d'une pose ordinaire. Avec `--exiger` et un nom d'outil, « pas encore » devient un défaut : c'est le critère pour une branche qui ajoute le lien.
 
-**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (une minute par outil, sans ouvrir Rhino ; sans nom, tous ; `--rapide --sortie DOSSIER` pour régler). L'outil est posé par `curiosity.poser` (par `gdl_fenetre_courbe.poser_sur_courbe` pour la fenêtre) sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Pour un autre outil : une entrée dans `DEMOS`.
+**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (une minute par outil, sans ouvrir Rhino ; sans nom, tous ; `--rapide --sortie DOSSIER` pour régler). L'outil est posé par `curiosity.poser` (par `gdl_fenetre_courbe.poser_sur_courbe` pour la fenêtre) sur vingt étapes de la courbe, ou posé sur la première puis refait par son lien (végétation, cuisine), avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Pour un autre outil : une entrée dans `DEMOS`.
 
 Ce que RhinoCommon ne fait pas hors de Rhino est remplacé, par la même forme :
 - le balayage de la main courante et de la lisse du garde-corps : la même section, coupée d'onglet de point en point ;

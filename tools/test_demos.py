@@ -28,7 +28,7 @@ import test_courbes_ouvertes as T
 
 FILS = 6
 # outils dont l'objet ne suit pas encore sa courbe (rhino/gdl_lien.py) ; retirer un nom quand son outil la suit
-PAS_ENCORE = ("cuisine", "moulure", "pieds")
+PAS_ENCORE = ()
 
 
 def main():

@@ -5,7 +5,7 @@
 
 Lancé par tools/test_demos.py. Demande : {"etapes": celles de demos_palette.etapes, "suivi": rangs, "types": rangs}.
 Suivi : l'objet est posé sur la première courbe, la courbe est remplacée par celle du rang demandé, gdl_lien.mettre_a_jour est appelé, et
-le résultat est comparé à une pose neuve sur la même courbe (un semis garde ses plantes en place : voir rester). Types : l'objet posé est changé par le chemin de l'utilisateur, le vrai
+le résultat est comparé à une pose neuve sur la même courbe (un semis et une cuisine gardent ce qu'ils ont : voir rester). Types : l'objet posé est changé par le chemin de l'utilisateur, le vrai
 rhino/gdl.py avec l'objet sélectionné, où seuls la fenêtre d'options et le sélecteur sont répondus d'avance.
 Deux objets sont les mêmes si leurs pièces vont par deux : mêmes nombres de sommets et de faces, même dessin pour un tapis, même boîte et même centre à ECART près."""
 from __future__ import division, print_function
@@ -61,7 +61,7 @@ import gdl_type
 # ----------------------------------------------------------------------------
 def objets():
     """Identifiants des objets de Curiosity du document (ni courbes, ni surfaces, ni mur)."""
-    return [o.Id for o in doc.Objects if not o.IsDeleted and (o.Attributes.GetUserString(MR.MR_ID) or
+    return [o.Id for o in doc.Objects if not o.IsDeleted and (o.Attributes.GetUserString(MR.MR_ID) or o.Attributes.GetUserString("Curiosity cuisine") or
             isinstance(o.Geometry, rg.InstanceReferenceGeometry) and o.Attributes.GetUserString(core.USER_ID))]
 
 
@@ -132,26 +132,45 @@ def neuve(e):
     return signature()
 
 
+def appareils():
+    """[(type, largeur)] des modules choisis de la cuisine posée, dans l'ordre : ce qu'elle garde quand sa courbe change (cuisine_suivi)."""
+    import cuisine_suivi
+    for o in doc.Objects:
+        if o.Attributes.GetUserString("Curiosity cuisine"):
+            v = json.loads(o.Attributes.GetUserString(core.USER_PARAMS))
+            return [(m["type"], round(float(m["l"]), 3)) for t in v["modules"]["troncons"] for m in t if cuisine_suivi.choisi(m)]
+    return None
+
+
 def rester(e0, milieu, e):
-    """Un semis qui suit son contour n'est pas celui d'une pose neuve : ses plantes restent en place. Quand le contour s'agrandit : aucune n'a bougé, il y en
-    a autant qu'à neuf à un quart près, et passer par une étape intermédiaire ne change rien."""
+    """Un semis ou une cuisine qui suit sa courbe n'est pas celui d'une pose neuve. Quand la courbe s'agrandit : aucune plante n'a bougé, la cuisine garde ses
+    appareils, dans le même ordre ; il y a autant de pièces qu'à neuf à un quart près, dans le même encombrement pour une cuisine ; et passer par une étape
+    intermédiaire ne change rien."""
     def passer(*etapes):
         cid = poser(e0)
-        s = [signature()]
+        s, A = [signature()], [appareils()]
         for x in etapes:
             tirer(cid, x)
             r = gdl_lien.mettre_a_jour(doc, None, False)
             if r["refus"] or not r["regeneres"]:
                 return None, u" ; ".join(u"%s" % q for q in r["refus"])
             s.append(signature())
+            A.append(appareils())
+            if A[-1] != A[0]:
+                return None, u"appareils : %s au lieu de %s" % (A[-1], A[0])
         return s, None
     s, faute = passer(e)
     if s is None:
         return {"etat": "refus" if faute else "pas encore", "dit": faute}
     parties = [n for n, v in s[0] if not any(n == m and max(abs(x - y) for x, y in zip(v, w)) <= ECART for m, w in s[1])]
-    if parties:
+    cuisine = appareils() is not None
+    if parties and not cuisine:
         return {"etat": "different", "dit": u"%d pièces sur %d n'ont pas gardé leur place" % (len(parties), len(s[0]))}
-    n = len(neuve(e))
+    a_neuf = neuve(e)
+    n = len(a_neuf)
+    boite = lambda q: [g(v[r + d] for _n, v in q) for g, d in ((min, 0), (max, 3)) for r in range(3)]
+    if cuisine and max(abs(x - y) for x, y in zip(boite(a_neuf), boite(s[1]))) > ECART:
+        return {"etat": "different", "dit": u"l'encombrement n'est pas celui d'une pose neuve"}
     if abs(len(s[1]) - n) > 0.25 * n:
         return {"etat": "different", "dit": u"%d pièces, une pose neuve en a %d" % (len(s[1]), n)}
     t, faute = passer(milieu, e)
@@ -222,7 +241,12 @@ def changer(oid, outil, reglages, autre):
 
 def changement(base, e):
     """L'objet de base changé comme à la fin de la démonstration, comparé à la pose que montre l'image."""
-    voulu = neuve(e)
+    if e.get("suit"):
+        vider()
+        D["suivre"](e)
+        voulu = signature()
+    else:
+        voulu = neuve(e)
     if base.get("suit"):
         vider()
         D["suivre"](base)

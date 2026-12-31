@@ -44,7 +44,8 @@ COLONNES = 4
 # de combien ; regard (tour et hauteur, en degrés). Au besoin : titre (phrase des types, « Changer de type » sinon), plein (1 : la surface tracée est
 # teintée), puis (second geste : autre point, son déplacement), dessus (1 : courbe dessinée par-dessus l'objet), traits (False : sans arêtes, pour un feuillage ;
 # "souder" : sans trait entre les morceaux d'un même volume), poses (moins de vingt étapes), suit (1 : l'objet
-# est posé sur la première courbe, puis la suit par le lien de l'outil, au lieu d'être posé à neuf à chaque étape : les plantes d'un semis restent en place), paliers
+# est posé sur la première courbe, puis la suit par le lien de l'outil, au lieu d'être posé à neuf à chaque étape : les plantes d'un semis restent en place ; 2 : les types de la fin
+# aussi, quand l'outil garde ce qui a suivi : les appareils d'une cuisine), paliers
 # (l'objet n'est refait que tant de fois pendant qu'on tire), lisse (1 : ombre fondue sur les pièces courbes) et tons (transparences, pas des clartés) pour alléger.
 LE_LONG = "emprise:luminaires_ligne"
 SEMIS = lambda arbre, arbuste, bas, **plus: dict(plus, densite=0.075, distance=1.6, marge=0.4, var_taille=0.25, variantes=2,    # trois hauteurs, mêlées
@@ -76,7 +77,7 @@ DEMOS = {
     "cuisine": dict(outil="cuisine:Complète", reglages={}, forme="polyligne", titre="Changer la cuisine",
                     types=[("cuisine:Sans hauts", "sans meubles hauts"), ("cuisine:Complète", "façades à cadre et tiroirs", {"facades": "cadre_large", "decoupe": "casseroliers", "prise": "barre"}),
                            ("cuisine:Îlot", "îlot", {})],
-                    points=[(0, 0, 0), (3.0, 0, 0)], tire=1, de=(1.5, 0, 0), regard=(-28, 24)),
+                    points=[(0, 0, 0), (3.0, 0, 0)], tire=1, de=(1.5, 0, 0), regard=(-28, 24), suit=2),
     "banquette": dict(outil="banquette:Japandi sur socle bois", reglages={}, forme="libre", tons=(5, 16),
                       types=[("banquette:Brasserie capitonnée", "Brasserie capitonnée"), ("banquette:Art déco cannelée", "Art déco cannelée"),
                              ("banquette:Dossier haut de restaurant", "Dossier haut")],
@@ -138,7 +139,7 @@ def etapes(d):
         P = [list(p) for p in out[n - 1]["points"]]
         P[k] = [a + b * i / (n - 1.0) for a, b in zip(P[k], v)]
         out.append(dict(out[0], points=P))
-    return out + [dict(plus, suit=None, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
+    return out + [dict(plus, suit=d["points"] if d.get("suit") == 2 else None, outil=o, reglages=(r or [d["reglages"]])[0], points=out[-1]["points"], type=nom) for o, nom, *r in d["types"]]
 
 
 def geometrie(cles, tmp):
