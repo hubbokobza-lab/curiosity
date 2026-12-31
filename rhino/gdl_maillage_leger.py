@@ -12,6 +12,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
 import gdl_core as core
+import natif
 import gdl_quads
 
 _dit = []
@@ -45,15 +46,36 @@ def maillage_leger(doc, attr, rgb=None):
 
 def finir(doc, geoms, attrs):
     """Donne à chaque solide de geoms son maillage de rendu en quadrilatères ; rend (geoms, attrs)."""
-    for g, a in zip(geoms, attrs):
+    def rater(ex):                       # la pièce garde le maillage que Rhino lui fera
+        if len(_dit) < 2:
+            _dit.extend((1, 1))
+            print("Curiosity : maillage en quadrilatères non fait (%s)" % ex)
+    suites = {}                          # solides du même genre : l'un après l'autre, le second peut être la copie du premier
+    for i, (g, a) in enumerate(zip(geoms, attrs)):
         if isinstance(g, rg.Brep):
             try:
+                if a.CustomMeshingParameters is None:
+                    maillage_leger(doc, a)
+                suites.setdefault(_genre(g, i), []).append((g, a))
+            except Exception as ex:
+                rater(ex)
+
+    def suite(L):
+        for g, a in L:
+            try:
                 _mailler(doc, g, a)
-            except Exception as ex:      # la pièce garde le maillage que Rhino lui fera
-                if len(_dit) < 2:
-                    _dit.extend((1, 1))
-                    print("Curiosity : maillage en quadrilatères non fait (%s)" % ex)
+            except Exception as ex:
+                rater(ex)
+    natif.chacun(suite, sorted(suites.values(), key=lambda L: -sum(g.Faces.Count for g, _a in L)))
     return geoms, attrs
+
+
+def _genre(b, i):
+    """Clé des solides qui peuvent être copies l'un de l'autre : même taille à 0,1 % près, mêmes nombres. Les petits se maillent chacun pour soi."""
+    if b.Faces.Count < REPETE:
+        return i
+    d = b.GetBoundingBox(False).Diagonal
+    return (b.Faces.Count, b.Edges.Count, b.Vertices.Count) + tuple(round(q, 6) for q in (d.X, d.Y, d.Z))
 
 
 def _points(b):
@@ -83,8 +105,6 @@ def _mailles(b, p, k):
 
 
 def _mailler(doc, b, attr):
-    if attr.CustomMeshingParameters is None:
-        maillage_leger(doc, attr)
     p = attr.CustomMeshingParameters
     if p is None:
         return
@@ -94,7 +114,7 @@ def _mailler(doc, b, attr):
     if len(_FAITS) > 100:
         _FAITS.clear()
     memes = _FAITS.setdefault((k, n, b.Edges.Count, b.Vertices.Count), []) if P else []
-    for Q, modele in memes:
+    for Q, modele in list(memes):
         d = _deplacement(Q, P, 1e-6 * k)
         if d is not None:
             for f, m in zip(b.Faces, modele):

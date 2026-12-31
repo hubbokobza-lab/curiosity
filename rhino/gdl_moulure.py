@@ -18,11 +18,14 @@ Repère d'un élément 3D et des motifs d'angle et de bout : x le long de la cou
 moulure, z vers le haut, origine = point de base du bloc, posé sur la courbe.
 """
 from __future__ import division, print_function, absolute_import
+import json
 import math
 import sys
 import Rhino
 import Rhino.Geometry as rg
+import gdl_core as core
 import gdl_corniches as CO
+import natif
 import outils_habillage
 
 ID = "MOULURE"
@@ -269,7 +272,28 @@ def _couper(g, x):
     return g if g.GetBoundingBox(True).Max.X <= x + 1e-6 else None
 
 
+GARDE = "Curiosity motifs déformés"      # scriptcontext.sticky : [(clé, résultat)], les derniers calculs, d'une commande à l'autre
+
+
 def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
+    """Le calcul de _repeter_, gardé : l'aperçu, la pose et la réouverture de la fenêtre demandent le même. Le bloc retouché change la clé."""
+    import scriptcontext as sc
+    import gdl_bloc_source as BS
+    cle = json.dumps([doc.RuntimeSerialNumber if doc is not None else 0, source, BS.empreinte(doc, source) if doc is not None else "",
+                      run, echelle, pas, ajustement, sigma, k], sort_keys=True, default=str, ensure_ascii=not core.IRONPYTHON)
+    gardes = [q for q in sc.sticky.get(GARDE) or []]
+    r = next((q for c, q in gardes if c == cle), None)
+    if r is None:
+        r = Moulure()
+        _repeter_(r, doc, source, run, echelle, pas, ajustement, sigma, k)
+    sc.sticky[GARDE] = ([(cle, r)] + [q for q in gardes if q[0] != cle])[:4]
+    out.geometrie.extend(r.geometrie)      # à ne pas modifier sur place : gdl_core.geometries en fait des copies
+    out.pieces += r.pieces
+    out.solide = out.solide and r.solide
+    out.messages.extend(r.messages)
+
+
+def _repeter_(out, doc, source, run, echelle, pas, ajustement, sigma, k):
     d = _definition(doc, source)
     if d is None:
         if not (source or "").startswith(SELECTION_):     # à désigner après OK : rien à montrer pour l'instant
@@ -295,13 +319,22 @@ def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
         return
     droite = len(run["travees"]) == 1 and len(run["travees"][0]["pts"]) == 2
     base = rg.LineCurve(rg.Point3d(0, 0, 0), rg.Point3d(L, 0, 0))
-    morph = None
-    if not droite:
+    droits = [] if droite else _cotes_droits(cible, haut)
+    travaux = []
+
+    def deformer(g):
+        """Un motif porté sur la courbe, ou None. Chaque appel a son outil : plusieurs motifs se déforment à la fois."""
         from Rhino.Geometry.Morphs import FlowSpaceMorph
         morph = FlowSpaceMorph(base, cible, False)
         morph.PreserveStructure = False
         morph.Tolerance = 1e-4
         morph.QuickPreview = False
+        try:
+            if isinstance(g, rg.Brep):
+                g.MakeDeformable()
+            return g if morph.Morph(g) else None
+        except Exception:
+            return None
     (p0, t0), _fin = _bouts(run)
     pose = _repere(p0, t0, haut, 1.0)      # la ligne de base posée sur un parcours droit
     import gdl_repartition as R
@@ -314,6 +347,7 @@ def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
             out.geometrie.append(R.reference(d, rg.Transform.Multiply(pose, loc), k))
             out.pieces += 1
             continue
+        place = next((q for a, b, q in droits if x >= a - 1e-7 and x + lm * f <= b + 1e-7), None)      # tient sur un côté droit : posé, pas déformé
         for g, col in pieces:
             g = g.Duplicate()
             g.Transform(loc)
@@ -321,22 +355,33 @@ def _repeter(out, doc, source, run, echelle, pas, ajustement, sigma, k):
                 g = _couper(g, L)
                 if g is None:
                     continue
-            if morph is not None:
-                try:
-                    if isinstance(g, rg.Brep):
-                        g.MakeDeformable()
-                    if not morph.Morph(g):
-                        out.messages.append("Moulure : un motif n'a pas pu être déformé.")
-                        continue
-                except Exception:
-                    out.messages.append("Moulure : un motif n'a pas pu être déformé.")
-                    continue
+            if droite or place is not None:
+                g.Transform(pose if droite else place)
+                travaux.append((g, col, False))
             else:
-                g.Transform(pose)
-            if isinstance(g, rg.Brep) and not g.IsValid:
-                out.solide = False
-            out.geometrie.append((g, col, "moulure"))
+                travaux.append((g, col, True))
         out.pieces += 1
+    faits = natif.chacun(lambda t: deformer(t[0]) if t[2] else t[0], travaux)
+    for g, (_g, col, _d) in zip(faits, travaux):
+        if g is None:
+            out.messages.append("Moulure : un motif n'a pas pu être déformé.")
+            continue
+        if isinstance(g, rg.Brep) and not g.IsValid:
+            out.solide = False
+        out.geometrie.append((g, col, "moulure"))
+
+
+def _cotes_droits(cible, haut):
+    """[(abscisse de début, de fin, repère)] des côtés droits d'un parcours : le repère mène la ligne de base sur le côté."""
+    out, s = [], 0.0
+    for i in range(cible.SegmentCount if haut.Z > 0 else 0):
+        c = cible.SegmentCurve(i)
+        l = c.GetLength()
+        if isinstance(c, rg.LineCurve) and l > 1e-6:
+            q = _repere(c.PointAtStart, c.TangentAtStart, haut, 1.0)
+            out.append((s, s + l, rg.Transform.Multiply(q, rg.Transform.Translation(-s, 0, 0))))
+        s += l
+    return out
 
 
 # ----------------------------------------------------------------------------
