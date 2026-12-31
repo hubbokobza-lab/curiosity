@@ -33,6 +33,7 @@ namespace Curiosity
         {
             var app = new Application(new Eto.Mac.Platform());
             if (a[0] == "images") return Images(a[1], a[2]);
+            if (a[0] == "planche") return Planche(a[1], a[2]);
             if (a[0] == "places") return Places();
             if (a[0] == "carte") return Carte(app, a[1], a[2]);
             return 1;
@@ -131,6 +132,33 @@ namespace Curiosity
         }
 
         /// Chaque image du mouvement, sur les deux fonds, dessinée par le code de la carte. Mesure aussi la lecture et le dessin.
+        /// Une ligne par démonstration du dossier demos (celui de la palette, ou un autre), clair puis sombre : tracé, objet posé, point tiré, types.
+        static int Planche(string demos, string sortie)
+        {
+            const int marge = 6, l = DonneesDemo.Largeur + marge, h = DonneesDemo.Hauteur + marge;
+            var fichiers = Directory.GetFiles(demos, "*.txt").OrderBy(f => f).ToArray();
+            var temps = new[] { 1.2f, 1.9f, 3.25f, 3.95f, 4.5f, 5.05f };
+            foreach (var sombre in new[] { false, true })
+                using (var b = new Bitmap(l * temps.Length, h * fichiers.Length, PixelFormat.Format32bppRgba))
+                {
+                    var fond = sombre ? Color.FromArgb(43, 43, 45) : Color.FromArgb(246, 246, 246);
+                    using (var g = new Graphics(b))
+                    {
+                        g.AntiAlias = true;
+                        g.FillRectangle(sombre ? Colors.Black : Colors.White, 0, 0, b.Width, b.Height);
+                        for (int i = 0; i < fichiers.Length; i++)
+                            using (var d = new DessinDemo(fichiers[i], sombre))
+                                for (int k = 0; k < temps.Length; k++)
+                                {
+                                    g.FillRectangle(fond, k * l, i * h, DonneesDemo.Largeur, DonneesDemo.Hauteur);
+                                    if (temps[k] < d.Duree - 0.35f) d.Dessiner(g, k * l, i * h, temps[k], fond);
+                                }
+                    }
+                    b.Save(Path.Combine(sortie, sombre ? "planche-sombre.png" : "planche-clair.png"), ImageFormat.Png);
+                }
+            return 0;
+        }
+
         static int Images(string cle, string dossier)
         {
             foreach (var sombre in new[] { false, true })

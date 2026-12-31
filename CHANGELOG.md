@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.4 (en préparation)
 
 - **Rhino 7 n'est plus pris en charge.** Curiosity n'y fonctionne pas : le paquet s'adresse désormais à Rhino 8 et 9, et Rhino 7 ne le proposera plus.
+- **La palette montre ce que fait chaque outil.** Laisser la souris une demi-seconde sur un bouton ouvre une petite démonstration animée : la courbe tracée, l'objet posé dessus, refait quand on tire un point, puis changé de type. Les douze outils en ont une. Clic droit sur la palette, « Démonstrations au survol », pour les couper.
 
 ## Plugin 0.5.3 (30 décembre 2026)
 

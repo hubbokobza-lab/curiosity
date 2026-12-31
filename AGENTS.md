@@ -187,7 +187,7 @@ python3 -B tools/test_mobilier.py                # chaque pièce relevée sur pl
 python3 -B tools/test_vignettes.py               # chaque entrée du sélecteur a sa vignette et sa fiche
 python3 -B tools/test_quads.py                   # part de triangles des entrées posées hors de Rhino, et solides passés par gdl_maillage_leger.finir (45 s, Mac avec Rhino 9) ; --avant <commit> compare les formes
 python3 -B tools/test_palette.py                 # palette : boutons, commandes, icônes, macros, démonstrations
-python3 -B tools/demos_palette.py garde-corps     # refait la démonstration animée d'un bouton (1 min, Mac avec Rhino 9 et Blender)
+python3 -B tools/demos_palette.py garde-corps     # refait la démonstration animée d'un bouton (1 min par outil, Mac avec Rhino 9 et Blender ; à relancer quand l'aspect d'un outil change) ; tools/voir_demos.py planche les montre toutes
 python3 -B tools/test_fenetre_courbe.py          # outil Fenêtre d'après une courbe : cadre, ouvrants tournés pas à pas, mur courbe, imposte, embrasure, encadrement et bois croisés avec toutes les courbes, volumes avec RhinoCommon (1 min) ; rend 2 si une partie n'a pas pu être vérifiée
 python3 -B tools/test_fenetre_annuler.py         # outil Fenêtre : un geste, un seul Ctrl+Z, un seul Ctrl+Y (10 s ; rend 2 sans Rhino 9)
 python3 -B tools/planche_fenetres.py <dossier>    # sa planche d'images (Rhino 9 et Blender, 2 min, en arrière-plan)

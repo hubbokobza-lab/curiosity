@@ -104,6 +104,8 @@ def demos(bs):
     noms = set(os.listdir(d))
     cles = sorted(f[:-4] for f in noms if f.endswith(".txt"))
     verifier(noms == set(c + x for c in cles for x in DEMO), "demos : fichiers en trop ou manquants : %s" % sorted(noms ^ set(c + x for c in cles for x in DEMO)))
+    sans = ("ifc", "catalogue", "modifier", "regenerer", "mise-a-jour")      # rien à tracer : le nom et la phrase suffisent
+    verifier(set(b[0] for b in bs) - set(cles) == set(sans), "demos : boutons sans démonstration : %s" % sorted(set(b[0] for b in bs) - set(cles) ^ set(sans)))
     c = lire("plugin", "PaletteDemo.cs")
     import demos_palette as D
     verifier("Largeur = %d, Hauteur = %d, Net = %d;" % (D.L, D.H, D.NET) in c, "taille des images différente entre PaletteDemo.cs et demos_palette.py")
@@ -111,17 +113,22 @@ def demos(bs):
         verifier(k in [b[0] for b in bs], "demos/%s : pas de bouton" % k)
         verifier(k in D.DEMOS, "demos/%s : absent de tools/demos_palette.py" % k)
         ls = [l.split() for l in lire("rhino", "palette", "demos", k + ".txt").splitlines() if l[:1] != "#"]
-        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type"))
+        v = dict((n, [l[1:] for l in ls if l[0] == n]) for n in ("image", "tire", "courbe", "points", "type", "titre", "plein", "dessus", "decor"))
+        verifier(all(l[0] in v for l in ls if l), "demos/%s.txt : ligne inconnue" % k)
         n = len(v["courbe"])
         verifier(n > 1 and len(v["points"]) == n and len(v["image"]) == len(v["tire"]) == 1, "demos/%s.txt : étapes incomplètes" % k)
         x, y, l, h, col = [int(a) for a in v["image"][0]]
         verifier(x >= 0 and y >= 0 and x + l <= D.L and y + h <= D.H, "demos/%s : l'image sort de la carte" % k)
         verifier(all(0 <= int(v["tire"][0][0]) < len(p) // 2 for p in v["points"]), "demos/%s : point tiré inconnu" % k)
         verifier(all(0 <= float(a) <= m for s in v["courbe"] + v["points"] for a, m in zip(s, [D.L, D.H] * len(s))), "demos/%s : courbe hors de la carte" % k)
+        cases = n + len(v["type"])
+        if v["decor"]:                                       # une case de plus, la dernière : ce qui est là avant l'objet
+            verifier(int(v["decor"][0][0]) == cases, "demos/%s : le décor n'est pas la dernière case" % k)
+            cases += 1
         for theme in DEMO[1:]:
             with open(os.path.join(d, k + theme), "rb") as f:
                 w2, h2 = struct.unpack(">II", f.read(24)[16:])
-            verifier((w2, h2) == (col * l * D.NET, -(-(n + len(v["type"])) // col) * h * D.NET), "demos/%s%s : planche de %d x %d" % (k, theme, w2, h2))
+            verifier((w2, h2) == (col * l * D.NET, -(-cases // col) * h * D.NET), "demos/%s%s : planche de %d x %d" % (k, theme, w2, h2))
         poids = sum(os.path.getsize(os.path.join(d, k + x)) for x in DEMO)
         total += poids
         verifier(poids < 300 * 1024, "demos/%s : %d Ko, 300 au plus" % (k, poids // 1024))

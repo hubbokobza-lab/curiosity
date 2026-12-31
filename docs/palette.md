@@ -68,13 +68,35 @@ Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic 
 
 ## Démonstrations au survol
 
-Toujours la même histoire, en six secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait, puis change plusieurs fois de type sur la même courbe (« Changer de type… » dans ses options). Faite pour le garde-corps seulement ; les autres boutons ont une carte avec le nom et la phrase.
+Toujours la même histoire, en six secondes et en boucle : le curseur trace la courbe, l'objet apparaît dessus, le curseur tire un point, l'objet se refait, puis change plusieurs fois sur la même courbe : de type (« Changer de type… » dans ses options), ou d'un réglage qui se voit autant. Les douze outils en ont une. Importer, le catalogue, Modifier, Régénérer et la mise à jour ne tracent rien : leur carte n'a que le nom et la phrase.
+
+| Outil | Ce que le curseur trace, puis tire | Ce qui change ensuite |
+|---|---|---|
+| Garde-corps | une courbe | panneaux, lisses, fonte |
+| Mur-rideau | une surface plane, qu'il courbe | travées alternées, trame décalée, boiseries |
+| Escalier | le rectangle d'une trémie, qu'il agrandit | quart tournant balancé, demi-tour balancé, hélicoïdal |
+| Fenêtre | une courbe fermée sur un mur | deux vantaux, trois vantaux, rectangle |
+| Moulure | une courbe | corniche à gradins, plinthe, cimaise |
+| Cuisine | une ligne, qu'il allonge | sans meubles hauts, îlot |
+| Banquette | une courbe | capitonnée, cannelée, dossier haut |
+| Cadres | un rectangle sur un mur | accrochage en grille, en rangées, serré |
+| Mobilier | le contour d'une pièce, qu'il agrandit | salons, le long des murs, bibliothèques |
+| Luminaires | une courbe au plafond | disque, papier, verre opale |
+| Pieds | le contour d'une table | sabre, croix, tulipe |
+| Végétation | une courbe | olivier, pin parasol, bouleau |
 
 **Un raccourci à connaître** : dans l'animation, l'objet suit le point pendant qu'on le tire. Dans Rhino, il se refait quand on relâche.
 
-**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (moins d'une minute, sans ouvrir Rhino). L'outil est posé par `curiosity.poser` sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Hors de Rhino, le balayage de la main courante et de la lisse est remplacé par la même section coupée d'onglet de point en point, et le cintrage des panneaux par la même règle appliquée aux maillages. Pour un autre outil : une ligne dans `DEMOS`. Le banc ne trace que des courbes : les outils posés sur une surface ou en un point demanderont un complément.
+**Fabrication** : `python3 -B tools/demos_palette.py garde-corps` (une minute par outil, sans ouvrir Rhino ; sans nom, tous ; `--rapide --sortie DOSSIER` pour régler). L'outil est posé par `curiosity.poser` (par `gdl_fenetre_courbe.poser_sur_courbe` pour la fenêtre) sur vingt étapes de la courbe, avec le vrai RhinoCommon ; le script projette et dessine les maillages obtenus. Pour un autre outil : une entrée dans `DEMOS`.
 
-**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des trois autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
+Ce que RhinoCommon ne fait pas hors de Rhino est remplacé, par la même forme :
+- le balayage de la main courante et de la lisse du garde-corps : la même section, coupée d'onglet de point en point ;
+- le cintrage des panneaux : la même règle, appliquée aux maillages ;
+- le percement du mur de la fenêtre : le mur est redessiné avec son trou ;
+- l'assemblage des volumes de l'escalier : les maillages de son aperçu ;
+- la moulure reste en morceaux mis bout à bout, dont les joints ne sont pas dessinés ; les angles du mur-rideau ne sont pas coupés d'onglet.
+
+**Fichiers**, dans `rhino/palette/demos/` : `<clé>-clair.png` et `<clé>-sombre.png` (planches des vingt étapes de l'objet et des autres types, deux pixels par point), `<clé>.txt` (courbe et points à chaque étape, noms des types ; au besoin `titre`, la phrase qui les précède, `plein`, surface teintée, `dessus`, courbe par-dessus l'objet, `decor`, case de ce qui est là avant l'objet). Plafonds contrôlés par `tools/test_palette.py` : 300 Ko par outil, 5 Mo en tout.
 
 **Format retenu** : l'objet en images, la courbe, les points et le curseur dessinés par la carte (`plugin/PaletteDemo.cs`), avec un `UITimer` à 30 images par seconde.
 
@@ -86,7 +108,7 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 
 **Rien n'est lu avant l'arrêt de la souris** : le bouton arme un minuteur, les fichiers sont ouverts avec la carte et libérés à sa fermeture. La carte se ferme à la sortie du bouton, au clic, et d'elle-même si la souris n'est plus sur le bouton, si la palette disparaît ou si Rhino passe derrière une autre application.
 
-**Voir sans Rhino** : `python3 -B tools/voir_demos.py images garde-corps DOSSIER` (images, GIF et MP4), `… places` (placement), `… carte garde-corps DOSSIER` (la carte à l'écran).
+**Voir sans Rhino** : `python3 -B tools/voir_demos.py planche rhino/palette/demos DOSSIER` (toutes, six instants chacune, clair et sombre), `… images garde-corps DOSSIER` (images, GIF et MP4), `… places` (placement), `… carte garde-corps DOSSIER` (la carte à l'écran).
 
 ## Désinstaller
 
@@ -180,6 +202,6 @@ Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans optio
 12. **Temps de démarrage.** Palette laissée ouverte, relancer Rhino, attendre l'affichage de la palette, puis `_-CuriosityPalette _Mesures _Enter` : la ligne de commande donne le chargement du plugin (`OnLoad`), la fabrication du panneau et la lecture des icônes. Noter trois lancements et comparer aux plafonds de « Coût au démarrage ». Pour ce que Rhino y ajoute, chronométrer du clic sur l'icône de Rhino à la fenêtre prête, cinq fois par cas, le premier lancement écarté : palette ouverte ; palette fermée mais réglage à Oui ; réglage à Non. Comparer les médianes. Recommencer un lancement avec `CuriosityDev` sur le serveur, serveur débranché : aucune attente.
 13. **Réglage « au démarrage ».** Décocher « Ouvrir la palette avec Rhino », palette ouverte, relancer deux fois : la palette ne revient pas ; au second lancement, le Gestionnaire de plug-ins montre Curiosity non chargé. `CuriosityPalette` l'ouvre et elle reste ouverte. Recocher, relancer : noter s'il faut un ou deux lancements pour qu'elle revienne.
 14. **Désinstallation.** Désinstaller, relancer : plus de panneau « Curiosity », plus de commandes, plus de dossier du paquet ; le dossier de données est toujours là.
-15. **Démonstrations.** Laisser la souris sur Garde-corps : la carte s'ouvre à côté de la palette, entière, sans prendre le clavier (taper une commande pendant qu'elle est là). Passer vite sur tous les boutons : rien ne s'ouvre. Cliquer, clic droit, quitter le bouton, fermer la palette : la carte disparaît. Palette flottante, ancrée à gauche, à droite, puis sur un second écran ; thème clair puis sombre. Décocher « Démonstrations au survol » : l'infobulle du système revient.
+15. **Démonstrations.** Laisser la souris sur Garde-corps, puis sur chacun des autres outils : la carte s'ouvre à côté de la palette, entière, sans prendre le clavier (taper une commande pendant qu'elle est là). Passer vite sur tous les boutons : rien ne s'ouvre. Cliquer, clic droit, quitter le bouton, fermer la palette : la carte disparaît. Palette flottante, ancrée à gauche, à droite, puis sur un second écran ; thème clair puis sombre. Décocher « Démonstrations au survol » : l'infobulle du système revient.
 
 À faire dans Rhino 9 Mac d'abord, puis Rhino 7 et 8 Mac, puis sous Windows.

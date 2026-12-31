@@ -3,12 +3,16 @@
 
     python3 -B tools/hors_rhino.py tools/hors_rhino/demos.py <dossier du code> <demande.json> <sortie.json>
 
-Lancé par tools/demos_palette.py. Demande : {"reglages", "etapes": [{"outil", "points": points de passage de la courbe, en mètres}]}.
-Sortie : {"blocs": {clé: {"S": sommets, "F": faces}}, "etapes": [{"courbe": points, "pieces": [[clé, matrice 3 x 4]]}]}, en mètres.
+Lancé par tools/demos_palette.py. Demande : {"etapes": [{"outil", "reglages", "forme" (voir entree), "points": en mètres, "haut"}]}.
+Sortie : {"blocs": {clé: {"S": sommets, "F": faces, "P": faces planes découpées, chacune par ses contours}},
+"etapes": [{"courbe": points, "pieces": [[clé, matrice 3 x 4]]}], "decor": pièces du mur entier}, en mètres.
 
 La pose est celle du produit (curiosity.poser). Trois remplacements, hors de Rhino : le balayage de la main courante et de la
 lisse (banc.balayer, même section, coupée d'onglet d'un point au suivant), la courbe, relue en 300 segments (ouvertes.suivi_droit),
-et le cintrage des panneaux (Cintrage, ici : la même règle, appliquée aux maillages)."""
+et le cintrage des panneaux (Cintrage, ici : la même règle, appliquée aux maillages). L'escalier est posé en maillages, ceux de son
+aperçu. Une courbe libre est relue en ligne brisée
+serrée pour les outils qui en demandent la longueur. Le mur d'une fenêtre est percé ici, à l'aplomb de la courbe : pas de booléens
+hors de Rhino ; la fenêtre, elle, est celle du produit."""
 from __future__ import division, print_function
 import io
 import json
@@ -37,19 +41,50 @@ def matrice(x):
     return [round(x[i, j] / (K if j == 3 else 1.0), 6) for i in range(3) for j in range(4)]
 
 
+def grille(f, nu=24, nv=24):
+    """Face courbe non découpée -> maillage régulier."""
+    m, u, v = rg.Mesh(), f.Domain(0), f.Domain(1)
+    for i in range(nu + 1):
+        for j in range(nv + 1):
+            m.Vertices.Add(f.PointAt(u.ParameterAt(i / nu), v.ParameterAt(j / nv)))
+    for i in range(nu):
+        for j in range(nv):
+            a = i * (nv + 1) + j
+            m.Faces.AddFace(a, a + nv + 1, a + nv + 2, a + 1)
+    return m
+
+
 def maillage(g, k=None):
     """Géométrie -> {"S", "F"} en mètres, ou None. k : unité de la géométrie (celle du document)."""
     k = k or K
     if isinstance(g, (rg.Extrusion, rg.Surface)):
         g = g.ToBrep()
+    pans = []
     if isinstance(g, rg.Brep):
         m = rg.Mesh()
-        for p in rg.Mesh.CreateFromBrep(g, rg.MeshingParameters.Default) or []:
-            m.Append(p)
-        g = m
-    if not isinstance(g, rg.Mesh):
+        for f in g.Faces:            # face par face : le mailleur, hors de Rhino, saute des faces
+            plane = f.IsPlanar(1e-4 * k)
+            faits = [] if plane else [p for p in rg.Mesh.CreateFromBrep(f.DuplicateFace(False), rg.MeshingParameters.Default) or [] if p.Faces.Count]
+            for p in faits:
+                m.Append(p)
+            if not plane and not faits:
+                m.Append(grille(f))
+            for q in O["_face"](f, rg.Transform.Identity) if plane else []:
+                if len(q.boucles) > 1 or len(q.boucles[0]) > 4:
+                    pans.append(q.boucles)
+                else:
+                    m.Faces.AddFace(*[m.Vertices.Add(*s) for s in q.boucles[0]])
+        g, vues = rg.Mesh(), set()          # des faces découpées dans une même surface donnent plusieurs fois son maillage
+        g.Vertices.AddVertices(m.Vertices)
+        for f in m.Faces:
+            c = frozenset(tuple(round(x, 3) for x in (m.Vertices[i].X, m.Vertices[i].Y, m.Vertices[i].Z)) for i in (f.A, f.B, f.C, f.D))
+            if c not in vues:
+                vues.add(c)
+                g.Faces.AddFace(f)
+    if not isinstance(g, rg.Mesh) or not (g.Vertices.Count or pans):
         return None
-    return {"S": [[round(v.X / k, 5), round(v.Y / k, 5), round(v.Z / k, 5)] for v in g.Vertices],
+    return {"P": [[[[round(c / k, 5) for c in s] for s in b] for b in q] for q in pans],
+            "S": [[round(v.X / k, 5), round(v.Y / k, 5), round(v.Z / k, 5)] for v in g.Vertices],
             "F": [[f.A, f.B, f.C] + ([f.D] if f.IsQuad else []) for f in g.Faces]}
 
 
@@ -134,6 +169,60 @@ class Cintrage(object):
         return out
 
 
+def serree(c, n=160):
+    """Courbe libre -> ligne brisée serrée. Hors de Rhino, la longueur d'une NURBS est nulle, et des outils la demandent."""
+    P = O["echantillon"](c, n)
+    if c.IsClosed:
+        P[-1] = P[0]
+    return rg.PolylineCurve(P)
+
+
+def entree(e):
+    """(objet à donner à l'outil, points de la courbe à dessiner) d'une étape."""
+    P, forme = e["points"], e["forme"]
+    if forme in ("polyligne", "fermee"):
+        c = O["courbe"]({"type": "polyligne", "points": P + (P[:1] if forme == "fermee" else [])})
+        return c, [c.Point(i) for i in range(c.PointCount)]
+    c = O["courbe"]({"type": "spline_fermee" if forme in ("anneau", "mur") else "spline", "points": P})
+    E = O["echantillon"](c, 160 if forme == "spline" else 60)
+    if forme == "surface":
+        h = rg.Vector3d(0, 0, e["haut"] * K)
+        return rg.Surface.CreateExtrusion(c, h), E + [p + h for p in E[::-1]] + E[:1]
+    return c if forme in ("spline", "mur") else serree(c), E
+
+
+MUR = (3.0, 0.3, 2.6)           # longueur, épaisseur, hauteur du mur d'une fenêtre ; la façade est en y = 0
+
+
+def mur(trou=None):
+    """Pièce du mur, percé à l'aplomb de la courbe (points, en unités du document) s'il y en a une."""
+    l, ep, h = MUR
+    T = [[p.X / K, p.Z / K] for p in trou[:-1]] if trou else []
+    pan = lambda y: [[[x, y, z] for x, z in b] for b in [[(0, 0), (l, 0), (l, h), (0, h)]] + ([T] if T else [])]
+    S = [[x, y, z] for x in (0, l) for y in (0, ep) for z in (0, h)]
+    F = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]
+    for i, (x, z) in enumerate(T):
+        n = len(S)
+        x2, z2 = T[(i + 1) % len(T)]
+        S += [[x, 0, z], [x2, 0, z2], [x2, ep, z2], [x, ep, z]]
+        F.append([n, n + 1, n + 2, n + 3])
+    cle = "mur%d" % len(blocs)
+    blocs[cle] = {"S": S, "F": F, "P": [pan(0), pan(ep)]}
+    return [cle, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]
+
+
+def fenetre(c, reglages):
+    """La fenêtre du produit sur un vrai mur ; la recherche de la face est remplacée (tools/hors_rhino/fenetre_courbe.py)."""
+    import gdl_fenetre_courbe as G
+    import gdl_mur
+    l, ep, h = [v * K for v in MUR]
+    plan = lambda f: max(abs(f.PointAt(f.Domain(0).ParameterAt(u), f.Domain(1).ParameterAt(v)).Y) for u in (0, 1) for v in (0, 1))
+    G.face_sous = lambda b, _c: min(((plan(f), i, f) for i, f in G._faces(b)), key=lambda q: q[:2])[::2]
+    gdl_mur.mur_solide = lambda b, p: (p, rg.Vector3d(0, -1, 0), ep)
+    m = sc.doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(l, ep, h))).ToBrep())
+    return [G.poser_sur_courbe(sc.doc, sc.doc.Objects.AddCurve(c), dict(G.M.DEFAUTS, **reglages), [m])]
+
+
 def main():
     with io.open(DEMANDE, encoding="utf-8") as f:
         dem = json.loads(f.read())
@@ -142,17 +231,32 @@ def main():
     O["suivi_droit"]()
     import gdl_garde_corps_courbe
     gdl_garde_corps_courbe.Cintrage = Cintrage
-    reglages = dict((str(k), v) for k, v in dem["reglages"].items())
+    import escalier
+    escalier._corps = escalier._facettes        # les volumes de l'aperçu, les mêmes : JoinBreps, hors de Rhino, en perd des faces
+    curiosity = B["curiosity"]
     etapes = []
     for e in dem["etapes"]:
-        c = O["courbe"]({"type": "spline", "points": e["points"]})
-        ids = B["curiosity"].poser(e["outil"], sc.doc.Objects.AddCurve(c), **reglages)
-        r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in O["echantillon"](c, 160)], "pieces": []}
+        reglages = dict((str(k), v) for k, v in e["reglages"].items())
+        c, E = entree(e)
+        r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
+        if e["forme"] == "mur":
+            ids = fenetre(c, reglages)
+            r["pieces"].append(mur(E))
+        else:
+            ids = curiosity.poser(e["outil"], c, **reglages)
         for i in ids:
-            pieces(sc.doc.Objects.FindId(i).Geometry, rg.Transform.Identity, r["pieces"])
+            o = sc.doc.Objects.FindId(i)
+            if isinstance(o.Geometry, rg.InstanceReferenceGeometry):
+                pieces(o.Geometry, rg.Transform.Identity, r["pieces"])
+            elif maillage(o.Geometry):
+                blocs[str(i)] = maillage(o.Geometry)
+                r["pieces"].append([str(i), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]])
+        r["messages"] = [u"%s" % m for m in getattr(ids, "messages", ())][-4:]
         etapes.append(r)
-    with io.open(SORTIE, "w", encoding="utf-8") as f:
-        f.write(json.dumps({"blocs": blocs, "etapes": etapes}, ensure_ascii=False) + u"")
+    decor = [mur()] if dem["etapes"][0]["forme"] == "mur" else []
+    texte = (u"%s" % json.dumps({"decor": decor, "blocs": blocs, "etapes": etapes}, ensure_ascii=False)).encode("utf-8")
+    with io.open(SORTIE, "wb") as f:
+        f.write(texte)
 
 
 main()

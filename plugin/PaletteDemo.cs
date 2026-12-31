@@ -19,6 +19,9 @@ namespace Curiosity
         public int Colonnes = 1, Tire;                              // Tire : rang du point que le curseur déplace
         public readonly List<PointF[]> Courbes = new List<PointF[]>(), Points = new List<PointF[]>();
         public readonly List<string> Types = new List<string>();    // autres types sur la dernière courbe : une case chacun, à la suite
+        public string Titre = "Changer de type";                    // ce qu'on lit devant leur nom
+        public int Decor = -1;                                      // case de ce qui est là avant l'objet (le mur d'une fenêtre), ou -1
+        public bool Plein, Dessus;                                  // surface tracée teintée ; courbe dessinée par-dessus l'objet
 
         public static DonneesDemo Lire(string fichier)
         {
@@ -28,9 +31,13 @@ namespace Curiosity
                 if (l.Length == 0 || l[0] == '#') continue;
                 var t = l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (t[0] == "type") { d.Types.Add(l.Substring(5).Trim()); continue; }
+                if (t[0] == "titre") { d.Titre = l.Substring(6).Trim(); continue; }
                 var v = t.Skip(1).Select(x => float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
                 if (t[0] == "image") { d.Place = new RectangleF(v[0], v[1], v[2], v[3]); d.Colonnes = (int)v[4]; }
                 else if (t[0] == "tire") d.Tire = (int)v[0];
+                else if (t[0] == "decor") d.Decor = (int)v[0];
+                else if (t[0] == "plein") d.Plein = v[0] > 0;
+                else if (t[0] == "dessus") d.Dessus = v[0] > 0;
                 else (t[0] == "courbe" ? d.Courbes : d.Points).Add(Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray());
             }
             if (d.Courbes.Count == 0 || d.Courbes.Count != d.Points.Count) throw new FormatException("démonstration illisible");
@@ -104,21 +111,11 @@ namespace Curiosity
             var ligne = trace < 1 ? Debut(courbe, trace) : courbe.ToList();
             Func<PointF, PointF> ici = p => new PointF(x0 + p.X, y0 + p.Y);
 
-            if (ligne.Count > 1)
-                using (var p = new Pen(Bleu, 1.8f) { LineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round })
-                using (var c = new GraphicsPath())
-                {
-                    c.AddLines(ligne.Select(ici).ToArray());
-                    g.DrawPath(p, c);
-                }
             var pose = Doux(t, Pose0, Pose1);
-            if (pose > 0)               // l'objet apparaît du départ vers l'arrivée de la courbe
-            {
-                float l = _d.Place.Width * pose;
-                g.DrawImage(_planche, new RectangleF(image % _d.Colonnes * _d.Place.Width * DonneesDemo.Net, image / _d.Colonnes * _d.Place.Height * DonneesDemo.Net,
-                        l * DonneesDemo.Net, _d.Place.Height * DonneesDemo.Net),
-                    new RectangleF(x0 + _d.Place.X, y0 + _d.Place.Y, l, _d.Place.Height));
-            }
+            if (_d.Decor >= 0 && pose < 1) Case(g, x0, y0, _d.Decor, pose, 1);
+            if (!_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
+            if (pose > 0) Case(g, x0, y0, image, 0, pose);      // l'objet apparaît du départ vers l'arrivée de la courbe
+            if (_d.Dessus) Ligne(g, ligne.Select(ici).ToArray(), trace);
             var bout = ligne[ligne.Count - 1];
             var tenu = t >= Tire0 - 0.1f && t < Tire1 + 0.1f;
             for (int i = 0; i < points.Length; i++)
@@ -126,9 +123,29 @@ namespace Curiosity
                     Point(g, ici(points[i]), i == _d.Tire && tenu);
             var curseur = t < Va0 ? bout : t < Va1 ? Entre(bout, points[_d.Tire], Doux(t, Va0, Va1)) : points[_d.Tire];
             Curseur(g, ici(curseur));
-            if (type > 0) g.DrawText(SystemFonts.Default(), _encre, x0, y0, "Changer de type : " + _d.Types[type - 1]);
+            if (type > 0) g.DrawText(SystemFonts.Default(), _encre, x0, y0, _d.Titre + " : " + _d.Types[type - 1]);
             var part = Doux(t, Part0, Part0 + Efface);
             if (part > 0) g.FillRectangle(new Color(fond, part), x0, y0, DonneesDemo.Largeur, DonneesDemo.Hauteur);
+        }
+
+        /// Une case de la planche à sa place, entre deux parts de sa largeur.
+        void Case(Graphics g, float x0, float y0, int n, float de, float a)
+        {
+            float net = DonneesDemo.Net, x = _d.Place.Width * de, l = _d.Place.Width * a - x, h = _d.Place.Height;
+            g.DrawImage(_planche, new RectangleF((n % _d.Colonnes * _d.Place.Width + x) * net, n / _d.Colonnes * h * net, l * net, h * net),
+                new RectangleF(x0 + _d.Place.X + x, y0 + _d.Place.Y, l, h));
+        }
+
+        /// La courbe tracée, et la surface qu'elle entoure une fois refermée.
+        void Ligne(Graphics g, PointF[] points, float trace)
+        {
+            if (points.Length < 2) return;
+            using (var c = new GraphicsPath())
+            {
+                c.AddLines(points);
+                if (_d.Plein && trace >= 1) g.FillPath(new Color(Bleu, 0.12f), c);
+                using (var p = new Pen(Bleu, 1.8f) { LineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }) g.DrawPath(p, c);
+            }
         }
 
         /// Le tracé a-t-il dépassé ce point ?

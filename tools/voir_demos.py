@@ -2,6 +2,7 @@
 """Démonstrations de la palette, vues sans Rhino : la vraie palette et la vraie carte (plugin/Palette*.cs), avec Eto, sur Mac.
 
     python3 -B tools/voir_demos.py images garde-corps DOSSIER    chaque image du mouvement, puis un GIF et un MP4 par thème (ffmpeg)
+    python3 -B tools/voir_demos.py planche rhino/palette/demos DOSSIER    toutes les démonstrations d'un dossier, six instants chacune
     python3 -B tools/voir_demos.py places                        placement de la carte : 100 000 cas au hasard
     python3 -B tools/voir_demos.py carte garde-corps DOSSIER     la carte à l'écran, sept secondes ; capture dans DOSSIER
                                                                  (attend que la souris soit immobile trois secondes ; ne pas la bouger pendant l'essai)
