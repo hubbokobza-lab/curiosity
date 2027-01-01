@@ -621,6 +621,21 @@ ARC = 6               # segments par quart de rond (chant, angles en plan) : 15 
 PIED_MINI = 0.03      # hauteur de pied qui reste sous le plateau, au moins
 
 
+def _teinte(x, defaut):
+    """[r, v, b] entiers de 0 à 255 ; le défaut si x n'est pas une teinte. """
+    if x is None:
+        return list(defaut)
+    try:
+        t = []
+        for q in list(x)[:3]:
+            t.append(max(0, min(255, int(q))))
+        if len(t) == 3:
+            return t
+    except (TypeError, ValueError):
+        pass
+    return list(defaut)
+
+
 def valeurs_plateau(vals=None):
     """Réglages complets du plateau (sans préfixe), ramenés dans leurs bornes ; vals : ceux qu'on donne."""
     out = {}
@@ -628,15 +643,12 @@ def valeurs_plateau(vals=None):
         d = PLATEAU[n]
         x = (vals or {}).get(n)
         if d[1] == "choice":
-            out[n] = x if x in [c for c, _l in d[5]] else d[2]
+            out[n] = x if x in [q[0] for q in d[5]] else d[2]
         elif d[1] == "color":
-            try:
-                out[n] = [max(0, min(255, int(c))) for c in x][:3] if x is not None and len(x) >= 3 else list(d[2])
-            except (TypeError, ValueError):
-                out[n] = list(d[2])
+            out[n] = _teinte(x, d[2])
         else:
             try:
-                x = float(x)
+                x = d[2] if x is None else float(x)        # float(None) : erreur interne d'IronPython, pas un TypeError
             except (TypeError, ValueError):
                 x = d[2]
             out[n] = max(d[3], min(d[4], x if x == x else d[2]))
@@ -763,17 +775,80 @@ def _convexe(pts):
     return n >= 3
 
 
+def en_bandes(c, tol=0.0002):
+    """Contour lisse repris en paires de points face à face, de part et d'autre du grand axe : le plateau se maille alors en
+    bandes droites en travers, tout en quadrilatères. Points plus serrés où le contour tourne ; écart au contour : tol.
+    Rend la liste des points (le i-ième fait face au i-ième à partir de la fin), None si le contour a un angle vif ou si une
+    droite en travers le coupe plus de deux fois."""
+    n = c.n
+    if n < 12 or any(abs(c.virage(i)) > math.radians(25) for i in range(n)):
+        return None
+    P = [(c.arete(i)[1], (c.pts[i][0] + c.pts[(i + 1) % n][0]) / 2.0, (c.pts[i][1] + c.pts[(i + 1) % n][1]) / 2.0) for i in range(n)]
+    t = sum(p[0] for p in P)
+    ox, oy = sum(l * x for l, x, _y in P) / t, sum(l * y for l, _x, y in P) / t
+    xx, yy, xy = (sum(l * f(x - ox, y - oy) for l, x, y in P) for f in (lambda x, y: x * x, lambda x, y: y * y, lambda x, y: x * y))
+    a = 0.5 * math.atan2(2.0 * xy, xx - yy) if math.hypot(2.0 * xy, xx - yy) > 1e-3 * (xx + yy) else 0.0      # le grand axe, même de biais
+    ex, ey = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+    Q = [((x - ox) * ex[0] + (y - oy) * ex[1], (x - ox) * ey[0] + (y - oy) * ey[1]) for x, y in c.pts]
+    i0 = min(range(n), key=lambda i: Q[i])
+    Q = Q[i0:] + Q[:i0]
+    k = max(range(n), key=lambda i: Q[i])
+    chaines = [Q[:k + 1], [Q[0]] + Q[:k - 1:-1]]              # d'un bout à l'autre, par chaque côté
+    long_ = Q[k][0] - Q[0][0]
+    for ch in chaines:
+        if len(ch) < 4 or any(b[0] < a[0] - 1e-5 * long_ for a, b in zip(ch, ch[1:])):
+            return None
+
+    def besoin(ch):
+        """[(x, points voulus depuis le bout)]"""
+        out, t = [(ch[0][0], 0.0)], 0.0
+        for i in range(1, len(ch)):
+            a, b = ch[i - 1], ch[i]
+            l = math.hypot(b[0] - a[0], b[1] - a[1])
+            tourne = 0.0
+            for p, q, r in ((ch[i - 2] if i > 1 else None, a, b), (a, b, ch[i + 1] if i + 1 < len(ch) else None)):
+                if p is not None and r is not None:
+                    u, v = (q[0] - p[0], q[1] - p[1]), (r[0] - q[0], r[1] - q[1])
+                    tourne += abs(math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) / 2.0
+            t += max(l / 0.25, math.sqrt(l * tourne / (8.0 * tol)), tourne / math.radians(15))
+            out.append((b[0], t))
+        return out
+
+    def lire(table, x):
+        for (x0, v0), (x1, v1) in zip(table, table[1:]):
+            if x <= x1:
+                return v0 if x1 - x0 < 1e-12 else v0 + (v1 - v0) * (x - x0) / (x1 - x0)
+        return table[-1][1]
+    B = [besoin(ch) for ch in chaines]
+    X = sorted(set(x for b in B for x, _t in b))
+    cumul = [(0.0, X[0])]
+    for a, b in zip(X, X[1:]):        # le côté le plus exigeant décide
+        cumul.append((cumul[-1][0] + max(lire(t, b) - lire(t, a) for t in B), b))
+    total = cumul[-1][0]
+    m = max(4, int(math.ceil(total)))
+    xs = [lire(cumul, total * (i + 0.5) / m) for i in range(m)]       # pas de pointe aux bouts : un petit côté droit
+    cotes = [[(x, lire(ch, x)) for x in xs] for ch in chaines]
+    if min(h[1] - b[1] for b, h in zip(*cotes)) * (1 if cotes[1][m // 2][1] > cotes[0][m // 2][1] else -1) <= 1e-4 and \
+            min(b[1] - h[1] for b, h in zip(*cotes)) <= 1e-4:
+        return None
+    bas, haut = sorted(cotes, key=lambda q: q[m // 2][1])
+    return [(ox + x * ex[0] + y * ey[0], oy + x * ex[1] + y * ey[1]) for x, y in bas + haut[::-1]]
+
+
 def plateau(c, vals=None, z=0.0, reunir=None):
     """Plateau au-dessus du contour : dessus à la cote z. vals : réglages (sans préfixe), les absents à leur défaut.
     reunir(sommets, faces) : réunit les triangles des deux faces en quadrilatères (gdl_quads.reunir_faces).
-    Rend {"sommets": [(x, y, z)], "faces": [indices, par 4 ou 3], "contour", "profil", "epaisseur", "mesures", "messages"}."""
+    Rend {"sommets": [(x, y, z)], "faces": [indices, par 4 ou 3], "contour", "profil", "epaisseur", "mesures", "messages",
+    "ngones": [(première face, nombre de faces)] du dessus et du dessous}."""
     c = contour(c)
     v = valeurs_plateau(vals)
-    out = {"sommets": [], "faces": [], "contour": [], "profil": [], "epaisseur": 0.0, "mesures": {}, "messages": []}
+    out = {"sommets": [], "faces": [], "contour": [], "profil": [], "epaisseur": 0.0, "mesures": {}, "messages": [], "ngones": []}
     e = v["plateau_epaisseur"]
     if v["plateau"] != "plateau" or c.n < 3 or c.aire() < 1e-6 or e <= 0.0:
         return out
     bord, r_plan = contour_plateau(c, v["plateau_debord"], v["plateau_angles"])
+    bandes = en_bandes(_Contour(bord)) if r_plan <= 0.0 else None
+    bord = bandes or bord
     cb = _Contour(bord)
     _ctr, _ex, _ey, Lx, Ly = cb.boite_orientee()
     profil, mesures = profil_chant(e, v["plateau_chant"], v["plateau_rayon"], v["plateau_biseau_cote"], v["plateau_biseau"],
@@ -798,7 +873,7 @@ def plateau(c, vals=None, z=0.0, reunir=None):
         pts = anneaux[round(profil[j][0], 7)]
         base = len(S)
         S.extend((x, y, z + profil[j][1]) for x, y in pts)
-        if _convexe(pts):          # bandes en travers : que des quadrilatères (un triangle au bout si le nombre est impair)
+        if bandes or _convexe(pts):          # bandes en travers : que des quadrilatères (un triangle au bout si le nombre est impair)
             m = len(pts)
             T = [(i, i + 1, m - 2 - i, m - 1 - i) for i in range((m - 2) // 2)]
             if m % 2:
@@ -806,7 +881,9 @@ def plateau(c, vals=None, z=0.0, reunir=None):
         else:
             T = _trianguler(pts)
         T = [tuple(base + i for i in (f if sens > 0 else f[::-1])) for f in T]
-        F.extend(reunir(S, T) if reunir is not None else T)
+        T = reunir(S, T) if reunir is not None and not bandes else T
+        out["ngones"].append((len(F), len(T)))
+        F.extend(T)
     out.update({"sommets": S, "faces": F, "contour": bord, "profil": profil, "epaisseur": e, "mesures": mesures,
                 "rayon_plan": r_plan})
     return out

@@ -21,7 +21,7 @@ ID = "PIEDS"
 PREFIX = ID + ":"
 CATEGORIE = "Pieds et corniches"
 # À monter à chaque correction de la géométrie (le nom des blocs change).
-VERSION = "3"          # 3 : matière de rendu des pieds et du plateau
+VERSION = "4"          # 4 : plateau maillé en bandes, dessus et dessous d'un seul tenant
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
@@ -837,19 +837,53 @@ def lire_plateau(values, prefixe="pied_"):
 
 def maillage_plateau(pl):
     """Le plateau de pieds_plan.plateau en maillage Rhino : quadrilatères, arêtes vives marquées."""
-    m = rg.Mesh()
-    for x, y, z in pl["sommets"]:
-        m.Vertices.Add(x, y, z)
-    for f in pl["faces"]:
-        if len(f) == 4:
-            m.Faces.AddFace(f[0], f[1], f[2], f[3])
-        else:
-            m.Faces.AddFace(f[0], f[1], f[2])
+    S, F = pl["sommets"], pl["faces"]
+    ng = pl.get("ngones") or []
+    nf = ng[0][0] if ng else len(F)                       # faces du chant ; celles du dessus et du dessous suivent
+    ns = min([min(f) for f in F[nf:]] or [len(S)])        # leurs sommets sont à elles, après ceux du chant
+
+    def maille(sommets, faces, d):
+        r = rg.Mesh()
+        for x, y, z in sommets:
+            r.Vertices.Add(x, y, z)
+        for f in faces:
+            r.Faces.AddFace(*[q - d for q in f])
+        return r
+    m = maille(S[:ns], F[:nf], 0)
     m.Normals.ComputeNormals()
     m.Unweld(math.radians(25.0), True)      # un quart de rond est en pans de 15 degrés : il reste lisse
+    if ng:
+        m.Append(maille(S[ns:], F[nf:], ns))      # à part : Unweld sépare aussi les faces du dessus quand le chant est arrondi
     m.Normals.ComputeNormals()
     m.Compact()
+    for f0, n in ng:      # dessus et dessous d'un seul tenant : Rhino n'y dessine pas de ligne
+        if n > 1:
+            _ngone(m, list(range(f0, f0 + n)))
     return m
+
+
+def _ngone(m, faces):
+    """Réunit ces faces, planes et d'un seul tenant, en un polygone. Son contour : les arêtes qui ne servent qu'une fois
+    (Mesh.Ngons.GetNgonBoundary y renonce quand le chant est arrondi). Sans effet si Rhino le refuse."""
+    try:
+        import System
+        aretes = set()
+        for f in faces:
+            q = m.Faces[f]
+            s = [q.A, q.B, q.C, q.D] if q.IsQuad else [q.A, q.B, q.C]
+            for a, b in zip(s, s[1:] + s[:1]):
+                if (b, a) in aretes:
+                    aretes.remove((b, a))
+                else:
+                    aretes.add((a, b))
+        suite = dict(aretes)
+        bord = [min(suite)]
+        while suite[bord[-1]] != bord[0] and len(bord) <= len(suite):
+            bord.append(suite[bord[-1]])
+        if len(bord) == len(suite) == len(aretes):
+            m.Ngons.AddNgon(rg.MeshNgon.Create(System.Array[System.Int32](bord), System.Array[System.Int32](faces)))
+    except Exception as ex:
+        print("Plateau : faces non réunies (%s)" % ex)
 
 
 # ----------------------------------------------------------------------------

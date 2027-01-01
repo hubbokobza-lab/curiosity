@@ -11,6 +11,16 @@ import pieds_plan as PL
 DEFAUTS = []
 
 
+def ecart(q, P):
+    """Distance d'un point au contour fermé P."""
+    d = []
+    for a, b in zip(P, P[1:] + P[:1]):
+        u, v = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((q[0] - a[0]) * u + (q[1] - a[1]) * v) / max(1e-18, u * u + v * v)))
+        d.append(math.hypot(q[0] - a[0] - t * u, q[1] - a[1] - t * v))
+    return min(d)
+
+
 def verifier(ok, quoi):
     if not ok:
         DEFAUTS.append(quoi)
@@ -258,7 +268,8 @@ def essai_plateau():
                     if chant == "droit":
                         verifier(abs(vol - plein) < 1e-9, quoi + " : chant droit, volume %.6f au lieu de %.6f" % (vol, plein))
                     if not debord:
-                        verifier(abs(abs(aire(pl["contour"])) - A) < 1e-9, quoi + " : le plateau ne suit pas le contour")
+                        verifier(abs(abs(aire(pl["contour"])) - A) < 1.5e-3 * A and max(ecart(q, pl["contour"]) for q in PL.contour(c).pts) < 1e-3,
+                                 quoi + " : le plateau ne suit pas le contour à 1 mm près")
                     else:
                         verifier(abs(aire(pl["contour"])) > A, quoi + " : le débord n'agrandit pas le plateau")
                     part = 100.0 * tri / len(pl["faces"]) if pl["faces"] else 100.0
