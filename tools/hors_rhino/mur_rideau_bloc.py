@@ -33,10 +33,26 @@ rouge.ObjectColor, rouge.ColorSource = Color.FromArgb(200, 10, 20), rdo.ObjectCo
 relief = doc.InstanceDefinitions.Add("Relief", "", rg.Point3d.Origin, [pave((.3, -.04, .3), (.7, 0, .7))], [rouge])
 n = doc.InstanceDefinitions.Add("Plaque", "", rg.Point3d.Origin, [pave((0, 0, 0), (1, .02, 1)), rg.InstanceReferenceGeometry(doc.InstanceDefinitions[relief].Id, rg.Transform.Identity)], [par_calque, rdo.ObjectAttributes()])
 
+# la même plaque en maillage, un sommet par coin : pas un sommet au milieu de ses côtés
+m = rg.Mesh()
+for y in (0, .02):
+    for x, z in ((0, 0), (1, 0), (1, 1), (0, 1)):
+        m.Vertices.Add(x * K, y * K, z * K)
+for q in ((0, 1, 2, 3), (7, 6, 5, 4), (1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)):
+    m.Faces.AddFace(*q)
+m.Unweld(0.2, True)
+doc.InstanceDefinitions.Add("Maille", "", rg.Point3d.Origin, [m], [rouge])
+
 
 def points(g):
     if isinstance(g, rg.Mesh):
-        return [rg.Point3d(g.Vertices[i]) for i in range(g.Vertices.Count)]
+        L = []                       # le long des arêtes : entre deux sommets, un bord droit quitte une case courbe
+        for i in range(g.Faces.Count):
+            f = g.Faces[i]
+            q = [rg.Point3d(g.Vertices[j]) for j in ((f.A, f.B, f.C, f.D) if f.IsQuad else (f.A, f.B, f.C))]
+            for a, b in zip(q, q[1:] + q[:1]):
+                L += [a + (b - a) * (t / 4.0) for t in range(4)]
+        return L
     return [e.PointAt(e.Domain.ParameterAt(q / 8.0)) for e in g.Edges for q in range(9)]
 
 
@@ -71,14 +87,15 @@ def mesurer(nom, mur, **reg):
 vrai = mesurer
 
 
-def mesurer(nom, mur, **reg):
+def mesurer(nom, mur, bloc="Plaque", **reg):
     vrai(nom + " verre", mur, **reg)            # le vitrage est découpé dans la surface : il dit où sont les coins de la case
-    vrai(nom, mur, panneau_src="bloc:Plaque", **reg)
+    vrai(nom, mur, panneau_src="bloc:" + bloc, **reg)
 
 
 H = {"largeurs": "%g" % (1.0 * K), "hauteurs": "%g" % (1.0 * K)}
 try:
     mesurer("onde", "onde_uv", **H)
+    mesurer("maillage", "onde_uv", "Maille", **H)
     mesurer("facettes", "onde_uv", mode=MR.MODE_FACETTE, forme=MR.FORME_PLANS, **H)
     mesurer("plan", "plan", **H)
     mesurer("proportions", "onde_uv", ajustement="proportions", **H)

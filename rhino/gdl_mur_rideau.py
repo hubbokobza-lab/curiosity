@@ -1826,6 +1826,69 @@ def _habit(doc, attr, a):
     return r
 
 
+def _fleche(s):
+    """Plus grand écart entre la surface d'une case et ses cordes, dans chaque sens et en diagonale."""
+    du, dv, pire = s.Domain(0), s.Domain(1), 0.0
+    P = [[s.PointAt(du.ParameterAt(i / 4.0), dv.ParameterAt(j / 4.0)) for j in range(5)] for i in range(5)]
+    for L in P + [list(c) for c in zip(*P)] + [[P[i][i] for i in range(5)], [P[i][4 - i] for i in range(5)]]:
+        for q in (1, 2, 3):
+            pire = max(pire, L[q].DistanceTo(L[0] + (L[4] - L[0]) * (q / 4.0)))
+    return pire
+
+
+def _affiner_maillage(m, s, taille, tol, plafond=20000):
+    """Maillage aux faces partagées en quatre jusqu'à suivre la surface s à tol près : la déformation ne porte que les sommets, et un
+    grand côté resterait droit dans une case courbe. taille : plus petit côté de la case. Rend m s'il est déjà assez fin."""
+    grand = 0.0
+    for i in range(m.Faces.Count):
+        f = m.Faces[i]
+        q = [m.Vertices[j] for j in ((f.A, f.B, f.C, f.D) if f.IsQuad else (f.A, f.B, f.C))]
+        grand = max([grand] + [a.DistanceTo(b) for a, b in zip(q, q[1:] + q[:1])])
+    e, n, faces = _fleche(s) * min(1.0, grand / taille) ** 2, 0, m.Faces.Count
+    while e > tol and n < 5 and faces * 4 <= plafond:
+        e, n, faces = e / 4.0, n + 1, faces * 4
+    for _ in range(n):
+        r = rg.Mesh()
+        V = [rg.Point3d(m.Vertices[i]) for i in range(m.Vertices.Count)]
+        for p in V:
+            r.Vertices.Add(p.X, p.Y, p.Z)
+        uv, teint = m.TextureCoordinates.Count == len(V), m.VertexColors.Count == len(V)
+        T = [m.TextureCoordinates[i] for i in range(len(V))] if uv else []
+        C = [m.VertexColors[i] for i in range(len(V))] if teint else []
+        milieux = {}
+
+        def milieu(*q):
+            cle = tuple(sorted(q))
+            if cle not in milieux:
+                d = float(len(q))
+                V.append(rg.Point3d(sum(V[i].X for i in q) / d, sum(V[i].Y for i in q) / d, sum(V[i].Z for i in q) / d))
+                milieux[cle] = r.Vertices.Add(V[-1].X, V[-1].Y, V[-1].Z)
+                if uv:
+                    T.append(rg.Point2f(sum(T[i].X for i in q) / d, sum(T[i].Y for i in q) / d))
+                if teint:
+                    C.append(Color.FromArgb(*[int(sum(getattr(C[i], c) for i in q) / d) for c in ("R", "G", "B")]))
+            return milieux[cle]
+
+        for i in range(m.Faces.Count):
+            f = m.Faces[i]
+            if f.IsQuad:
+                a, b, c, d = f.A, f.B, f.C, f.D
+                ab, bc, cd, da, o = milieu(a, b), milieu(b, c), milieu(c, d), milieu(d, a), milieu(a, b, c, d)
+                for q in ((a, ab, o, da), (ab, b, bc, o), (o, bc, c, cd), (da, o, cd, d)):
+                    r.Faces.AddFace(*q)
+            else:
+                a, b, c = f.A, f.B, f.C
+                ab, bc, ca = milieu(a, b), milieu(b, c), milieu(c, a)
+                for q in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)):
+                    r.Faces.AddFace(*q)
+        for t in T:
+            r.TextureCoordinates.Add(t.X, t.Y)
+        for c in C:
+            r.VertexColors.Add(c)
+        m = r
+    return m
+
+
 def _deformer(doc, lots):
     """Blocs de panneau portés sur la surface de leur case. lots : [(rôle, [(géométrie, attributs)], A, B, surface, attributs du mur)]."""
     def un(lot):
@@ -1837,6 +1900,9 @@ def _deformer(doc, lots):
         m.PreserveStructure = m.QuickPreview = False
         m.Tolerance = doc.ModelAbsoluteTolerance
         for i, (g, a) in enumerate(L):
+            if isinstance(g, rg.Mesh):
+                g = _affiner_maillage(g, s, min(A, B), max(2.0 * m.Tolerance, min(A, B) / 500.0))    # 2 mm par mètre, dans la feuillure
+                L[i] = (g, a)
             if m.Morph(g):
                 if isinstance(g, rg.Mesh):
                     g.Normals.ComputeNormals()

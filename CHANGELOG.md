@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## Plugin 0.5.8 (à venir)
+
+- **Mur-rideau, panneau en bloc fait d'un maillage** : ses bords suivent la case même sur une forte courbure. Un maillage à grandes faces y laissait un jour sous le cadre. Rouvrir les options et valider pour corriger un mur déjà posé.
+
 ## Plugin 0.5.7 (1er janvier 2027)
 
 - **Aide** : un bouton dans la palette et dans le catalogue, et la commande `CuriosityAide`, ouvrent le guide, les vidéos de démonstration ou la page des questions.

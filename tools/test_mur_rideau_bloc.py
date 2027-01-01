@@ -41,7 +41,7 @@ def coin(p, V):
     return all(min(abs(p[a] - m(q[a] for q in V)) for m in (min, max)) < 0.004 for a in (0, 1))
 
 
-for nom in ("onde", "facettes", "trapeze", "plan"):
+for nom in ("onde", "maillage", "facettes", "trapeze", "plan"):
     x = res.get(nom) or {"panneaux": {}, "genres": {}, "couleurs": []}
     verre = (res.get(nom + " verre") or {"panneaux": {}})["panneaux"]
     controle(len(x["panneaux"]) >= 18 and sorted(x["panneaux"]) == sorted(verre), "%s : %d panneaux, %d vitrages" % (nom, len(x["panneaux"]), len(verre)))
@@ -52,10 +52,13 @@ for nom in ("onde", "facettes", "trapeze", "plan"):
         for a, n in ((0, 6.0), (1, 3.0)):
             d = max(min(p[a] for p in V) - min(p[a] for p in L), max(p[a] for p in L) - max(p[a] for p in V)) * n
             controle(d < 0.03, "%s, %s : il dépasse de sa case de %.0f mm" % (nom, role, 1000 * d))
-    controle([10, 200, 30] in x["couleurs"] or nom == "plan", nom + " : la couleur de calque est perdue")
+    controle([10, 200, 30] in x["couleurs"] or nom in ("plan", "maillage"), nom + " : la couleur de calque est perdue")
     controle([200, 10, 20] in x["couleurs"], nom + " : la couleur d'objet est perdue")
 loin = max([p[2] for L in res.get("onde", {}).get("panneaux", {}).values() for p in L] or [9])
 controle(loin < 0.065, "onde : un point du panneau à %.0f mm de la surface" % (1000 * loin))
+# 37 mm pour le même panneau en volume : 20 mm d.épaisseur, mesurés de biais
+loin = max([p[2] for L in res.get("maillage", {}).get("panneaux", {}).values() for p in L] or [9])
+controle(loin < 0.042, "maillage : un bord du panneau à %.0f mm de la surface" % (1000 * loin))
 controle(list(res.get("plan", {}).get("genres", {})) == ["InstanceReferenceGeometry"], "mur plan à cases droites : les panneaux restent des blocs, légers")
 controle(list(res.get("proportions", {}).get("genres", {})) == ["InstanceReferenceGeometry"], "proportions gardées : le bloc n'est pas déformé")
 for t in fautes[:12]:
