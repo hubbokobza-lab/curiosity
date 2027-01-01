@@ -1,5 +1,5 @@
 # Liens du bouton « Aide » de la palette et du catalogue : libellé | nom en ligne de commande | adresse
 # Lu par plugin/Palette.cs et rhino/gdl_palette.py.
 Guide et documentation (GitHub) | Guide | https://github.com/hubbokobza-lab/curiosity#readme
-Vidéos de démonstration, outil par outil (YouTube) | Videos | @PLAYLIST@
+Vidéos de démonstration, outil par outil (YouTube) | Videos | https://www.youtube.com/playlist?list=PLAPsph-TYqpE
 Signaler un problème ou poser une question (GitHub) | Probleme | https://github.com/hubbokobza-lab/curiosity/issues
