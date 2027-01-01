@@ -523,7 +523,7 @@ def tour(reg, r):
         enc = encadre(reg, avant)
         if enc and dans:                             # il tient lieu d'habillage
             mat = ""
-        zd, zf = (t, 0.0) if avant else (t + W.EP, e)
+        zd, zf = (t, 0.0) if avant else (t + r.get("ep", W.EP), e)          # ep : profondeur du bâti d'une porte (porte_plan)
         prof, cote = abs(zf - zd) if (zf < zd) == avant else 0.0, u"à l'extérieur" if ext else u"à l'intérieur"
         if suit and prof < FAIBLE:
             if a or mat:
