@@ -12,12 +12,12 @@ Le dépôt a quatre étages, et le travail monte dans cet ordre : branche d'outi
 
 | Branche | Contenu | Règle |
 |---|---|---|
-| `main` | Ce qui est publié ou en cours de publication : interpréteur, sélecteur, plugin, tous les générateurs et le mobilier (plugin 0.5.5 au 31/12/2026). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
+| `main` | Ce qui est publié ou en cours de publication : interpréteur, sélecteur, plugin, tous les générateurs et le mobilier (plugin 0.5.7 au 01/01/2027). | On n'y fusionne rien sans l'accord de l'éditeur. La documentation et le diagnostic y sont poussés directement. |
 | `recette` | La version à l'essai : `main`, plus ce qui attend d'être publié. | Avancée par la session qui coordonne ; ne pas y développer directement. |
 | `integration` | Branche de passage : **elle reçoit les branches d'outil avant `main`**. C'est là qu'on les réunit, qu'on règle les conflits et qu'on lance tous les essais ; `main` ne reçoit que `integration`, d'un bloc. | Tenue par la session qui coordonne ; ne pas y développer. Une branche d'outil y fusionne `origin/integration` avant d'être reprise. |
 | une branche par sujet | `garde-corps`, `mur-rideau`, `escaliers`, `fenetres-portes`, `pieds-corniches` (moulure), `banquette`, `cuisine`, `dispositions`, `vegetation`, `cadres`, `catalogue` (mobilier), `interface` (sélecteur, fenêtres, vignettes), `pilotage`, `ifc`, `light`, `modulation`, `poignees`, `perf` (vitesse), `tables`, `armoire` ; des branches de session `claude/…` (palette, mobilier) | Chaque sujet se développe sur sa branche. Avant de reprendre une branche, y fusionner `origin/integration` (à défaut `origin/main`) : plusieurs sont en retard. |
 
-État au 31/12/2026 : `main`, `integration` et `recette` portent la 0.5.5, publiée le même jour (étiquette `plugin-0.5.5`). Elle contient la 0.5.4 (`fin-054`), restée à l'essai, et y ajoute l'outil Profil, les céramiques et la ferronnerie (`claude/tour-eada36`). L'éditeur l'a essayée à la main sans relever de défaut, mais chaque réglage n'a pas été passé en revue, et rien n'a été essayé dans Rhino 8 ni sous Windows (voir l'« État » du `README.md`).
+État au 01/01/2027 : `main`, `integration` et `recette` portent la 0.5.7 (étiquette `plugin-0.5.7`). Elle contient la 0.5.6 (`vitesse-056`, calculs passés en C#), restée à l'essai, les corrections de `defauts-057` et les couleurs de `couleurs-057` (pastilles, teinte libre, image : `gdl_teintes.py`, [docs/teintes.md](docs/teintes.md)). La 0.5.5, du 31/12/2026, contenait la 0.5.4 (`fin-054`), restée à l'essai, et y ajoute l'outil Profil, les céramiques et la ferronnerie (`claude/tour-eada36`). L'éditeur l'a essayée à la main sans relever de défaut, mais chaque réglage n'a pas été passé en revue, et rien n'a été essayé dans Rhino 8 ni sous Windows (voir l'« État » du `README.md`).
 
 ## 3. Architecture
 

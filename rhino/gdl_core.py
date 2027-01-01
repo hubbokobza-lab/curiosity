@@ -673,7 +673,14 @@ class OptionsDialog(ef.Dialog[bool]):
                     if p.name in h["lettres"]:
                         self.lettres[p.name] = l
                     cases.append(ef.TableCell(l, False))
-                cases.append(ef.TableCell(lab, False))
+                if hasattr(c, "pastille"):           # champ sur plusieurs lignes : le libellé reste en face de la première
+                    lab.VerticalAlignment = ef.VerticalAlignment.Top
+                    haut = ef.Panel()
+                    haut.Padding = ed.Padding(0, 4, 0, 0)
+                    haut.Content = lab
+                    cases.append(ef.TableCell(haut, False))
+                else:
+                    cases.append(ef.TableCell(lab, False))
                 if images:
                     cases.append(ef.TableCell(im, False))
                 if hasattr(c, "prendre"):

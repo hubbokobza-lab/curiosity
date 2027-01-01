@@ -19,7 +19,7 @@ class Blocs(object):
     def __init__(self, doc, oid, source, module):
         self.doc, self.oid, self.source, self.module = doc, oid, source, module
         self.roles = []
-        for r in getattr(module, "ROLES_BLOCS", None) or module.ROLES:
+        for r in getattr(module, "ROLES_BLOCS", None) or getattr(module, "ROLES", None) or sorted(module.LIBELLES_ROLES):
             self.roles += [r, r + "_src"]        # un rôle est réglé par son champ, ou par « <rôle>_src » à côté du composant
         self.refait = False
 

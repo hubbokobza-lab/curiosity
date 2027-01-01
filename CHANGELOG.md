@@ -8,7 +8,7 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## Plugin 0.5.7 (en préparation)
+## Plugin 0.5.7 (1er janvier 2027)
 
 - **Aide** : un bouton dans la palette et dans le catalogue, et la commande `CuriosityAide`, ouvrent le guide, les vidéos de démonstration ou la page des questions.
 - **Plateau de table** : sur un contour arrondi, le dessus et le dessous sont d'un seul tenant, sans lignes qui partent en éventail ; le maillage est fait de bandes de quadrilatères, à moins de 1 mm de la courbe. Une table déjà posée le prend quand on rouvre ses options et qu'on valide.
@@ -22,7 +22,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Végétation, dispositions, parterre** : une copie sans son contour ne bouge plus quand l'original est modifié, déplacé ou effacé.
 - **Escalier** : en épingle, quand l'échappée manque, l'outil le signale au lieu de s'arrêter sur une erreur.
 
-## Plugin 0.5.6 (à l'essai)
+## Plugin 0.5.6 (1er janvier 2027, essai seulement : contenue dans la 0.5.7)
 
 - **Des calculs bien plus courts**, pour les mêmes formes. Mesuré dans Rhino 9 sur Mac, avant puis après : garde-corps en ferronnerie sur une courbe de 8 m, 5,7 s puis 0,9 s ; moulure à ornement répété sur 7,70 m et six angles, 10,5 s puis 2,1 s ; banquette faite d'un bloc répété, 4,1 s puis 1,2 s ; coussin, 4,0 s puis 0,8 s ; rideau qui traîne, 5,7 s puis 2,5 s ; rideau retenu par une embrasse, 11,8 s puis 3,2 s. Les plus gros gains suivants : rideau courbe de 5 m qui traîne, 83 s puis 13 s ; tapis posés les uns sur les autres, 5,5 s puis 1,9 s.
 - **Moulure et banquette** : valider après l'aperçu, ou rouvrir les options, ne recalcule plus les motifs s'ils n'ont pas changé.

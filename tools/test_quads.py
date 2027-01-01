@@ -170,7 +170,7 @@ def main():
         if t + q and (avant or "--tout" in arg):
             print("%-58s %6d tri %6d quad %5.1f %%  %5.2f s   avant %6d %6d %5.1f %%  %5.2f s" % (
                 (c[:58], t, q, 100.0 * t / (t + q), r["temps"]) + a + (100.0 * a[0] / max(1, sum(a)), avant.get(c, {}).get("temps", 0))))
-        if t + q and 100.0 * t / (t + q) > SEUIL:
+        if t + q and 100.0 * t / (t + q) > (55.0 if "berbere" in c else SEUIL):      # vrais brins : chacun finit en pointe, par un triangle
             fautes.append("%s : %.1f %% de triangles (%d sur %d), seuil %g %%" % (c, 100.0 * t / (t + q), t, t + q, SEUIL))
         if c in avant:
             fautes += ["%s : %s" % (c, x) for x in comparer(avant[c], r, next((v for k, v in REDESSINE.items() if c.startswith(k)), 0.0))[:4]]
