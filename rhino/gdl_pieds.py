@@ -932,6 +932,11 @@ def taille_siege(source, doc=None):
     return defaut
 
 
+def place_confortable(source, doc=None):
+    """Largeur d'une place pour ce siège : la sienne et 14 cm de coude à coude, par pas de 5 cm, 60 cm au moins."""
+    return min(1.50, max(0.60, math.ceil((taille_siege(source, doc)[0] + 0.14) / 0.05 - 1e-6) * 0.05))
+
+
 def parametres_assises(prefixe="pied_"):
     from gdl_core import P, avance
     import gdl_fenetre as F
@@ -1103,6 +1108,8 @@ def spec(modele=None):
         if changed == ASSISE and values.get(ASSISE) and float(values.get("pied_hauteur") or 0) < TABLE_BASSE:
             values = contraindre(dict(values, pied_hauteur=HAUTEUR_TABLE), "pied_hauteur")
             print(u"Pieds : table portée à %d cm de haut pour les sièges." % round(HAUTEUR_TABLE * 100))
+        if changed == ASSISE and values.get(ASSISE) and not values[ASSISE].startswith("selection:"):
+            values = dict(values, **{ASSISE + "_place": place_confortable(values[ASSISE])})
         mod = values.get("modulation")
         if isinstance(mod, dict) and not mod.get("actif") and not mod.get("modules") and not mod.get("cables") \
                 and not mod.get("liens"):

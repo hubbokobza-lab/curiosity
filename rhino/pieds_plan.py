@@ -43,14 +43,15 @@ MODELES = ["fuseau", "compas", "sabre", "tourne", "gaine", "gradins", "epingle",
 
 # Cadre sous le plateau. modèle -> (cadre proposé par la commande Pieds, hauteur, épaisseur de la ceinture).
 # Ceinture là où c'est l'usage (pied rapporté sous un meuble à ceinture) ; aucun cadre pour les pieds
-# vissés directement sous le plateau (épingle), les socles (gradins) et les boules. Même matière que le
+# vissés directement sous le plateau (épingle), les socles (gradins), les boules et les blocs massifs (pierre, bois
+# plein, ou un bloc du dessin) qui portent le plateau sans rien. Même matière que le
 # pied : un pied d'acier reçoit un tube, un pied de bois une ceinture de bois.
 CADRES = {
     "fuseau": ("ceinture", 0.050, 0.022), "compas": ("ceinture", 0.050, 0.030),
     "sabre": ("ceinture", 0.070, 0.025), "tourne": ("ceinture", 0.050, 0.025),
     "gaine": ("ceinture", 0.060, 0.022), "gradins": ("aucun", 0.040, 0.022),
     "epingle": ("aucun", 0.030, 0.030), "rond": ("ceinture", 0.060, 0.025),
-    "boule": ("aucun", 0.030, 0.022), "bloc": ("ceinture", 0.080, 0.030),
+    "boule": ("aucun", 0.030, 0.022), "bloc": ("aucun", 0.080, 0.030),
 }
 REGLAGES.update({
     "cadre_hauteur": (u"Hauteur de la ceinture", "length", 0.020, 0.30, 0.005),

@@ -21,6 +21,8 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 - **Disposition posée, sélectionnée** : ses options se rouvrent par le bouton de ce qu'elle pose. Si rien ne le dit (gabarits, blocs du dessin), chacun de ces quatre boutons les rouvre.
 - **Fenêtre, mur-rideau, import IFC** : ce sont les commandes directes qui existaient déjà.
 
+- **Aide** : le dernier bouton propose le guide sur GitHub, la playlist des démonstrations sur YouTube et la page des questions. Le même bouton est en bas à gauche du catalogue. Les adresses sont dans `rhino/palette/aide.txt`.
+
 ### Les boutons
 
 | Bouton | Commande | Se pose |
@@ -44,6 +46,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Modifier l'objet sélectionné | `CuriosityModifier` | |
 | Régénérer | `CuriosityRegenerer` | |
 | Mise à jour | `CuriosityMiseAJour` | |
+| Aide | `CuriosityAide` | ouvre le guide, les vidéos ou les questions |
 
 Chaque commande peut aussi servir d'alias ou de raccourci clavier dans Rhino. `CuriosityDispositions` n'a plus de bouton depuis la 0.5.3, mais marche toujours : elle montre toutes les dispositions. Une macro enregistrée sous l'ancienne clé `dispositions` est rangée au bouton de ce qu'elle pose, sans toucher au fichier.
 

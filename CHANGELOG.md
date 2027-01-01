@@ -10,6 +10,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.7 (en préparation)
 
+- **Aide** : un bouton dans la palette et dans le catalogue, et la commande `CuriosityAide`, ouvrent le guide, les vidéos de démonstration ou la page des questions.
+- **Tables** : un pied « Bloc massif », ou un pied pris dans un bloc du dessin, ne reçoit plus de ceinture en bois d'office (elle reste au choix). La largeur d'une place suit le siège choisi : sa largeur et 14 cm, au lieu de 60 cm pour tous. Les tables déjà posées ne changent pas.
 - **Tableaux** : sur un mur, chaque cadre a sa propre image, sans répétition. La banque libre de droits compte plus de 230 images au lieu de 63. « Mon dossier d'images… » emploie les vôtres. Les cadres déjà posés gardent la leur.
 - **Parterre** : les places qui voient mal la scène, derrière un poteau ou un angle de mur, sont retirées. La part de scène à voir se règle, la case se décoche. Les parterres déjà posés gardent leurs places.
 - **Mur-rideau, panneau en bloc du dessin** : il prend la forme exacte de sa case sur un mur courbe, vrillé ou en biais. Il dépassait ou laissait un vide dans les angles.

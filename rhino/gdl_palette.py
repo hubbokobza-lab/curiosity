@@ -90,6 +90,11 @@ def boutons():
     return [l and tuple(l) for l in _lignes(os.path.join(DOSSIER, "boutons.txt"))]
 
 
+def aide():
+    """[(libellé, nom en ligne de commande, adresse)] des liens du bouton « Aide »."""
+    return [tuple(l) for l in _lignes(os.path.join(DOSSIER, "aide.txt")) if len(l) == 3 and l[2].startswith(u"https://")]
+
+
 # ----------------------------------------------------------------------------
 # Demande d'un bouton
 # ----------------------------------------------------------------------------

@@ -533,13 +533,17 @@ class Picker(ef.Dialog[bool]):
         self.ok.Click += protege(lambda s, e: self._valider())
         annuler.Click += protege(lambda s, e: self.Close(False))
         self.DefaultButton, self.AbortButton = self.ok, annuler
+        self.b_aide = ef.Button()
+        self.b_aide.Text = u"Aide"
+        self.b_aide.ToolTip = u"Le guide, les vidéos de démonstration, poser une question"
+        self.b_aide.Click += protege(self._aide)
         self.aide = ef.Label()
         self.bouton = bouton.lower()
         self.aide.TextColor = _fondu(ed.SystemColors.ControlText, 0.55)
         self.aide.VerticalAlignment = ef.VerticalAlignment.Center
         bas = ef.TableLayout()
         bas.Spacing = ed.Size(8, 0)
-        cases = [ef.TableCell(self.aide, True), ef.TableCell(annuler, False), ef.TableCell(self.ok, False)]
+        cases = [ef.TableCell(self.b_aide, False), ef.TableCell(self.aide, True), ef.TableCell(annuler, False), ef.TableCell(self.ok, False)]
         self.props, self.corps, self.milieu, self.tape = None, corps, ef.Panel(), False
         if propositions:
             self.props = Propositions().configurer(propositions, self._valider, vignette)
@@ -564,6 +568,16 @@ class Picker(ef.Dialog[bool]):
         self._remplir()
         self._choisir(next((e for e in liste if e["choix"] == voulu), None))
         self._basculer(self.props is not None)
+
+    def _aide(self, sender=None, e=None):
+        import gdl_palette
+        self.m_aide = ef.ContextMenu()            # gardé : sans référence, il peut disparaître avant le clic
+        for libelle, _nom, adresse in gdl_palette.aide():
+            i = ef.ButtonMenuItem()
+            i.Text = libelle
+            i.Click += protege(lambda s, e, a=adresse: ef.Application.Instance.Open(a))
+            self.m_aide.Items.Add(i)
+        self.m_aide.Show(self.b_aide)
 
     def _basculer(self, sur_selection):
         """Entre « Avec cette courbe » et le catalogue entier."""

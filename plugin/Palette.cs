@@ -423,9 +423,25 @@ namespace Curiosity
                 e.Handled = true;
                 _appui = false;
                 Invalidate();
-                if (e.Location.X >= 0 && e.Location.Y >= 0 && e.Location.X <= Width && e.Location.Y <= Height) Palette.Commande(_b.Commande);
+                if (e.Location.X >= 0 && e.Location.Y >= 0 && e.Location.X <= Width && e.Location.Y <= Height)
+                {
+                    if (_b.Cle == "aide") MenuAide();
+                    else Palette.Commande(_b.Commande);
+                }
             }
             catch (Exception ex) { Palette.Dire(ex); }
+        }
+
+        /// « Aide » : ses liens en menu, sans passer par la ligne de commande.
+        void MenuAide()
+        {
+            _menu = new ContextMenu();
+            foreach (var l in DonneesPalette.Aide(Palette.Fichier("aide.txt")))
+            {
+                var adresse = l[2];
+                Ligne(l[0], () => Application.Instance.Open(adresse));
+            }
+            _menu.Show(this);
         }
 
         void Menu()
@@ -488,6 +504,25 @@ namespace Curiosity
             }
             if (Panels.IsPanelVisible(Palette.Id, true)) Panels.ClosePanel(Palette.Id);
             else Palette.Ouvrir();
+            return Result.Success;
+        }
+    }
+
+    /// CuriosityAide : le guide (Entrée), les vidéos ou les questions, dans le navigateur.
+    public class AideCommand : Command
+    {
+        public override string EnglishName => "CuriosityAide";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var liens = DonneesPalette.Aide(Palette.Fichier("aide.txt"));
+            if (liens.Count == 0) return Result.Failure;
+            var go = new GetOption();
+            go.SetCommandPrompt("Aide de Curiosity, Entrée pour le guide");
+            go.AcceptNothing(true);
+            foreach (var l in liens) go.AddOption(l[1]);
+            var r = go.Get();
+            if (r == GetResult.Cancel) return Result.Cancel;
+            Application.Instance.Open(liens[r == GetResult.Option ? go.OptionIndex() - 1 : 0][2]);
             return Result.Success;
         }
     }

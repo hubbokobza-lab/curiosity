@@ -45,6 +45,15 @@ namespace Curiosity
             }
         }
 
+        /// Liens d'aide (rhino/palette/aide.txt) : libellé, nom en ligne de commande, adresse.
+        public static List<string[]> Aide(string chemin)
+        {
+            var r = new List<string[]>();
+            foreach (var t in Lignes(chemin, 3))
+                if (t.Length == 3 && t[2].StartsWith("https://")) r.Add(t);
+            return r;
+        }
+
         public static List<BoutonPalette> Boutons(string chemin)
         {
             var r = new List<BoutonPalette>();

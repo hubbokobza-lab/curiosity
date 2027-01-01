@@ -52,6 +52,9 @@ def boutons_et_commandes():
     cles_cs = dict(re.findall(r'EnglishName => "(\w+)";\s*protected override string Cle => "([\w-]+)"', source))
     categories = [c for _t, cs in cat.colonnes(liste) for c, _n in cs]
     bs = [b for b in P.boutons() if b]
+    liens = P.aide()
+    verifier(len(liens) == 3 and all(re.match(r"^https://(github\.com/hubbokobza-lab/curiosity|www\.youtube\.com/playlist\?list=)", a) and re.match(r"^[A-Za-z]+$", n) for _t, n, a in liens),
+             "aide.txt : trois liens attendus, %s" % (liens,))
     for b in bs:
         verifier(len(b) == 5 and b[2], "bouton « %s » : ligne incomplète" % b[0])
         verifier(b[1] in commandes, "bouton « %s » : commande %s inconnue du plugin" % (b[0], b[1]))
@@ -104,7 +107,7 @@ def demos(bs):
     noms = set(os.listdir(d))
     cles = sorted(f[:-4] for f in noms if f.endswith(".txt"))
     verifier(noms == set(c + x for c in cles for x in DEMO), "demos : fichiers en trop ou manquants : %s" % sorted(noms ^ set(c + x for c in cles for x in DEMO)))
-    sans = ("ifc", "catalogue", "modifier", "regenerer", "mise-a-jour")      # rien à tracer : le nom et la phrase suffisent
+    sans = ("ifc", "catalogue", "modifier", "regenerer", "mise-a-jour", "aide")      # rien à tracer : le nom et la phrase suffisent
     verifier(set(b[0] for b in bs) - set(cles) == set(sans), "demos : boutons sans démonstration : %s" % sorted(set(b[0] for b in bs) - set(cles) ^ set(sans)))
     c = lire("plugin", "PaletteDemo.cs")
     import demos_palette as D

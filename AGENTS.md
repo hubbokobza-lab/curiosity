@@ -116,6 +116,7 @@ Convention de découpage : le **calcul** est dans un module en Python pur (`*_pl
 | `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC` | `Curiosity.cs` | `mur_rideau.py`, `fenetre.py`, `gdl_ifc.py` |
 | `CuriosityEscalier` | `Curiosity.cs` | escalier sur une ligne de foulée, lié à sa courbe (`escalier_cmd.py`) |
 | `CuriosityRegenerer` | `Curiosity.cs` | `gdl_lien_maj.py` : refait les objets dont la courbe ou un bloc a changé |
+| `CuriosityAide` | `Palette.cs` | liens de `rhino/palette/aide.txt` : guide, vidéos, questions |
 | `CuriosityMiseAJour` | `Curiosity.cs` | `gdl_maj.py` : cherche tout de suite la dernière version des pièces |
 | `CuriosityDev` | `Curiosity.cs`, `Miroir.cs` | choisit le dossier dont le plugin lit le code (paquet, ou une branche) |
 | `CuriosityPalette` | `Palette.cs` | montre ou cache la palette ; `_-CuriosityPalette` : `AuDemarrage`, `Mesures` |
