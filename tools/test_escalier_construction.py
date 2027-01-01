@@ -482,14 +482,22 @@ def replis():
     dire(len(r["marches"]) == int(v["nb_hauteurs"]) - 1, "quart balancé : nombre de marches")
 
 
+def part(quoi):
+    """Une partie, dans son processus : rend ses fautes."""
+    del fautes[:]
+    nom, formes = quoi
+    globals()[nom](*([formes] if formes else []))
+    return list(fautes)
+
+
 if __name__ == "__main__":
+    import multiprocessing
     t = time.time()
-    toutes()
-    usages()
-    perrons()
-    profondeurs()
-    enduits()
-    couvertes()
-    replis()
-    print("%s en %.0f s" % ("%d ÉCHEC(S)" % len(fautes) if fautes else "TOUT EST BON", time.time() - t))
-    sys.exit(1 if fautes else 0)
+    # couvertes() est de loin la plus longue : une forme par processus
+    parts = [("couvertes", [nom]) for nom in [f[0] for f in FORMES] + ["arc, 22 hauteurs", "droit, 3 hauteurs"]]
+    parts += [(nom, None) for nom in ("enduits", "toutes", "usages", "perrons", "profondeurs", "replis")]
+    pool = multiprocessing.get_context("fork").Pool(min(6, os.cpu_count() or 1))
+    total = [f for lot in pool.imap_unordered(part, parts) for f in lot]
+    pool.close()
+    print("%s en %.0f s" % ("%d ÉCHEC(S)" % len(total) if total else "TOUT EST BON", time.time() - t))
+    sys.exit(1 if total else 0)
