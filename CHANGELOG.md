@@ -8,9 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## Plugin 0.5.8 (à venir)
+## Plugin 0.5.8 (1er janvier 2027)
 
 - **Mur-rideau, panneau en bloc fait d'un maillage** : ses bords suivent la case même sur une forte courbure. Un maillage à grandes faces y laissait un jour sous le cadre. Rouvrir les options et valider pour corriger un mur déjà posé.
+- **Table, pied pris dans un bloc du dessin** : deux pieds qui se chevauchaient n'en font plus qu'un, à leur milieu. Le schéma des options dessine la vraie section du bloc, à sa taille, au lieu de petits carrés.
 
 ## Plugin 0.5.7 (1er janvier 2027)
 

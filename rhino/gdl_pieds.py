@@ -21,7 +21,7 @@ ID = "PIEDS"
 PREFIX = ID + ":"
 CATEGORIE = "Pieds et corniches"
 # À monter à chaque correction de la géométrie (le nom des blocs change).
-VERSION = "4"          # 4 : plateau maillé en bandes, dessus et dessous d'un seul tenant
+VERSION = "5"          # 5 : pieds en bloc réunis quand ils se chevauchent ; 4 : plateau maillé en bandes, dessus et dessous d'un seul tenant
 TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
@@ -586,6 +586,49 @@ def pied_bloc(doc, source, hauteur):
     return _PiedBloc(d, xf, bb)
 
 
+def _boite_tournee(d, xf):
+    """Boîte d'une définition vue à travers xf, blocs imbriqués compris."""
+    bb = rg.BoundingBox.Empty
+    for o in d.GetObjects() or []:
+        if hasattr(o, "InstanceDefinition"):
+            bb.Union(_boite_tournee(o.InstanceDefinition, rg.Transform.Multiply(xf, o.InstanceXform)))
+        else:
+            bb.Union(o.Geometry.GetBoundingBox(xf))
+    return bb
+
+
+def section_bloc(source, doc=None):
+    """(largeur, profondeur, ronde) en mètres de la section d'un bloc pris comme pied, ou None. Ronde : aussi large que profonde, et pas plus vue de biais."""
+    try:
+        import gdl_bloc_source
+        import scriptcontext as sc
+        doc = doc or sc.doc
+        d = gdl_bloc_source.definition(doc, source)
+        if d is None:
+            return None
+        k = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Meters, doc.ModelUnitSystem)
+        a = _boite_tournee(d, rg.Transform.Identity).Diagonal
+        b = _boite_tournee(d, rg.Transform.Rotation(math.pi / 4.0, rg.Vector3d.ZAxis, rg.Point3d.Origin)).Diagonal
+    except Exception:
+        return None
+    if a.X < 1e-6 or a.Y < 1e-6:
+        return None
+    return a.X / k, a.Y / k, max(a.X, a.Y) < 1.1 * min(a.X, a.Y) and max(b.X, b.Y) < 1.12 * max(a.X, a.Y)
+
+
+def emplacements(c, modele, v, vals, doc=None):
+    """(poses, section) des pieds : ceux d'un bloc du dessin à leur vraie section, et jamais l'un dans l'autre. v : réglages complets,
+    vals : ceux de la fenêtre. section : (largeur, profondeur, ronde), None si le modèle a la sienne."""
+    c, info = contour(c), CATALOGUE[modele]
+    sec = section_bloc(vals[SOURCE], doc) if modele == BLOC and vals.get(SOURCE) else None
+    haut = max(sec[:2]) if sec else v.get("haut", 0.0)
+    # section carrée : le retrait est compté jusqu'à la face du pied (retrait nul = à fleur du contour)
+    r_axe = v.get("retrait", 0.0) + (haut / 2.0 if info.get("aligne") else 0.0)
+    poses = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), choix(modele, vals, ancien=True)["intermediaires"],
+                     v.get("nombre"))
+    return (PL.reunir(c, poses, haut) if modele == BLOC and len(poses) > 1 else poses), sec
+
+
 class Pietement(object):
     """geometrie, poses, boite, hauteur, pieces (nombre de pieds), cadre (nombre de traverses), messages."""
     def __init__(self):
@@ -676,8 +719,8 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
     # section carrée : le retrait est compté jusqu'à la face du pied (retrait nul = à fleur du contour)
     r_axe = v.get("retrait", 0.0) + (v.get("haut", 0.0) / 2.0 if info.get("aligne") else 0.0)
     ch = choix(modele, vals, ancien=True)
-    out.poses = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), ch["intermediaires"],
-                         v.get("nombre"))
+    tous = repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), ch["intermediaires"], v.get("nombre"))
+    out.poses = PL.reunir(c, tous, v["haut"]) if modele == BLOC and len(tous) > 1 else tous
     if info["genre"] == "contour":
         g = _plinthe(c, v, info["couleurs"][0], z)
         if g is None:
@@ -735,7 +778,7 @@ def pietement(c, modele="fuseau", vals=None, doc=None, z=None, loi=None):
         out.messages.append("Le bas des pieds dépasse le contour de %.0f mm : augmenter le retrait ou réduire "
                             "l'inclinaison." % (deborde * 1000))
     if ch["cadre"] == "ceinture":
-        _cadre(c, modele, v, out.poses, ch["traverse"], info["couleurs"][0], z + v["hauteur"], out)
+        _cadre(c, modele, v, tous, ch["traverse"], info["couleurs"][0], z + v["hauteur"], out)
     return out
 
 
@@ -1010,13 +1053,11 @@ def plan_assises(values, doc=None, prefixe="pied_"):
     pv = lire_plateau(values, prefixe)
     bord = {"pts": PL.contour_plateau(c, pv["plateau_debord"], 0.0)[0] if pv else list(c.pts), "forme": c.forme}
     info = CATALOGUE[modele]
-    pieds = []
+    pieds, poses, sec = [], [], None
     if info["genre"] in ("ponctuel", "central"):
-        r_axe = v.get("retrait", 0.0) + (v.get("haut", 0.0) / 2.0 if info.get("aligne") else 0.0)
-        ch = choix(modele, vals, ancien=True)
-        rayon = max(v.get("haut", 0.04), v.get("bas", 0.03)) / 2.0
-        pieds = [(q["p"][0], q["p"][1], rayon) for q in
-                 repartir(c, modele, min(r_axe, REGLAGES["retrait"][3]), v.get("portee"), ch["intermediaires"], v.get("nombre"))]
+        poses, sec = emplacements(c, modele, v, vals, doc)
+        rayon = (max(sec[:2]) if sec else max(v.get("haut", 0.04), v.get("bas", 0.03))) / 2.0
+        pieds = [(q["p"][0], q["p"][1], rayon) for q in poses]
     w, d = taille_siege(src, doc)
     lu = lambda n, defaut: values.get(prefixe + "assise_" + n) if values.get(prefixe + "assise_" + n) is not None else defaut
     r = {"mode": lu("mode", "auto"), "place": lu("place", 0.60), "bouts": bool(lu("bouts", 1)), "nombre": lu("nombre", 0),
@@ -1024,7 +1065,7 @@ def plan_assises(values, doc=None, prefixe="pied_"):
          "alterne": bool(lu("alterne", 0)), "tirage": lu("tirage", 0.30), "depart": lu("depart", 0.0),
          "largeur": w, "profondeur": d}
     out = AP.places(bord, r, pieds)
-    out.update({"bord": bord["pts"], "pieds": pieds, "largeur": w, "profondeur": d, "source": src})
+    out.update({"bord": bord["pts"], "pieds": pieds, "poses": poses, "section": sec, "largeur": w, "profondeur": d, "source": src})
     return out
 
 

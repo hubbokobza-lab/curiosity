@@ -166,6 +166,27 @@ def essai_limites():
     print("OK")
 
 
+def essai_reunir():
+    """Pieds massifs : jamais l'un dans l'autre, à tous les retraits, et rien ne change quand ils tiennent."""
+    print("== Pieds qui se chevauchent")
+    for nom, c in (("ovale", rond(1.0, 0.475)), ("rectangle", [(0, 0), (2.0, 0), (2.0, 0.95), (0, 0.95)]),
+                   ("ronde", rond(0.6, 0.6)), ("carrée", [(0, 0), (0.9, 0), (0.9, 0.9), (0, 0.9)])):
+        for larg in (0.05, 0.20, 0.35):
+            for r in (0.0, 0.1, 0.2, 0.3):
+                P = PL.repartir(c, "bloc", r + larg / 2.0)
+                Q = PL.reunir(c, P, larg)
+                d = min([math.hypot(a["p"][0] - b["p"][0], a["p"][1] - b["p"][1]) for i, a in enumerate(Q) for b in Q[:i]] or [9.0])
+                verifier(Q and d >= 1.25 * larg - 1e-6, "%s, %.2f, retrait %.1f : deux pieds à %.3f m" % (nom, larg, r, d))
+                m = lambda L, k: sum(x["p"][k] for x in L) / len(L)
+                g = PL.contour(c).centre()
+                verifier(len(Q) not in (1, 2, 4) or max(abs(m(Q, k) - g[k]) for k in (0, 1)) < 0.03, "%s, %.2f, retrait %.1f : pieds décentrés" % (nom, larg, r))
+                if larg == 0.05 and r == 0.0:
+                    verifier(Q is P, "%s : pieds déplacés sans chevauchement" % nom)
+    Q = PL.reunir([(0, 0), (2.0, 0), (2.0, 0.95), (0, 0.95)], PL.repartir([(0, 0), (2.0, 0), (2.0, 0.95), (0, 0.95)], "bloc", 0.45, 9.0), 0.35)
+    verifier(len(Q) == 2 and abs(Q[0]["p"][1] - 0.475) < 1e-6, "table à deux colonnes : %d pieds" % len(Q))
+    print("OK")
+
+
 def essai_fenetre():
     """Réglages de la fenêtre et du pilotage : gdl_pieds chargé avec un Rhino simulé."""
     print("== Réglages de la fenêtre (gdl_pieds, Rhino simulé)")
@@ -303,6 +324,7 @@ if __name__ == "__main__":
     essai_intermediaires()
     essai_anciens()
     essai_limites()
+    essai_reunir()
     essai_fenetre()
     print("\nBilan : %d défaut(s)" % len(DEFAUTS))
     sys.exit(1 if DEFAUTS else 0)

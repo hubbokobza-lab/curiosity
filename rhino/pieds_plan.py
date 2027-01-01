@@ -454,6 +454,29 @@ def repartir(c, modele="fuseau", retrait=None, portee=None, intermediaires="auto
     return out
 
 
+def reunir(c, poses, section):
+    """Pieds massifs qui se chevaucheraient, ou se toucheraient presque : un seul à leur place, au milieu. section : leur plus grande
+    largeur (m). Les deux plus proches d'abord, jusqu'à ce que tous tiennent côte à côte."""
+    ecart = 1.25 * section
+    L = [[p["p"][0], p["p"][1], 1, p] for p in poses]
+    while len(L) > 1:
+        d, i, j = min((math.hypot(L[i][0] - L[j][0], L[i][1] - L[j][1]), i, j) for i in range(len(L)) for j in range(i + 1, len(L)))
+        if d >= ecart - 1e-9:
+            break
+        a, b = L[i], L.pop(j)
+        n = a[2] + b[2]
+        L[i] = [(a[0] * a[2] + b[0] * b[2]) / n, (a[1] * a[2] + b[1] * b[2]) / n, n, a[3]]
+    if len(L) == len(poses):
+        return poses
+    _ctr, ex, _ey, _Lx, _Ly = contour(c).boite_orientee()
+    sens, out = math.atan2(ex[1], ex[0]), []
+    for x, y, n, p in L:
+        if n > 1:                        # d'équerre avec le meuble : il n'est plus à un angle ni le long d'un côté
+            p = dict(_pose((x, y), sens, "centre", False, None, p["u"]), role=p["role"])
+        out.append(p)
+    return out
+
+
 # ----------------------------------------------------------------------------
 # Ceinture sous le plateau
 # ----------------------------------------------------------------------------

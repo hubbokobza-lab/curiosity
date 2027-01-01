@@ -285,8 +285,16 @@ def pieds(spec, G):
         m, vals = G.lire(v)
         return m, PL.CATALOGUE[m], PL.valeurs(m, **vals)
 
+    def dessus(p, sec):
+        """Section d'un pied en bloc, vue en plan : ronde, ou le rectangle qui l'entoure, tourné comme lui."""
+        (x, y), (l, e, ronde) = p["p"], sec
+        return GP.cercle(x, y, max(l, e) / 2.0) if ronde else GP.E.rectangle(x, y, l, e, math.degrees(p["angle"]))
+
     def face(v, W, Ht):
         m, info, d = lus(v)
+        sec = G.section_bloc(v.get("pied_source")) if m == G.BLOC and v.get("pied_source") else None
+        if sec:
+            d = dict(d, haut=sec[0], bas=sec[0])
         H, a, b = d["hauteur"], d.get("haut", 0.04), d.get("bas", 0.03)     # H : du sol au dessus ; h : les pieds seuls
         pv = G.lire_plateau(v)
         ep = PL.epaisseur_utile(H, pv["plateau_epaisseur"]) if pv else 0.0
@@ -373,12 +381,15 @@ def pieds(spec, G):
             return []
         c = PL.contour(v["contour"])
         bord = [tuple(p[:2]) for p in c.pts]
-        pose = PL.repartir(c, m, d.get("retrait"), d.get("portee"), v.get("pied_intermediaires") or "auto", v.get("pied_nombre"))
+        pose, sec = G.emplacements(c, m, d, G.lire(v)[1])
         a = max(d.get("haut", 0.04), 0.02)
         elements = []
         for p in pose:
             x, y = p["p"]
             if info["genre"] == "contour":
+                continue
+            if sec:
+                elements.append((dessus(p, sec), 0))
                 continue
             lg = p.get("longueur") or a
             elements.append((GP.E.rectangle(x, y, a, lg, math.degrees(p["angle"])), 0) if p.get("longueur") or info.get("aligne") else
@@ -400,7 +411,10 @@ def pieds(spec, G):
             c = PL.contour(v["contour"])
             return GP.dessiner({"bords": [[tuple(p[:2]) for p in c.pts]], "elements": [], "cotes": []}, W, Ht)
         bord = [tuple(p[:2]) for p in pa["bord"]]
-        elements = [(GP.cercle(x, y, r_, 10), 0) for x, y, r_ in pa["pieds"]]
+        if pa["section"]:
+            elements = [(dessus(p, pa["section"]), 0) for p in pa["poses"]]
+        else:
+            elements = [(GP.cercle(x, y, r_, 10), 0) for x, y, r_ in pa["pieds"]]
         elements += [(AP.emprise(pl, pa["largeur"], pa["profondeur"]), 2 if pl["tire"] else 1) for pl in pa["places"]]
         cotes = []
         if pa["places"]:
