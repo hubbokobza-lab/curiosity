@@ -4,6 +4,12 @@
 
 **Curiosity est un outil conçu, développé et édité par [Bouchaud Architectes](https://www.bouchaudarchitectes.com/), agence d'architecture parisienne, dans le cadre de son pôle de recherche Hors-Piste.**
 
+> **L'outil de l'architecte doit exemplifier le savoir-faire.**
+>
+> Un logiciel de dessin sait tracer un escalier sans rien savoir des escaliers. Curiosity part de l'idée inverse : chaque outil porte en lui une part du métier qu'il dessine. L'escalier connaît la règle de Blondel, le garde-corps sa norme, la ferronnerie ses volutes et ses colliers, la pièce de bois le sens de son fil, le rideau la façon dont il tombe.
+>
+> Dessiner avec l'outil, c'est donc aussi rencontrer ce savoir, le régler, le discuter, et avoir envie d'aller voir plus loin. D'où le nom : Curiosity.
+
 Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
 
 <a href="https://youtu.be/sPed8khqblY"><img src="docs/film-youtube.jpg" alt="Voir le film de Curiosity sur YouTube : une ligne traverse une maison et fait apparaître banquette, garde-corps, mur-rideau, mobilier et végétation" width="100%"></a>

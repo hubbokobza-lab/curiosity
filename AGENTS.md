@@ -4,6 +4,8 @@ Ce fichier dit où sont les choses, comment elles tiennent ensemble et quelles r
 
 ## 1. Le projet en trois phrases
 
+**Le principe : l'outil de l'architecte doit exemplifier le savoir-faire.** Un nouvel outil part du métier (ses règles, ses pièces, leurs noms, avec leurs sources), pas seulement de la forme à obtenir.
+
 Curiosity est un plug-in Rhino (8 et 9) édité par Bouchaud Architectes. Il apporte des **générateurs** qui remplacent les outils d'Archicad absents de Rhino (garde-corps et ferronnerie, mur-rideau, escalier, fenêtre, moulures, pièces tournées, banquette, coussins, rideaux, tapis, céramiques, cuisine, dispositions, végétation), du **mobilier modélisé en code** (211 pièces) et un **import IFC**. Tout se lance par la commande `Curiosity` ou par une **palette** ancrable, un bouton par outil. Depuis la 0.5, la bibliothèque d'Archicad n'est plus proposée : son interpréteur ne sert plus qu'à quelques pièces de la cuisine, du garde-corps et du mur-rideau. Un objet posé garde ses réglages et se régénère quand on le modifie.
 
 ## 2. Où est quoi : les branches
