@@ -6,7 +6,7 @@
 
 Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
 
-<a href="https://youtu.be/sPed8khqblY"><img src="https://raw.githubusercontent.com/hubbokobza-lab/curiosity/film-presentation/film/apercu.webp" alt="Le film de Curiosity : une ligne traverse une maison et fait apparaître banquette, garde-corps, mur-rideau, mobilier et végétation" width="100%"></a>
+<a href="https://youtu.be/sPed8khqblY"><img src="docs/film-youtube.jpg" alt="Voir le film de Curiosity sur YouTube : une ligne traverse une maison et fait apparaître banquette, garde-corps, mur-rideau, mobilier et végétation" width="100%"></a>
 
 **[Voir le film avec le son](https://youtu.be/sPed8khqblY)** (38 s). **[Voir les démonstrations, outil par outil](https://www.youtube.com/playlist?list=PLAPsph-TYqpE)**. Musique : « Touch of Funk », JMHBM / Beat Mekanik, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), morceau adapté au montage.
 
