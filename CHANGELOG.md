@@ -11,6 +11,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## Plugin 0.5.7 (1er janvier 2027)
 
 - **Aide** : un bouton dans la palette et dans le catalogue, et la commande `CuriosityAide`, ouvrent le guide, les vidéos de démonstration ou la page des questions.
+- **Palette ancrée en haut ou en bas** : tous les boutons tiennent sur la même rangée. Le catalogue, les mises à jour et l'aide passaient dessous, hors de vue.
 - **Plateau de table** : sur un contour arrondi, le dessus et le dessous sont d'un seul tenant, sans lignes qui partent en éventail ; le maillage est fait de bandes de quadrilatères, à moins de 1 mm de la courbe. Une table déjà posée le prend quand on rouvre ses options et qu'on valide.
 - **Tables** : un pied « Bloc massif », ou un pied pris dans un bloc du dessin, ne reçoit plus de ceinture en bois d'office (elle reste au choix). La largeur d'une place suit le siège choisi : sa largeur et 14 cm, au lieu de 60 cm pour tous. Les tables déjà posées ne changent pas.
 - **Tableaux** : sur un mur, chaque cadre a sa propre image, sans répétition. La banque libre de droits compte plus de 230 images au lieu de 63. « Mon dossier d'images… » emploie les vôtres. Les cadres déjà posés gardent la leur.

@@ -254,20 +254,29 @@ namespace Curiosity
                 var h = Math.Max(_vue.Height, 0);
                 if (_place == new Size(l, h)) return;
                 _place = new Size(l, h);
-                var bas = Ranger(l);
-                if (h > 0 && bas > h) bas = Ranger(l = Math.Max(l - Ascenseur, Case + 2 * Marge));   // place de l'ascenseur
+                var bande = h > 0 && h < 2 * (Case + Marge) + Trait;      // ancrée en haut ou en bas : une seule rangée visible
+                var bas = Ranger(l, bande);
+                if (h > 0 && bas > h) bas = Ranger(l = Math.Max(l - Ascenseur, Case + 2 * Marge), bande);   // place de l'ascenseur
                 // au moins la hauteur visible : sur Mac, un contenu plus court se range en bas
                 _plan.Size = new Size(l, Math.Max(bas, h));
             }
             catch (Exception ex) { Palette.Dire(ex); }
         }
 
-        /// Place les éléments dans cette largeur ; rend la hauteur occupée.
-        int Ranger(int l)
+        /// Place les éléments dans cette largeur ; rend la hauteur occupée. bande : le trait est debout et les groupes se suivent,
+        /// sinon le second (catalogue, mise à jour, aide) passe sous la rangée visible.
+        int Ranger(int l, bool bande)
         {
             int x = Marge, y = Marge;
             foreach (var c in _elements)
             {
+                if (c is TraitPalette && bande)
+                {
+                    c.Size = new Size(Trait, Case);
+                    _plan.Move(c, x, y);
+                    x += Trait + 2;
+                    continue;
+                }
                 if (c is TraitPalette)
                 {
                     if (x > Marge) y += Case + 2;
@@ -309,7 +318,12 @@ namespace Curiosity
     {
         protected override void OnPaint(PaintEventArgs e)
         {
-            try { e.Graphics.DrawLine(new Pen(EncrePalette.Fondue(0.2f), 1), 2, Height / 2f, Width - 2, Height / 2f); }
+            try
+            {
+                var p = new Pen(EncrePalette.Fondue(0.2f), 1);
+                if (Height > Width) e.Graphics.DrawLine(p, Width / 2f, 4, Width / 2f, Height - 4);
+                else e.Graphics.DrawLine(p, 2, Height / 2f, Width - 2, Height / 2f);
+            }
             catch (Exception) { }
         }
     }
