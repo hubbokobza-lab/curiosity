@@ -41,6 +41,7 @@ GENERATEURS = {
     "GARDE-CORPS": "gdl_garde_corps",
     "MOULURE": "gdl_moulure",
     "PIEDS": "gdl_pieds",
+    "PORTE": "gdl_porte",
 }
 # objet fait de plusieurs pièces : texte utilisateur qui porte son identifiant, commun à ses pièces -> module
 MARQUES = {

@@ -7,6 +7,7 @@ par gdl_lien. Aucune bibliothèque Archicad n'est nécessaire."""
 from __future__ import division, print_function, absolute_import
 import json
 import math
+import sys
 import Rhino
 import Rhino.Geometry as rg
 import Rhino.DocObjects as rdo
@@ -45,6 +46,7 @@ MATIERES["mat_paroi_int"] = MATIERES["mat_paroi_ext"] = [("", u"Comme le mur", N
 MATIERES["mat_encadrement"] = [("blanc", u"Laqué blanc", "LAQUE_BLANCHE")] + _PAROIS
 TEINTES = {"mat_cadre": "coul_cadre", "mat_dehors": "coul_dehors", "mat_paroi_int": "coul_parois", "mat_paroi_ext": "coul_parois", "mat_encadrement": "coul_encadrement"}
 Refus = W.Refus
+MOT = u"la fenêtre"
 
 
 def normaliser(v):
@@ -148,13 +150,13 @@ def cintrer(b, guide, y0, demi):
     return c
 
 
-def couleur(c, reg):
-    """Couleur, donc matériau, du réglage de matière c ; None : comme le reste."""
+def couleur(c, reg, matieres=None, teintes=None):
+    """Couleur, donc matériau, du réglage de matière c ; None : comme le reste. matieres, teintes : ceux d'un autre outil (gdl_porte)."""
     if reg[c] == FI.LIBRE:
-        return FI.couleur(FI.LIBRE, reg[TEINTES[c]])
+        return FI.couleur(FI.LIBRE, reg[(teintes or TEINTES)[c]])
     if gdl_teintes.dynamique(reg[c]):
-        return FI.couleur(reg[c], genre={"mat_vitrage": "verre", "mat_appui": "metal"}.get(c, "laque"))
-    q = dict((m[0], m[2]) for m in MATIERES[c])[reg[c]]
+        return FI.couleur(reg[c], genre={"mat_vitrage": "verre", "mat_appui": "metal", "mat_quincaillerie": "metal"}.get(c, "laque"))
+    q = dict((m[0], m[2]) for m in (matieres or MATIERES)[c])[reg[c]]
     if q in FI.NEUFS:
         FI._matieres()
     return getattr(gdl_matieres, q) if q is not None and not isinstance(q, tuple) else q
@@ -638,13 +640,18 @@ def poser(doc, reg, p, n, courbe_id=None):
 def remplacer(doc, obj, reg):
     """Refait la fenêtre avec d'autres réglages, à la même place et en gardant son identifiant."""
     calcul(reg)
-    s, avant, oid = spec(), obj.InstanceDefinition, obj.Id
+    return refaire_bloc(doc, obj, spec(), reg, ID)
+
+
+def refaire_bloc(doc, obj, s, reg, ident):
+    """Le bloc posé change de définition, à la même place, sous le même identifiant ; l'ancienne est effacée. Commun à la fenêtre et à la porte."""
+    avant, oid = obj.InstanceDefinition, obj.Id
     idx, nom = core.ensure_definition(doc, s, reg)
     if nom != avant.Name:
         doc.Objects.ReplaceInstanceObject(oid, idx)
     doc.Objects.ModifyAttributes(oid, _attributs(doc.Objects.FindId(oid).Attributes.Duplicate(), s, reg), True)
     if nom != avant.Name:
-        core.effacer_bloc(doc, avant, ID)
+        core.effacer_bloc(doc, avant, ident)
     return doc.Objects.FindId(oid)
 
 
@@ -716,7 +723,7 @@ def _mur_de(doc, obj):
     """Mur sans nos trous où se trouve une fenêtre posée, ou None."""
     for o in gdl_mur_hote.murs_suivis(doc):
         d = gdl_mur_hote.lire(o)
-        if d is not None and gdl_mur_hote.traversee(gdl_mur_hote._brep(d["origine"]), obj.InstanceXform, core.unit_factor(doc), hauteur(obj), doc.ModelAbsoluteTolerance):
+        if d is not None and gdl_mur_hote.traversee(gdl_mur_hote._brep(d["origine"]), obj.InstanceXform, core.unit_factor(doc), _outil(obj).hauteur(obj), doc.ModelAbsoluteTolerance):
             return gdl_mur_hote._brep(d["origine"])
     return None
 
@@ -779,11 +786,19 @@ def _bouge(a, b, doc):
     return any(abs(a[i, j] - b[i, j]) > (eps if j == 3 else 1e-6) for i in range(3) for j in range(4))
 
 
+def _outil(obj):
+    """Le module qui sait refaire cette ouverture : celui-ci, ou gdl_porte ; None pour tout autre objet."""
+    if est_fenetre(obj):
+        return sys.modules[__name__]
+    import gdl_porte
+    return gdl_porte if gdl_porte.est_porte(obj) else None
+
+
 def _liees(doc):
-    """[(fenêtre, courbe ou None)]"""
+    """[(fenêtre ou porte, courbe ou None)]"""
     out = []
     for o, lien in gdl_lien.objets_lies(doc):
-        if est_fenetre(o):
+        if _outil(o) is not None:
             g = gdl_lien._guid(lien)
             c = doc.Objects.FindId(g) if g is not None else None
             out.append((o, c if c is not None and not c.IsDeleted and isinstance(c.Geometry, rg.Curve) else None))
@@ -819,12 +834,23 @@ def _noter(doc, oid, courbe_id=None):
 
 def _refaire(doc, o, c):
     """La courbe a changé : la fenêtre la suit. Lève gdl_lien.Refus."""
-    reg, xf = relire_courbe(doc, c.Geometry, reglages(o))
+    m = _outil(o)
+    reg, xf = m.relire_courbe(doc, c.Geometry, m.reglages(o))
     delta = xf * gdl_lien._inverse(o.InstanceXform)
-    remplacer(doc, o, reg)
+    m.remplacer(doc, o, reg)
     if _bouge(xf, o.InstanceXform, doc):
         doc.Objects.Transform(o.Id, delta, True)
     _noter(doc, o.Id, c.Id)
+
+
+def garder_lien(doc, obj, rompre=False):
+    """Après un changement de réglages : la place a pu changer, pas la courbe. rompre : une forme prête ne suit plus la courbe."""
+    c = gdl_lien._guid(obj.Attributes.GetUserString(gdl_lien.CLE_COURBE) or "")
+    c = doc.Objects.FindId(c) if c is not None else None
+    if c is not None and obj.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE) == gdl_lien.empreinte(c.Geometry):
+        _noter(doc, obj.Id, c.Id)
+    if rompre:
+        _noter(doc, obj.Id)
 
 
 def _jumelle(doc, crv, prises):
@@ -867,13 +893,13 @@ def suivre(doc):
                 except gdl_lien.Refus as ex:
                     _REFUS[str(o.Id)] = e
                     res["refus"].append(u"%s" % ex)
-                    Rhino.RhinoApp.WriteLine(u"Curiosity : la fenêtre garde sa forme, %s" % ex)
+                    Rhino.RhinoApp.WriteLine(u"Curiosity : %s garde sa forme, %s" % (_outil(o).MOT, ex))
                 continue
             p, note = _pose(o), True
             if p is None:                       # posée avant que ce soit noté : là où sa courbe la mettrait
                 note = False
                 try:
-                    p = relire_courbe(doc, c.Geometry, reglages(o))[1]
+                    p = _outil(o).relire_courbe(doc, c.Geometry, _outil(o).reglages(o))[1]
                 except gdl_lien.Refus:
                     p = o.InstanceXform
             if _bouge(p, o.InstanceXform, doc):
@@ -893,7 +919,7 @@ def suivre(doc):
                 n = doc.Objects.FindId(c.Id)
                 if n is None or gdl_lien.empreinte(n.Geometry) == e:
                     _noter(doc, o.Id)
-                    Rhino.RhinoApp.WriteLine(u"Curiosity : la courbe de cette fenêtre est verrouillée ; la fenêtre ne la suit plus.")
+                    Rhino.RhinoApp.WriteLine(u"Curiosity : la courbe est verrouillée ; %s ne la suit plus." % _outil(o).MOT)
                     continue
                 cid = c.Id
             else:                               # copiée : à chacune sa courbe
@@ -1055,16 +1081,6 @@ def appliquer(doc, oid, avant, vals, allege=None):
         if not d.IsTiny(1e-6 * k):
             doc.Objects.Transform(oid, rg.Transform.Translation(d), True)
         obj = remplacer(doc, doc.Objects.FindId(oid), reg)
-        c = gdl_lien._guid(obj.Attributes.GetUserString(gdl_lien.CLE_COURBE) or "")
-        c = doc.Objects.FindId(c) if c is not None else None
-        if c is not None and obj.Attributes.GetUserString(gdl_lien.CLE_EMPREINTE) == gdl_lien.empreinte(c.Geometry):
-            _noter(doc, oid, c.Id)              # le retrait change, pas la courbe
-            obj = doc.Objects.FindId(oid)
-        if avant["forme"] == M.COURBE and reg["forme"] != M.COURBE:      # une forme prête ne suit plus la courbe
-            a = obj.Attributes.Duplicate()
-            a.DeleteUserString(gdl_lien.CLE_COURBE)
-            a.DeleteUserString(gdl_lien.CLE_EMPREINTE)
-            a.DeleteUserString(POSE)
-            doc.Objects.ModifyAttributes(oid, a, True)
+        garder_lien(doc, obj, avant["forme"] == M.COURBE and reg["forme"] != M.COURBE)
         return oid
     return _en_un_pas(doc, u"Modifier la fenêtre", f)

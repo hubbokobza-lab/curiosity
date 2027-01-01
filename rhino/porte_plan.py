@@ -71,7 +71,7 @@ DEFAUTS = {"type": "battante", "usage": "interieur", "forme": "rectangle", "cont
            "imposte": 0.0, "lateral": "aucun", "l_lateral": 0.35,
            "mur": 0.10, "guide": "", "place": "auto", "retrait": 0.0, "profondeur": 0.0, "bati": 0.045, "feuillure": 0.015, "ep": 0.040, "jeu": 0.003, "jeu_bas": 0.008,
            "chambranle": "deux", "ch_largeur": 0.07, "ch_saillie": 0.015, "ebrasement": True, "seuil": False, "paumelles": 3, "cache": True,
-           "decor": "plan", "rangs": 2, "colonnes": 1, "repartition": "serrure", "bloc_vantail": "", "poignee": "bequille", "h_poignee": 1.05, "bloc_poignee": "", "plan2d": True,
+           "decor": "plan", "rangs": 2, "colonnes": 1, "repartition": "serrure", "bloc_vantail": "", "poignee": "bequille", "h_poignee": 1.05, "bloc_poignee": "", "plan2d": True, "local": "",
            "mat_bati": "blanc", "mat_vantail": "blanc", "mat_chambranle": "", "mat_vitrage": "clair", "mat_quincaillerie": "metal"}
 # ce que change le passage d'un usage à l'autre
 USAGE = {"interieur": {"ep": 0.040, "jeu_bas": 0.008, "seuil": False, "bati": 0.045}, "entree": {"ep": 0.056, "jeu_bas": 0.005, "seuil": True, "bati": 0.060}}

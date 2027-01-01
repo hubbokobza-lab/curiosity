@@ -51,6 +51,7 @@ GENERATEURS = {
     "GARDE-CORPS": "gdl_garde_corps",
     "CUISINE_PIECE": "gdl_cuisine",     # contre un mur ou en îlot : seul le plan de travail porte l'empreinte
     "FENETRE-COURBE": "gdl_fenetre_courbe",
+    "PORTE": "gdl_porte",
     "COUSSIN": "gdl_coussin",           # sa forme de départ peut être une surface : il compare et refait lui-même
     "CURIOSITY-Rideau": "gdl_rideau_tissu",     # suit une surface et son sol, pas une courbe
     "TAPIS": "gdl_tapis",
@@ -63,7 +64,7 @@ GENERATEURS = {
 }
 MARQUE_MUR = "Curiosity Mur-rideau"
 # ceux-là reconnaissent eux-mêmes leurs copies : plusieurs supports (gdl_suivi), plusieurs pièces (gdl_mur_rideau.separer), un trou (gdl_fenetre_courbe)
-COPIES_A_PART = ("FENETRE-COURBE", "VEGETATION", "CURIOSITY-Emprise", "CURIOSITY-Parterre", "MUR-RIDEAU")
+COPIES_A_PART = ("FENETRE-COURBE", "PORTE", "VEGETATION", "CURIOSITY-Emprise", "CURIOSITY-Parterre", "MUR-RIDEAU")
 
 
 class Refus(Exception):

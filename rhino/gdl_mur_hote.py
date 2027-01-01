@@ -322,9 +322,9 @@ def mettre_a_jour(doc, outil, dire=None):
             _ecrire(doc, mid, m["origine"], trous, fen)
             bilan["refaits"] += 1
     if bilan["echecs"]:
-        dire(u"Curiosity : %d fenêtre(s) dont le trou n'a pas pu être découpé (elle dépasse du mur ?)." % len(bilan["echecs"]))
+        dire(u"Curiosity : %d fenêtre(s) ou porte(s) dont le trou n'a pas pu être découpé (hors du mur ?)." % len(bilan["echecs"]))
     if bilan["orphelines"]:
-        dire(u"Curiosity : %d fenêtre(s) hors d'un mur : rien n'est percé." % len(bilan["orphelines"]))
+        dire(u"Curiosity : %d fenêtre(s) ou porte(s) hors d'un mur : rien n'est percé." % len(bilan["orphelines"]))
     return bilan
 
 

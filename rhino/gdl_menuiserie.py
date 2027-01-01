@@ -444,7 +444,7 @@ def ajuster(doc, obj, epaisseur, retrait, _pied=None):
 _DEDANS = [False]
 
 
-def actualiser(doc, titre=u"Trous des fenêtres"):
+def actualiser(doc, titre=u"Trous des fenêtres et des portes"):
     """Remet d'accord les courbes, les fenêtres et les trous, en un seul pas d'annulation. Rend le bilan de gdl_mur_hote, plus
     « courbes » (bilan de gdl_fenetre_courbe.suivre) et « pas » (numéro du pas, 0 si un autre était ouvert)."""
     import gdl_fenetre_courbe
@@ -468,11 +468,11 @@ def actualiser(doc, titre=u"Trous des fenêtres"):
 
 
 def _moteur(obj):
-    """Le module qui sait refaire cette fenêtre : celui-ci (fenêtres d'avant la 0.5.3) ou gdl_fenetre_courbe (d'après une courbe)."""
+    """Le module qui sait refaire cette ouverture : celui-ci (fenêtres d'avant la 0.5.3), gdl_fenetre_courbe (d'après une courbe) ou gdl_porte."""
     if est_fenetre(obj):
         return _ICI
     import gdl_fenetre_courbe
-    return gdl_fenetre_courbe
+    return gdl_fenetre_courbe._outil(obj)
 
 
 class _Ici(object):
@@ -486,11 +486,11 @@ _ICI = _Ici()
 
 
 def une_fenetre(obj):
-    """Vrai pour une fenêtre de l'un ou l'autre moteur : un mur peut porter les deux."""
+    """Vrai pour une fenêtre de l'un ou l'autre moteur, et pour une porte (gdl_porte) : un mur peut les porter ensemble."""
     if est_fenetre(obj):
         return True
     import gdl_fenetre_courbe
-    return gdl_fenetre_courbe.est_fenetre(obj)
+    return gdl_fenetre_courbe._outil(obj) is not None
 
 
 class _Moi(object):

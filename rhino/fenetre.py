@@ -25,7 +25,7 @@ import gdl_menuiserie
 import gdl_fenetre_courbe
 
 _sel = rs.SelectedObjects() or []
-_fen = [o for o in _sel if gdl_menuiserie.une_fenetre(rs.coercerhinoobject(o))]
+_fen = [o for o in _sel if gdl_menuiserie.est_fenetre(rs.coercerhinoobject(o)) or gdl_fenetre_courbe.est_fenetre(rs.coercerhinoobject(o))]
 if _fen and gdl_menuiserie.est_fenetre(rs.coercerhinoobject(_fen[0])):
     gdl_menuiserie.modifier(_fen[0])      # fenêtre posée avant la 0.5.3 : elle garde son moteur
 elif _fen:
