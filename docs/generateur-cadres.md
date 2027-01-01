@@ -11,6 +11,15 @@ Rapport du 07/12/2026, mis à jour le 30/12/2026 (plugin 0.5.2).
 - **Banque d'images** : la décision ci-dessous est celle du 07/12. Cette note ne dit pas si la Release `images-1` a été publiée ; le paquet contient la liste `data/images/sources.csv`, pas les images.
 - Les nouveautés de la 0.5.2 sont vérifiées hors Rhino ; la revue du 07/12 ci-dessous reste le dernier passage dans Rhino consigné ici.
 
+## Images : une par tableau, et les vôtres (0.5.7)
+
+- **Dans une disposition**, chaque tableau a son image : aucune ne revient sur un mur tant que le motif en a d'autres (`gdl_cadres.tirages`). Avant, tous les cadres de même taille montraient la même.
+- **Cadres posés un à un** : chacun tire une autre image que le précédent.
+- **« Mon dossier d'images… »**, dans l'onglet Image d'un cadre et dans « Tableaux » d'une disposition : tous les JPEG et PNG du dossier servent, à tour de rôle, sans ceux de ses sous-dossiers. Les images restent où elles sont : un dossier déplacé laisse les cadres sans image à la prochaine modification. L'orientation notée par un téléphone (EXIF) n'est pas lue.
+- **La banque** est passée de 63 images à plus de 230, avec un motif « Estampe ». Liste : `data/images/sources.csv` ; pages regardées puis refusées : `data/images/ecartees.txt`. Compléter : `python3 tools/banque_images.py --ajouter`.
+- Un cadre déjà posé garde son image, même rouvert : seuls le motif, le tirage, le dossier ou l'orientation la changent (`values["tirage"]`).
+- Les images qui manquent sont téléchargées ensemble, quatre à la fois, à leur première apparition. Si un musée en refuse une, une autre la remplace : un mur ne montre pas de cadre vide. Essai : `tools/test_tableaux.py`.
+
 ## Banque d'images : décision à prendre (07/12)
 
 La banque compte **63 images, 24 Mo**, rangées en 7 motifs (photographie 8, peinture 9, abstrait 12,
@@ -111,9 +120,7 @@ passe-partout, doré à gorge).
 
 Ce qui manque à l'outil commun pour un bel accrochage :
 
-1. **Une image par cadre.** La disposition fait un bloc par élément et par taille : tous les cadres de
-   même taille montrent la même image. Il faudrait passer le numéro de l'occurrence à `objet`
-   (par exemple `dims["rang"]`), ou accepter un bloc par occurrence pour les éléments qui le demandent.
+1. **Une image par cadre** : fait en 0.5.7, voir plus haut.
 2. **Des réglages modulés par élément.** Seuls l'écart et la taille sont modulables. Pour faire varier
    baguette, passe-partout, format et finition d'un cadre à l'autre, `objet` devrait recevoir les
    valeurs modulées des cibles que l'élément déclare.
@@ -176,7 +183,6 @@ Corrigé pendant le créneau, puis revu au second passage :
   noyer serait plus juste.
 - Sous-verre à pinces : la boîte fait 0,502 × 0,702 m, les pinces dépassent de 1 mm par côté (voulu,
   mais le format demandé est celui du verre).
-- Dans la disposition, tous les cadres de même taille montrent la même image (manque n° 1 ci-dessus).
 - La banque d'images n'est pas publiée (décision en tête de ce rapport).
 
 ### (c) Non vérifié

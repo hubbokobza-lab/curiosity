@@ -134,12 +134,22 @@ def _finition(code):
 # Fenêtre de réglages
 # ----------------------------------------------------------------------------
 class ChoixFichier(object):
-    """Fabrique du champ « Fichier image » : chemin et bouton « Choisir… »."""
+    """Fabrique du champ « Fichier image » (ou « Dossier d'images ») : chemin et bouton « Choisir… »."""
+    dossier, reglage = False, "motif"       # un dossier plutôt qu'un fichier ; réglage qui rend le champ utile
+
     @staticmethod
-    def creer(dlg, p, v):
+    def pour_dossier(reglage):
+        class Genre(ChoixFichier):
+            pass
+        Genre.dossier, Genre.reglage = True, reglage
+        return lambda dlg, p, v: ChoixFichier.creer(dlg, p, v, Genre)
+
+    @staticmethod
+    def creer(dlg, p, v, genre=None):
         import Eto.Forms as ef
         import Eto.Drawing as ed
         import gdl_fenetre as F
+        genre = genre or ChoixFichier
 
         class Champ(ef.Panel):
             def configurer(self, v):
@@ -147,7 +157,7 @@ class ChoixFichier(object):
                 self.texte = ef.TextBox()
                 self.texte.Text = v or ""
                 self.texte.Width = 190
-                self.texte.PlaceholderText = "Aucun fichier"
+                self.texte.PlaceholderText = "Aucun dossier" if genre.dossier else "Aucun fichier"
                 self.texte.TextChanged += F._sans_plantage(lambda s, e: self.signaler and self.signaler(None, None))
                 btn = ef.Button()
                 btn.Text = "Choisir…"
@@ -166,9 +176,15 @@ class ChoixFichier(object):
                     self.texte.Text = v or ""
 
             def actualiser(self, vals):
-                self.Enabled = vals.get("motif") == IMG.FICHIER
+                self.Enabled = vals.get(genre.reglage) == (IMG.DOSSIER if genre.dossier else IMG.FICHIER)
 
             def _choisir(self, sender, e):
+                if genre.dossier:
+                    d = ef.SelectFolderDialog()
+                    d.Title = "Dossier d'images des tableaux (JPEG ou PNG)"
+                    if d.ShowDialog(self.ParentWindow) == ef.DialogResult.Ok:
+                        self.texte.Text = d.Directory
+                    return
                 d = ef.OpenFileDialog()
                 d.Title = "Image du cadre (JPEG ou PNG)"
                 d.Filters.Add(ef.FileFilter("Images", ".jpg", ".jpeg", ".png"))
@@ -199,10 +215,11 @@ def _tabs():
         ("Image", [
             P("motif", "Motif", "choice", IMG.TOUS,
               options=[(IMG.TOUS, "Au hasard, tous motifs")] + list(IMG.MOTIFS) +
-                      [(IMG.FICHIER, "Mon fichier…"), (MIROIR, "Miroir (à la place de l'image)"),
+                      [(IMG.DOSSIER, "Mon dossier d'images…"), (IMG.FICHIER, "Mon fichier…"), (MIROIR, "Miroir (à la place de l'image)"),
                        (IMG.AUCUNE, "Aucune image")]),
             P("graine", "Tirage n° (change l'image tirée)", "int", 1, 1, 9999),
             fichier,
+            P("dossier", "Dossier d'images", "widget", "", options=ChoixFichier.pour_dossier("motif")),
             core.avance(P("retourner", "Retourner le cadre (face de l'autre côté)", "bool", 0)),
         ]),
     ]
@@ -245,8 +262,22 @@ def contraindre(values, changed=""):
     maxi = max(0.0, (min(g["vue"][1] - g["vue"][0], g["vue"][3] - g["vue"][2] - _f(v, "pp_bas")) - 0.03) / 2.0)
     if _f(v, "pp_largeur") > maxi:
         v["pp_largeur"] = round(maxi, 4)
-    v["image"] = image_de(v)
+    cle = _tirage(v)
+    if "tirage" not in v and not changed and v.get("image"):     # posé avant la 0.5.7 : il garde son image, même si la banque a grandi
+        v["tirage"] = cle
+    if v.get("tirage") != cle or not IMG.par_id(v.get("image") or "", v.get("dossier")):
+        v["image"] = image_de(v)
+        v["tirage"] = cle
     return v
+
+
+def _tirage(v):
+    """Ce qui décide de l'image tirée : tant que rien n'en change, le cadre garde la sienne."""
+    g = geometrie(v)
+    x0, x1, z0, z1 = g["fenetre"]
+    motif = v.get("motif") or IMG.TOUS
+    return "%s|%d|%d|%s|%s" % (motif, int(_f(v, "graine", 1)), int(v.get("rang") or 0), "L" if x1 - x0 >= z1 - z0 else "H",
+                               (v.get("dossier") or "") if motif == IMG.DOSSIER else "")
 
 
 def image_de(values, rang=None):
@@ -257,7 +288,7 @@ def image_de(values, rang=None):
     g = geometrie(values)
     x0, x1, z0, z1 = g["fenetre"]
     l = IMG.tirer(motif, int(_f(values, "graine", 1)), int(values.get("rang") or 0) if rang is None else rang,
-                  (x1 - x0) / max(1e-6, z1 - z0))
+                  (x1 - x0) / max(1e-6, z1 - z0), values.get("dossier"))
     return l["id"] if l else ""
 
 
@@ -558,7 +589,7 @@ def chemin_image(values, journal=None):
     if motif == IMG.FICHIER:
         f = values.get("fichier") or ""
         return (f if f and os.path.exists(f) else None), None
-    l = IMG.par_id(values.get("image") or "") or IMG.par_id(image_de(values))
+    l = IMG.par_id(values.get("image") or "", values.get("dossier")) or IMG.par_id(image_de(values), values.get("dossier"))
     if l is None:
         return None, None
     return IMG.fichier(l, journal), l
@@ -581,7 +612,7 @@ def pieces(values, journal=None, telecharger=True):
         chemin, ligne = chemin_image(values)
         taille = IMG.taille_image(chemin) if chemin else None
     elif motif not in (IMG.AUCUNE, MIROIR):
-        ligne = IMG.par_id(values.get("image") or "") or IMG.par_id(image_de(values))
+        ligne = IMG.par_id(values.get("image") or "", values.get("dossier")) or IMG.par_id(image_de(values), values.get("dossier"))
         if ligne is not None:
             try:
                 taille = (int(ligne["largeur"]), int(ligne["hauteur"]))
@@ -737,6 +768,11 @@ def _materiau(doc, cle):
     """Index du matériau Rhino de cette clé, créé au besoin (un matériau par clé, réutilisé)."""
     if isinstance(cle, tuple):   # ("image", chemin)
         nom = "Curiosity image - " + os.path.splitext(os.path.basename(cle[1]))[0]
+        idx = doc.Materials.Find(nom, True)
+        t = doc.Materials[idx].GetBitmapTexture() if idx >= 0 else None
+        if t is not None and os.path.dirname(t.FileName or "") != os.path.dirname(cle[1]) and os.path.exists(t.FileName or ""):
+            import gdl_repartition
+            nom += " (%s)" % gdl_repartition._hash(cle[1])      # deux images de même nom, dans deux dossiers
     else:
         nom = "Curiosity cadre - " + cle
     idx = doc.Materials.Find(nom, True)
@@ -846,7 +882,7 @@ def _etiqueter(attr, values, courbe=None):
     attr.SetUserString(core.USER_ID, ID)
     attr.SetUserString(core.USER_PARAMS, json.dumps(values, sort_keys=True, ensure_ascii=not core.IRONPYTHON))
     attr.SetUserString(COURBE, str(courbe) if courbe else None)
-    l = None if values.get("motif") in (IMG.FICHIER, IMG.AUCUNE, MIROIR) else IMG.par_id(values.get("image") or "")
+    l = None if values.get("motif") in (IMG.FICHIER, IMG.AUCUNE, MIROIR) else IMG.par_id(values.get("image") or "", values.get("dossier"))
     # provenance de l'image, lisible dans Propriétés > Texte utilisateur
     for cle, val in (("Image", l and l.get("titre")), ("Image auteur", l and l.get("auteur")),
                      ("Image source", l and l.get("source")), ("Image licence", l and l.get("licence")),
@@ -867,7 +903,10 @@ def valeurs(largeur, hauteur, reglages=None):
     v.update(reglages or {})
     v.update({"format": LIBRE, "largeur": float(largeur), "hauteur": float(hauteur), "cote": "hors",
               "orientation": "paysage" if largeur > hauteur else "portrait"})
-    return contraindre(v, "largeur")
+    v = contraindre(v, "largeur")
+    if (reglages or {}).get("image") and "tirage" not in reglages:      # image choisie par la disposition
+        v["image"] = reglages["image"]
+    return v
 
 
 def fabriquer(doc, largeur, hauteur, reglages=None, rang=0):
@@ -1012,6 +1051,7 @@ def creer(spec_, cid=None, values=None):
         if not ok:
             return None
     values = dict(core.defaults_of(spec_["tabs"], spec_["general"]), **(values or {}))
+    values.setdefault("rang", _deja(doc))       # le cadre suivant tire une autre image
     plan = None
     if cid:
         plan, dims = rectangle(rs.coercecurve(cid), doc)
@@ -1046,18 +1086,25 @@ def creer(spec_, cid=None, values=None):
     return oid
 
 
+def _deja(doc):
+    """Nombre de cadres posés seuls dans le document."""
+    return len([1 for o in doc.Objects.FindByObjectType(rdo.ObjectType.InstanceReference) if o.Attributes.GetUserString(core.USER_ID) == ID])
+
+
 def _annoncer(values):
     motif = values.get("motif")
     if motif == IMG.FICHIER and not (values.get("fichier") and os.path.exists(values.get("fichier"))):
         print("Cadre : fichier image introuvable, le cadre est posé sans image.")
     elif motif not in (IMG.FICHIER, IMG.AUCUNE, MIROIR):
         chemin, l = chemin_image(values)
-        if l is None:
+        if l is None and motif == IMG.DOSSIER:
+            print("Cadre : aucune image JPEG ou PNG dans le dossier choisi, le cadre est posé sans image.")
+        elif l is None:
             print("Cadre : la banque d'images est vide (data/images/sources.csv absent), cadre posé sans image.")
         elif chemin is None:
             print("Cadre : image « %s » indisponible (hors ligne ?), cadre posé sans image." % l.get("titre", ""))
         else:
-            print("Cadre : %s" % IMG.credit(l))
+            print("Cadre : %s" % (l["titre"] if motif == IMG.DOSSIER else IMG.credit(l)))
             print("Les images se voient en mode d'affichage Rendu.")
 
 
@@ -1097,14 +1144,14 @@ def resynchroniser(doc, obj, values):
 def _au_format(doc, values, dims):
     """Réglages du cadre ramenés à la taille du rectangle (dims, unités du document), si elle a changé."""
     k = core.unit_factor(doc)
-    v, dims = dict(values), [round(d / k, 6) * k for d in dims]
+    v, dims = contraindre(values) if values.get("image") and "tirage" not in values else dict(values), [round(d / k, 6) * k for d in dims]
     g = geometrie(v)
     if abs((g["hors"][1] - g["hors"][0]) - dims[0] / k) > 1e-6 or abs((g["hors"][3] - g["hors"][2]) - dims[1] / k) > 1e-6:
         v.update({"format": LIBRE, "largeur": round(dims[0] / k, 6), "hauteur": round(dims[1] / k, 6), "cote": "hors"})
         w0, h0 = _f(values, "largeur"), _f(values, "hauteur")
         v = contraindre(v, "largeur")
         if (w0 > h0) == (dims[0] > dims[1]) and v.get("motif") == values.get("motif"):
-            v["image"] = values.get("image") or v["image"]      # même orientation : la même image, recadrée
+            v["image"], v["tirage"] = values.get("image") or v["image"], _tirage(v)      # même orientation : la même image, recadrée
     return v
 
 

@@ -3,6 +3,7 @@
 """Constitue la banque d'images libres de droits des cadres (rhino/gdl_cadre_images.py).
 
     python3 tools/banque_images.py            télécharge dans travail/images/ et écrit data/images/sources.csv
+    python3 tools/banque_images.py --ajouter  complète la liste avec AJOUTS, sans toucher aux lignes existantes
     python3 tools/banque_images.py --planche  refait seulement travail/images/planche.html
 
 Sources retenues (aucune clé d'accès, licences lues dans la réponse de chaque service) :
@@ -22,6 +23,7 @@ from urllib.request import Request, urlopen
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(RACINE, "travail", "images")
 LISTE = os.path.join(RACINE, "data", "images", "sources.csv")
+ECARTEES = os.path.join(RACINE, "data", "images", "ecartees.txt")   # pages regardées et refusées : doublon, marge, sujet peu fait pour un mur
 AGENT = "CuriosityBanqueImages/1.0 (constitution d'une banque d'images CC0 pour un plugin Rhino)"
 COTE_MAX = 1400   # plus grand côté gardé, en pixels
 COTE_MIN = 700    # image refusée en dessous
@@ -90,11 +92,43 @@ RECETTES = [
     ]),
 ]
 
+# Seconde collecte (01/01/2027) : les tableaux d'un même mur se répétaient. Ajoutée au bout de la liste.
+_A = lambda genre, noms, n: [("cma", {"type": genre, "artists": a}, n) for a in noms]
+AJOUTS = [
+    ("photo", _A("Photograph", ["Atget", "Watkins", "Stieglitz", "Le Gray", "Emerson", "Evans, Frederick", "O'Sullivan", "Muybridge", "Annan", "Coburn",
+                                "Hine", "Nègre", "Jackson", "Steichen", "Talbot", "Le Secq", "Bourne", "Beato", "Fenton", "Käsebier", "White, Clarence"], 3)),
+    ("peinture", _A("Painting", ["Monet", "Turner", "Cézanne", "Gogh", "Morisot", "Redon", "Corot", "Gauguin", "Pissarro", "Renoir", "Sisley", "Degas", "Manet",
+                                 "Courbet", "Boudin", "Homer", "Inness", "Church", "Cole, Thomas", "Ryder", "Constable", "Ruisdael", "Heem", "Chardin",
+                                 "Canaletto", "Guardi", "Fantin-Latour", "Rousseau", "Daubigny", "Seurat", "Signac", "Whistler", "Hassam", "Twachtman", "Bellows", "Friedrich"], 2)),
+    ("abstrait", [("commons", t, 6) for t in ("Hilma af Klint The Ten Largest", "Hilma af Klint Swan", "Kandinsky Improvisation", "Kandinsky 1923", "Kandinsky Composition",
+                                              "Malevich Suprematism", "Malevich Suprematist Composition 1916", "Paul Klee 1922", "Paul Klee Bauhaus", "Mondrian Composition with",
+                                              "Mondrian Tableau", "Robert Delaunay Simultaneous", "Sophie Taeuber-Arp", "El Lissitzky Proun", "Popova Painterly Architectonic",
+                                              "Theo van Doesburg Composition", "Franz Marc Kämpfende Formen", "Juan Gris still life")]),
+    ("cinema", [("commons", t, 3) for t in ("Méliès Voyage dans la lune", "Muybridge animal locomotion", "Muybridge galloping", "Marey chronophotographie", "Marey vol oiseau",
+                                            "Cinématographe Lumière", "Caligari 1920", "Nosferatu 1922", "Murnau Faust 1926")]),
+    ("architecture", _A("Print", ["Piranesi", "Canaletto", "Meryon", "Whistler", "Pennell"], 5) + _A("Photograph", ["Baldus", "Marville", "Frith", "Evans, Frederick", "Bisson", "Le Secq", "Atget", "Salzmann", "Du Camp", "Teynard"], 3)
+     + _A("Drawing", ["Robert, Hubert", "Guardi", "Panini", "Bibiena"], 3)),
+    ("botanique", _A("Print", ["Redouté", "Merian", "Besler", "Hokusai", "Hiroshige"], 4) + _A("Photograph", ["Atkins", "Braun", "Cuvelier"], 3)
+     + [("commons", t, 6) for t in ("Blossfeldt Urformen der Kunst", "Haeckel Kunstformen der Natur", "Redouté rose", "Redouté liliacées")]),
+    ("affiche", _A("Print", ["Toulouse-Lautrec", "Chéret", "Mucha", "Steinlen", "Bonnard", "Grasset", "Penfield", "Bradley, Will", "Vallotton"], 4)
+     + [("commons", t, 4) for t in ("Jules Chéret affiche", "Mucha poster", "Toulouse-Lautrec affiche", "Privat-Livemont affiche", "Steinlen affiche")]),
+    ("estampe", _A("Print", ["Hokusai", "Hiroshige", "Utamaro", "Hasui", "Kunisada", "Dürer", "Rembrandt", "Cassatt", "Vuillard", "Rivière"], 4)),
+]
+MORT_AVANT = 1957     # domaine public en France en 2027
+
+
+def mort_trop_tard(auteur):
+    """Cleveland écrit « (French, 1840–1926) » : refusé si la date de mort manque ou dépasse MORT_AVANT."""
+    d = re.findall(r"(\d{4})\s*[–-]\s*(?:c\. ?|after |before )?(\d{4})", auteur)
+    return not d or max(int(b) for _a, b in d) >= MORT_AVANT
+
+
 # Commons : la licence « Public domain » peut ne valoir qu'aux États-Unis. On ne garde que des auteurs
 # morts avant 1956 (domaine public en France en 2026), reconnus dans le titre ou le champ auteur.
 AUTEURS_COMMONS = ["klint", "kandinsky", "malevich", "malewitsch", "klee", "mondrian", "delaunay",
                    "taeuber", "méliès", "melies", "muybridge", "marey", "lumière", "lumiere", "auzolle",
-                   "brispot", "caligari", "nosferatu", "murnau", "blossfeldt", "haeckel", "redouté", "redoute"]
+                   "brispot", "caligari", "nosferatu", "murnau", "blossfeldt", "haeckel", "redouté", "redoute",
+                   "lissitzky", "popova", "doesburg", "franz marc", "juan gris", "chéret", "cheret", "mucha", "lautrec", "livemont", "steinlen"]
 
 
 def lire(url):
@@ -122,6 +156,9 @@ def titre_net(t):
     """Titre de Commons débarrassé des codes Wikidata (« label QS:… ») et du préfixe de langue."""
     t = re.split(r"\s*(?:label|title) QS:", t)[0]
     t = re.sub(r"^(German|Italian|Dutch|French|English|Polish): ", "", t)
+    a = t.split(" ")
+    if len(a) % 2 == 0 and a[:len(a) // 2] == a[len(a) // 2:]:      # « Improvisation 19 Improvisation 19 »
+        t = " ".join(a[:len(a) // 2])
     return t.strip(" .")
 
 
@@ -175,7 +212,7 @@ def commons(texte, nombre):
         if not p["title"].lower().endswith((".jpg", ".jpeg", ".png")):
             continue
         out.append({"titre": meta.get("ObjectName") or titre, "auteur": auteur or "Voir la page", "date":
-                    meta.get("DateTimeOriginal", ""), "source": "Wikimedia Commons",
+                    re.split(r"\s*date QS", meta.get("DateTimeOriginal", ""))[0], "source": "Wikimedia Commons",
                     "licence": "Domaine public" if licence == "Public domain" else "CC0 1.0",
                     "page": "https://commons.wikimedia.org/wiki/" + quote(p["title"].replace(" ", "_")),
                     "url": i["thumburl"].split("?")[0], "cle": "commons-%s" % p.get("pageid")})
@@ -214,7 +251,78 @@ def lire_liste():
     return [dict(zip(rangs[0], r)) for r in rangs[1:]]
 
 
+def ajouter():
+    """Complète la banque : recherches de front (six à la fois ; Commons une par une, il refuse sinon), une ligne par œuvre nouvelle, au bout de la liste."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+    os.makedirs(DEST, exist_ok=True)
+    lignes = lire_liste()
+    pages, titres = set(l["page"] for l in lignes), set(l["titre"].lower() for l in lignes)
+    if os.path.exists(ECARTEES):
+        with io.open(ECARTEES, encoding="utf-8") as f:
+            pages.update(r.strip() for r in f)
+    un = Lock()
+
+    def doucement(f, *a):
+        with un:
+            time.sleep(1.5)
+            return f(*a)
+    rangs = {}
+    for l in lignes:
+        rangs[l["motif"]] = rangs.get(l["motif"], 0) + 1
+    taches = [(m, g, a, n) for m, r in AJOUTS for g, a, n in r]
+
+    def chercher(t):
+        try:
+            return t[0], [x for x in (cleveland(t[2], t[3] + 3) if t[1] == "cma" else doucement(commons, t[2], t[3] + 3)) if t[1] != "cma" or not mort_trop_tard(x["auteur"])][:t[3]]
+        except Exception as ex:
+            print("  ! %s : %s" % (t[2], ex))
+            return t[0], []
+    with ThreadPoolExecutor(6) as ex:
+        trouves = list(ex.map(chercher, taches))
+    neuves = []
+    for motif, l in trouves:
+        for t in l:
+            d = dict((k, propre(str(v))) for k, v in t.items())
+            d["titre"] = titre_net(d["titre"])
+            if d["page"] in pages or d["titre"].lower() in titres:
+                continue
+            pages.add(d["page"])
+            titres.add(d["titre"].lower())
+            rangs[motif] = rangs.get(motif, 0) + 1
+            nom = "%s-%02d-%s" % (motif, rangs[motif], slug(d["titre"]) or "image")
+            neuves.append(dict(d, id=nom, motif=motif, fichier=nom + ".jpg"))
+
+    def prendre(d):
+        f = os.path.join(DEST, d["fichier"])
+        try:
+            if not os.path.exists(f):
+                with open(f, "wb") as h:
+                    h.write(doucement(lire, d["url"]) if "wikimedia" in d["url"] else lire(d["url"]))
+                subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", str(COTE_MAX), f, "--out", f], capture_output=True)
+            w, h = taille(f)
+            return dict(d, largeur=str(w), hauteur=str(h)) if w else None
+        except Exception as ex:
+            print("  ! %s : %s" % (d["fichier"], ex))
+            return None
+    with ThreadPoolExecutor(6) as ex:
+        neuves = [d for d in ex.map(prendre, neuves) if d]
+    ecrire(lignes + neuves)
+    planche(neuves)
+    print("%d images ajoutées, %d en tout" % (len(neuves), len(lignes) + len(neuves)))
+
+
+def ecrire(lignes):
+    with io.open(LISTE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(";".join(COLONNES) + "\n")
+        for l in lignes:
+            f.write(";".join(l.get(c, "") for c in COLONNES) + "\n")
+
+
 def main():
+    if "--ajouter" in sys.argv:
+        ajouter()
+        return
     if "--planche" in sys.argv:
         planche(lire_liste())
         return
@@ -263,10 +371,7 @@ def main():
                 l.update({"id": nom[:-4], "motif": motif, "fichier": nom, "largeur": str(w), "hauteur": str(h)})
                 lignes.append(l)
                 print("%s  %s — %s (%s)" % (nom, l["titre"][:50], l["auteur"][:40], l["licence"]))
-    with io.open(LISTE, "w", encoding="utf-8", newline="\n") as f:
-        f.write(";".join(COLONNES) + "\n")
-        for l in lignes:
-            f.write(";".join(l.get(c, "") for c in COLONNES) + "\n")
+    ecrire(lignes)
     planche(lignes)
     octets = sum(os.path.getsize(os.path.join(DEST, l["fichier"])) for l in lignes)
     print("%d images, %.1f Mo, liste : %s" % (len(lignes), octets / 1e6, LISTE))

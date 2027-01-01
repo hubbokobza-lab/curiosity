@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# ruff: noqa: F821   (noms repris de mur_rideau_suit.py)
 """Panneau en bloc du dessin : il remplit sa case sans en dépasser, sur un mur courbe comme dans une case de travers.
 
     python3 -B tools/hors_rhino.py tools/hors_rhino/mur_rideau_bloc.py <dossier du code> <sortie.json>

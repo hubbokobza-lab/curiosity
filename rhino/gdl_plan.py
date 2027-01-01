@@ -220,6 +220,10 @@ def sans_effet_emprise(v):
         s.update(["entraxe", "quinconce"])
     if not v.get("suspendre") or mode == "rangee":
         s.update(["longueur"])
+    if "gen:Cadre : " not in "%s%s" % (v.get("coches"), [v.get("element_" + e) for e in "abcde"]):
+        s.add("images")
+    if v.get("images") != "dossier" or "images" in s:
+        s.add("images_dossier")
     if mode != "semis" or not v.get("suspendre"):
         s.add("orientation")
     if mode in ("ligne", "rangee"):
@@ -268,8 +272,8 @@ def habillage_emprise(dernier):
                                                ("Rangement", ["strategie", "alignement", "axe"]),
                                                ("Semis", list(SEMIS)), ("Tirage", ["graine", "maximum"]),
                                                ("Pose", ["suspendre", "longueur", "var_hauteur", "orientation", "retourner"])]),
-                        ("Éléments", "elements", [("", ["coches", "variantes"]), ("Hors de la liste", slots + ["ajuster"])])],
-            "courts": {"nb_u": "Rangs en U (0 : pas)", "pas_u": "Pas en U", "nb_v": "Rangs en V (0 : pas)", "pas_v": "Pas en V", "rangs": "Files parallèles", "entraxe": "Entraxe des files", "quinconce": "Quinconce", "longueur": "Hauteur suspendue", "orientation": "En pente", "mode": "Mode", "hauteur": "Hauteur du centre", "cote": "Place", "var_hauteur": "Câbles variés (±)", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
+                        ("Éléments", "elements", [("", ["coches", "variantes"]), ("Tableaux", ["images", "images_dossier"]), ("Hors de la liste", slots + ["ajuster"])])],
+            "courts": {"images": "Images", "images_dossier": "Dossier", "nb_u": "Rangs en U (0 : pas)", "pas_u": "Pas en U", "nb_v": "Rangs en V (0 : pas)", "pas_v": "Pas en V", "rangs": "Files parallèles", "entraxe": "Entraxe des files", "quinconce": "Quinconce", "longueur": "Hauteur suspendue", "orientation": "En pente", "mode": "Mode", "hauteur": "Hauteur du centre", "cote": "Place", "var_hauteur": "Câbles variés (±)", "marge": "Marge au bord", "ecart": "Écart entre éléments", "passage": "Passage devant",
                        "retrait": "Retrait du mur", "pas": "Pas (0 : largeur + écart)", "distance": "Distance entre deux",
                        "graine": "Tirage n°", "maximum": "Nombre maximal (0 : sans)", "axe": "Hauteur de l'axe (0 à 1)",
                        "alignement": "Alignement", "recouvrement": "Recouvrement admis", "sans_contact": "Sans contact"},

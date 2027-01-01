@@ -156,7 +156,9 @@ def _executer(source, dims, variante=0):
             print("Disposition : élément « %s » non branché." % nom)
             return []
         reg = dict(e["reglages"])
-        if variante:
+        if isinstance(variante, tuple):
+            reg.update(variante)                  # tableaux : l'image de cette place (gdl_cadres.tirages)
+        elif variante:
             reg["variante"] = int(variante)
         return e["objet"](dict(dims), reg)
     if t == "gdl":
@@ -174,7 +176,7 @@ def _definition(doc, source, dims, variante=0):
     cle = sorted((k, round(v, 4)) for k, v in dims.items() if v)
     src = R.GDL + ("gabarit" if t == "gabarit" else (GEN + nom if t == "gen" else nom))
     if variante:
-        cle = cle + [("variante", int(variante))]
+        cle = cle + [("variante", variante if isinstance(variante, tuple) else int(variante))]
     habiller = None
     module = (registre().get(nom) or {}).get("module") if t == "gen" else None
     if module in MOBILIER:
@@ -469,12 +471,39 @@ def _composants():
     return [(GEN + n, e["libelle"]) for n, e in sorted(registre().items())] + _groupes()
 
 
+def _images():
+    import gdl_cadre_images as IMG
+    return [("", "Celles de chaque modèle"), (IMG.DOSSIER, "Mon dossier d'images…"), (IMG.TOUS, "Au hasard, tous motifs")] + list(IMG.MOTIFS)
+
+
+def _champ_dossier(dlg, p, v):
+    import gdl_cadre
+    return gdl_cadre.ChoixFichier.pour_dossier("images")(dlg, p, v)
+
+
+def _tirages(places, elems, values, graine):
+    """{numéro de place: réglages de son image} pour les tableaux du mur ; {} sans tableau."""
+    L = []
+    for i, p in enumerate(places):
+        e = registre().get(_gen(elems[p[0]][0])) if _nature(elems[p[0]][0])[0] == "gen" else None
+        if e and e.get("module") == "gdl_cadres":
+            L.append((i, {"A": p[1][0], "B": p[1][1], "ZZYZX": p[1][2]}, e["reglages"]))
+    if not L:
+        return {}
+    import gdl_cadres
+    import Rhino
+    return dict(zip([x[0] for x in L], gdl_cadres.tirages([x[1:] for x in L], graine, values.get("images") or "", values.get("images_dossier") or "",
+                                                         lambda t: Rhino.RhinoApp.WriteLine(t))))
+
+
 def _tabs():
     import gdl_fenetre as F
     import gdl_coches
     elements = [gdl_coches.liste_coches("coches", "Éléments à disposer : cochez-en autant que voulu (part de chacun "
                                         "dans le mélange à droite)", familles_coches, None),
-                P("variantes", "Variantes par élément (arbres non identiques…)", "int", 1, 1, 12)]
+                P("variantes", "Variantes par élément (arbres non identiques…)", "int", 1, 1, 12),
+                P("images", "Images des tableaux", "choice", "", options=_images()),
+                P("images_dossier", "Dossier d'images", "widget", "", options=_champ_dossier)]
     for k, lab in zip(ELEMENTS, LETTRES):
         elements += [
             F.choix_bloc("element_" + k, "Élément " + lab, _composants(), _vignette,
@@ -856,6 +885,7 @@ def build(values, compter=False):
     nvar = max(1, int(values.get("variantes") or 1))
     vh, varies = _f(values, "var_hauteur", 0.0) if suspendre else 0.0, 0
     haut = _f(values, "longueur", 0.0) if suspendre else 0.0
+    images = _tirages(places, elems, values, graine)
     for i, (ke, dims, x, y, rot, s) in enumerate(places):
         src = elems[ke][0]
         nat, num = _nature(src)[0], nums[i] if nums else i
@@ -870,6 +900,7 @@ def build(values, compter=False):
         # variante tirée par place (reproductible : graine et numéro), éléments de générateur seulement
         nv = max(nvar, (registre().get(_gen(src)) or {}).get("variantes", 1)) if nat == "gen" else 1
         var = random.Random(graine * 100003 + num).randrange(nv) if nv > 1 else 0
+        var = images.get(i) or var
         cle = (ke, "naturel", var) if naturel else (ke, tuple(round(v, 4) for v in dims), var)
         if cle not in defs:
             dd = {} if naturel else {"A": dims[0], "B": dims[1], "ZZYZX": dims[2]}

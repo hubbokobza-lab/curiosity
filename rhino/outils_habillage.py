@@ -564,6 +564,8 @@ def cadre(spec, C):
             s.add("graine")
         if v.get("motif") != C.IMG.FICHIER:
             s.add("fichier")
+        if v.get("motif") != C.IMG.DOSSIER:
+            s.add("dossier")
         return s
     return {"onglets": onglets(spec), "haut": 200, "sans_effet": sans_effet,
             "schemas": {"Dimensions": face, "Cadre": face, "Passe-partout": face},

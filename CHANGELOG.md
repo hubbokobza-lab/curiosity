@@ -10,6 +10,7 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.7 (en préparation)
 
+- **Tableaux** : sur un mur, chaque cadre a sa propre image, sans répétition. La banque libre de droits compte plus de 230 images au lieu de 63. « Mon dossier d'images… » emploie les vôtres. Les cadres déjà posés gardent la leur.
 - **Parterre** : les places qui voient mal la scène, derrière un poteau ou un angle de mur, sont retirées. La part de scène à voir se règle, la case se décoche. Les parterres déjà posés gardent leurs places.
 - **Mur-rideau, panneau en bloc du dessin** : il prend la forme exacte de sa case sur un mur courbe, vrillé ou en biais. Il dépassait ou laissait un vide dans les angles.
 - **Coussins** : ils suivent la banquette ou le meuble qui les porte quand on le déplace, le tourne ou l'allonge.

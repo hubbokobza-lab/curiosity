@@ -13,14 +13,17 @@ gdl_maillage). Ordre de recherche d'un fichier :
 Ce module n'importe rien de Rhino : il se teste en Python seul (tools/test_cadres.py).
 """
 from __future__ import division, print_function, absolute_import
-import os, io, random, struct
+import os, io, random, struct, time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RELEASE = "images-1"   # étiquette de la Release qui portera les images (pas encore publiée)
 MOTIFS = [("photo", "Photographie"), ("peinture", "Peinture"), ("abstrait", "Abstrait"),
           ("cinema", "Cinéma"), ("architecture", "Architecture"), ("botanique", "Botanique"),
-          ("affiche", "Affiche")]
-TOUS, FICHIER, AUCUNE = "tous", "fichier", "aucune"
+          ("affiche", "Affiche"), ("estampe", "Estampe")]
+TOUS, FICHIER, DOSSIER, AUCUNE = "tous", "fichier", "dossier", "aucune"
+PERSO = "dossier:"      # identifiant d'une image du dossier de l'utilisateur : « dossier:nom.jpg »
+DOSSIER_MAX = 2000
+_DOSSIERS, _RATES = {}, {}
 _LISTE = None
 
 
@@ -48,17 +51,45 @@ def liste():
     return _LISTE
 
 
-def du_motif(motif):
+def du_motif(motif, dossier=None):
+    if motif == DOSSIER:
+        return du_dossier(dossier)
     return [l for l in liste() if motif in (TOUS, "", None) or l.get("motif") == motif]
 
 
-def tirer(motif, graine=1, rang=0, rapport=None):
+def du_dossier(dossier):
+    """Les images d'un dossier de l'utilisateur, sous la même forme que la banque. Ses sous-dossiers ne sont pas lus."""
+    d = (dossier or "").strip()
+    if not d:
+        return []
+    try:
+        noms = sorted(n for n in os.listdir(d) if n.lower().endswith((".jpg", ".jpeg", ".png")) and not n.startswith("."))
+    except Exception:       # dossier absent ou refusé
+        return []
+    cle = (d, tuple(noms))  # pas la date du dossier : os.path.getmtime échoue sous IronPython, sur Mac
+    if cle in _DOSSIERS:
+        return _DOSSIERS[cle]
+    out = []
+    for n in noms[:DOSSIER_MAX]:
+        t = taille_image(os.path.join(d, n))
+        if t and t[0] and t[1]:
+            out.append({"id": PERSO + n, "motif": DOSSIER, "fichier": n, "chemin": os.path.join(d, n), "titre": os.path.splitext(n)[0],
+                        "largeur": str(t[0]), "hauteur": str(t[1])})
+    _DOSSIERS.clear()
+    _DOSSIERS[cle] = out
+    return out
+
+
+def tirer(motif, graine=1, rang=0, rapport=None, dossier=None, pris=None, garde=None):
     """Image tirée dans le motif. La graine fixe le tirage ; rang distingue les cadres d'un même mur
     (pas deux fois la même image tant que le motif en a assez). rapport (largeur / hauteur de la vue) :
-    on préfère une image de même orientation, pour recadrer le moins possible."""
-    ls = du_motif(motif)
+    on préfère une image de même orientation, pour recadrer le moins possible.
+    pris : {identifiant: nombre d'emplois} du mur ou du document, tenu à jour ici ; la moins employée passe d'abord.
+    garde : fonction qui dit si une image peut servir (celles qui n'ont pas pu être téléchargées, par exemple, sont sautées)."""
+    ls = [l for l in du_motif(motif, dossier) if garde is None or garde(l)]
     if not ls:
         return None
+    autres = []
     if rapport:
         def meme_sens(l):
             try:
@@ -68,14 +99,30 @@ def tirer(motif, graine=1, rang=0, rapport=None):
             return (r >= 1.0) == (rapport >= 1.0) or abs(r - rapport) < 0.15
         bons = [l for l in ls if meme_sens(l)]
         if bons:
+            autres = [l for l in ls if l not in bons] if pris is not None else []
             ls = bons
-    ordre = list(range(len(ls)))
-    random.Random(int(graine) * 7919 + 13).shuffle(ordre)
-    return ls[ordre[int(rang) % len(ordre)]]
+
+    def melange(q):
+        ordre = list(range(len(q)))
+        random.Random(int(graine) * 7919 + 13).shuffle(ordre)
+        return [q[i] for i in ordre]
+    suite = melange(ls)
+    if pris is None:
+        return suite[int(rang) % len(suite)]
+    k = int(rang) % len(suite)
+    suite = suite[k:] + suite[:k]
+    mini = min(pris.get(l["id"], 0) for l in suite)
+    libres = [l for l in suite if pris.get(l["id"], 0) == mini]
+    if mini and autres:              # toutes déjà montrées : une image de l'autre sens, recadrée, plutôt qu'une répétition
+        neuves = [l for l in melange(autres) if pris.get(l["id"], 0) < mini]
+        libres = neuves or libres
+    l = libres[0]
+    pris[l["id"]] = pris.get(l["id"], 0) + 1
+    return l
 
 
-def par_id(ident):
-    for l in liste():
+def par_id(ident, dossier=None):
+    for l in du_dossier(dossier) if (ident or "").startswith(PERSO) else liste():
         if l.get("id") == ident:
             return l
     return None
@@ -97,14 +144,29 @@ def url_release(l):
     return "https://github.com/%s/releases/download/%s/%s" % (gdl_sync.REPO, RELEASE, l["fichier"])
 
 
+def sur_disque(l):
+    """L'image est déjà là : rien à télécharger."""
+    return any(os.path.exists(f) for f in ([l["chemin"]] if l.get("chemin") else
+                                           [os.path.join(RACINE, "travail", "images", l["fichier"]), os.path.join(_cache(), l["fichier"])]))
+
+
+def refusee(l):
+    """Téléchargement raté il y a moins de deux minutes."""
+    return time.time() - _RATES.get(l["fichier"], 0) < 120 and not sur_disque(l)
+
+
 def fichier(l, journal=None):
     """Chemin local de l'image l (ligne de la liste), téléchargée au besoin ; None si indisponible."""
+    if l.get("chemin"):
+        return l["chemin"] if os.path.exists(l["chemin"]) else None
     dev = os.path.join(RACINE, "travail", "images", l["fichier"])
     if os.path.exists(dev):
         return dev
     f = os.path.join(_cache(), l["fichier"])
     if os.path.exists(f):
         return f
+    if refusee(l):       # hors ligne : on n'attend pas de nouveau à chaque aperçu
+        return None
     import gdl_sync
     for url in (url_release(l), l.get("url")):
         if not url:
@@ -126,7 +188,23 @@ def fichier(l, journal=None):
                     os.remove(part)
                 except OSError:
                     pass
+    _RATES[l["fichier"]] = time.time()
     return None
+
+
+def precharger(lignes, journal=None):
+    """Télécharge de front (quatre à la fois) les images qui manquent : un mur de quarante tableaux n'attend pas quarante fois."""
+    vus, manquent = set(), []
+    for l in lignes:
+        if l and l["fichier"] not in vus and not l.get("chemin"):
+            vus.add(l["fichier"])
+            if not sur_disque(l):
+                manquent.append(l)
+    if manquent:
+        import natif
+        if journal:
+            journal(u"Curiosity : téléchargement de %d image(s) de tableaux, une seule fois…" % len(manquent))
+        natif.chacun(fichier, manquent, 4)        # Wikimedia refuse au-delà
 
 
 # ----------------------------------------------------------------------------
