@@ -812,7 +812,7 @@ def cuisine(spec):
             s.update(["prise", "decoupe", "teinte_facades", "fil_facades", "evier_pose", "teinte_prises", "hauteur_plinthe", "hauteur_hauts", "profondeur_hauts",
                       "teinte_plan", "teinte_credence", "joues", "ilot", "bouts_arrondis", "angles_arrondis",
                       "facades_hauts", "teinte_hauts", "facades_colonnes", "teinte_colonnes"])
-        if not any(CF.couleur(CF.TEINTES, v.get(q)) in CF.TEXTURES for q in ("teinte_facades", "teinte_hauts") if v.get(q)):
+        if not any(CF.a_un_fil(CF.couleur(CF.TEINTES, v.get(q))) for q in ("teinte_facades", "teinte_hauts") if v.get(q)):
             s.add("fil_facades")
         if v.get("ilot") and (v.get("facades") or CF.ORIGINE) != CF.ORIGINE:    # pas de mur : ni hauts ni crédence
             s.update(["hauts", "ecart_hauts", "credence", "hauteur_credence", "teinte_credence", "joues", "haut", "angle_bas",
@@ -917,7 +917,7 @@ def ilot(spec):
         s = set() if v.get("contour") and not v["contour"].get("ferme") else set(["largeur_ilot"])
         if (v.get("repas") or "derriere") == "aucun":
             s.add("assises")
-        if CF.couleur(CF.TEINTES, v.get("teinte_facades")) not in CF.TEXTURES:
+        if not CF.a_un_fil(CF.couleur(CF.TEINTES, v.get("teinte_facades"))):
             s.add("fil_facades")
         if v.get("rangements") == "aucun":
             s.update(["decoupe", "prise", "teinte_prises"])

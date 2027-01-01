@@ -20,6 +20,10 @@ Barreaux droits, courts à pointes, ondulés, torsadés ; arceaux, arceaux entre
 
 Le motif suit la courbe en plan : ses fers se cintrent, vus de face ils gardent leur dessin. En pente, les fers debout restent d'aplomb et les traverses suivent la pente. Sans poteau, un fer ferme chaque bout. Poteau carré de 30 et main courante moulurée de 40 sont dessinés par Curiosity : aucune pièce d'Archicad n'est nécessaire.
 
+## La teinte
+
+« Teinte du fer » : noir par défaut, blanc, sable, laiton, teinte libre ou image ([teintes.md](teintes.md)). Elle vaut pour le motif, les poteaux et la main courante ; un garde-corps posé avant ce réglage reste noir.
+
 ## Le contrôle de la norme
 
 Les vides sont **mesurés sur les fers**, pas supposés : l'outil cherche la plus grande sphère qui passe dans le motif, dans la travée la plus défavorable et avec sa pente. Les limites sont celles de `garde_corps_normes.py` (voir [la note sur la norme](normes-garde-corps.md)) ; la ferronnerie n'en ajoute aucune.

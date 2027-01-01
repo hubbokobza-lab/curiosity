@@ -11,6 +11,7 @@ import scriptcontext as sc
 import Rhino.Geometry as rg
 import gdl_core as core
 import gdl_matieres as MA
+import gdl_teintes
 import gdl_tour_bloc
 import ferronnerie_edit as E
 import ferronnerie_plan as F
@@ -19,6 +20,7 @@ import tour_plan as T
 MOTIF, POTEAU, MAIN = "fer", "fer_poteau", "fer_main"
 NOMS = (MOTIF, POTEAU, MAIN)
 TEINTE = MA.ACIER_NOIR
+TEINTES = [("noir", u"Noir", TEINTE), ("blanc", u"Blanc", MA.ACIER_BLANC), ("sable", u"Sable", MA.ACIER_SABLE), ("laiton", u"Laiton", MA.LAITON_SATINE)]
 COTE = 0.03                                   # poteau carré
 PROFIL = [(-0.020, -0.012), (0.020, -0.012), (0.020, -0.005), (0.012, 0.0), (-0.012, 0.0), (-0.020, -0.005)]     # main courante, le dessus à 0
 PREFIXE = "fer_"
@@ -41,7 +43,17 @@ def champs():
             P("fer_miroir", u"Un module sur deux en miroir", "bool", 1), c("fer_milieu", u"Au milieu", E.MILIEUX),
             c("fer_haut", u"Frise haute", E.FRISES), P("fer_h_haut", u"Hauteur de la frise haute", "length", d["fer_h_haut"], 0.04, 0.6),
             c("fer_bas", u"Frise basse", E.FRISES), P("fer_h_bas", u"Hauteur de la frise basse", "length", d["fer_h_bas"], 0.04, 0.6),
-            c("fer_f", u"Fer", E.SECTIONS), P("fer_w", u"Grosseur du fer", "length", d["fer_w"], 0.006, 0.04)]
+            c("fer_f", u"Fer", E.SECTIONS), P("fer_w", u"Grosseur du fer", "length", d["fer_w"], 0.006, 0.04),
+            gdl_teintes.marquer(c("fer_teinte", u"Teinte du fer", [t[:2] for t in TEINTES]), TEINTES)]
+
+
+def teinte(v):
+    """Couleur du fer ; un garde-corps posé avant la 0.5.7 n'a pas ce réglage : noir."""
+    return gdl_teintes.Table(dict((c, rgb) for c, _n, rgb in TEINTES), "laque").get(v.get("fer_teinte"), TEINTE)
+
+
+def repeindre(geos, rgb):
+    return [(g, rgb, kind) for g, _c, kind in geos]
 
 
 # ----------------------------------------------------------------------------

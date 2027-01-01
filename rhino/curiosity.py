@@ -36,6 +36,7 @@ import Rhino.DocObjects as rdo
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import gdl_core as core
+import gdl_teintes as T
 
 CALCULES = ("verif", "convention", "bilan", "constat", "constat_allege", "schema_bloc", "autre_tirage_u", "autre_tirage_v")   # champs d'affichage, sans effet
 VIDE = "00000000-0000-0000-0000-000000000000"
@@ -345,6 +346,14 @@ def _valeur(p, v, doc):
         if _norm(v) in ("oui", "vrai", "true", "1", "1.0"):
             return 1
         raise Erreur(ou + u"répondre par oui ou non (True ou False), reçu « %s »." % v)
+    if p.kind == "color" or getattr(p, "matiere", None) is not None:      # teinte libre ou image : docs/teintes.md
+        if T.dynamique(v):
+            q = T.lire(v)
+            if q is None:
+                raise Erreur(ou + u"« %s » n'est ni une teinte (teinte:RRGGBB) ni une image (gdl_teintes.image(chemin, largeur en cm))." % v)
+            return list(q["rgb"]) if p.kind == "color" and q["nature"] == T.TEINTE else v
+        if p.kind != "color" and isinstance(v, (list, tuple)) and len(v) == 3:
+            return T.teinte(v)
     if p.kind == "color":
         try:
             r, g, b = [max(0, min(255, int(c))) for c in v]

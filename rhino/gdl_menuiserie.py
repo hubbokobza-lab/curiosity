@@ -99,7 +99,7 @@ def teintes(reg):
 def habiller(doc, attributs, rgb):
     """Matériau de rendu de chaque pièce ; le vitrage a son calque, pour le masquer ou le régler d'un coup."""
     gdl_matieres.habiller(doc, attributs, rgb)
-    if tuple(rgb) in [getattr(gdl_matieres, q[2]) for q in M.VITRAGES]:
+    if gdl_matieres.gdl_teintes.est_verre(rgb) or tuple(rgb) in [getattr(gdl_matieres, q[2]) for q in M.VITRAGES]:
         i = doc.Layers.FindByFullPath(CALQUE_VITRAGE, -1)
         if i < 0:
             c = rdo.Layer()

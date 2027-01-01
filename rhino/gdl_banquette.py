@@ -28,6 +28,7 @@ import gdl_modulation as M
 import gdl_moulure as MO      # le pinceau de motif commun : blocs répétés, déformés le long de la courbe
 import gdl_quads
 import gdl_repartition as R
+import gdl_teintes
 import gdl_bloc_source as BS
 import gdl_lien
 import banquette_plan as B
@@ -538,7 +539,7 @@ def _couleurs(values):
          B.STRUCTURE: values.get("couleur_structure") or [70, 45, 30],
          B.PASSEPOIL: values.get("couleur_passepoil") or [160, 50, 55],
          B.COUSSINS: values.get("couleur_coussins") or [214, 160, 60]}
-    return c
+    return dict((k, gdl_teintes.rgb(x, "bois" if k == B.STRUCTURE else "etoffe") if gdl_teintes.dynamique(x) else x) for k, x in c.items())
 
 
 def _geometrie(values, fin):
@@ -554,7 +555,9 @@ def _geometrie(values, fin):
     coul = _couleurs(values)
     for nom, c, V, F in res["pieces"]:
         rgb = coul[c]
-        if nom.startswith("caisse") and values.get("caisse_tissu"):
+        if nom.startswith("caisse") and values.get("caisse_tissu") and gdl_teintes.dynamique(values.get("couleur_tissu")):
+            rgb = coul[B.TISSU]
+        elif nom.startswith("caisse") and values.get("caisse_tissu"):
             rgb = [int(x * 0.82) for x in coul[B.TISSU]]
         out.append((_maillage(V, F, nom != "boutons"), rgb, nom))
     if res["pieds"]:

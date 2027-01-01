@@ -31,8 +31,9 @@ VIF = math.radians(22.0)      # entre deux segments du profil : au-delà, c'est 
 def recette(elements, hauteur=None, usage=REVOLUTION, bois=None, profil=None):
     """elements : pile finie (bouts, symétrie et section déjà appliqués). profil : [(r, z)] d'une courbe dessinée, à la place des éléments."""
     import gdl_matieres
+    import gdl_teintes
     return {"v": 1, "usage": usage, "elements": [dict(e) for e in elements or []], "hauteur": hauteur,
-            "bois": list(bois or gdl_matieres.CHENE), "profil": [list(p) for p in profil] if profil else None}
+            "bois": bois if gdl_teintes.dynamique(bois) else list(bois or gdl_matieres.CHENE), "profil": [list(p) for p in profil] if profil else None}
 
 
 def piece(r, hauteur=None, finesse="complet"):
@@ -69,7 +70,7 @@ def _maillage(S, F, rgb):
         m.Normals.ComputeNormals()
         m.Unweld(0.4, True)
     else:
-        gdl_matieres.coordonner(m, UV)
+        gdl_matieres.coordonner(m, gdl_matieres.a_l_echelle(UV, rgb))
     m.Normals.ComputeNormals()
     return m
 
@@ -107,14 +108,15 @@ def _prisme(profil, rgb):
     for f in F2:
         m.Faces.AddFace(*f)
     if gdl_matieres.oriente(rgb):
-        gdl_matieres.coordonner(m, UV)
+        gdl_matieres.coordonner(m, gdl_matieres.a_l_echelle(UV, rgb))
     m.Normals.ComputeNormals()
     return m
 
 
 def geometrie(r, hauteur=None):
     """[(géométrie en mètres, couleur, "tour")]."""
-    rgb = tuple(r["bois"])
+    import gdl_teintes
+    rgb = gdl_teintes.rgb(r["bois"], "bois")          # une teinte libre ou une image garde son code dans la recette
     if r["usage"] == EXTRUSION:
         return [(_prisme(T.profil_mur(piece(r, hauteur, "intermediaire")), rgb), rgb, "tour")]
     return [(_maillage(S, F, rgb), rgb, "tour") for S, F in morceaux(r, hauteur)]

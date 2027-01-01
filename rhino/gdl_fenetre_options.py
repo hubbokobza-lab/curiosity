@@ -10,6 +10,7 @@ import gdl_fenetre
 import gdl_habillage as H
 import gdl_finitions as FI
 import gdl_matieres
+import gdl_teintes
 import gdl_menuiserie as ancien
 import outils_habillage
 import fenetre_contour as C
@@ -278,79 +279,6 @@ class Sens(ef.Drawable):
         g.DrawText(police, gdl_fenetre.ACCENT, x + 30, y + 9, u"Retourner")
 
 
-class Nuancier(ef.Drawable):
-    """Longue liste de matières en petites cases ; le nom de celle qu'on survole, sinon de celle qui est choisie, est écrit dessous."""
-    LARGE, HAUT, ECART, NOM, PAR_LIGNE = 48, 24, 5, 20, 8
-
-    def configurer(self, dlg, v, nom, choix):
-        self.dlg, self.courant, self.nom, self.choix, self.signaler, self.survol = dlg, v, nom, list(choix), None, None
-        self.Size = ed.Size(self.PAR_LIGNE * (self.LARGE + self.ECART), self._lignes() * (self.HAUT + self.ECART) + self.NOM)
-        self.Paint += gdl_fenetre._sans_plantage(self._paint, True)
-        self.MouseDown += gdl_fenetre._sans_plantage(self._clic)
-        self.MouseMove += gdl_fenetre._sans_plantage(self._passe, True)
-        self.MouseLeave += gdl_fenetre._sans_plantage(self._sort, True)
-        return self
-
-    def _lignes(self):
-        return (len(self.choix) + self.PAR_LIGNE - 1) // self.PAR_LIGNE
-
-    def valeur(self):
-        return self.courant
-
-    def definir(self, v):
-        if v != self.courant:
-            self.courant = v
-            self.Invalidate()
-
-    def sous(self, x, y):
-        c, l = int(x // (self.LARGE + self.ECART)), int(y // (self.HAUT + self.ECART))
-        i = l * self.PAR_LIGNE + c
-        return i if 0 <= c < self.PAR_LIGNE and 0 <= l < self._lignes() and i < len(self.choix) else None
-
-    def _passe(self, sender, e):
-        i = self.sous(e.Location.X, e.Location.Y)
-        if i != self.survol:
-            self.survol = i
-            self.Invalidate()
-
-    def _sort(self, sender, e):
-        self.survol = None
-        self.Invalidate()
-
-    def _clic(self, sender, e):
-        i = self.sous(e.Location.X, e.Location.Y)
-        if i is not None and self.choix[i][0] != self.courant:
-            self.courant = self.choix[i][0]
-            self.Invalidate()
-            if self.signaler is not None:
-                self.signaler(None, None)
-
-    def _paint(self, sender, e):
-        import gdl_fenetre_courbe as G
-        g = e.Graphics
-        g.AntiAlias = True
-        l, h = self.LARGE, self.HAUT
-        for i, (code, lab, _c) in enumerate(self.choix):
-            x, y, choisi = float(i % self.PAR_LIGNE * (l + self.ECART)), float(i // self.PAR_LIGNE * (h + self.ECART)), code == self.courant
-            if code == FI.LIBRE:                    # la teinte réglée dessous
-                rgb = self.dlg.values.get(G.TEINTES[self.nom]) or M.DEFAUTS[G.TEINTES[self.nom]]
-            else:
-                rgb = G.couleur(self.nom, {self.nom: code})
-            if rgb is None:                         # « comme le mur », « comme le cadre » : une case vide, barrée
-                g.FillRectangle(gdl_fenetre.GRIS, x, y, l, h)
-                g.DrawLine(ed.Pen(gdl_fenetre.TRAIT, 0.8), x + 3, y + h - 3, x + l - 3, y + 3)
-            else:
-                g.FillRectangle(ed.Color.FromArgb(int(rgb[0]), int(rgb[1]), int(rgb[2])), x, y, l, h)
-                if gdl_matieres.oriente(rgb) and code != FI.LIBRE:
-                    for u in (0.25, 0.5, 0.75):     # le fil du bois
-                        g.DrawLine(ed.Pen(ed.Color.FromArgb(*[int(q * 0.8) for q in rgb]), 1.0), x + 2, y + u * h, x + l - 2, y + u * h)
-                if code == FI.LIBRE:
-                    g.DrawText(ed.Fonts.Sans(12), ed.Color.FromArgb(0, 0, 0) if sum(rgb) > 380 else ed.Color.FromArgb(255, 255, 255), x + l / 2 - 5, y + 3, u"+")
-            g.DrawRectangle(ed.Pen(gdl_fenetre.ACCENT if choisi else ed.Color.FromArgb(205, 205, 205), 2.5 if choisi else 1.0), x + 1, y + 1, l - 2, h - 2)
-        lab = self.choix[self.survol][1] if self.survol is not None and self.survol < len(self.choix) else dict((c[0], c[1]) for c in self.choix).get(self.courant, u"")
-        g.DrawText(ed.Fonts.Sans(9), gdl_fenetre.TRAIT if self.survol is not None else gdl_fenetre.ACCENT, 1.0, float(self._lignes() * (h + self.ECART)), lab)
-
-
 def _widget(nom, libelle, classe):
     p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: classe().configurer(dlg, v))
     p.pleine_ligne = True
@@ -359,13 +287,9 @@ def _widget(nom, libelle, classe):
 
 def _matiere(nom, libelle):
     import gdl_fenetre_courbe as G
-    if nom in G.TEINTES:
-        p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: Nuancier().configurer(dlg, v, nom, G.MATIERES[nom]))
-    else:
-        p = core.P(nom, libelle, "widget", M.DEFAUTS[nom], options=lambda dlg, p, v: ancien.Pastilles().configurer(dlg, v, G.MATIERES[nom]))
-    p.choix_script = [(c, lab) for c, lab, _rgb in G.MATIERES[nom]]
-    p.pleine_ligne = True
-    return p
+    p = core.P(nom, libelle, "choice", M.DEFAUTS[nom], options=[(c, lab) for c, lab, _rgb in G.MATIERES[nom]])
+    return gdl_teintes.marquer(p, lambda c: G.couleur(nom, {nom: c}) if c in [q[0] for q in G.MATIERES[nom]] else None,
+                               (FI.LIBRE, G.TEINTES[nom]) if nom in G.TEINTES else None)
 
 
 def champs():

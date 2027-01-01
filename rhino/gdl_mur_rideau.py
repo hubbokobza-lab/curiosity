@@ -38,6 +38,7 @@ import gdl_type
 import mur_rideau_surface as MS
 import mur_rideau_trame as MT
 import gdl_finitions as FI
+import gdl_teintes as T
 import garde_corps_normes as GN
 import outils_habillage
 from gdl_maillage_leger import finir, maillage_leger
@@ -352,11 +353,13 @@ def options_spec(comp, apercu=None, doc=None, preset=None):
         P("epaisseur_plein", "Épaisseur des panneaux pleins", "length", base.get("epaisseur_plein", 0.04), 0.004, 0.3),
         P("retrait_plein", "Panneaux pleins : retrait derrière le nu du verre", "length", 0.0, 0.0, 0.3),
         P("joint", "Joint creux entre panneaux sans cadre", "length", base.get("joint", JOINT), 0.0, 0.05),
-        P("matiere_cadres", "Montants, traverses et bords", "choice", base.get("matiere", "alu"), options=[c[:2] for c in FI.CADRES]),
+        T.marquer(P("matiere_cadres", "Montants, traverses et bords", "choice", base.get("matiere", "alu"), options=[c[:2] for c in FI.CADRES]),
+                  FI.couleur, (FI.LIBRE, "couleur_cadres")),
         P("couleur_cadres", "Montants, traverses : couleur de la laque", "color", [60, 78, 72]),
     ]
     for s, lab in (("", "Panneaux"), ("_b", "Panneaux B"), ("_c", "Panneaux C")):
-        finitions += [P("matiere_panneau" + s, lab + " : matière", "choice", base.get("matiere", FI.AUTO) if not s else FI.AUTO, options=[c[:2] for c in FI.PANNEAUX]),
+        finitions += [T.marquer(P("matiere_panneau" + s, lab + " : matière", "choice", base.get("matiere", FI.AUTO) if not s else FI.AUTO,
+                                  options=[c[:2] for c in FI.PANNEAUX]), FI.couleur, (FI.LIBRE, "couleur_panneau" + s)),
                       P("couleur_panneau" + s, lab + " : couleur de la laque", "color", [160, 60, 50])]
     nom = preset or "Mur-rideau"
     return {"id": "MR:Mur-rideau", "name": nom, "dialog_title": "Options : " + nom.lower(),
@@ -1880,7 +1883,7 @@ def _spec_habillee(spec, tab, cadre):
         return spec
     axe = [rg.Point3d(0, 0, 0), rg.Point3d(0, 0, 1)] if cadre else None
     return dict(spec, habiller=FI.habilleur(tab), fil=lambda g, a, k: FI.fil(g, a, k, axe),
-                version="%s+m%s" % (spec.get("version", ""), json.dumps(sorted((list(a), list(b)) for a, b in tab.items()))))
+                version="%s+m%s" % (spec.get("version", ""), json.dumps(sorted((list(a), list(b)) for a, b in tab.items())) + T.signature(tab.values())))
 
 
 def _axe_balaye(nappes):

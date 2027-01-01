@@ -44,7 +44,7 @@ CUBE = {"1": (0.86, 0.835, 0.70), "2": (1.62, 0.835, 0.70), "3": (2.22, 0.835, 0
 def canape_cubique(e):
     """Boîte rembourrée aux faces intérieures inclinées, sur quatre pieds de tube : fauteuil, 2 ou 3 places."""
     A, B, Z = CUBE[e.v["format"]]
-    et, a, h, zb = ETOFFES[e.v["etoffe"]], A / 2.0, 0.40, 0.17
+    et, a, h, zb = e.mat("etoffe", ETOFFES), A / 2.0, 0.40, 0.17
     # caisse : dehors droit, dedans en biais jusqu'à l'assise, l'avant ouvert à hauteur d'assise
     e.garni(-a + 0.10, a - 0.10, 0, B - 0.002, zb, h - 0.035, et, 0.004, 0.0, 10)
     ep_h, ep_b = 0.075, 0.20
@@ -59,7 +59,7 @@ def canape_cubique(e):
     e.garni(-a + ep_b - 0.03, a - ep_b + 0.03, 0.012, B - ep_b + 0.03, h - 0.08, h, et, 0.020, 0.0, 14)
     for s in (-1, 1):
         for y in (0.10, B - 0.10):
-            e.tube([(s * (a - 0.10), y, 0), (s * (a - 0.10), y, zb + 0.02)], 0.011, METAUX[e.v["acier"]], 14)
+            e.tube([(s * (a - 0.10), y, 0), (s * (a - 0.10), y, zb + 0.02)], 0.011, e.mat("acier", METAUX), 14)
 
 
 CAPI = {"1": (0.935, 0.81, 0.83), "3": (1.985, 0.81, 0.83)}
@@ -68,7 +68,7 @@ CAPI = {"1": (0.935, 0.81, 0.83), "3": (1.985, 0.81, 0.83)}
 def canape_coque(e):
     """Coque basse aux joues en biais, dossiers ronds plus hauts qu'elle, pieds de bois tourné."""
     A, B, Z = CAPI[e.v["format"]]
-    et, mat, a = ETOFFES[e.v["etoffe"]], BOIS[e.v["bois"]], A / 2.0
+    et, mat, a = e.mat("etoffe", ETOFFES), e.mat("bois", BOIS), A / 2.0
     zb, h, zc = 0.20, 0.37, 0.64
     e.garni(-a + 0.02, a - 0.02, 0.012, B - 0.02, zb, h - 0.09, et, 0.004, 0.0, 10)
     ep = 0.045
@@ -135,7 +135,7 @@ def canape_modules(e):
     """Module de canapé à dossier en rouleau : droit, angle, méridienne, bout ouvert, ou canapé de trois modules."""
     f = e.v["format"]
     A, B, Z = MODULE[f][0], float(e.v["profondeur"]), MODULE[f][2]
-    et, h, zb = ETOFFES[e.v["etoffe"]], 0.405, 0.045
+    et, h, zb = e.mat("etoffe", ETOFFES), 0.405, 0.045
     L = {"angle": B}.get(f, A)
     if f == "canape":
         L = 0.75 + 2 * B
@@ -178,7 +178,7 @@ def banquette_repas(e):
     f = e.v["format"]
     angle = f == "angle"
     L, B, Z = (0.75 if angle else e.A), 0.75, 0.79
-    et, h, zb = ETOFFES[e.v["etoffe"]], 0.48, 0.245
+    et, h, zb = e.mat("etoffe", ETOFFES), 0.48, 0.245
     _module(e, "angle" if angle else "droit", -L / 2.0, L, B, h, zb, Z, et)
     if angle and e.v["cote"] == "droite":
         miroir(e)
@@ -186,7 +186,7 @@ def banquette_repas(e):
     for i in range(n + 1):
         x = -L / 2.0 + 0.08 + (L - 0.16) * i / float(n)
         for y in (0.08, B - 0.08):
-            e.tube([(x, y, 0), (x, y, zb + 0.01)], 0.011, METAUX[e.v["acier"]], 14)
+            e.tube([(x, y, 0), (x, y, zb + 0.01)], 0.011, e.mat("acier", METAUX), 14)
 
 
 MOLLE = {"1": (0.94, 0.88, 0.75), "2": (1.78, 0.88, 0.74), "3": (2.28, 0.88, 0.72)}
@@ -195,7 +195,7 @@ MOLLE = {"1": (0.94, 0.88, 0.75), "2": (1.78, 0.88, 0.74), "3": (2.28, 0.88, 0.7
 def canape_coussins(e):
     """Caisse droite tapissée et coussins libres : assise, dossiers et joues."""
     A, B, Z = MOLLE[e.v["format"]]
-    et, a, h, ep, zc = ETOFFES[e.v["etoffe"]], A / 2.0, 0.40, 0.045, 0.61
+    et, a, h, ep, zc = e.mat("etoffe", ETOFFES), A / 2.0, 0.40, 0.045, 0.61
     zb = 0.05
     e.bloc(-a + 0.004, a - 0.004, 0.034, B - 0.004, zb + 0.002, h - 0.14, et, 0.010, 0.015)
     for s in (-1, 1):
@@ -218,7 +218,7 @@ def canape_coussins(e):
 def canape_voile(e):
     """Grande assise aux bouts relevés, dossier en trapèze, châssis de barres d'acier."""
     A, B, Z = e.A, e.B, e.Z
-    et, a, m = ETOFFES[e.v["etoffe"]], A / 2.0, METAUX[e.v["acier"]]
+    et, a, m = e.mat("etoffe", ETOFFES), A / 2.0, e.mat("acier", METAUX)
 
     def assise(u, v):
         x = 2 * u - 1
@@ -250,7 +250,7 @@ AILES = {"3": (2.55, 0.77, 0.84), "2": (2.13, 0.77, 0.84)}
 def canape_ailes(e):
     """Dossier enveloppant piqué de boutons, détaché de l'assise, sur châssis de bois à trois paires de pieds."""
     A, B, Z = AILES[e.v["format"]]
-    et, mat, a = ETOFFES[e.v["etoffe"]], BOIS[e.v["bois"]], A / 2.0
+    et, mat, a = e.mat("etoffe", ETOFFES), e.mat("bois", BOIS), A / 2.0
     w, h = a - 0.10, 0.44
     e.garni(-w, w, 0.0, 0.62, h - 0.135, h, et, 0.012, 0.0, 14)
     ep, r = 0.085, 0.27
@@ -289,7 +289,7 @@ def canape_ailes(e):
 def lit_repos(e):
     """Matelas mince sur deux longerons de bois, consoles et pieds de métal."""
     A, B, Z = e.A, e.B, e.Z
-    mat, m, et = BOIS[e.v["bois"]], METAUX[e.v["acier"]], ETOFFES[e.v["etoffe"]]
+    mat, m, et = e.mat("bois", BOIS), e.mat("acier", METAUX), e.mat("etoffe", ETOFFES)
     a = A / 2.0
     e.garni(-a + 0.006, a - 0.006, 0.028, B - 0.028, Z - 0.075, Z, et, 0.010, 0.0, 14)
     for y in (0.012, B - 0.012):
@@ -311,7 +311,7 @@ def canape_galbe(e):
     """Canapé rond : un seul bourrelet fait le dossier et les accoudoirs ; ou module d'angle."""
     f = e.v["format"]
     A, B, Z = GALBE[f]
-    et, a = ETOFFES[e.v["etoffe"]], A / 2.0
+    et, a = e.mat("etoffe", ETOFFES), A / 2.0
     h, z0, ep = 0.424, 0.045, 0.185
     r = 0.42 if f != "module" else 0.46
     yb = B - ep / 2.0
@@ -361,7 +361,7 @@ def canape_galbe(e):
 def canape_corbeille(e):
     """Canapé bas : coque tressée d'un seul tenant, coussins, quatre pieds de bois."""
     A, B, Z = e.A, e.B, e.Z
-    t, mat, a = TRESSES[e.v["tresse"]], BOIS[e.v["bois"]], A / 2.0
+    t, mat, a = e.mat("tresse", TRESSES), e.mat("bois", BOIS), A / 2.0
     h0 = 0.265
 
     n = e.pair(72, 20)
@@ -388,7 +388,7 @@ def canape_corbeille(e):
 def banc_pastilles(e):
     """Banc double à assises et dossiers en galets, sur châssis de tube."""
     A, B, Z = e.A, e.B, e.Z
-    et, m, h = ETOFFES[e.v["etoffe"]], METAUX[e.v["acier"]], 0.44
+    et, m, h = e.mat("etoffe", ETOFFES), e.mat("acier", METAUX), 0.44
     a = A / 2.0
     nb = max(1, int(round(A / 1.35)))
     l = A / nb
@@ -415,7 +415,7 @@ POUF = {"75": (0.75, 0.75, 0.405), "86": (0.86, 0.86, 0.405), "96": (0.96, 0.96,
 
 def pouf_carre(e):
     A, B, Z = POUF[e.v["format"]]
-    et, a = ETOFFES[e.v["etoffe"]], A / 2.0
+    et, a = e.mat("etoffe", ETOFFES), A / 2.0
     e.bloc(-a, a, 0, B, 0.045, Z - 0.05, et, 0.012, 0.035)
     e.garni(-a + 0.003, a - 0.003, 0.003, B - 0.003, Z - 0.13, Z - 0.006, et, 0.012, 0.0, 14)
     for s in (-1, 1):
@@ -433,7 +433,7 @@ def pouf_galbe(e):
     """Pouf très arrondi, long ou rond, socle en retrait et petits patins ; assorti au canapé et au fauteuil galbés."""
     A, B, Z = GALET[e.v["format"]]
     a, b, c, z0 = A / 2.0, B / 2.0, B / 2.0, 0.0665
-    et = ETOFFES[e.v["etoffe"]]
+    et = e.mat("etoffe", ETOFFES)
     n = e.pair(72, 20)
     C = ellipse(0, c, a, b, n) if A == B else rect(-a, a, 0, B, b - 0.0005, e.nb(16, 5))
     d = 0.150 if A > B else 0.140            # largeur de l'arrondi, en plan
@@ -459,7 +459,7 @@ def pouf_galbe(e):
 def pouf_tronc(e):
     """Pouf rond ou ovale plus étroit en bas, dessus bombé."""
     A, B, Z = TRONC[e.v["format"]]
-    et = ETOFFES[e.v["etoffe"]]
+    et = e.mat("etoffe", ETOFFES)
     C = ellipse(0, B / 2.0, A / 2.0, B / 2.0, e.pair(64, 16))
     P = [(0.80, 0.035), (0.815, 0.050), (0.90, 0.17), (0.975, 0.29), (1.0, 0.345), (0.985, 0.372), (0.93, 0.388), (0.70, 0.407), (0.40, 0.416)]
     e.pose(grille_fermee([[rg.Point3d(x * k, B / 2.0 + (y - B / 2.0) * k, z) for x, y in C] for k, z in P], rg.Point3d(0, B / 2.0, 0.035), rg.Point3d(0, B / 2.0, Z)), et)
@@ -476,7 +476,7 @@ def repose_pieds(e):
     """Repose-pieds : coussin de cuir ou de laine sur pieds de bois, cinq formes assorties aux fauteuils."""
     f = e.v["format"]
     A, B, Z = REPOSE[f]
-    et, mat, a = ETOFFES[e.v["etoffe"]], BOIS[e.v["bois"]], A / 2.0
+    et, mat, a = e.mat("etoffe", ETOFFES), e.mat("bois", BOIS), A / 2.0
     if f == "rouleaux":
         e.coque([(0.02, Z - 0.075, a, 0), (B / 2.0, Z - 0.055, a, 0), (B - 0.02, Z - 0.075, a, 0)], 0.105, et, 0.05, 18, 14)
         for s in (-1, 1):
@@ -514,7 +514,7 @@ TAILLE = {"56": (0.32, 0.33, 0.56), "72": (0.40, 0.48, 0.72)}
 def tabouret_taille(e):
     """Tabouret de charpentier : planche étroite sur quatre lattes croisées en A."""
     A, B, Z = TAILLE[e.v["format"]]
-    mat, a = BOIS[e.v["bois"]], A / 2.0
+    mat, a = e.mat("bois", BOIS), A / 2.0
     t = 0.030
     e.bloc(-a, a, B / 2.0 - 0.0435, B / 2.0 + 0.0435, Z - t, Z, mat, 0.003)
     for s in (-1, 1):
@@ -533,8 +533,8 @@ SELLE = {"bas": (0.55, 0.36, 0.52), "comptoir": (0.55, 0.36, 0.71), "bar": (0.55
 def tabouret_selle(e):
     """Assise de bois massif sculptée en selle, trois pieds ronds qui la traversent."""
     A, B, Z = SELLE[e.v["format"]]
-    m2 = BOIS[e.v["bois"]]
-    pied = BOIS[e.v["pieds"]] if e.v["pieds"] != "assorti" else m2
+    m2 = e.mat("bois", BOIS)
+    pied = e.mat("pieds", dict(BOIS, assorti=m2))
     a = 0.235
     n = e.nb(26, 9)
 
@@ -572,9 +572,9 @@ EMPILE = {"bas": (0.427, 0.465), "comptoir": (0.46, 0.65), "bar": (0.47, 0.75)}
 def tabouret_plateau(e):
     """Tabouret rond : quatre montants plats inclinés, un cercle de bois, un plateau posé entre eux."""
     A, Z = EMPILE[e.v["format"]]
-    mat, r = BOIS[e.v["bois"]], 0.165
+    mat, r = e.mat("bois", BOIS), 0.165
     c = A / 2.0
-    et = mat if e.v["assise"] == "bois" else ETOFFES[e.v["assise"]]
+    et = e.mat("assise", dict(ETOFFES, bois=mat))
     hm = Z - 0.012
     for i in range(4):
         w = PI / 2 * i
@@ -598,7 +598,7 @@ def tabouret_plateau(e):
 def chaise_corde(e):
     """Chaise de terrasse : bandeau de cordes horizontales qui enveloppe le dossier, assise garnie, pieds d'acier."""
     A, B, Z = e.A, e.B, e.Z
-    m, co, h, a = METAUX[e.v["acier"]], TRESSES[e.v["corde"]], 0.45, A / 2.0
+    m, co, h, a = e.mat("acier", METAUX), e.mat("corde", TRESSES), 0.45, A / 2.0
 
     def P(u, v):
         w = math.radians(-12 + 204 * u)
@@ -613,7 +613,7 @@ def chaise_corde(e):
         e.tube([P(i / float(n), v) for i in range(n + 1)], 0.0095 if bord else 0.0085, m if bord else co, 8 if e.fin else 5)
     for u in (0.0, 0.25, 0.75, 1.0):
         e.tube([P(u, v) for v in (0.0, 0.25, 0.5, 0.75, 1.0)], 0.008, m, 8)
-    e.coque([(0.0, h - 0.020, 0.205, 0), (0.10, h - 0.004, 0.235, 0), (0.28, h - 0.008, 0.240, 0), (B - 0.085, h - 0.010, 0.180, 0)], 0.045, ETOFFES[e.v["etoffe"]], 0.28, 16, 16)
+    e.coque([(0.0, h - 0.020, 0.205, 0), (0.10, h - 0.004, 0.235, 0), (0.28, h - 0.008, 0.240, 0), (B - 0.085, h - 0.010, 0.180, 0)], 0.045, e.mat("etoffe", ETOFFES), 0.28, 16, 16)
     pieds(e, (0.190, 0.075, 0.165, B - 0.13), (0.225, 0.045, 0.215, B - 0.035), h - 0.028, 0.0095, 0.011, m)
     for y, x in ((0.075, 0.190), (B - 0.13, 0.165)):
         e.tube([(-x, y, h - 0.032), (x, y, h - 0.032)], 0.010, m)
@@ -626,7 +626,7 @@ def salon_modules(e):
     """Salon de jardin à composer : plateforme garnie, dossier et accoudoir de cordes ; cinq modules."""
     f = e.v["format"]
     A, B, Z = MODC[f]
-    m, co, et = METAUX[e.v["acier"]], TRESSES[e.v["corde"]], ETOFFES[e.v["etoffe"]]
+    m, co, et = e.mat("acier", METAUX), e.mat("corde", TRESSES), e.mat("etoffe", ETOFFES)
     h, a = 0.40, A / 2.0
     dos = f != "pouf"
     ferme = f in ("une", "deux", "longue")
@@ -671,7 +671,7 @@ def salon_sangles(e):
     """Salon de jardin à sangles croisées : élément d'angle long ou élément central."""
     f = e.v["format"]
     A, B, Z = SANGLE[f]
-    m, co, et = METAUX[e.v["acier"]], TRESSES[e.v["corde"]], ETOFFES[e.v["etoffe"]]
+    m, co, et = e.mat("acier", METAUX), e.mat("corde", TRESSES), e.mat("etoffe", ETOFFES)
     h, a = 0.38, A / 2.0
     ang = f == "deux"
     xg = -a + (0.05 if ang else 0.0)
@@ -724,7 +724,7 @@ def salon_sangles(e):
 def canape_teck(e):
     """Canapé de terrasse : cadre et accoudoirs de teck, dossier et assise garnis."""
     A, B, Z = e.A, e.B, e.Z
-    et, a, h = ETOFFES[e.v["etoffe"]], A / 2.0, 0.40
+    et, a, h = e.mat("etoffe", ETOFFES), A / 2.0, 0.40
     for s in (-1, 1):
         x = s * (a - 0.035)
         e.fuseau((x, 0.045, 0), (x, 0.085, 0.565), 0.018, 0.024, TECK, 18)
@@ -747,7 +747,7 @@ def bain_tresse(e):
     """Bain de soleil : deux arceaux de tube et une nappe tressée, tête relevable."""
     A, B, a = e.A, e.B, e.A / 2.0
     haut = e.v["tete"] == "relevee"
-    m, t = METAUX[e.v["acier"]], TRESSES[e.v["tresse"]]
+    m, t = e.mat("acier", METAUX), e.mat("tresse", TRESSES)
     r, h = 0.016, 0.39
     for s in (-1, 1):
         x = s * (a - r)
@@ -776,7 +776,7 @@ CARRE = {"1": (0.874, 0.755, 0.70), "2": (1.64, 0.794, 0.70), "3": (2.04, 0.794,
 def fauteuil_carre(e):
     """Fauteuil et canapés tressés carrés, coque ouverte devant, coussin d'assise épais, luge d'acier."""
     A, B, Z = CARRE[e.v["format"]]
-    t, m, et, a = TRESSES[e.v["tresse"]], METAUX[e.v["acier"]], ETOFFES[e.v["etoffe"]], A / 2.0
+    t, m, et, a = e.mat("tresse", TRESSES), e.mat("acier", METAUX), e.mat("etoffe", ETOFFES), A / 2.0
     z0, r = 0.24, 0.17
     n = e.nb(10, 3)
 

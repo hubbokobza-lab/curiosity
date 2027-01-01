@@ -26,7 +26,9 @@ TOL = 1e-4
 COURBE = "Curiosity Courbe"  # texte utilisateur : identifiant de la courbe d'origine
 
 import gdl_maillage_leger
+import gdl_matieres
 import gdl_quads
+import gdl_teintes
 import pieds_plan as PL
 import outils_habillage
 try:
@@ -505,6 +507,8 @@ def habiller(doc, attributs, rgb):
     c = tuple(int(q) for q in rgb)
     if c == INSTANCE:
         return attributs
+    if gdl_teintes.inscrite(c):
+        return gdl_matieres.habiller(doc, attributs, c)
     nom = u"Curiosity - Meuble %d %d %d" % c
     i = next((m.Index for m in doc.Materials if not m.IsDeleted and m.Name == nom), -1)
     if i < 0:
@@ -759,6 +763,8 @@ def parametres(prefixe="pied_", modele="fuseau"):
         p = P(prefixe + n, lab, {"angle": "real"}.get(genre, genre), defaut, lo, hi)
         if n in ("sabot", "bagues", "portee") or n.startswith("cadre_") or n == "nombre":
             avance(p)
+        if n == "plateau_matiere":
+            gdl_teintes.marquer(p, PL.MATIERES, ("libre", prefixe + "plateau_teinte"))
         ps.append(p)
     ps.append(avance(P(prefixe + "traverse", CHOIX["traverse"][0], "choice", ch["traverse"],
                        options=CHOIX["traverse"][1])))
@@ -823,6 +829,8 @@ def parametres_plateau(prefixe="pied_"):
         p = P(prefixe + n, d[0], d[1], d[2], d[3], d[4], d[5] if len(d) > 5 else None)
         if n in ("plateau_biseau_angle", "plateau_angles"):
             avance(p)
+        if n == "plateau_matiere":
+            gdl_teintes.marquer(p, PL.MATIERES, ("libre", prefixe + "plateau_teinte"))
         ps.append(p)
     return ps
 

@@ -19,6 +19,7 @@ from __future__ import division, print_function, absolute_import
 import importlib
 import json
 import math
+import gdl_teintes
 
 # identifiant d'un objet posé (GDL_ID) -> préfixe de ses choix dans le sélecteur
 OUTILS = {
@@ -67,6 +68,8 @@ def parametres(spec):
 
 def _convient(p, v):
     """La valeur v est-elle possible pour le réglage p ? Une valeur hors bornes n'est pas ramenée : elle n'a plus le même sens."""
+    if gdl_teintes.dynamique(v):
+        return p.kind == "color" or getattr(p, "matiere", None) is not None
     if p.kind == "choice":
         return v in [o[0] for o in p.options]
     if p.kind in ("length", "real", "int"):

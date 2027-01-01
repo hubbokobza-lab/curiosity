@@ -10,6 +10,7 @@ Une seule fenêtre sert à tous les outils (`gdl_core.OptionsDialog`). Elle a de
 - À droite, une barre d'onglets à icônes, puis les champs de l'onglet ouvert. L'unité est à côté du champ.
 - En haut, le type en **images** (les vignettes du sélecteur) quand il se change sans refaire l'objet.
 - Les « Réglages avancés » sont dépliés à l'ouverture. Un onglet qui n'a que des réglages avancés les montre directement, sans titre ni flèche.
+- Chaque réglage de couleur, de finition ou de tissu a une pastille, « Teinte libre… » et « Image… » : [teintes.md](teintes.md).
 - Dans une fenêtre habillée : un **schéma coté** par onglet, avec la même lettre sur la cote et sur le champ ; les réglages sans effet sont repliés ; la faute s'écrit sous le champ qui la cause, et un point rouge signale son onglet.
 
 ## Qui fait quoi

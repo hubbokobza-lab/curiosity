@@ -24,6 +24,7 @@ import gdl_core as core
 import gdl_lien
 import gdl_matieres as GM
 import gdl_quads
+import gdl_teintes
 import tissu
 import coussin_plan as PL
 
@@ -84,11 +85,11 @@ def _tabs():
             P("graine", u"Tirage n° (change le dessin des plis)", "int", 1, 1, 9999),
         ]),
         (u"Matières", [
-            P("tissu_dessus", u"Dessus", "choice", "lin", options=matieres),
+            gdl_teintes.marquer(P("tissu_dessus", u"Dessus", "choice", "lin", options=matieres), ETOFFES, (LIBRE, "couleur_dessus")),
             P("couleur_dessus", u"Couleur du dessus (couleur unie)", "color", [150, 72, 48]),
-            P("tissu_dessous", u"Dessous", "choice", PAREIL, options=[(PAREIL, u"Comme le dessus")] + matieres),
+            gdl_teintes.marquer(P("tissu_dessous", u"Dessous", "choice", PAREIL, options=[(PAREIL, u"Comme le dessus")] + matieres), ETOFFES, (LIBRE, "couleur_dessous")),
             P("couleur_dessous", u"Couleur du dessous (couleur unie)", "color", [190, 180, 165]),
-            P("tissu_passepoil", u"Passepoil et boutons", "choice", PAREIL, options=[(PAREIL, u"Comme le dessus")] + matieres),
+            gdl_teintes.marquer(P("tissu_passepoil", u"Passepoil et boutons", "choice", PAREIL, options=[(PAREIL, u"Comme le dessus")] + matieres), ETOFFES, (LIBRE, "couleur_passepoil")),
             P("couleur_passepoil", u"Couleur du passepoil (couleur unie)", "color", [60, 45, 38]),
         ]),
         (u"Pose", [
@@ -134,11 +135,9 @@ def _couleur(v, cle):
     rgb = next((r for c, _l, r in ETOFFES if c == code), None)
     if rgb is not None:
         return rgb
-    rgb = tuple(max(0, min(255, int(q))) for q in (v.get("couleur_" + cle) or (150, 72, 48)))
-    while rgb in GM.MATERIAUX and not GM.MATERIAUX[rgb][0].startswith(u"Étoffe "):      # déjà un bois, un métal : un cran à côté
-        rgb = rgb[:2] + (rgb[2] + 1 if rgb[2] < 255 else 248,)
-    GM.MATERIAUX.setdefault(rgb, (u"Étoffe %02X%02X%02X" % rgb, 0.0, 0.9, 1.0, 0.0))
-    return rgb
+    if gdl_teintes.dynamique(code):
+        return gdl_teintes.rgb(code, "etoffe")
+    return gdl_teintes.unie(v.get("couleur_" + cle) or (150, 72, 48), "etoffe")
 
 
 # ----------------------------------------------------------------------------
@@ -381,10 +380,6 @@ def _maillage(P, F, k, UV=None):
     return m
 
 
-def _cote_image(rgb):
-    return GM.TEXTURES.get(tuple(rgb), (None, 1.0))[1] or 1.0
-
-
 def pieces(res, v, k):
     """[(nom, maillage, couleur)] d'un coussin calculé, origine au centre de sa forme de départ. Le tissu est coupé dans le droit
     fil : l'image suit le plus long côté droit, à l'échelle vraie, et passe à plat d'une couture à l'autre."""
@@ -394,9 +389,9 @@ def pieces(res, v, k):
     out = []
     for cle, nom in (("dessus", u"Dessus"), ("dessous", u"Dessous")):
         rgb = _couleur(v, cle)
-        c = _cote_image(rgb)
+        cu, cv = GM.cotes(rgb)
         s = 1.0 if (cle == "dessus") == (res["sens"] > 0) else -1.0
-        UV = [(s * (x * cs + y * sn) / c, (-x * sn + y * cs) / c) for x, y in res["plat"]]
+        UV = [(s * (x * cs + y * sn) / cu, (-x * sn + y * cs) / cv) for x, y in res["plat"]]
         F = PL.quadrilateres(P, res["plat"], res[cle])
         out.append((nom, _maillage(P, F, k, UV), rgb))
     rgb = _couleur(v, "passepoil")
@@ -421,6 +416,7 @@ def _definir(doc, L, v, cle):
         a.Name = piece
         geoms.append(m)
         attrs.append(a)
+    GM.poser_images(doc, geoms, attrs, core.unit_factor(doc))
     return doc.InstanceDefinitions.Add(nom, u"Coussin", rg.Point3d.Origin, geoms, attrs)
 
 
@@ -1091,11 +1087,11 @@ def _rehabiller(doc, obj, v):
     for q in obj.InstanceDefinition.GetObjects():
         m, cle = q.Geometry.Duplicate(), {u"Dessus": "dessus", u"Dessous": "dessous"}.get(q.Name, "passepoil")
         rgb = _couleur(v, cle)
-        c = _cote_image(_couleur(avant, cle)) / _cote_image(rgb)
-        if c != 1.0:
+        cu, cv = [a / b for a, b in zip(GM.cotes(_couleur(avant, cle)), GM.cotes(rgb))]
+        if cu != 1.0 or cv != 1.0:
             for i in range(m.TextureCoordinates.Count):
                 t = m.TextureCoordinates[i]
-                m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X * c, t.Y * c))
+                m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X * cu, t.Y * cv))
         L.append((q.Name, m, rgb))
     idx = _definir(doc, L, v, obj.InstanceDefinition.Name)
     return _remplacer(doc, obj, idx, obj.InstanceXform, _etiqueter(doc, obj.Attributes.Duplicate(), v, _source(obj)))

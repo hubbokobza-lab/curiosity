@@ -151,10 +151,10 @@ def preparer():
 def scenes():
     with io.open(os.path.join(CODE, "tools", "rhino_vignettes.py"), encoding="utf-8") as f:
         t = f.read()
-    ns = {"rg": rg, "Rhino": Rhino, "cat": cat, "curiosity": curiosity, "System": System, "sc": sc, "rdo": rdo, "doc": sc.doc, "sd": sd,
+    ns = {"rg": rg, "Rhino": Rhino, "cat": cat, "curiosity": curiosity, "System": System, "sc": sc, "rdo": rdo, "doc": sc.doc, "sd": sd, "os": os,
           "m": curiosity.core.unit_factor(sc.doc)}
     for l in t.split("\n"):
-        if re.match(r"(REGARD|ESCALIER|DESSOUS|MUR) = ", l):
+        if re.match(r"(REGARD|ESCALIER|DESSOUS|MUR|TAPIS) = ", l):
             exec(l, ns)
     corps = t[t.index("def pt("):]
     exec(corps[:corps.index("# Mise à plat et matières")].rpartition("# ----")[0], ns)

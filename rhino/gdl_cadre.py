@@ -29,6 +29,8 @@ import rhinoscriptsyntax as rs
 from System.Drawing import Color
 import gdl_core as core
 import gdl_lien
+import gdl_matieres
+import gdl_teintes
 import gdl_suivi_courbe
 import gdl_cadre_images as IMG
 import outils_habillage
@@ -124,6 +126,8 @@ def _format(code):
 
 
 def _finition(code):
+    if gdl_teintes.dynamique(code):            # teinte libre ou image : son matériau vient de gdl_matieres
+        return code, "", gdl_teintes.rgb(code, "laque"), "teinte", 0.45
     for f in FINITIONS:
         if f[0] == code:
             return f
@@ -187,14 +191,14 @@ def _tabs():
             P("profil", "Profil de la baguette", "choice", "plat", options=PROFILS),
             P("baguette_largeur", "Largeur de la baguette", "length", 0.03, BORNES["baguette_largeur"][0], 0.15),
             P("baguette_profondeur", "Profondeur de la baguette", "length", 0.025, PROFONDEUR[0], PROFONDEUR[1]),
-            P("finition", "Finition", "choice", "chene", options=[(c, l) for c, l, _r, _g, _q in FINITIONS]),
+            gdl_teintes.marquer(P("finition", "Finition", "choice", "chene", options=[(c, l) for c, l, _r, _g, _q in FINITIONS]), FINITIONS),
             P("verre", "Verre", "bool", 1),
         ]),
         ("Passe-partout", [
             P("pp", "Passe-partout", "bool", 1),
             P("pp_largeur", "Largeur du passe-partout", "length", 0.05, 0.0, 0.30),
             P("pp_bas", "Supplément en bas (image décentrée vers le haut)", "length", 0.0, 0.0, 0.20),
-            P("pp_couleur", "Couleur du carton", "choice", "blanc", options=[(c, l) for c, l, _r in PP_COULEURS]),
+            gdl_teintes.marquer(P("pp_couleur", "Couleur du carton", "choice", "blanc", options=[(c, l) for c, l, _r in PP_COULEURS]), PP_COULEURS),
         ]),
         ("Image", [
             P("motif", "Motif", "choice", IMG.TOUS,
@@ -672,6 +676,8 @@ def _uv_grossi(uv, rect, d):
 
 
 def _pp_rgb(values):
+    if gdl_teintes.dynamique(values.get("pp_couleur")):
+        return gdl_teintes.rgb(values["pp_couleur"], "carton")
     for c, _l, rgb in PP_COULEURS:
         if c == values.get("pp_couleur"):
             return rgb
@@ -737,6 +743,9 @@ def _materiau(doc, cle):
     """Index du matériau Rhino de cette clé, créé au besoin (un matériau par clé, réutilisé)."""
     if isinstance(cle, tuple):   # ("image", chemin)
         nom = "Curiosity image - " + os.path.splitext(os.path.basename(cle[1]))[0]
+    elif gdl_teintes.dynamique(cle.split(":", 1)[-1]):
+        code = cle.split(":", 1)[-1]
+        return gdl_matieres.materiau(doc, _finition(code)[2] if cle.startswith("finition:") else _pp_rgb({"pp_couleur": code}))
     else:
         nom = "Curiosity cadre - " + cle
     idx = doc.Materials.Find(nom, True)

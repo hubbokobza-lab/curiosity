@@ -172,6 +172,8 @@ def regler(d, nom, v):
         c.Checked = v
     elif isinstance(c, FE.TextBox):
         c.Text = v
+    elif hasattr(c, "prendre"):
+        c.prendre(c.famille(v))
     else:
         p = [q for q in d._params() if q.name == nom][0]
         c.SelectedIndex = [x for x, _l in p.options].index(v)
@@ -965,13 +967,13 @@ for n in sorted(FC.TEINTES):
     d = fenetre({"encadrement": "deux", "enc_place": "autour"})
     c = d.ctrl[n]
     for j, (code, lab, _rgb) in enumerate(FC.MATIERES[n]):
-        x, y = j % c.PAR_LIGNE * (c.LARGE + c.ECART) + 5, j // c.PAR_LIGNE * (c.HAUT + c.ECART) + 5
-        dans(d, c._passe, c, Clic(x, y))
-        dans(d, c._clic, c, Clic(x, y))
+        famille = "teinte" if code == "libre" else code          # « libre » n'est plus proposé : « Teinte libre… » le remplace
+        dans(d, setattr, c.liste, "SelectedIndex", [q[0] for q in c.choix].index(famille))
         vals = dans(d, d._apply_constrain)
-        controle(vals[n] == code, "Fenêtre, %s : « %s » cliqué, %r" % (n, lab, vals[n]))
+        controle(c.famille(vals[n]) == famille, "Fenêtre, %s : « %s » choisi, %r" % (n, lab, vals[n]))
         dans(d, d._refresh, None, None)
-        controle((FC.TEINTES[n] in d.sans) == (code != "libre"), "Fenêtre, %s : teinte libre montrée à tort, ou cachée" % n)
+        controle(c.reglage.Visible == (code == "libre"), "Fenêtre, %s : teinte libre montrée à tort, ou cachée" % n)
+        controle(FC.TEINTES[n] in d.sans, "Fenêtre, %s : l'ancien réglage de couleur se montre" % n)
 for forme, _lab in FC.F.FORMES:
     for guide in ("", "arc 6"):
         for tourne in (False, True):

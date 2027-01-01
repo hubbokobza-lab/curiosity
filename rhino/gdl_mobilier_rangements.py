@@ -31,7 +31,7 @@ SOCLES = {"non": 0.0, "14": 0.14, "28": 0.28}
 
 
 def cube_rangement(e):
-    f, mat = e.v["format"], FINI[e.v["bois"]]
+    f, mat = e.v["format"], e.mat("bois", FINI)
     A, B, H = CUBES[f]
     z0, a, t = SOCLES[e.v["socle"]], A / 2.0, 0.012
     fa = "porte" if f == "chaussures" else e.v["facade"]
@@ -83,7 +83,7 @@ VITRINE = {"haute": (0.705, 0.44, 1.68), "basse": (0.685, 0.44, 1.43)}
 def vitrine_pieds(e):
     """Cabinet vitré à deux portes sur un piétement de bois détaché."""
     A, B, Z = VITRINE[e.v["format"]]
-    mat, a = FINI[e.v["bois"]], A / 2.0
+    mat, a = e.mat("bois", FINI), A / 2.0
     zp = 0.55 if e.v["format"] == "haute" else 0.30
     y0, m = 0.024, 0.034
     for s in (-1, 1):
@@ -130,7 +130,7 @@ def bibliotheque_croissant(e):
     """Tablettes droites tenues par deux joues en quart de rond."""
     f = e.v["format"]
     A, B, Z = CROISSANT[f]
-    mat, a, ep = BOIS[e.v["bois"]], A / 2.0, 0.055
+    mat, a, ep = e.mat("bois", BOIS), A / 2.0, 0.055
     n = e.nb(14, 6)
     R = B
     for s in (-1, 1):
@@ -157,8 +157,8 @@ HB = {"2": 0.583, "3": 0.957, "4": 1.331, "5": 1.705}
 def etagere_batons(e):
     """Montants et traverses de bois carré qui se croisent et dépassent, tablettes posées."""
     nc, nr = int(e.v["travees"]), int(e.v["niveaux"])
-    mat = BOIS[e.v["bois"]]
-    tab = mat if e.v["tablettes"] == "bois" else {"noir": ACIER_NOIR, "blanc": ACIER_BLANC}[e.v["tablettes"]]
+    mat = e.mat("bois", BOIS)
+    tab = e.mat("tablettes", {"bois": mat, "noir": ACIER_NOIR, "blanc": ACIER_BLANC})
     A, B, Z = (0.734 if nc == 1 else 0.734 + 0.611 * (nc - 1)), 0.501, HB[e.v["niveaux"]]
     a, c = A / 2.0, 0.028
     X = [-a + 0.075 + (A - 0.15) * i / float(nc) for i in range(nc + 1)]
@@ -184,11 +184,11 @@ HZ = {"155": {"bas": 0.70, "moyen": 1.14, "haut": 1.58}, "94": {"bas": 0.68, "mo
 
 def etagere_acier(e):
     """Étagère démontable : montants de tube, plateaux d'acier plié, croix aux flancs."""
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, B = ACIERS[f]
     H = e.v["hauteur"]
     Z = HZ[f][H]
-    tab = m if e.v["plateaux"] == "acier" else BOIS[e.v["plateaux"]]
+    tab = e.mat("plateaux", dict(BOIS, acier=m))
     a, r = A / 2.0, 0.008
     X = [-a + 0.012, a - 0.012] if f != "185" else [-a + 0.012, 0.0, a - 0.012]
     n = {0.70: 2, 1.14: 3, 1.58: 4, 0.68: 2, 1.42: 4}[Z]
@@ -220,7 +220,7 @@ def tablette_rive(e):
     A = RIVE[e.v["format"]]
     barre = e.v["usage"] == "barre"
     B = 0.11 if barre else (0.13 if A < 0.6 else 0.204)
-    mat, m, a = BOIS[e.v["bois"]], LAITON_SATINE, A / 2.0
+    mat, m, a = e.mat("bois", BOIS), LAITON_SATINE, A / 2.0
     R, t, H = min(B - 0.012, 0.11), 0.009, 0.08
     n = e.nb(12, 5)
 
@@ -246,7 +246,7 @@ def tablette_rive(e):
 def panier_mural(e):
     """Tablette murale en corbeille de fil d'acier."""
     A, B, Z = e.A, e.B, e.Z
-    m, a, r = METAUX[e.v["acier"]], A / 2.0, 0.003
+    m, a, r = e.mat("acier", METAUX), A / 2.0, 0.003
     n = e.nb(8, 4)
     R = 0.10
 
@@ -273,7 +273,7 @@ PATERES = {"grande": (0.37, 0.048, 0.24), "petite": (0.19, 0.048, 0.07)}
 
 
 def patere_boules(e):
-    f, m = e.v["format"], METAUX_L[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX_L)
     A, B, Z = PATERES[f]
     r = 0.024
     P = [(-0.161, 0.120), (0.161, 0.120), (-0.055, 0.216), (-0.055, 0.070), (0.055, 0.170), (0.055, 0.024)] if f == "grande" else [(-0.071, 0.024), (0.0, 0.046), (0.071, 0.024)]
@@ -288,7 +288,7 @@ def patere_boules(e):
 def portemanteau(e):
     """Deux tubes sur un disque, des boules au bout de courtes traverses."""
     A, Z = e.A, e.Z
-    m, p = METAUX[e.v["acier"]], {"noir": MARBRE_NOIR, "blanc": MARBRE, "acier": METAUX[e.v["acier"]]}[e.v["socle"]]
+    m, p = e.mat("acier", METAUX), e.mat("socle", {"noir": MARBRE_NOIR, "blanc": MARBRE, "acier": e.mat("acier", METAUX)})
     c, r = A / 2.0, 0.009
     e.tour(0, c, [(0, 0), (c - 0.002, 0), (c, 0.003), (c, 0.017), (c - 0.003, 0.020), (0, 0.020)], p, 72)
     for x, zt, H in ((-0.055, Z, ((0, Z - 0.075), (1, Z - 0.21))), (0.055, Z - 0.11, ((1, Z - 0.17), (0, Z - 0.32)))):
@@ -325,7 +325,7 @@ def _forme(f, A, Z, d, n):
 def miroir_mural(e):
     f = e.v["format"]
     A, B, Z = GLACES[f]
-    m = METAUX_L[e.v["acier"]]
+    m = e.mat("acier", METAUX_L)
     n = e.nb(16, 5)
     tube = f in ("rond110", "rond60", "rectangle")
     debout(e, _forme(f, A, Z, 0.020 if tube else 0.003, n), B * 0.35, B * 0.35 + 0.004, MIROIR, 0.0)
@@ -349,7 +349,7 @@ GLACE_SOL = {"poignee": (0.60, 0.035, 1.76), "chevalet": (0.42, 0.20, 1.73)}
 
 
 def miroir_sol(e):
-    f, m = e.v["format"], METAUX_L[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX_L)
     A, B, Z = GLACE_SOL[f]
     a, n = A / 2.0, e.nb(10, 4)
     if f == "poignee":
@@ -376,7 +376,7 @@ OMBRE = {"grand": (0.58, 0.186, 0.58), "moyen": (0.39, 0.12, 0.39), "petit": (0.
 def miroir_ombre(e):
     """Disque de miroir décollé du mur sur des gradins de plus en plus petits."""
     A, B, Z = OMBRE[e.v["format"]]
-    r, c = A / 2.0, {"laiton": LAITON_SATINE, "noir": ACIER_NOIR, "blanc": ACIER_BLANC}[e.v["corps"]]
+    r, c = A / 2.0, e.mat("corps", {"laiton": LAITON_SATINE, "noir": ACIER_NOIR, "blanc": ACIER_BLANC})
     P = [(0.0, 0.0), (0.45 * r, 0.0), (0.45 * r, 0.24 * B), (0.62 * r, 0.26 * B), (0.62 * r, 0.44 * B), (0.80 * r, 0.47 * B), (0.80 * r, 0.62 * B), (r, 0.66 * B), (r, 0.98 * B), (0.985 * r, B - 0.003), (0.0, B - 0.003)]
     tourne(e.tour(0, 0, P, c, 72), 90, (1, 0, 0), (0, 0, 0)).Translate(0, B, r)
     tourne(e.tour(0, 0, [(0, B - 0.004), (0.98 * r, B - 0.004), (0.98 * r, B), (0, B)], MIROIR, 72), 90, (1, 0, 0), (0, 0, 0)).Translate(0, B, r)
@@ -385,7 +385,7 @@ def miroir_ombre(e):
 def miroir_table(e):
     """Petit miroir rond pivotant dans un bloc de marbre."""
     A, B, Z = e.A, e.B, e.Z
-    p = {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN}[e.v["pierre"]]
+    p = e.mat("pierre", {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN})
     r, a = 0.104, A / 2.0 - 0.006
     zc = Z - r
     n = e.nb(18, 7)
@@ -409,7 +409,7 @@ SERVIETTES = {"echelle": (0.60, 0.040, 1.77), "barre": (0.60, 0.07, 0.04)}
 
 
 def porte_serviettes(e):
-    f, m = e.v["format"], METAUX_L[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX_L)
     A, B, Z = SERVIETTES[f]
     a = A / 2.0
     if f == "barre":
@@ -433,7 +433,7 @@ POUBELLE = {"4": (0.245, 0.310, 0.350), "7": (0.245, 0.310, 0.390), "11": (0.270
 
 def poubelle_pedale(e):
     A, B, Z = POUBELLE[e.v["format"]]
-    m = METAUX_L[e.v["acier"]] if e.v["acier"] != "inox" else INOX
+    m = e.mat("acier", dict(METAUX_L, inox=INOX))
     r = A / 2.0
     c = B - r
     zb = 0.050
@@ -447,8 +447,8 @@ def poubelle_pedale(e):
 def porte_revues(e):
     """Deux feuilles d'acier en V coincées entre deux montants de marbre."""
     A, B, Z = e.A, e.B, e.Z
-    m = METAUX_L[e.v["acier"]]
-    p = {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN}[e.v["pierre"]]
+    m = e.mat("acier", METAUX_L)
+    p = e.mat("pierre", {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN})
     a = A / 2.0
     yb, zb = 0.085, 0.085
     e.latte((0, yb, zb), (0, 0.003, Z - 0.001), A, 0.003, m, (0, 1, 0), 0.0, 9.0)
@@ -463,7 +463,7 @@ def porte_revues(e):
 def corbeille_rubans(e):
     """Corbeille ovale de lames d'acier repliées sur le bord."""
     A, B, Z = e.A, e.B, e.Z
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     n = 56 if e.fin else 24
     R0 = (B - 0.05) / 2.0
     L = A - B
@@ -502,7 +502,7 @@ def vase_echasses(e):
     f = e.v["format"]
     A, _b, Z = ECHASSE[f]
     r, g = A / 2.0, 0.0035
-    v = {"fume": VERRE_FUME, "clair": VERRE}[e.v["verre"]]
+    v = e.mat("verre", {"fume": VERRE_FUME, "clair": VERRE})
     R = r - 2 * g
     if f.startswith("vase"):
         zp, zc = 0.145 * Z, 0.385 * Z
@@ -533,7 +533,7 @@ JARDIN = {"95": (0.375, 0.375, 0.946), "65": (0.325, 0.325, 0.653), "45": (0.435
 
 def jardiniere_tressee(e):
     A, _b, Z = JARDIN[e.v["format"]]
-    t, m, r = TRESSES[e.v["tresse"]], METAUX[e.v["acier"]], A / 2.0
+    t, m, r = e.mat("tresse", TRESSES), e.mat("acier", METAUX), A / 2.0
     h = {"95": 0.27, "65": 0.245, "45": 0.25, "36": 0.20}[e.v["format"]]
     z0 = Z - h
     q = r - 0.014

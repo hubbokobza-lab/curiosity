@@ -10,6 +10,8 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
 ## Plugin 0.5.7 (en préparation)
 
+- **Couleurs, finitions et tissus** : dans toutes les fenêtres d'options, chaque choix montre une pastille de sa couleur. Deux choix s'ajoutent partout : « Teinte libre… » (teinte, saturation, luminosité ou code hexadécimal) et « Image… » (une image du disque, à sa largeur réelle). Les laines du tapis ont la teinte libre, pas l'image. Un objet déjà posé garde son aspect. Note : [docs/teintes.md](docs/teintes.md).
+- **Garde-corps en ferronnerie** : la teinte du fer se choisit ; il reste noir par défaut.
 - **Parterre** : les places qui voient mal la scène, derrière un poteau ou un angle de mur, sont retirées. La part de scène à voir se règle, la case se décoche. Les parterres déjà posés gardent leurs places.
 - **Mur-rideau, panneau en bloc du dessin** : il prend la forme exacte de sa case sur un mur courbe, vrillé ou en biais. Il dépassait ou laissait un vide dans les angles.
 - **Coussins** : ils suivent la banquette ou le meuble qui les porte quand on le déplace, le tourne ou l'allonge.

@@ -3120,7 +3120,7 @@ def spec(cle):
     from gdl_core import P
     p = PIECES[cle]
     if p.get("params") is not None:
-        gen = [P(q[0], q[1], q[2], q[3], q[4], q[5], options=q[6]) for q in p["params"]]
+        gen = [outils.matiere(p, P(q[0], q[1], q[2], q[3], q[4], q[5], options=q[6])) for q in p["params"]]
     elif cle == "chaise_tube":
         gen = [P("hauteur_assise", "Hauteur d'assise", "length", 0.488, 0.42, 0.80)]
     elif cle == "fauteuil_boudins":

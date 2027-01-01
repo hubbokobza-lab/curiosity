@@ -17,6 +17,7 @@ import gdl_finitions as FI
 import gdl_lien
 import gdl_matieres
 import gdl_mur
+import gdl_teintes
 import gdl_mur_hote
 import gdl_menuiserie as ancien
 import gdl_menuiserie_plan
@@ -151,6 +152,8 @@ def couleur(c, reg):
     """Couleur, donc matériau, du réglage de matière c ; None : comme le reste."""
     if reg[c] == FI.LIBRE:
         return FI.couleur(FI.LIBRE, reg[TEINTES[c]])
+    if gdl_teintes.dynamique(reg[c]):
+        return FI.couleur(reg[c], genre={"mat_vitrage": "verre", "mat_appui": "metal"}.get(c, "laque"))
     q = dict((m[0], m[2]) for m in MATIERES[c])[reg[c]]
     if q in FI.NEUFS:
         FI._matieres()

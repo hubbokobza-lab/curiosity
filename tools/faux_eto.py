@@ -98,16 +98,36 @@ class GraphicsPath(object):
 
 
 class Bitmap(object):
-    def __init__(self, chemin):
-        with open(chemin, "rb") as f:
-            self.url = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
-        self.Width = self.Height = 512
+    """D'un fichier, vide (largeur, hauteur, format) pour y dessiner, ou d'une autre image mise à la taille."""
+    def __init__(self, a, b=None, c=None, d=None):
+        self.trace = None
+        if isinstance(a, Bitmap):
+            self.url, self.Width, self.Height = a.url, b, c
+        elif isinstance(a, int):
+            self.trace, self.Width, self.Height = [], a, b
+        else:
+            with open(a, "rb") as f:
+                brut = f.read()
+            self.url = "data:image/jpeg;base64," + base64.b64encode(brut).decode()
+            self.Width = self.Height = 512
+            import gdl_cadre_images
+            self.Width, self.Height = gdl_cadre_images.taille_image(a) or (512, 512)
+
+    def GetPixel(self, x, y):
+        assert 0 <= x < self.Width and 0 <= y < self.Height
+        return Color.FromArgb(128, 128, 128)
+
+    def svg(self):
+        return '<svg width="%d" height="%d" style="vertical-align:middle">%s</svg>' % (self.Width, self.Height, "".join(self.trace or []))
 
 
 class Graphics(object):
     """Ce qu'un Paint dessine, en SVG. Les types sont ceux qu'Eto accepte : un mauvais appel échoue ici aussi."""
-    def __init__(self):
-        self.s = []
+    def __init__(self, b=None):
+        self.s = [] if b is None else b.trace
+
+    def Dispose(self):
+        pass
 
     def _n(self, *v):
         assert all(isinstance(x, (int, float)) for x in v), v
@@ -175,6 +195,8 @@ class Controle(object):
     @property
     def Parent(self):
         return None                # la place vient de Size, pas du parent
+
+    ParentWindow = None
 
     @property
     def Children(self):
@@ -278,7 +300,53 @@ class DropDown(Controle):
 
     def page(self):
         t = self.Items[self._i] if 0 <= self._i < len(self.Items) else ""
-        return '<span class="liste%s" style="%s">%s</span>' % ("" if self.Enabled else " gris", self.boite(), html.escape(str(t))) if self.Visible else ""
+        im = getattr(t, "Image", None)
+        return '<span class="liste%s" style="%s">%s%s</span>' % ("" if self.Enabled else " gris", self.boite(), im.svg() + " " if im is not None else "",
+                                                              html.escape(str(getattr(t, "Text", t)))) if self.Visible else ""
+
+
+class ImageListItem(object):
+    Text, Image, Key = "", None, None
+
+
+class Slider(Controle):
+    MinValue, MaxValue, _v = 0, 100, 0
+
+    @property
+    def Value(self):
+        return self._v
+
+    @Value.setter
+    def Value(self, v):
+        assert isinstance(v, int), "un curseur prend un entier"
+        avant, self._v = self._v, max(self.MinValue, min(self.MaxValue, v))
+        if self._v != avant:
+            self.ValueChanged(self, None)
+
+    def page(self):
+        k = 100.0 * (self.Value - self.MinValue) / max(1, self.MaxValue - self.MinValue)
+        return '<i class="curseur" style="%s"><i style="left:%d%%"></i></i>' % (self.boite(), k) if self.Visible else ""
+
+
+class FileFilter(object):
+    def __init__(self, nom, *ext):
+        self.Name, self.Extensions = nom, ext
+
+
+class OpenFileDialog(object):
+    """reponse : fichier « choisi » par l'essai ; None : Annuler."""
+    reponse, Title, FileName = None, "", ""
+
+    def __init__(self):
+        self.Filters = Liste()
+
+    def ShowDialog(self, parent):
+        self.FileName = OpenFileDialog.reponse or ""
+        return DialogResult.Ok if OpenFileDialog.reponse else DialogResult.Cancel
+
+
+class DialogResult(object):
+    Ok, Cancel = "Ok", "Cancel"
 
 
 class CheckBox(Controle):
@@ -304,11 +372,6 @@ class ColorPicker(Controle):
 
 
 class TextBox(Controle):
-    def page(self):
-        return '<span class="num" style="text-align:left;%s">%s</span>' % (self.boite(), html.escape(self.Text)) if self.Visible else ""
-
-
-class SearchBox(TextBox):
     """Comme Eto : changer le texte prévient."""
     @property
     def Text(self):
@@ -319,6 +382,13 @@ class SearchBox(TextBox):
         avant, self._t = self.Text, t
         if t != avant:
             self.TextChanged(self, None)
+
+    def page(self):
+        return '<span class="num" style="text-align:left;%s">%s</span>' % (self.boite(), html.escape(self.Text)) if self.Visible else ""
+
+
+class SearchBox(TextBox):
+    pass
 
 
 class TextArea(Controle):
@@ -451,7 +521,8 @@ CSS = """body{margin:0;padding:16px;font:13px/1.25 -apple-system,sans-serif;back
 .duo>.rang{align-items:flex-start}.Scrollable{overflow:auto;box-sizing:border-box}svg{display:block}
 .num,.liste,.bouton{display:inline-block;box-sizing:border-box;background:#fff;border:1px solid #c5c5c5;border-radius:5px;padding:2px 7px;height:23px;white-space:nowrap;overflow:hidden}
 .num{text-align:right}.liste:after{content:' ⌄'}.bouton{background:#fff}.gris{opacity:.4}.case{display:inline-block;width:14px;height:14px;border:1px solid #999;border-radius:3px;background:#fff;text-align:center;font:11px/14px sans-serif}
-.coul{display:inline-block;width:44px;height:20px;border:1px solid #999;border-radius:4px}.zone{background:#fff;border:1px solid #ccc;padding:4px;overflow:auto;font-size:12px}
+.coul{display:inline-block;width:44px;height:20px;border:1px solid #999;border-radius:4px}.curseur{display:inline-block;position:relative;height:4px!important;background:#bbb;border-radius:2px}.curseur i{position:absolute;top:-5px;width:14px;height:14px;margin-left:-7px;border-radius:7px;background:#fff;border:1px solid #999}
+.zone{background:#fff;border:1px solid #ccc;padding:4px;overflow:auto;font-size:12px}
 .av{padding:6px 4px;font-weight:600}.vue{background:#fafaf8;display:flex;align-items:center;justify-content:center;color:#999}"""
 
 
@@ -468,17 +539,18 @@ def installer():
     """Remplace les modules Eto déjà doublés par ceux d'ici."""
     ef, ed = types.ModuleType("Eto.Forms"), types.ModuleType("Eto.Drawing")
     ici = sys.modules[__name__]
-    for n in ("Panel", "Label", "Drawable", "NumericStepper", "DropDown", "CheckBox", "ColorPicker", "TextBox", "SearchBox", "TextArea", "Button", "LinkButton", "TableCell",
+    for n in ("Panel", "Label", "Drawable", "NumericStepper", "DropDown", "ImageListItem", "Slider", "FileFilter", "OpenFileDialog", "DialogResult", "CheckBox", "ColorPicker", "TextBox", "SearchBox", "TextArea", "Button", "LinkButton", "TableCell",
               "TableRow", "TableLayout", "DynamicLayout", "StackLayout", "StackLayoutItem", "Expander", "Scrollable", "ImageView", "UITimer", "Dialog"):
         setattr(ef, n, getattr(ici, n))
     ef.Keys = ef.Cursors = ef.WrapMode = ef.VerticalAlignment = ef.HorizontalAlignment = ef.BorderType = ef.Orientation = Enumeration
-    for n in ("Size", "Padding", "Color", "Pen", "GraphicsPath", "Bitmap", "RectangleF", "Font"):
+    for n in ("Size", "Padding", "Color", "Pen", "GraphicsPath", "Bitmap", "Graphics", "RectangleF", "Font"):
         setattr(ed, n, getattr(ici, n))
     ed.SizeF = Size
     ed.FontStyle = types.SimpleNamespace(Bold="gras")
     ed.Fonts = types.SimpleNamespace(Sans=lambda c, s=None: Font(c, s == "gras"))
     ed.SystemFonts = types.SimpleNamespace(Default=lambda c=11: Font(c), Bold=lambda c=11: Font(c, True))
-    ed.ImageInterpolation, ed.Point = Enumeration, lambda x, y: types.SimpleNamespace(X=x, Y=y)
+    ed.PixelFormat = ed.ImageInterpolation = Enumeration
+    ed.Point = lambda x, y: types.SimpleNamespace(X=x, Y=y)
     ed.SystemColors = types.SimpleNamespace(ControlText=Color.FromArgb(40, 40, 40), ControlBackground=Color.FromArgb(250, 250, 250))
     import importlib
     eto = importlib.import_module("Eto")

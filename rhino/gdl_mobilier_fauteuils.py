@@ -15,7 +15,7 @@ from gdl_matieres import PIED_FONCE
 def fauteuil_corde(e):
     """Fauteuil de terrasse profond : corbeille de cordes horizontales, coussins, pieds d'acier écartés."""
     A, B, Z = e.A, e.B, e.Z
-    m, co, et, h, a = METAUX[e.v["acier"]], TRESSES[e.v["corde"]], ETOFFES[e.v["etoffe"]], 0.33, A / 2.0
+    m, co, et, h, a = e.mat("acier", METAUX), e.mat("corde", TRESSES), e.mat("etoffe", ETOFFES), 0.33, A / 2.0
     y0 = 0.300
 
     def P(u, v):
@@ -42,7 +42,7 @@ def fauteuil_corde(e):
 def chaise_sangles(e):
     """Chaise de terrasse à accoudoirs : larges sangles croisées sur un cadre d'acier, quatre pieds."""
     A, B, Z = e.A, e.B, e.Z
-    m, co, et, h, a = METAUX[e.v["acier"]], TRESSES[e.v["corde"]], ETOFFES[e.v["etoffe"]], 0.44, A / 2.0
+    m, co, et, h, a = e.mat("acier", METAUX), e.mat("corde", TRESSES), e.mat("etoffe", ETOFFES), 0.44, A / 2.0
     y0 = 0.245
     w0 = 14.0
 
@@ -81,7 +81,7 @@ def chaise_sangles(e):
 def fauteuil_pliant(e):
     """Fauteuil bas : deux cadres de bois croisés en X, une toile ou un cuir tendu de haut en bas."""
     A, B, Z = e.A, e.B, e.Z
-    mat, et, a = BOIS[e.v["bois"]], ETOFFES[e.v["etoffe"]], A / 2.0
+    mat, et, a = e.mat("bois", BOIS), e.mat("etoffe", ETOFFES), A / 2.0
     yx, zx = 0.355, 0.250
     for s in (-1, 1):
         x1, x2 = s * (a - 0.020), s * (a - 0.058)
@@ -101,7 +101,7 @@ def fauteuil_pliant(e):
 def fauteuil_cerceau(e):
     """Fauteuil bas : un cerceau de bois incliné fait les accoudoirs et le haut du dossier, assise tressée tendue dessous."""
     A, B, Z = e.A, e.B, e.Z
-    mat, t, a = BOIS[e.v["bois"]], TRESSES[e.v["tresse"]], A / 2.0
+    mat, t, a = e.mat("bois", BOIS), e.mat("tresse", TRESSES), A / 2.0
     zc = lambda y: 0.385 + (Z - 0.018 - 0.385) * (y - 0.02) / (B - 0.04)
     n = e.pair(64, 20)
     C = ellipse(0, B / 2.0, a - 0.016, B / 2.0 - 0.016, n)
@@ -126,7 +126,7 @@ def fauteuil_cerceau(e):
 def fauteuil_haut(e):
     """Fauteuil au haut dossier : coque rembourrée d'un trait dans un cadre de bois, accoudoirs en palette."""
     A, B, Z = e.A, e.B, e.Z
-    mat, et, a = BOIS[e.v["bois"]], ETOFFES[e.v["etoffe"]], A / 2.0
+    mat, et, a = e.mat("bois", BOIS), e.mat("etoffe", ETOFFES), A / 2.0
     x = 0.315
     for s in (-1, 1):
         e.fuseau((s * x, 0.040, 0), (s * x, 0.085, 0.630), 0.0150, 0.0195, mat, 18)
@@ -154,7 +154,7 @@ ARC = {"creux": (1.52, 0.97, 0.71), "bombe": (1.40, 0.87, 0.64), "coin": (0.79, 
 
 def canape_arc(e):
     """Module de canapé cintré à dossier en rouleau : le dossier est dehors (creux, coin) ou dedans (bombé, quart)."""
-    f, et = e.v["format"], ETOFFES[e.v["etoffe"]]
+    f, et = e.v["format"], e.mat("etoffe", ETOFFES)
     A, B, Z = ARC[f]
     dehors = f in ("creux", "coin")
     if f in ("creux", "bombe"):
