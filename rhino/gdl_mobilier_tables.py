@@ -29,7 +29,7 @@ BLOCS = {"bas": (1.00, 0.60, 0.27), "grand": (1.37, 0.76, 0.28), "cube": (0.40, 
 
 def bloc_pierre(e):
     """Panneaux de pierre assemblés d'onglet, sur quatre petits pieds en retrait ; le pont est une dalle sur deux joues."""
-    mat, A, B, Z = PIERRES[e.v["matiere"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("matiere", PIERRES), e.A, e.B, e.Z
     if e.v["format"] == "pont":
         t = 0.030
         e.bloc(0, A, 0, B, Z - t, Z, mat, 0.0015)
@@ -69,8 +69,8 @@ def _panneau_oblong(e, L, h, lu, z0, z1, ep, pose, mat):
 def panneaux_croises(e):
     """Plateau mince sur deux panneaux d'acier qui se croisent dans leur lumière ; tables longues : deux piètements en T."""
     f, A, B, Z = e.v["format"], e.A, e.B, e.Z
-    acier = {"noir": ACIER_NOIR, "sable": ACIER_SABLE}[e.v["acier"]]
-    dessus = {"acier": acier, "chene": CHENE_CLAIR, "marbre": MARBRE}[e.v["plateau"]]
+    acier = e.mat("acier", {"noir": ACIER_NOIR, "sable": ACIER_SABLE})
+    dessus = e.mat("plateau", {"acier": acier, "chene": CHENE_CLAIR, "marbre": MARBRE})
     cx, cy = A / 2.0, B / 2.0
     t = 0.0045 if e.v["plateau"] == "acier" else 0.020
     rond = f in ("40", "50", "rond120", "rond150")
@@ -111,7 +111,7 @@ DUO = {"duo": (1.116, 0.896, 0.35), "grande": (0.80, 0.70, 0.35), "petite": (0.7
 
 def duo_equerre(e):
     """Dalle en porte-à-faux sur une joue pleine et un voile en T : une table, ou deux tables imbriquées."""
-    mat, t = PIERRES[e.v["matiere"]], 0.0178
+    mat, t = e.mat("matiere", PIERRES), 0.0178
     f = e.v["format"]
     if f != "petite":
         y0 = 0.196 if f == "duo" else 0.0
@@ -127,7 +127,7 @@ def duo_equerre(e):
 
 def plateau_bas(e):
     """Planche épaisse sur deux patins en retrait."""
-    mat, t = BOIS[e.v["bois"]], 0.028
+    mat, t = e.mat("bois", BOIS), 0.028
     e.bloc(0, e.A, 0, e.B, e.Z - t, e.Z, mat, 0.002)
     for x in (0.115 * e.A / 0.78, e.A - 0.115 * e.A / 0.78 - t):
         e.bloc(x, x + t, 0, e.B, 0, e.Z - t, mat, 0.002)
@@ -135,7 +135,7 @@ def plateau_bas(e):
 
 def table_haricot(e):
     """Plateau en haricot à bord tombé, quatre pieds en amande évasés vers le haut."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     # contour relevé, de 0 à 1 dans l'emprise
     c = [(0.50, 0.265), (0.60, 0.24), (0.70, 0.165), (0.80, 0.06), (0.90, 0.02), (0.975, 0.115), (1.0, 0.30), (0.965, 0.50),
          (0.87, 0.70), (0.74, 0.86), (0.58, 0.965), (0.43, 0.99), (0.29, 0.935), (0.16, 0.81), (0.06, 0.62), (0.005, 0.40),
@@ -162,7 +162,7 @@ def table_haricot(e):
 
 def table_poteaux(e):
     """Disque à chant arrondi sur trois gros poteaux ronds."""
-    mat, r = BOIS[e.v["bois"]], e.A / 2.0
+    mat, r = e.mat("bois", BOIS), e.A / 2.0
     Z, t = e.Z, 0.034
     a = 0.010
     q = [(a * (1 - math.cos(PI / 2 * i / 4.0)), a * (1 - math.sin(PI / 2 * i / 4.0))) for i in range(5)] if e.n else [(0, 0)]
@@ -175,7 +175,7 @@ def table_poteaux(e):
 
 def table_cadre_bois(e):
     """Plateau à coins ronds sur quatre pieds cylindriques reliés par des traverses."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     e.bloc(0, A, 0, B, Z - 0.022, Z, mat, 0.006, 0.07)
     p, r = 0.16, 0.040
     for x in (p, A - p):
@@ -193,8 +193,8 @@ def table_cadre_bois(e):
 def table_ovale(e):
     """Plateau à bouts ronds tenu entre quatre pieds qui affleurent ses longs côtés, ceinture mince."""
     A, B, Z = e.A, e.B, e.Z
-    mat = BOIS[e.v["bois"]]
-    dessus = MARBRE if e.v["plateau"] == "marbre" else mat
+    mat = e.mat("bois", BOIS)
+    dessus = e.mat("plateau", {"marbre": MARBRE, "bois": mat})
     b = 0.022
     e.galette(stade(0, A, b, B - b, e.nb(12, 4)), Z - 0.014, Z - 0.002, dessus, 0.002)
     xp = 0.245 * A
@@ -212,7 +212,7 @@ NONO = {"grande": (0.965, 0.60, 0.35), "petite": (0.75, 0.52, 0.25)}
 def table_rebord(e):
     """Plateau de tôle à rebord relevé, sur quatre pieds de fil au milieu des côtés."""
     A, B, Z = e.A, e.B, e.Z
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     r = 0.006
     n = e.nb(12, 4)
     b, t = 2 * r, 0.003
@@ -230,7 +230,7 @@ GALETS = {"90": (0.90, 0.90), "120": (1.20, 1.20), "120x60": (1.20, 0.60)}
 def table_disque_doux(e):
     """Plateau au dessous galbé, chant fin, sur des pieds ronds à patin."""
     A, B, Z = e.A, e.B, e.Z
-    mat = BOIS[e.v["bois"]]
+    mat = e.mat("bois", BOIS)
     n = e.pair(72, 16)
     ov = e.v["format"] == "120x60"
 
@@ -252,7 +252,7 @@ EMPILEES = {"50": (0.53, 0.55, 0.43), "70": (0.73, 0.75, 0.38), "90": (0.90, 0.9
 def table_trois_montants(e):
     """Plateau rond pris entre trois montants extérieurs, relié plus bas par une ceinture circulaire."""
     D = {"50": 0.50, "70": 0.70, "90": 0.90}[e.v["format"]]
-    mat, Z, r = BOIS[e.v["bois"]], e.Z, D / 2.0
+    mat, Z, r = e.mat("bois", BOIS), e.Z, D / 2.0
     cx, cy = e.A / 2.0, e.B - r
     e.tour(cx, cy, [(0, Z - 0.022), (r - 0.003, Z - 0.022), (r, Z - 0.019), (r, Z - 0.003), (r - 0.003, Z), (0, Z)], mat, 80)
     e.anneau(cx, cy, [(r - 0.030, Z - 0.095), (r - 0.012, Z - 0.095), (r - 0.012, Z - 0.062), (r - 0.030, Z - 0.062)], mat, 80)
@@ -275,10 +275,10 @@ def table_galerie(e):
     """Petite table pliante : plateau rond bordé d'une galerie aux trois quarts, compas de tube à trois pieds."""
     Z = e.Z
     h = Z - 0.02
-    mat = LAITON if e.v["metal"] == "laiton" else ACIER_NOIR
+    mat = e.mat("metal", {"laiton": LAITON, "noir": ACIER_NOIR})
     cx, r = e.A / 2.0, 0.205
     cy = e.B - r - 0.010
-    e.tour(cx, cy, [(0, h - 0.010), (r, h - 0.010), (r, h), (0, h)], {"verre": VERRE, "noyer": NOYER_FIL}[e.v["plateau"]], 72)
+    e.tour(cx, cy, [(0, h - 0.010), (r, h - 0.010), (r, h), (0, h)], e.mat("plateau", {"verre": VERRE, "noyer": NOYER_FIL}), 72)
     n = e.nb(48, 12)
     arc = [(cx + (r + 0.005) * math.cos(w), cy + (r + 0.005) * math.sin(w)) for w in [math.radians(-35 + 250.0 * i / n) for i in range(n + 1)]]
     for z in (h + 0.012, h - 0.018):
@@ -297,7 +297,7 @@ def table_galerie(e):
 
 def table_triangle(e):
     """Table basse à trois côtés galbés et rabattus, trois pieds fuselés."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     s = [(0.005, 0.045), (A - 0.005, 0.045), (A / 2.0, B)]
     P = []
     n = e.nb(14, 4)
@@ -317,7 +317,7 @@ def table_triangle(e):
 
 def table_tambour(e):
     """Plateau épais en tambour, tourné, sur quatre pieds ronds entretoisés."""
-    mat, r, Z = BOIS[e.v["bois"]], e.A / 2.0, e.Z
+    mat, r, Z = e.mat("bois", BOIS), e.A / 2.0, e.Z
     h = 0.115
     e.tour(r, r, [(0, Z - h), (r - 0.008, Z - h), (r, Z - h + 0.008), (r, Z - 0.012), (r - 0.004, Z - 0.004), (r - 0.012, Z), (r - 0.030, Z - 0.004), (0, Z - 0.004)], mat, 88)
     e.tour(r, r, [(0, Z - 0.005), (0.018, Z - 0.005), (0.018, Z + 0.004), (0.014, Z + 0.008), (0, Z + 0.008)], LAITON, 28)
@@ -331,7 +331,7 @@ def table_tambour(e):
 
 def table_croisillon(e):
     """Table basse pliante : plateau à coins ronds sur deux paires de pieds croisés, patins et traverses."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     e.bloc(0, A, 0, B, Z - 0.024, Z, mat, 0.005, 0.03)
     if e.fin:
         for y in (0.10, B - 0.10):
@@ -348,8 +348,8 @@ def table_croisillon(e):
 def table_cage(e):
     """Cage de tube : montants cintrés vers le socle, plateau carré à coins ronds posé dessus."""
     A, B, Z = e.A, e.B, e.Z
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC}[e.v["acier"]]
-    e.galette(rect(0, A, 0, B, 0.10, e.nb(8, 3)), Z - 0.012, Z, {"marbre": MARBRE, "noyer": NOYER_FIL, "acier": mat}[e.v["plateau"]], 0.002)
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC})
+    e.galette(rect(0, A, 0, B, 0.10, e.nb(8, 3)), Z - 0.012, Z, e.mat("plateau", {"marbre": MARBRE, "noyer": NOYER_FIL, "acier": mat}), 0.002)
     r, k = 0.0042, 0.10
     zt = Z - 0.012 - r
     n = e.nb(8, 3)
@@ -368,7 +368,7 @@ def console_deux_pieds(e):
     """Tablette appuyée au mur par un dosseret en arc, deux pieds de tube inclinés. Le mur est en y = profondeur."""
     A, B = e.A, e.B
     h = 0.45 if e.v["format"] == "basse" else 0.71
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     n = e.nb(28, 8)
     if e.v["format"] == "basse":             # demi-lune
         P = [(A, B)] + [(A / 2.0 + A / 2.0 * math.cos(w), B - B * math.sin(w)) for w in [PI * i / n for i in range(1, n)]] + [(0, B)]
@@ -385,7 +385,7 @@ def console_deux_pieds(e):
 
 def banc_tablette(e):
     """Banc court à assise à coins doux, quatre pieds inclinés et un barreau d'entretoise."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     c = ellipse(A / 2.0, B / 2.0, A / 2.0, B / 2.0, e.pair(64, 16), 4.5)
     e.galette(c, Z - 0.022, Z, mat, 0.006, 0.010)
     P = {}
@@ -409,7 +409,7 @@ COQUES = {"55x45": (0.55, 0.45, 0.34), "70x55": (0.70, 0.55, 0.34), "70x55h": (0
 
 def table_coques(e):
     """Plateau en superellipse à dessous biseauté, porté par deux coques demi-rondes qui se resserrent vers le haut."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     grand = A > 1.5
     t = 0.030 if grand else 0.020
     e.galette(ellipse(A / 2.0, B / 2.0, A / 2.0, B / 2.0, e.pair(96, 20), 2.7), Z - t, Z, mat, 0.003, t * 0.75)
@@ -440,7 +440,7 @@ RALLONGES = {"0": 1.17, "1": 1.67, "2": 2.17}
 
 def table_rallonges(e):
     """Table ronde qui s'allonge : demi-disques et rallonges de lames, quatre pieds en planche posés de biais."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     r, t, j = B / 2.0, 0.030, 0.0008
     k = int(e.v["rallonges"])
     n = e.nb(40, 10)
@@ -465,7 +465,7 @@ def table_rallonges(e):
 
 def table_pierre_taillee(e):
     """Table de café : plateau de pierre au chant éclaté, colonne et plaque de sol en acier."""
-    mat, r, Z = PIERRES[e.v["matiere"]], e.A / 2.0, e.Z
+    mat, r, Z = e.mat("matiere", PIERRES), e.A / 2.0, e.Z
     n = e.pair(64, 20)
     al = [0.5 + 0.5 * math.sin(12.9 * i + 3.1 * math.sin(4.7 * i)) for i in range(n)]
     t = 0.020
@@ -483,8 +483,8 @@ def table_pierre_taillee(e):
 def gueridon_bras(e):
     """Colonne réglable à plateau rond, embase disque et petite tablette sur un bras."""
     r, Z = e.A / 2.0, e.Z
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC}[e.v["acier"]]
-    bois = BOIS[e.v["bois"]]
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC})
+    bois = e.mat("bois", BOIS)
     x = r
     e.tour(x, r, [(0, 0), (0.195, 0), (0.197, 0.002), (0.197, 0.006), (0.195, 0.008), (0, 0.008)], mat, 60)
     e.tour(x, r, [(0, 0.008), (0.019, 0.008), (0.019, 0.40 * Z), (0.0225, 0.40 * Z), (0.0225, Z - 0.012), (0, Z - 0.012)], mat, 24)
@@ -496,7 +496,7 @@ def gueridon_bras(e):
 
 def cube_arrondi(e):
     """Table d'appoint pleine : volume plaqué dont un angle est arrondi, plateau séparé par un joint creux."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     n = e.nb(10, 3)
     for z0, z1, d in ((0.010, Z - 0.034, 0.0), (Z - 0.034, Z - 0.030, 0.006), (Z - 0.030, Z, 0.0)):
         P = [(A - d, d), (A - d, B - d)] + [(d + 0.09 - 0.09 * math.sin(PI / 2 * i / n), B - d - 0.09 + 0.09 * math.cos(PI / 2 * i / n)) for i in range(n + 1)] + [(d, d)]
@@ -583,8 +583,8 @@ HAUTEURS = choix("hauteur", "Hauteur", ("0.73", "Repas, 73 cm"), ("0.927", "Comp
 def table_bistrot(e):
     """Plateau mince sur une colonne ; embase en disque, en plaque carrée ou en croix de bois."""
     A, B, Z = e.A, e.B, e.Z
-    mat = BOIS[e.v["bois"]]
-    dessus = {"bois": mat, "marbre": MARBRE, "noir": ACIER_NOIR}[e.v["plateau"]]
+    mat = e.mat("bois", BOIS)
+    dessus = e.mat("plateau", {"bois": mat, "marbre": MARBRE, "noir": ACIER_NOIR})
     cx, cy, t = A / 2.0, B / 2.0, 0.020
     if e.v["forme"] == "rond":
         e.tour(cx, cy, [(0, Z - t), (cx - 0.004, Z - t), (cx, Z - t + 0.004), (cx, Z - 0.002), (cx - 0.002, Z), (0, Z)], dessus, 72)
@@ -606,7 +606,7 @@ def table_bistrot(e):
                 e.saucisse([pose(x * l, 0, (z0 + z1) / 2.0 - (0.008 * abs(x) if bas else 0)) for x in (-1, -0.5, 0, 0.5, 1)],
                            0.036, lambda t_, z0=z0, z1=z1: (z1 - z0) * 0.72, mat, 12, 4.5, bout=0.004)
         return
-    metal = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    metal = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     e.tour(cx, cy, [(0, 0.006), (0.025, 0.006), (0.025, Z - t - 0.004), (0.11, Z - t - 0.004), (0.11, Z - t), (0, Z - t)], metal, 36)
     if e.v["embase"] == "disque":
         e.tour(cx, cy, [(0, 0), (r - 0.002, 0), (r, 0.002), (r, 0.005), (r - 0.003, 0.008), (0, 0.008)], metal, 64)
@@ -620,8 +620,8 @@ TREPIEDS = {"200x90": (2.00, 0.90), "210x95": (2.10, 0.95), "120": (1.20, 1.20),
 def table_trepieds(e):
     """Plateau mince à chant biseauté ; pieds de tube groupés par trois en triangle, lisses croisées à deux hauteurs."""
     A, B, Z = e.A, e.B, e.Z
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
-    dessus = {"chene": CHENE_CLAIR, "noir": PIED_FONCE, "marbre": MARBRE}[e.v["plateau"]]
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
+    dessus = e.mat("plateau", {"chene": CHENE_CLAIR, "noir": PIED_FONCE, "marbre": MARBRE})
     f = e.v["format"]
     t = 0.023
     P = {"200x90": lambda: rect(0, A, 0, B, 0.04, e.nb(8, 2)), "210x95": lambda: stade(0, A, 0, B, e.nb(18, 5))}.get(f, lambda: ellipse(A / 2.0, B / 2.0, A / 2.0, B / 2.0, e.pair(80, 16)))()
@@ -646,8 +646,8 @@ def table_trepieds(e):
 def table_plateau_fin(e):
     """Plateau très mince sur châssis d'acier : pieds ronds aux angles, longerons en retrait."""
     A, B, Z = e.A, e.B, e.Z
-    mat = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
-    e.bloc(0, A, 0, B, Z - 0.012, Z, {"chene": CHENE_CLAIR, "noir": ACIER_NOIR, "blanc": ACIER_BLANC}[e.v["plateau"]], 0.002, 0.012)
+    mat = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
+    e.bloc(0, A, 0, B, Z - 0.012, Z, e.mat("plateau", {"chene": CHENE_CLAIR, "noir": ACIER_NOIR, "blanc": ACIER_BLANC}), 0.002, 0.012)
     r = 0.016
     for x in (0.032, A - 0.032):
         for y in (0.032, B - 0.032):
@@ -689,7 +689,7 @@ def table_fut(e):
     """Grand plateau ovale ou rond, dessous biseauté, sur un ou deux fûts : ovales, coniques ou cannelés."""
     A, B, Z = e.A, e.B, e.Z
     sorte = e.v["pied"]
-    mat = {"chene": CHENE_CLAIR, "teck": TECK, "noir": PIED_FONCE}[e.v["bois"]]
+    mat = e.mat("bois", {"chene": CHENE_CLAIR, "teck": TECK, "noir": PIED_FONCE})
     rond = e.v["format"].startswith("rond")
     t, a, b = 0.028, A / 2.0, B / 2.0
     expo = 2.0 if rond else {"ovale": 2.6, "cone": 4.0, "canneles": 3.2}[sorte]
@@ -699,7 +699,7 @@ def table_fut(e):
             e.bloc(0.22, A - 0.22, y - 0.03, y + 0.03, Z - t - 0.022, Z - t, mat, 0.002)
         h = Z - t - 0.022
     else:
-        e.galette(ellipse(a, b, a, b, e.pair(96, 20), expo), Z - t, Z, {"ceramique": ACIER_SABLE, "lames": mat, "massif": mat}[e.v["plateau"]], 0.003, 0.020)
+        e.galette(ellipse(a, b, a, b, e.pair(96, 20), expo), Z - t, Z, e.mat("plateau", {"ceramique": ACIER_SABLE, "lames": mat, "massif": mat}), 0.003, 0.020)
         h = Z - t
     if rond:
         _pied(e, a, b, sorte, h, mat, True)
@@ -711,7 +711,7 @@ def table_fut(e):
 def table_treteaux(e):
     """Trois larges planches sur deux tréteaux de poutres en A."""
     A, B, Z = e.A, e.B, e.Z
-    mat = {"chene": CHENE_BRUT, "teck": TECK, "noyer": NOYER_FIL}[e.v["bois"]]
+    mat = e.mat("bois", {"chene": CHENE_BRUT, "teck": TECK, "noyer": NOYER_FIL})
     banc = Z < 0.6
     t, nb = (0.040, 2) if banc else (0.035, 3)
     l = B / nb
@@ -734,7 +734,7 @@ def table_treteaux(e):
 def table_pieds_ecartes(e):
     """Table de terrasse : grand plateau à coins ronds sur quatre pieds d'acier écartés en V."""
     A, B, Z = e.A, e.B, e.Z
-    e.bloc(0, A, 0, B, Z - 0.012, Z, {"ceramique": ACIER_SABLE, "noir": ACIER_NOIR, "marbre": MARBRE}[e.v["plateau"]], 0.003, 0.12)
+    e.bloc(0, A, 0, B, Z - 0.012, Z, e.mat("plateau", {"ceramique": ACIER_SABLE, "noir": ACIER_NOIR, "marbre": MARBRE}), 0.003, 0.12)
     m = ACIER_NOIR
     e.bloc(0.30, A - 0.30, 0.18, B - 0.18, Z - 0.030, Z - 0.012, m, 0.002)
     for x in (0.40, A - 0.40):
@@ -748,7 +748,7 @@ LATTES = {"180x90": (1.80, 0.90), "90x90": (0.90, 0.90), "235x100": (2.35, 1.00)
 def table_lattes(e):
     """Table de terrasse à lames de teck en travers, inégales, sur châssis et pieds fuselés laqués."""
     A, B, Z = e.A, e.B, e.Z
-    m = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    m = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     larg = [0.155, 0.045, 0.110, 0.140, 0.055, 0.125]
     x, i, xs = 0.0, 0, []
     while x < A - 0.06:
@@ -786,7 +786,7 @@ def table_teck(e):
     """Table de terrasse en teck : plateau à coins ronds bordé d'un cadre, pieds ronds inclinés à embouts, traverse."""
     A, B, Z = e.A, e.B, e.Z
     e.cadre(rect(0, A, 0, B, 0.10, e.nb(6, 2)), rect(0.07, A - 0.07, 0.07, B - 0.07, 0.035, e.nb(6, 2)), Z - 0.030, Z, TECK)
-    e.bloc(0.071, A - 0.071, 0.071, B - 0.071, Z - 0.024, Z - 0.001, {"teck": TECK, "ceramique": ACIER_SABLE}[e.v["plateau"]], 0.001, 0.034)
+    e.bloc(0.071, A - 0.071, 0.071, B - 0.071, Z - 0.024, Z - 0.001, e.mat("plateau", {"teck": TECK, "ceramique": ACIER_SABLE}), 0.001, 0.034)
     for sx in (-1, 1):
         P = []
         for sy in (-1, 1):
@@ -804,7 +804,7 @@ def table_teck(e):
 
 def bureau_galet(e):
     """Bureau en goutte : plateau épais, voile courbe à un bout, fût rond qui sert de rangement sous le petit bout."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     c = [(0.0, 0.43), (0.055, 0.17), (0.20, 0.02), (0.40, 0.005), (0.62, 0.005), (0.84, 0.01), (0.965, 0.10), (1.0, 0.30), (0.955, 0.50), (0.83, 0.70), (0.66, 0.86), (0.46, 0.965), (0.26, 0.99), (0.09, 0.81)]
     e.galette(lisse_ferme([(x * A, y * B) for x, y in c], e.nb(6, 2)), Z - 0.030, Z, mat, 0.004, 0.012)
     n = e.nb(20, 6)
@@ -821,7 +821,7 @@ EQUERRES = {"longue": (1.665, 0.49, 0.50), "bureau": (1.665, 0.775, 0.50), "rond
 
 def tablette_equerres(e):
     """Tablette murale portée par des montants de bois et des tiges cintrées. Le mur est en y = profondeur."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     f = e.v["format"]
     ronde = f == "ronde"
     k = 0.6 if ronde else 1.0
@@ -839,7 +839,7 @@ def tablette_equerres(e):
 
 def tablette_cadre(e):
     """Tablette murale de bois dans un cadre de fer plié, tirants obliques. Le mur est en y = profondeur."""
-    mat, A, B, Z = BOIS[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", BOIS), e.A, e.B, e.Z
     m, r = ACIER_NOIR, 0.006
     e.bloc(0.012, A - 0.012, 0.0, B, 0.012, 0.030, mat, 0.002)
     yb = 0.02 if e.v["format"] == "tablette" else 0.12
@@ -855,7 +855,7 @@ def tablette_cadre(e):
 def table_basse_colonnes(e):
     """Plateau mince à coins ronds sur embase de même forme : deux colonnes, ou une seule pour le bout de canapé."""
     A, B, Z = e.A, e.B, e.Z
-    dessus = {"ceramique": ACIER_SABLE, "marbre": MARBRE, "noir": ACIER_NOIR}[e.v["plateau"]]
+    dessus = e.mat("plateau", {"ceramique": ACIER_SABLE, "marbre": MARBRE, "noir": ACIER_NOIR})
     k = e.v["format"] == "bout"
     e.bloc(0, A, 0, B, Z - 0.010, Z, dessus, 0.002, 0.10 if not k else 0.12)
     d = 0.17 if not k else 0.055
@@ -870,7 +870,7 @@ GALET = {"100": (0.986, 0.969, 0.30), "70": (0.686, 0.669, 0.35)}
 
 def table_basse_galet(e):
     """Plateau galet à trois lobes, dessous biseauté, sur trois voiles rayonnants."""
-    mat, A, B, Z = {"teck": TECK, "chene": CHENE_CLAIR, "noir": PIED_FONCE}[e.v["bois"]], e.A, e.B, e.Z
+    mat, A, B, Z = e.mat("bois", {"teck": TECK, "chene": CHENE_CLAIR, "noir": PIED_FONCE}), e.A, e.B, e.Z
     P = []
     n = e.pair(84, 20)
     for i in range(n):
@@ -890,8 +890,8 @@ TROIS = {"45": (0.45, 0.45, 0.495), "60": (0.60, 0.60, 0.33), "70": (0.70, 0.70,
 def gueridon_trois_pieds(e):
     """Disque mince sur trois pieds fuselés évasés, réunis par un triangle de fer plat."""
     r, Z = e.A / 2.0, e.Z
-    m = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
-    e.tour(r, r, [(0, Z - 0.010), (r - 0.002, Z - 0.010), (r, Z - 0.008), (r, Z - 0.002), (r - 0.002, Z), (0, Z)], {"acier": m, "teck": TECK, "marbre": MARBRE}[e.v["plateau"]], 72)
+    m = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
+    e.tour(r, r, [(0, Z - 0.010), (r - 0.002, Z - 0.010), (r, Z - 0.008), (r, Z - 0.002), (r - 0.002, Z), (0, Z)], e.mat("plateau", {"acier": m, "teck": TECK, "marbre": MARBRE}), 72)
     T = []
     for i in range(3):
         w = PI / 2 + 2 * PI * i / 3
@@ -919,7 +919,7 @@ def bout_teck(e):
 def gueridon_tresse(e):
     """Plateau rond tressé à bord épais sur trois pieds de bois obliques."""
     r, Z = e.A / 2.0, e.Z
-    m = {"resine": RESINE_TRESSEE, "corde": CORDE_GRISE, "rotin": ROTIN}[e.v["tresse"]]
+    m = e.mat("tresse", {"resine": RESINE_TRESSEE, "corde": CORDE_GRISE, "rotin": ROTIN})
     e.tour(r, r, [(0, Z - 0.030), (r - 0.030, Z - 0.042), (r - 0.010, Z - 0.038), (r, Z - 0.022), (r - 0.004, Z - 0.006), (r - 0.014, Z), (r - 0.030, Z - 0.004), (0, Z - 0.006)], m, 80)
     for i in range(3):
         w = PI / 2 + 2 * PI * i / 3
@@ -930,7 +930,7 @@ def gueridon_tresse(e):
 def sellette(e):
     """Petit plateau carré sur quatre fers fins inclinés."""
     A, B, Z = e.A, e.B, e.Z
-    m = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    m = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     e.bloc(0.02, A - 0.02, 0.02, B - 0.02, Z - 0.022, Z, m, 0.004, 0.03)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -940,7 +940,7 @@ def sellette(e):
 def table_basse_lattes(e):
     """Table basse carrée à lames de teck, cadre et pieds d'acier."""
     A, B, Z = e.A, e.B, e.Z
-    m = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE}[e.v["acier"]]
+    m = e.mat("acier", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "sable": ACIER_SABLE})
     w = [0.13, 0.05, 0.11, 0.075, 0.12, 0.05, 0.125]
     k, y = B / sum(w), 0.0
     for i, l in enumerate(w):
@@ -956,7 +956,7 @@ def table_panier(e):
     """Table d'appoint : plateau de bois posé sur une corbeille de fil d'acier tressée jusqu'à mi-hauteur."""
     r, Z = e.A / 2.0, e.Z
     m = ACIER_NOIR
-    e.tour(r, r, [(0, Z - 0.030), (r - 0.012, Z - 0.030), (r, Z - 0.018), (r, Z - 0.010), (r - 0.004, Z - 0.002), (r - 0.010, Z), (0, Z)], BOIS[e.v["bois"]], 72)
+    e.tour(r, r, [(0, Z - 0.030), (r - 0.012, Z - 0.030), (r, Z - 0.018), (r, Z - 0.010), (r - 0.004, Z - 0.002), (r - 0.010, Z), (0, Z)], e.mat("bois", BOIS), 72)
 
     def rayon(z):                            # fond arrondi, paroi droite
         b = 0.045
@@ -971,7 +971,7 @@ def table_panier(e):
     for i in range(par):
         z = 0.008 + 0.232 * (i / float(par - 1)) ** 1.15
         q = rayon(z) + 0.001
-        e.tube([(r + q * math.cos(2 * PI * j / n), r + q * math.sin(2 * PI * j / n), z) for j in range(n)], 0.0036, {"rotin": ROTIN, "noir": ACIER_NOIR}[e.v["tresse"]], 5, True)
+        e.tube([(r + q * math.cos(2 * PI * j / n), r + q * math.sin(2 * PI * j / n), z) for j in range(n)], 0.0036, e.mat("tresse", {"rotin": ROTIN, "noir": ACIER_NOIR}), 5, True)
 
 
 FILS = {"40": (0.23, 0.23, 0.40), "20": (0.46, 0.46, 0.20), "60": (0.35, 0.35, 0.60)}
@@ -981,7 +981,7 @@ def table_fil(e):
     """Tronc de cône de fil d'acier entre deux cercles ; plateau posé, ou pot de plante suspendu dedans."""
     Z, r0 = e.Z, e.A / 2.0
     r1 = r0 * {0.40: 0.82, 0.20: 0.90, 0.60: 0.72}.get(Z, 0.82)
-    m = {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "laiton": LAITON}[e.v["metal"]]
+    m = e.mat("metal", {"noir": ACIER_NOIR, "blanc": ACIER_BLANC, "laiton": LAITON})
     f, n = 0.0032, e.pair(60, 16)
     h = Z - f if e.v["usage"] == "pot" else Z - 0.010 - f
     for r, z in ((r0 - f, f), (r1, h)):
@@ -993,7 +993,7 @@ def table_fil(e):
         k = min(0.45 * Z, r1 * 1.3)
         e.anneau(r0, r0, [(r1 - f, Z - 0.002), (r1 - f - 0.003, Z - 0.002), (r1 - 0.012, Z - k * 0.7), (0.45 * r1, Z - k + 0.003), (0.02, Z - k + 0.003), (0.02, Z - k), (0.47 * r1, Z - k), (r1 - 0.008, Z - k * 0.7)], m, 56)
     else:
-        e.tour(r0, r0, [(0, Z - 0.010), (r1 + 0.004, Z - 0.010), (r1 + 0.004, Z - 0.001), (r1 + 0.003, Z), (0, Z)], {"metal": m, "chene": CHENE_CLAIR}[e.v["plateau"]], 64)
+        e.tour(r0, r0, [(0, Z - 0.010), (r1 + 0.004, Z - 0.010), (r1 + 0.004, Z - 0.001), (r1 + 0.003, Z), (0, Z)], e.mat("plateau", {"metal": m, "chene": CHENE_CLAIR}), 64)
 
 
 

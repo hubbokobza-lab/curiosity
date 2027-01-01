@@ -13,6 +13,7 @@ import io
 import os
 import Rhino.Geometry as rg
 import gdl_quads
+import gdl_teintes
 
 CHROME = (196, 200, 204)
 CUIR_NOIR = (34, 34, 36)
@@ -244,15 +245,16 @@ for _c, _n, _rgb, _r in terre_plan.COULURES[1:]:
     MATERIAUX.setdefault(_rgb, (u"Coulure, " + _n.lower(), 0.0, _r, 1.0, 0.0))
 TEXTURES.update(cuisine_facades.TEXTURES)      # placages à l'échelle réelle
 IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures_mobilier")
+gdl_teintes.brancher(MATERIAUX, TEXTURES, VERRES)      # teintes libres et images personnelles s'inscrivent dans les mêmes tables
 
 
 # ----------------------------------------------------------------------------
 # Coordonnées de texture
 # ----------------------------------------------------------------------------
-def plaquer(m, sens):
+def plaquer(m, sens, endroit=False):
     """Copie du maillage avec l'image projetée, en mètres, sur les trois plans principaux. Chaque face
     prend le plan qui lui fait front ; aux changements de plan les points sont doublés, avec les mêmes
-    normales : la forme et son ombrage ne changent pas."""
+    normales : la forme et son ombrage ne changent pas. endroit : l'image se lit à l'endroit sur les faces opposées aussi."""
     if m.Normals.Count != m.Vertices.Count:
         m.Normals.ComputeNormals()
     if m.FaceNormals.Count != m.Faces.Count:
@@ -277,18 +279,67 @@ def plaquer(m, sens):
         n = (abs(q.X), abs(q.Y), abs(q.Z))
         a = n.index(max(n))
         tr, lo = plans[a]
+        e = 1.0
+        if endroit and ((a, tr) in ((0, 1), (1, 2), (2, 0))) != ((q.X, q.Y, q.Z)[a] > 0):
+            e = -1.0
         s = []
         for k in ((f.A, f.B, f.C, f.D) if f.IsQuad else (f.A, f.B, f.C)):
-            c = deja.get((k, a))
+            c = deja.get((k, a, e))
             if c is None:
                 p = pts[k]
-                c = deja[k, a] = out.Vertices.Add(p)
+                c = deja[k, a, e] = out.Vertices.Add(p)
                 out.Normals.Add(nor[k])
                 p = (p.X, p.Y, p.Z)
-                out.TextureCoordinates.Add(p[tr], p[lo])
+                out.TextureCoordinates.Add(e * p[tr], p[lo])
             s.append(c)
         out.Faces.AddFace(*s)
     return out
+
+
+def cotes(rgb):
+    """Largeur et hauteur réelles, en mètres, d'une image ; (1, 1) sans image. Les nôtres sont carrées."""
+    t = TEXTURES.get(tuple(int(q) for q in rgb))
+    return (1.0, 1.0) if t is None else (float(t[1]), float(t[1]) * (t[3] if len(t) > 3 else 1.0))
+
+
+def a_l_echelle(UV, rgb):
+    """Coordonnées en mètres ramenées à celles d'une image personnelle ; telles quelles pour les autres."""
+    if gdl_teintes.image_de(rgb) is None:
+        return UV
+    cu, cv = cotes(rgb)
+    return [(u / cu, v / cv) for u, v in UV]
+
+
+def projeter(m, rgb, k=1.0):
+    """Copie du maillage avec l'image personnelle de cette couleur, à l'échelle vraie : chaque face la reçoit du plan principal qui lui fait front,
+    à l'endroit vue du dehors. Les coordonnées sont dans la pièce : tourner ou retourner son bloc ne l'étire pas. k : unités par mètre."""
+    cu, cv = cotes(rgb)
+    m = plaquer(m, TEXTURES[tuple(int(q) for q in rgb)][2], True)
+    for i in range(m.TextureCoordinates.Count):
+        t = m.TextureCoordinates[i]
+        m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X / (k * cu), t.Y / (k * cv)))
+    return m
+
+
+def poser_image(g, rgb, k=1.0):
+    """Image personnelle sur une pièce, maillage ou solide déjà maillé. Un maillage qui a ses coordonnées les garde."""
+    if isinstance(g, rg.Brep):
+        for f in g.Faces:
+            m = f.GetMesh(rg.MeshType.Render)
+            if m is not None:
+                f.SetMesh(rg.MeshType.Render, projeter(m, rgb, k))
+    elif isinstance(g, rg.Mesh) and g.TextureCoordinates.Count != g.Vertices.Count:
+        g.CopyFrom(projeter(g, rgb, k))
+
+
+def poser_images(doc, geoms, attrs, k):
+    """Matériau et coordonnées de toutes les pièces à image personnelle ; appelé par gdl_maillage_leger.finir, donc pour tous les outils."""
+    for g, a in zip(geoms, attrs):
+        c = (a.ObjectColor.R, a.ObjectColor.G, a.ObjectColor.B)
+        if gdl_teintes.image_de(c) is not None:
+            if a.MaterialIndex < 0:
+                habiller(doc, a, c)
+            poser_image(g, c, k)
 
 
 def oriente(rgb):
@@ -311,7 +362,7 @@ def coordonner_plan(b, rgb, k, place):
     image = TEXTURES.get(tuple(int(q) for q in rgb))
     if image is None:
         return
-    _nom, cote, sens = image
+    sens, (cu, cv) = image[2], cotes(rgb)
     for f in b.Faces:
         m = f.GetMesh(rg.MeshType.Render)
         if m is None:
@@ -323,7 +374,7 @@ def coordonner_plan(b, rgb, k, place):
         UV = []
         for p in m.Vertices.ToPoint3dArray():
             t, l = place((p.X / k, p.Y / k, p.Z / k), n, not plane)
-            UV.append((t / cote, l / cote) if sens == BOIS else (l / cote, t / cote))
+            UV.append((t / cu, l / cv) if sens == BOIS else (l / cu, t / cv))
         coordonner(m, UV)
         f.SetMesh(rg.MeshType.Render, m)
 
@@ -331,7 +382,7 @@ def coordonner_plan(b, rgb, k, place):
 def coordonner_solide(b, rgb, k):
     """Même règle pour un solide déjà maillé (gdl_maillage_leger.finir) : le fil suit son plus grand côté. k : unités du
     document par mètre."""
-    if not oriente(rgb):
+    if not oriente(rgb) or gdl_teintes.image_de(rgb):      # une image personnelle est déjà posée (poser_images)
         return
     cote = float(TEXTURES[tuple(int(q) for q in rgb)][1])
     d = b.GetBoundingBox(True).Diagonal
@@ -359,13 +410,13 @@ def plaquer_tout(morceaux):
         gdl_quads.reunir(m)
         image = TEXTURES.get(tuple(int(q) for q in rgb))
         if image is not None:
-            _nom, cote, sens = image
+            sens, (cu, cv) = image[2], cotes(rgb)
             if m.TextureCoordinates.Count != m.Vertices.Count:
-                m = plaquer(m, sens)
-            if cote != 1.0:
+                m = plaquer(m, sens, gdl_teintes.image_de(rgb) is not None)
+            if cu != 1.0 or cv != 1.0:
                 for i in range(m.TextureCoordinates.Count):
                     t = m.TextureCoordinates[i]
-                    m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X / cote, t.Y / cote))
+                    m.TextureCoordinates.SetTextureCoordinate(i, rg.Point2f(t.X / cu, t.Y / cv))
         out.append((m, rgb, kind))
     return out
 
@@ -392,7 +443,7 @@ def image_locale(nom):
         d = os.path.join(gdl_sync.dossier(), "textures")
         if not os.path.isdir(d):
             os.makedirs(d)
-        base, ext = os.path.splitext(nom)
+        base, ext = os.path.splitext(os.path.basename(nom))      # une image personnelle est donnée par son chemin
         copie = os.path.join(d, "%s_%s%s" % (base, hashlib.md5(contenu).hexdigest()[:8], ext))
         if not os.path.exists(copie) or os.path.getsize(copie) != len(contenu):
             with io.open(copie, "wb") as f:
@@ -403,6 +454,23 @@ def image_locale(nom):
         return source
 
 
+_DITES, _EMPREINTES = set(), {}
+ABSENTE = u" (image absente)"
+
+
+def _empreinte(chemin):
+    """Empreinte du contenu d'une image personnelle : retouchée, elle a un autre matériau. None si elle n'est plus là."""
+    try:
+        import hashlib
+        cle = (chemin, os.path.getmtime(chemin), os.path.getsize(chemin))
+        if cle not in _EMPREINTES:
+            with io.open(chemin, "rb") as f:
+                _EMPREINTES[cle] = hashlib.md5(f.read()).hexdigest()[:6]
+        return _EMPREINTES[cle]
+    except (IOError, OSError):
+        return None
+
+
 def materiau(doc, rgb):
     """Indice du matériau physique de cette couleur dans le document (créé au besoin), ou -1."""
     fiche = MATERIAUX.get(tuple(int(q) for q in rgb))
@@ -411,6 +479,19 @@ def materiau(doc, rgb):
     import Rhino
     nom, metal, rugosite, opacite, lumiere = fiche
     nom = u"Curiosity - " + (nom if isinstance(nom, type(u"")) else nom.decode("utf-8"))
+    perso, image = gdl_teintes.image_de(rgb), TEXTURES.get(tuple(int(q) for q in rgb), (None,))[0]
+    if perso is not None:
+        empreinte = _empreinte(image)
+        if empreinte is None:                # fichier parti : le matériau déjà dans le dessin a encore l'image, sinon la couleur de secours
+            if image not in _DITES:
+                _DITES.add(image)
+                print(u"Curiosity : " + gdl_teintes.manque(gdl_teintes.image(image, perso["largeur"], perso["rgb"], perso["rapport"])))
+            for m in doc.Materials:
+                if not m.IsDeleted and (m.Name or u"").startswith(nom + u" ") and not m.Name.endswith(ABSENTE):
+                    return m.Index
+            nom, image = nom + ABSENTE, None
+        else:
+            nom += u" " + empreinte
     # Rhino recopie ensuite le matériau pour chaque morceau du bloc ; le panneau Matériaux n'en montre qu'un par nom
     for m in doc.Materials:
         if not m.IsDeleted and m.Name == nom:
@@ -433,7 +514,6 @@ def materiau(doc, rgb):
         p.Specular = reflet
     if lumiere:
         p.Emission = Rhino.Display.Color4f(c[0] * lumiere, c[1] * lumiere, c[2] * lumiere, 1.0)
-    image = TEXTURES.get(tuple(int(q) for q in rgb), (None,))[0]
     if image:
         try:
             t = Rhino.DocObjects.Texture()

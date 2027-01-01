@@ -14,6 +14,7 @@ import math, importlib
 import Rhino.Geometry as rg
 import gdl_catalogue
 import gdl_core as core
+import gdl_teintes
 from gdl_core import P
 import escalier_plan as ep
 import escalier_retour as er
@@ -540,10 +541,16 @@ def _corps(faces):
 PIERRE_, PLATRE, BRIQUE, MOELLONS = [214, 203, 178], [236, 232, 224], [170, 104, 80], [176, 164, 142]
 
 
+def _couleur(v, nom):
+    """Couleur d'un réglage de teinte : la liste [r, v, b], ou celle d'une image."""
+    genre, sens, defaut = {"c_marches": ("bois", None, [196, 160, 112]), "c_structure": ("pierre", None, [182, 180, 175]), "c_garde": ("metal", None, [58, 60, 64])}[nom]
+    return list(gdl_teintes.rgb(v.get(nom) or defaut, genre, sens))
+
+
 def _teintes(v, s):
     """Teinte de chaque rôle : celles des réglages, ou pierre, brique et enduit pour les constructions maçonnées."""
-    cm, cs = v["c_marches"], v["c_structure"]
-    t = {"main": v.get("c_garde") or [58, 60, 64], "marches": cm, "structure": cs, "remplissage": cs, "appui": cs, "chaperon": cs, "enduit": cs}
+    cm, cs = _couleur(v, "c_marches"), _couleur(v, "c_structure")
+    t = {"main": _couleur(v, "c_garde"), "marches": cm, "structure": cs, "remplissage": cs, "appui": cs, "chaperon": cs, "enduit": cs}
     if v.get("matiere", 1):
         t.update(chaperon=PIERRE_)
         if s in ec.VOUTES:
@@ -778,9 +785,9 @@ def _pieces(v, r, apercu=False):
     teintes = _teintes(v, s)
     out = _solides(_volumes(v, r, apercu), teintes, apercu)
     if s == LIMONS:
-        out += _limons(r, v, v["c_marches"], v["c_structure"])
+        out += _limons(r, v, _couleur(v, "c_marches"), _couleur(v, "c_structure"))
     elif s == BETON and not ec.lissee(v, r):
-        out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, v["c_structure"])
+        out += _beton(dict(r, marches=ec.marches_reduites(r, v)), v, _couleur(v, "c_structure"))
     out += _solides(em.volumes(v, r), teintes, apercu)
     if v.get("foulee", 1):
         out += _fleche(r)
@@ -804,7 +811,7 @@ def _build_tremie(v, apercu=False):
             out += [(_prisme(q, 0.0, r["hauteur"]), teinte, "echiffre") for q in et.murs_du_jour(r["noyau"], v.get("ep_mur_jour", 0.15))]
         if r.get("fut"):
             x, y, rayon = r["fut"]
-            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), v["c_structure"], "structure"))
+            out.append((rg.Cylinder(rg.Circle(pt(x, y, 0), rayon), r["hauteur"]).ToBrep(True, True), _couleur(v, "c_structure"), "structure"))
         if apercu:
             out.append(_cadre_tremie(v))
     t = rg.Transform.Rotation(v.get("_angle", 0.0), rg.Vector3d.ZAxis, rg.Point3d.Origin)

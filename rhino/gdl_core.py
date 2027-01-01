@@ -114,6 +114,8 @@ class OptionsDialog(ef.Dialog[bool]):
         self.habits = h = habillage or gdl_habillage.pour({"general": general, "tabs": tabs})
         self.ctrl, self.rangs, self.lettres, self.dits, self.titres = {}, {}, {}, {}, []
         self.repetes, self.actif, self.onglet, self.sans = [], None, 0, frozenset()
+        # couleur réglée à part avant la 0.5.7 (« libre ») : gardée et rendue, mais réglée maintenant dans sa matière
+        self.anciennes = frozenset(p.matiere.ancien[1] for p in self._params() if getattr(p, "matiere", None) is not None and p.matiere.ancien)
         self.depart = None      # champ qui a le curseur à l'ouverture : pas encore un choix, rien en bleu dans l'aperçu
         # onglet Variation : tant que « ce qui varie » est sur « Aucune variation », les autres
         # champs de l'onglet sont grisés (ils seraient sans effet)
@@ -409,8 +411,8 @@ class OptionsDialog(ef.Dialog[bool]):
     def _habiller(self, vals):
         """Après un recalcul : réglages sans effet repliés, contrôle, phrases sous les champs, images, schéma."""
         h = self.habits
-        if h["sans_effet"]:
-            sans = frozenset(h["sans_effet"](vals))
+        if h["sans_effet"] or self.anciennes:
+            sans = frozenset(h["sans_effet"](vals) if h["sans_effet"] else ()) | self.anciennes
             for n, r in self.rangs.items():
                 if r.Visible != (n not in sans):
                     r.Visible = n not in sans
@@ -527,7 +529,9 @@ class OptionsDialog(ef.Dialog[bool]):
                     continue
                 v = vals[p.name]
                 try:
-                    if p.kind == "choice":
+                    if hasattr(c, "prendre"):
+                        c.definir(v)
+                    elif p.kind == "choice":
                         for i, (val, _l) in enumerate(p.options):
                             if _same(val, v) and c.SelectedIndex != i:
                                 c.SelectedIndex = i
@@ -647,9 +651,13 @@ class OptionsDialog(ef.Dialog[bool]):
             r.Spacing = ed.Size(6, 3)
             images = h["images_dans"].get(p.name)
             if images:                     # la liste reste le vrai réglage ; on clique les images à sa place
-                c.Visible = False
-                im = O.ChoixImages().configurer(images, (lambda n: lambda v: v.get(n))(p.name),
-                                                (lambda n: lambda v: self._appliquer({n: v}, n))(p.name),
+                if hasattr(c, "prendre"):
+                    c.sans_liste()
+                    lire, choisir = (lambda n, c: lambda v: c.famille(v.get(n)))(p.name, c), c.prendre
+                else:
+                    c.Visible = False
+                    lire, choisir = (lambda n: lambda v: v.get(n))(p.name), (lambda n: lambda v: self._appliquer({n: v}, n))(p.name)
+                im = O.ChoixImages().configurer(images, lire, choisir,
                                                 O.LARGEUR - 24 - (marge + 226 if len(images) < 3 else 0), 80, 58)
                 self.repetes.append(im)
             if p.pleine_ligne or (images and len(images) > 2):
@@ -668,7 +676,9 @@ class OptionsDialog(ef.Dialog[bool]):
                 cases.append(ef.TableCell(lab, False))
                 if images:
                     cases.append(ef.TableCell(im, False))
-                if p.kind == "choice":
+                if hasattr(c, "prendre"):
+                    c.elargir(O.LARGEUR - 24 - 200 - marge - 16)
+                elif p.kind == "choice":
                     c.Width = O.LARGEUR - 24 - 200 - marge - 16
                 cases.append(ef.TableCell(c, False))
                 if p.kind == "length":
@@ -713,6 +723,9 @@ class OptionsDialog(ef.Dialog[bool]):
                 c.Value = float(v)
             c.Width = 90
             return c
+        if p.kind == "color" or getattr(p, "matiere", None) is not None:      # pastilles, teinte libre, image
+            import gdl_teintes_fenetre
+            return gdl_teintes_fenetre.ChampTeinte().configurer(self, p, v)
         if p.kind == "choice":
             c = ef.DropDown()
             idx = 0
@@ -728,10 +741,6 @@ class OptionsDialog(ef.Dialog[bool]):
             c = ef.CheckBox()
             c.Checked = bool(v)
             return c
-        if p.kind == "color":
-            c = ef.ColorPicker()
-            c.Value = ed.Color.FromArgb(int(v[0]), int(v[1]), int(v[2]))
-            return c
         c = ef.TextBox()
         c.Text = "" if v is None else str(v)
         c.Width = 204
@@ -744,7 +753,9 @@ class OptionsDialog(ef.Dialog[bool]):
             if p.kind == "title":
                 continue
             c = self.ctrl[p.name]
-            if p.kind == "choice":
+            if hasattr(c, "prendre"):          # matière ou couleur : rendue telle quelle si on n'y a pas touché
+                out[p.name] = c.valeur()
+            elif p.kind == "choice":
                 i = c.SelectedIndex
                 if 0 <= i < len(p.options):
                     out[p.name] = p.options[i][0]
@@ -756,9 +767,6 @@ class OptionsDialog(ef.Dialog[bool]):
                 out[p.name] = float(c.Value)
             elif p.kind == "bool":
                 out[p.name] = 1 if c.Checked else 0
-            elif p.kind == "color":
-                col = c.Value
-                out[p.name] = [int(col.R * 255), int(col.G * 255), int(col.B * 255)]
             elif p.kind == "widget":
                 v = c.valeur()
                 if v is not None:  # widget d'affichage seul (graphe) : pas de valeur

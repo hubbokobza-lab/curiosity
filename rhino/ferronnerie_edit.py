@@ -15,7 +15,7 @@ FRISES = [(RIEN, u"Sans")] + [(m, F.MOTIFS[m][0]) for m in F.FRISES if m]
 MILIEUX = [(m, F.MOTIFS[m][0]) for m in F.BARREAUDAGES]
 SECTIONS = F.SECTIONS
 RYTHMES = F.RYTHMES
-CHAMPS = ("fer_modele", "fer_rythme", "fer_pas", "fer_miroir", "fer_milieu", "fer_haut", "fer_h_haut", "fer_bas", "fer_h_bas", "fer_f", "fer_w")
+CHAMPS = ("fer_modele", "fer_rythme", "fer_pas", "fer_miroir", "fer_milieu", "fer_haut", "fer_h_haut", "fer_bas", "fer_h_bas", "fer_f", "fer_w", "fer_teinte")
 JEU = 5e-4                           # le vide visé reste à un demi-millimètre sous la limite
 
 
@@ -23,7 +23,7 @@ def depart(modele):
     """Réglages fer_* d'un modèle."""
     r = F.reglages("simple" if modele == LIBRE else modele)
     return {"fer_modele": modele, "fer_rythme": "repete", "fer_pas": r["pas"], "fer_miroir": 1, "fer_milieu": r["milieu"], "fer_haut": r["haut"] or RIEN,
-            "fer_h_haut": r["h_haut"], "fer_bas": r["bas"] or RIEN, "fer_h_bas": r["h_bas"], "fer_f": r["f"], "fer_w": r["w"]}
+            "fer_h_haut": r["h_haut"], "fer_bas": r["bas"] or RIEN, "fer_h_bas": r["h_bas"], "fer_f": r["f"], "fer_w": r["w"], "fer_teinte": "noir"}
 
 
 def reglages(v, hauteur, rives=0):

@@ -8,6 +8,7 @@ Une matière absente des réglages, ou « Sans matière », laisse la pièce com
 gardent les murs et garde-corps déjà posés."""
 from __future__ import division, print_function, absolute_import
 import math
+import gdl_teintes as T
 
 CALQUE_VITRAGE = u"Curiosity vitrage"         # le même que celui des fenêtres (gdl_menuiserie)
 SANS, LIBRE, AUTO = "", "libre", "auto"
@@ -46,15 +47,15 @@ def _matieres():
     return GM
 
 
-def couleur(code, libre=None):
-    """Couleur (et donc matériau) d'une matière ; None : la pièce garde la sienne. libre : [r, v, b] d'une laque au choix."""
+def couleur(code, libre=None, genre="laque"):
+    """Couleur (et donc matériau) d'une matière ; None : la pièce garde la sienne. libre : [r, v, b] d'une laque au choix (avant la 0.5.7) ;
+    genre : ce qu'est une teinte libre ou une image (gdl_teintes.GENRES)."""
     if code == LIBRE:
-        GM = _matieres()
-        rgb = tuple(max(0, min(255, int(q))) for q in (libre or (160, 60, 50)))
-        while rgb in GM.MATERIAUX and not GM.MATERIAUX[rgb][0].startswith(u"Laque "):     # déjà un verre, un bois… : un cran à côté
-            rgb = rgb[:2] + (rgb[2] + 1 if rgb[2] < 255 else rgb[2] - 7,)
-        GM.MATERIAUX.setdefault(rgb, (u"Laque %02X%02X%02X" % rgb, 0.0, 0.45, 1.0, 0.0))
-        return rgb
+        _matieres()
+        return T.unie(libre or (160, 60, 50))
+    if T.dynamique(code):
+        _matieres()
+        return T.rgb(code, genre)
     v = _TOUS.get(code)
     if v is None:
         return None
@@ -62,7 +63,7 @@ def couleur(code, libre=None):
 
 
 def _est_verre(rgb):
-    return tuple(rgb) in [couleur(c) for c in VERRES]
+    return T.est_verre(rgb) or tuple(rgb) in [couleur(c) for c in VERRES]
 
 
 def table(cadres, panneau, libre_cadres=None, libre_panneau=None):
@@ -155,7 +156,7 @@ def fil(g, attr, k, axe=None):
         if isinstance(g, rg.Brep):
             GM.coordonner_solide(g, rgb, k)
         return
-    cote = float(GM.TEXTURES[rgb][1]) * k
+    cu, cv = [q * k for q in GM.cotes(rgb)]
     A = [(p.X, p.Y, p.Z) for p in axe]
 
     def pose(m, plan=None):
@@ -163,7 +164,7 @@ def fil(g, attr, k, axe=None):
             m.Normals.ComputeNormals()
         P = [(p.X, p.Y, p.Z) for p in m.Vertices.ToPoint3dArray()]
         N = [plan or (m.Normals[i].X, m.Normals[i].Y, m.Normals[i].Z) for i in range(m.Vertices.Count)]
-        return GM.coordonner(m, [(u / cote, v / cote) for u, v in le_long(P, N, A)])
+        return GM.coordonner(m, [(u / cu, v / cv) for u, v in le_long(P, N, A)])
     if isinstance(g, rg.Mesh):
         pose(g)
     elif isinstance(g, rg.Brep):
@@ -181,12 +182,16 @@ def pastilles(choix):
     """[(valeur, libellé, None, dessin)] pour images_dans : une pastille de la couleur, un trait vu au travers pour un verre, le fil
     pour un bois. Le style « rgb:r,v,b » est peint par gdl_options.peindre."""
     out = []
-    for code, lab, _c in choix:
-        rgb = couleur(code) if code not in (LIBRE, SANS, AUTO) else None
+    libres = [(T.TEINTE, T.CHOIX[0][1], None), (T.IMAGE, T.CHOIX[1][1], None)]
+    for code, lab, _c in [c for c in choix if c[0] not in (LIBRE, SANS)] + libres + [c for c in choix if c[0] == SANS]:
+        rgb = couleur(code) if code not in (T.TEINTE, T.IMAGE, SANS, AUTO) else None
         plein = [(2, 2), (64, 2), (64, 46), (2, 46)]
-        if code == LIBRE:
+        if code == T.TEINTE:
             d = [("f", [(2 + 15.5 * i, 2), (17.5 + 15.5 * i, 2), (17.5 + 15.5 * i, 46), (2 + 15.5 * i, 46)], "rgb:" + s, None)
                  for i, s in enumerate(("178,64,52", "214,170,72", "78,120,92", "58,88,140"))]
+        elif code == T.IMAGE:                # une photo : un ciel, une colline, un soleil
+            d = [("f", plein, "rgb:196,214,226", None), ("f", [(2, 46), (2, 34), (20, 20), (36, 34), (48, 26), (64, 38), (64, 46)], "rgb:112,138,98", None),
+                 ("f", [(46, 9), (54, 9), (54, 17), (46, 17)], "rgb:240,196,88", None)]
         elif code == AUTO:
             d = [("f", plein, "rgb:%d,%d,%d" % couleur("laque_claire"), None), ("f", [(2, 2), (64, 2), (2, 46)], "rgb:%d,%d,%d" % couleur("vitrage"), None),
                  ("l", [(2, 46), (64, 2)], "fil", None)]

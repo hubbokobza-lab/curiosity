@@ -16,6 +16,7 @@ Compatible Rhino 7 (IronPython 2.7) et Rhino 9.
 from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
+import gdl_teintes
 import gdl_mobilier_pieces as mp
 from gdl_mobilier import tube, _fini
 from gdl_mobilier_pieces import (bloc, bande, couronne, coussin, galet, grille_fermee, ligne_cintree, tour, bloc_mou,
@@ -56,6 +57,51 @@ def dimensions(p, v):
         return p["dims"](w)
     A, B, Z = p["taille"]
     return float(v.get("A") or A), float(v.get("B") or B), float(v.get("ZZYZX") or Z)
+
+
+# ----------------------------------------------------------------------------
+# Matières : la même table sert à la pièce (Etabli.mat) et aux pastilles de sa fenêtre
+# ----------------------------------------------------------------------------
+# réglage -> genre d'une teinte libre ou d'une image (gdl_teintes.GENRES) ; sans sens donné, l'acier teinté est un acier laqué
+GENRE = {"bois": "bois", "acier": "laque", "metal": "metal", "matiere": "pierre", "pierre": "pierre", "gres": "pierre", "plateau": "laque", "plateaux": "laque",
+         "verre": "verre", "etoffe": "etoffe", "assise": "etoffe", "coque": "laque", "tresse": "etoffe", "corde": "etoffe", "pieds": "bois", "corps": "laque",
+         "socle": "laque", "tablettes": "laque"}
+_LUES = {}
+
+
+class _Lue(Exception):
+    """La matière cherchée vient d'être lue : inutile de finir la pièce."""
+
+
+def _couleur(p, nom, code):
+    """Couleur que la pièce p donne au code de ce réglage : on commence à la fabriquer, jusqu'à la lecture de cette matière par Etabli.mat."""
+    cle = (id(p), nom, code)
+    if cle not in _LUES:
+        _LUES[cle] = None
+        essais = [{}] + [{q[0]: o[0]} for q in p["params"] if q[2] == "choice" and q[0] != nom for o in q[6]]
+        for essai in essais:                     # un réglage de matière peut ne servir qu'à un format
+            v = dict(p["reglages"], detail="silhouette")
+            v.update(essai)
+            v[nom] = code
+            Etabli.cherche = nom
+            try:
+                A, B, Z = dimensions(p, v)
+                p["objet"]({"A": A, "B": B, "ZZYZX": Z}, v)
+            except _Lue as ex:
+                _LUES[cle] = ex.args[0]
+                break
+            except Exception:                    # format qui ne se fait pas à ces réglages : le suivant
+                pass
+            finally:
+                Etabli.cherche = None
+    return _LUES[cle]
+
+
+def matiere(p, r):
+    """Marque le réglage r de la pièce p si c'est une matière ; rend r."""
+    if r.kind == "choice" and r.name in GENRE and not all(o[0].isdigit() or o[0] in ("non", "oui") for o in r.options):
+        gdl_teintes.marquer(r, lambda code, nom=r.name: _couleur(p, nom, code))      # le nom d'ici : une disposition renomme ses réglages
+    return r
 
 
 # ----------------------------------------------------------------------------
@@ -370,6 +416,21 @@ class Etabli(object):
         self.k = {"silhouette": 0.35, "intermediaire": 0.7, "complet": 1.0}[self.det]
         self.fin = self.det != "silhouette"                # petits morceaux dessinés ou non
         self.out = []
+
+    cherche = None                                         # matière cherchée pour une pastille (_couleur)
+
+    def mat(self, nom, table, defaut=None):
+        """Matière du réglage nom : sa couleur dans la table, ou une teinte libre, ou une image."""
+        code = self.v.get(nom)
+        if gdl_teintes.dynamique(code):
+            c = gdl_teintes.rgb(code, GENRE[nom])
+        elif defaut is None:
+            c = table[code]
+        else:
+            c = table.get(code, defaut)
+        if Etabli.cherche == nom:
+            raise _Lue(c)
+        return c
 
     def nb(self, n, mini=3):
         """Nombre de divisions pour la finesse demandée ; n : au niveau complet."""

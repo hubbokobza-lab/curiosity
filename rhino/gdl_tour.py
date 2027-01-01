@@ -17,6 +17,7 @@ import gdl_fenetre
 import gdl_lien
 import gdl_matieres as MA
 import gdl_suivi_courbe
+import gdl_teintes
 import gdl_tour_bloc as B
 import gdl_tour_options as O
 import tour_edit as E
@@ -26,7 +27,7 @@ ID, PREFIX, VERSION = "TOUR", "TOUR:", "1"
 BOIS = [("chene", u"Chêne", MA.CHENE), ("chene_clair", u"Chêne clair", MA.CHENE_CLAIR), ("cerisier", u"Cerisier", MA.CERISIER), ("noyer", u"Noyer", MA.NOYER_FIL),
         ("noyer_fonce", u"Noyer foncé", MA.NOYER_FONCE), ("teck", u"Teck", MA.TECK), ("fonce", u"Bois teinté foncé", MA.PIED_FONCE), ("peint", u"Peint en blanc", (238, 236, 230)),
         ("noir", u"Peint en noir", (38, 38, 40))]
-TEINTE = dict((c, rgb) for c, _n, rgb in BOIS)
+TEINTE = gdl_teintes.Table(dict((c, rgb) for c, _n, rgb in BOIS), "bois")
 PAS = 200                       # points lus sur une courbe dessinée
 
 
@@ -36,7 +37,8 @@ PAS = 200                       # points lus sur une courbe dessinée
 def recette(v):
     v = E.accorder(v)
     libre = v["modele"] == E.COURBE and v.get("profil")
-    return B.recette([] if libre else v["pile"]["es"], None if libre else v["hauteur"], v["usage"], TEINTE.get(v.get("bois"), MA.CHENE), v["profil"] if libre else None)
+    return B.recette([] if libre else v["pile"]["es"], None if libre else v["hauteur"], v["usage"],
+                     v["bois"] if gdl_teintes.dynamique(v.get("bois")) else TEINTE.get(v.get("bois"), MA.CHENE), v["profil"] if libre else None)
 
 
 def build(v):
@@ -92,7 +94,7 @@ def _tabs(v):
             P("hauteur", u"Hauteur totale", "length", v["hauteur"], .01, E.H_MAXI), P("section", u"Section brute", "length", v["section"], .002, L),
             P("saillie", u"Saillie totale", "length", v["saillie"], .001, L / 2),
             P("base", u"Base", "choice", v["base"], options=T.BOUTS[1:]), P("tete", u"Tête", "choice", v["tete"], options=T.BOUTS[1:]),
-            P("symetrie", u"Haut et bas symétriques", "bool", 0), P("bois", u"Matière", "choice", v["bois"], options=[(c, n) for c, n, _r in BOIS])]),
+            P("symetrie", u"Haut et bas symétriques", "bool", 0), gdl_teintes.marquer(P("bois", u"Matière", "choice", v["bois"], options=[(c, n) for c, n, _r in BOIS]), BOIS)]),
         (u"Bloc", [
             P("nom", u"Nom du bloc", "string", ""), gdl_fenetre.bouton("faire_bloc", u"", u"Enregistrer comme bloc", _enregistrer),
             gdl_fenetre.constat("dit_bloc", u"", _dit_bloc, 430)]),

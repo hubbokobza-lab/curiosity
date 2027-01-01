@@ -76,7 +76,9 @@ def regler(d, nom, v):
     c = d.ctrl[nom]
     p = dict((q.name, q) for q in d._params())[nom]
     def f():
-        if p.kind == "choice":
+        if hasattr(c, "prendre"):
+            c.prendre(c.famille(v))
+        elif p.kind == "choice":
             c.SelectedIndex = [o[0] for o in p.options].index(v)
         elif p.kind == "bool":
             c.Checked = v

@@ -23,6 +23,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import gdl_cuisine_plan
 import gdl_fil
+import gdl_teintes
 
 E = 0.019          # épaisseur d'une façade
 JEU = 0.003        # joint entre deux façades
@@ -140,7 +141,14 @@ MATIERES_HOTTE = [("enduit", u"Enduit à la chaux", ENDUIT)] + METAUX + [t for t
 FILS = [("vertical", u"Vertical"), ("horizontal", u"Horizontal")]
 
 
+def a_un_fil(rgb):
+    """Vrai pour un placage de bois, et pour une image choisie par l'utilisateur : le réglage du fil les tourne."""
+    return tuple(rgb) in TEXTURES or gdl_teintes.image_de(rgb) is not None
+
+
 def couleur(liste, cle, defaut=None):
+    if gdl_teintes.dynamique(cle):
+        return gdl_teintes.rgb(cle, "pierre" if liste is PLANS else "metal" if liste is METAUX else "laque")
     for k, _lab, rgb in liste:
         if k == cle:
             return rgb

@@ -40,6 +40,7 @@ import cuisine_suivi as CS
 import gdl_lien
 from gdl_cuisine_dalle import dalle_biaise as _dalle_biaise
 import gdl_matieres
+import gdl_teintes as T
 import gdl_modulation as M
 import outils_habillage
 
@@ -1100,14 +1101,14 @@ def _tabs():
               options=list(CF.FACADES) + [(CF.ORIGINE, u"De la bibliothèque (cuisines d'avant la 0.5.3)")]),
             P("prise", u"Prise de main", "choice", "gorge", options=list(CF.PRISES)),
             P("decoupe", u"Meubles bas", "choice", "portes", options=list(CF.DECOUPES)),
-            P("teinte_facades", u"Teinte des façades", "choice", "blanc", options=choix(CF.TEINTES)),
+            T.marquer(P("teinte_facades", u"Teinte des façades", "choice", "blanc", options=choix(CF.TEINTES)), CF.TEINTES),
             P("fil_facades", u"Fil du bois des façades (colonnes : vertical)", "choice", "vertical", options=list(CF.FILS)),
-            P("teinte_prises", u"Teinte des prises de main", "choice", CF.COMME,
-              options=comme(u"Comme les façades") + choix(CF.METAUX)),
+            T.marquer(P("teinte_prises", u"Teinte des prises de main", "choice", CF.COMME,
+              options=comme(u"Comme les façades") + choix(CF.METAUX)), CF.METAUX),
             P("facades_hauts", u"Façades des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + list(CF.FACADES)),
-            P("teinte_hauts", u"Teinte des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)),
+            T.marquer(P("teinte_hauts", u"Teinte des meubles hauts", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)), CF.TEINTES),
             P("facades_colonnes", u"Façades des colonnes", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + list(CF.FACADES)),
-            P("teinte_colonnes", u"Teinte des colonnes", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)),
+            T.marquer(P("teinte_colonnes", u"Teinte des colonnes", "choice", CF.COMME, options=comme(u"Comme les meubles bas") + choix(CF.TEINTES)), CF.TEINTES),
             core.avance(P("hauteur_plinthe", u"Hauteur de la plinthe (0 : meubles jusqu'au sol)", "length", 0.1, 0.0, 0.25)),
             core.avance(P("hauteur_hauts", u"Hauteur des meubles hauts", "length", 0.7, 0.3, 1.6)),
             core.avance(P("profondeur_hauts", u"Profondeur des meubles hauts", "length", 0.35, 0.2, 0.6)),
@@ -1125,19 +1126,19 @@ def _tabs():
         (u"Électroménager", [
             P("hotte_mur", u"Hotte", "choice", "origine", options=list(CF.HOTTES_MUR)),
             P("hotte_ilot", u"Hotte", "choice", "aucune", options=list(CF.HOTTES_ILOT)),
-            P("matiere_hotte", u"Matière de la hotte", "choice", CF.COMME, options=comme(u"Celle du modèle") + choix(CF.MATIERES_HOTTE)),
+            T.marquer(P("matiere_hotte", u"Matière de la hotte", "choice", CF.COMME, options=comme(u"Celle du modèle") + choix(CF.MATIERES_HOTTE)), CF.MATIERES_HOTTE),
             P("hauteur_hotte", u"Hauteur au-dessus du plan (65 cm : usage des notices ; suivre celle de l'appareil)", "length", 0.65, 0.45, 1.2),
             P("largeur_hotte", u"Largeur de la hotte (0 : celle du modèle)", "length", 0.0, 0.0, 2.5),
             P("plafond", u"Hauteur sous plafond (0 : inconnue, la hotte s'arrête au niveau des meubles hauts)", "length", 0.0, 0.0, 6.0),
             cb("evier"), cb("plaques"), cb("hotte"), cb("lave_vaisselle"), cb("frigo")]),
         ("Plan de travail", [
-            P("teinte_plan", u"Matière du plan de travail", "choice", "quartz", options=choix(CF.PLANS)),
+            T.marquer(P("teinte_plan", u"Matière du plan de travail", "choice", "quartz", options=choix(CF.PLANS)), CF.PLANS),
             P("epaisseur", u"Épaisseur du plan de travail", "length", 0.04, 0.01, 0.2),
             P("debord", u"Débord avant du plan de travail", "length", 0.02, 0.0, 0.2),
             P("credence", u"Crédence", "bool", 1),
             P("hauteur_credence", u"Hauteur de la crédence (0 : jusqu'aux hauts)", "length", 0.0, 0.0, 2.0),
-            P("teinte_credence", u"Matière de la crédence", "choice", CF.COMME,
-              options=comme(u"Comme le plan de travail") + choix(CF.PLANS)),
+            T.marquer(P("teinte_credence", u"Matière de la crédence", "choice", CF.COMME,
+              options=comme(u"Comme le plan de travail") + choix(CF.PLANS)), CF.PLANS),
             P("evier_pose", u"Évier", "choice", "pose", options=list(CF.EVIERS)),
             P("jambage", u"Retombée du plan jusqu'au sol", "choice", "aucun", options=list(CF.BOUTS)),
             P("joues", u"Joues en bout de linéaire", "choice", "deux",

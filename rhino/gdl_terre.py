@@ -6,14 +6,15 @@ Note : docs/generateur-ceramiques.md. Essai : tools/test_terre.py."""
 from __future__ import division, print_function, absolute_import
 import gdl_core as core
 import gdl_matieres as MA
+import gdl_teintes
 import gdl_terre_options as O
 import gdl_tour_bloc
 import terre_edit as E
 import terre_plan as C
 
 ID, PREFIX, VERSION, CATEGORIE = "TERRE", "TERRE:", "1", u"Céramiques et verres"
-TEINTE = dict((m[0], m[2] or (MA.VERRE_FUME if m[0] == "verre_fume" else MA.VERRE)) for m in C.MATIERES)
-COULURE = dict((c[0], c[2]) for c in C.COULURES)
+TEINTE = gdl_teintes.Table(dict((m[0], m[2] or (MA.VERRE_FUME if m[0] == "verre_fume" else MA.VERRE)) for m in C.MATIERES), "email")
+COULURE = gdl_teintes.Table(dict((c[0], c[2]) for c in C.COULURES), "email")
 
 
 def build(v, finesse="complet"):
@@ -41,8 +42,8 @@ def _tabs(v):
                     d("epaisseur")]),
         (u"Ajouts", [P("anse", u"Anse", "choice", v["anse"], options=C.ANSES), P("bec", u"Bec verseur", "bool", v["bec"]),
                      P("couvercle", u"Couvercle", "bool", v["couvercle"]), P("bouton", u"Bouton du couvercle", "bool", v["bouton"])]),
-        (u"Matière", [P("matiere", u"Matière", "choice", v["matiere"], options=[(m[0], m[1]) for m in C.MATIERES]),
-                      P("coulure", u"Coulure", "choice", v["coulure"], options=[(c[0], c[1]) for c in C.COULURES]),
+        (u"Matière", [gdl_teintes.marquer(P("matiere", u"Matière", "choice", v["matiere"], options=[(m[0], m[1]) for m in C.MATIERES]), TEINTE),
+                      gdl_teintes.marquer(P("coulure", u"Coulure", "choice", v["coulure"], options=[(c[0], c[1]) for c in C.COULURES]), COULURE),
                       P("irregularites", u"Irrégularités de tournage (0 : aucune, 1 : fortes)", "real", v["irregularites"], 0.0, 1.0),
                       P("graine", u"Variante", "int", v["graine"], 1, 999)]),
     ]

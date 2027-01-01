@@ -36,7 +36,7 @@ def fil(e, x, y, z, r=0.0025, rosace=0.05, mat=CORDON):
     e.tube([(x, y, z), (x, y, e.Z - 0.004)], r, mat, 8)
     if rosace:
         rosace = min(rosace, e.A / 2.0)
-        e.tour(x, y, [(0, e.Z - 0.026), (rosace * 0.86, e.Z - 0.026), (rosace, e.Z - 0.018), (rosace, e.Z), (0, e.Z)], METAUX.get(e.v.get("acier"), ACIER_NOIR), 32)
+        e.tour(x, y, [(0, e.Z - 0.026), (rosace * 0.86, e.Z - 0.026), (rosace, e.Z - 0.018), (rosace, e.Z), (0, e.Z)], e.mat("acier", METAUX, ACIER_NOIR), 32)
 
 
 def cyl(e, x, y, r, z0, z1, mat, pas=40, c=0.0015):
@@ -45,7 +45,7 @@ def cyl(e, x, y, r, z0, z1, mat, pas=40, c=0.0015):
 
 def ampoule(e, x, z, r, deg=0.0, y=0.0, verre=OPALE, douille=None, ld=0.045, rd=0.018):
     """Douille et ampoule ronde pendues en (x, y, z), le haut de la douille ; deg : tournées dans le plan x-z."""
-    d = douille or METAUX[e.v["acier"]]
+    d = douille or e.mat("acier", METAUX)
     P = [cyl(e, x, y, rd, z - ld, z, d, 24)]
     n = e.nb(12, 6)
     c = z - ld - r * 1.18
@@ -72,7 +72,7 @@ def dome(r, h, n, z=0.0, col=0.0, expo=2.0):
 # Suspensions
 # ----------------------------------------------------------------------------
 def suspension_disque(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     r = 0.275
     abat(e, 0, 0, [(r - 0.012, 0), (r - 0.002, 0.004), (r, 0.012), (r * 0.93, 0.040), (r * 0.70, 0.062), (r * 0.40, 0.082), (0.055, 0.100), (0.030, 0.112), (0.026, 0.132), (0.010, 0.140)], m, 0.002, 80)
     e.galette(ellipse(0, 0, r - 0.045, r - 0.045, e.pair(64, 16)), 0.020, 0.026, OPALE)
@@ -81,7 +81,7 @@ def suspension_disque(e):
 
 
 def suspension_coupe(e):
-    m, r = METAUX[e.v["acier"]], 0.175
+    m, r = e.mat("acier", METAUX), 0.175
     n = e.nb(12, 5)
     P = [(0, 0)] + [(r * math.sin(PI / 2 * i / n) ** 0.92, 0.145 * (1 - math.cos(PI / 2 * i / n))) for i in range(1, n + 1)] + [(r, 0.165), (r - 0.004, 0.176), (r * 0.70, 0.193), (0.06, 0.205), (0, 0.205)]
     e.tour(0, 0, P, OPALE, 64, None)
@@ -109,7 +109,7 @@ FONTE = {"cone": (0.12, 0.12), "cloche": (0.09, 0.09), "fut": (0.068, 0.068), "b
 
 
 def suspension_fonte(e):
-    m, f = METAUX[e.v["acier"]], e.v["format"]
+    m, f = e.mat("acier", METAUX), e.v["format"]
     if f != "balance":
         fil(e, 0, 0, _fonte(e, 0, 0, f, m) - 0.004)
         return
@@ -134,7 +134,7 @@ def _cloche(e, x, r, h, m, y=0.0):
 
 
 def suspension_dome(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     if f != "rampe":
         fil(e, 0, 0, _cloche(e, 0, float(f) / 200.0, 0.15 if f == "45" else 0.092, m))
         return
@@ -148,7 +148,7 @@ def suspension_dome(e):
 
 
 def suspension_tente(e):
-    m, r = METAUX[e.v["acier"]], float(e.v["format"]) / 200.0
+    m, r = e.mat("acier", METAUX), float(e.v["format"]) / 200.0
     k = r / 0.20
     abat(e, 0, 0, [(r, 0.030), (r - 0.001, 0.033), (r * 0.70, 0.030 + 0.110 * k), (r * 0.52, 0.030 + 0.180 * k), (r * 0.42, 0.030 + 0.202 * k), (r * 0.30, 0.030 + 0.210 * k), (0.010, 0.030 + 0.212 * k)], m, 0.0015, 72)
     zt = 0.030 + 0.21 * k
@@ -161,7 +161,7 @@ def suspension_tente(e):
 
 def suspension_tournee(e):
     k = 1.0 if e.v["format"] == "grande" else 0.72
-    mat, m = BOIS[e.v["bois"]], METAUX[e.v["acier"]]
+    mat, m = e.mat("bois", BOIS), e.mat("acier", METAUX)
     P = [(0.0445, 0), (0.0440, 0.003), (0.0360, 0.160), (0.0350, 0.163), (0.022, 0.184), (0.0145, 0.194), (0.0140, 0.200), (0.0115, 0.340), (0.0105, 0.342), (0.002, 0.342)]
     abat(e, 0, 0, [(q * k, z * k) for q, z in P[:4]], m, 0.0015, 48)
     abat(e, 0, 0, [(q * k, z * k) for q, z in P[3:]], mat, 0.003, 40)
@@ -171,7 +171,7 @@ def suspension_tournee(e):
 
 def suspension_echancree(e):
     """Cloche à pans fuyants, une échancrure ronde fermée de verre fumé."""
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     n = e.pair(64, 20)
     N = e.nb(10, 5)
 
@@ -198,7 +198,7 @@ def suspension_echancree(e):
 
 def suspension_jupe(e):
     """Fût de laiton brossé, bord en vague, réflecteur clair qui dépasse."""
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     n, N = e.pair(48, 16), e.nb(8, 4)
 
     def P(w, v, d=0.0):
@@ -221,7 +221,7 @@ def suspension_jupe(e):
 
 
 def suspension_tube(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     ampoule(e, 0, 0.092, 0.0315, 0, 0, OPALE, m, 0.014, 0.020)
     cyl(e, 0, 0, 0.025, 0.088, 0.218, m, 40)
     for s in (-1, 1):
@@ -231,7 +231,7 @@ def suspension_tube(e):
 
 def suspension_ligne(e):
     """Tube horizontal lumineux par-dessous, deux bagues de bout, deux câbles jusqu'au plafond."""
-    m, a, r = METAUX[e.v["acier"]], e.A / 2.0, 0.0125
+    m, a, r = e.mat("acier", METAUX), e.A / 2.0, 0.0125
     e.tube([(-a, 0, r + 0.001), (a, 0, r + 0.001)], r, m, 24)
     e.bloc(-a + 0.030, a - 0.030, -0.007, 0.007, 0.0, 0.006, OPALE, 0.001)
     for s in (-1, 1):
@@ -239,7 +239,7 @@ def suspension_ligne(e):
 
 
 def suspension_borne(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     abat(e, 0, 0, [(0.055, 0), (0.0548, 0.003), (0.031, 0.128), (0.030, 0.130), (0.004, 0.131)], m, 0.002, 48)
     cyl(e, 0, 0, 0.030, 0.128, 0.136, m)
     e.globe(0, 0, 0.032, 0.026, OPALE, 12)
@@ -248,7 +248,7 @@ def suspension_borne(e):
 
 
 def suspension_opale(e):
-    m, r = METAUX[e.v["acier"]], 0.225
+    m, r = e.mat("acier", METAUX), 0.225
     abat(e, 0, 0, [(r, 0), (r - 0.001, 0.006), (r * 0.80, 0.100), (r * 0.62, 0.165), (r * 0.50, 0.198), (r * 0.30, 0.208), (0.016, 0.210)], OPALE, 0.004, 72)
     e.globe(0, 0, 0.115, 0.055, OPALE, 14)
     cyl(e, 0, 0, 0.040, 0.206, 0.262, m)
@@ -262,7 +262,7 @@ BOULE = {"suspension": (0.20, 0.20, None), "rampe": (1.25, 0.20, None), "table":
 
 
 def lampe_boule(e):
-    f, m, r = e.v["format"], METAUX[e.v["acier"]], 0.0985
+    f, m, r = e.v["format"], e.mat("acier", METAUX), 0.0985
     if f == "suspension":
         e.globe(0, 0, r, r, OPALE, 26)
         cyl(e, 0, 0, 0.028, 2 * r - 0.006, 2 * r + 0.004, m)
@@ -302,9 +302,9 @@ LIGNES = {"marbre": (0.19, 0.19, 0.32), "metal": (0.17, 0.17, 0.29), "petite": (
 
 def lampe_lignes(e):
     """Lampe façon lampe à huile : globe opale cerclé de fins filets, corps cylindrique et molette."""
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, _b, Z = LIGNES[f]
-    corps = {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN}[e.v["pierre"]] if f in ("marbre", "sol") else m
+    corps = e.mat("pierre", {"blanc": MARBRE, "noir": MARBRE_NOIR, "travertin": TRAVERTIN}) if f in ("marbre", "sol") else m
     r = A / 2.0
     if f == "suspension":
         a, z0, hg = r, 0.0, 0.245
@@ -366,7 +366,7 @@ def _lanterne(e, x, y, r, z0, z1, pas=44):
 
 
 def lanterne_papier(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, B, Z = PAPIERS[f]
     if f in ("lampadaire", "lampadaire_bas", "table", "portable"):
         pied = {"lampadaire": 0.08, "lampadaire_bas": 0.08, "table": 0.045, "portable": 0.05}[f]
@@ -416,7 +416,7 @@ ETOILE = {"46": (0.47, 0.44), "76": (0.75, 0.72), "96": (0.94, 0.90)}
 
 
 def lustre_etoile(e):
-    m, f = METAUX[e.v["acier"]], e.v["format"]
+    m, f = e.mat("acier", METAUX), e.v["format"]
     amp = f == "46" or e.v["ampoules"] == "oui"
     r = (ETOILE[f][0] - (0.076 if amp else 0.036)) / 1.902
     z = 0.152
@@ -435,7 +435,7 @@ ARBRE = {"5": (0.77, 0.06, 0.55), "6": (1.01, 0.06, 1.11)}
 
 def lustre_arbre(e):
     """Branches articulées dans un même plan, une ampoule au bout de chacune."""
-    m, f = METAUX[e.v["acier"]], e.v["format"]
+    m, f = e.mat("acier", METAUX), e.v["format"]
     A, _b, H = ARBRE[f]
     if f == "5":
         N = {"a": (0.10, 0.525), "b": (0.10, 0.375), "c": (-0.115, 0.250)}
@@ -473,7 +473,7 @@ def _diabolo(e, x, y, m, k=1.0):
 
 
 def lustre_diabolos(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     if f == "applique":
         _diabolo(e, 0, 0.0625, m)
         e.tube([(0, 0.09, 0.125), (0, 0.215, 0.125)], 0.006, LAITON)
@@ -512,7 +512,7 @@ def _reflecteur(e, r, c, mat):
 
 
 def lampe_ampoule(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     if f in ("longue", "courte"):
         l = f == "longue"
         B, Z = NUE[f][1], NUE[f][2]
@@ -547,7 +547,7 @@ BUREAU = {"grande": (0.16, 0.33, 0.38), "petite": (0.17, 0.30, 0.21)}
 
 
 def lampe_bureau(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, B, Z = BUREAU[f]
     r = A / 2.0
     abat(e, 0, r, [(r, Z - 0.080), (r, Z - 0.077)] + [(q, z) for q, z in dome(r - 0.001, 0.074, e.nb(12, 5), Z - 0.076, 0.003)], m, 0.0015, 56)
@@ -566,7 +566,7 @@ def lampe_bureau(e):
 
 
 def applique_cone(e):
-    m, B = METAUX[e.v["acier"]], 0.18
+    m, B = e.mat("acier", METAUX), 0.18
     z = _fonte(e, 0, 0, "cone", m, 0.060)
     zt = z + 0.010
     e.tube([(0, 0.060, z - 0.004), (0, 0.060, zt)], 0.0045, m)
@@ -581,7 +581,7 @@ def lampe_carree(e):
     """Boîte de toile ou d'opale tenue par quatre arêtes de bois, socle de bois."""
     f = e.v["format"]
     A, B, Z = CARREE[f]
-    mat, a, b = BOIS[e.v["bois"]], A / 2.0, B / 2.0
+    mat, a, b = e.mat("bois", BOIS), A / 2.0, B / 2.0
     zs = {"49": 0.19, "30": 0.095, "24": 0.075}[f]
     sx, sy = {"49": (0.040, 0.040), "30": (0.135, 0.040), "24": (0.08, 0.040)}[f]
     e.bloc(-sx, sx, -sy, sy, 0, zs, mat, 0.003)
@@ -600,7 +600,7 @@ def lampe_vase(e):
     f = e.v["format"]
     A, _b, Z = VASE[f]
     r = A / 2.0
-    g = {"noir": MARBRE_NOIR, "creme": LAQUE_CREME, "travertin": TRAVERTIN}[e.v["gres"]]
+    g = e.mat("gres", {"noir": MARBRE_NOIR, "creme": LAQUE_CREME, "travertin": TRAVERTIN})
     if f == "57":
         V, ha, col = [(0.046, 0), (0.050, 0.004), (0.060, 0.06), (0.075, 0.16), (0.080, 0.22), (0.076, 0.265), (0.056, 0.293), (0.030, 0.303), (0.024, 0.310)], 0.24, 0.55
     elif f == "37":
@@ -615,8 +615,8 @@ def lampe_vase(e):
 
 
 def lampe_champignon(e):
-    p = {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR}[e.v["pierre"]]
-    m, r = METAUX[e.v["acier"]], 0.12
+    p = e.mat("pierre", {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR})
+    m, r = e.mat("acier", METAUX), 0.12
     e.tour(0, 0, [(0, 0), (0.049, 0), (0.050, 0.002), (0.042, 0.206), (0, 0.206)], p, 56)
     abat(e, 0, 0, [(r - 0.004, 0.206), (r, 0.212), (r, 0.225), (r * 0.94, 0.258), (r * 0.80, 0.276), (r * 0.60, 0.284), (0.036, 0.287), (0.003, 0.288)], m, 0.002, 64)
     e.galette(ellipse(0, 0, r - 0.006, r - 0.006, e.pair(56, 16)), 0.208, 0.214, OPALE)
@@ -624,14 +624,14 @@ def lampe_champignon(e):
 
 
 def lampe_disque(e):
-    m, r = METAUX[e.v["acier"]], 0.106
-    cyl(e, 0, 0, 0.0375, 0, 0.137, OPALE if e.v["corps"] == "opale" else m, 48, 0.003)
+    m, r = e.mat("acier", METAUX), 0.106
+    cyl(e, 0, 0, 0.0375, 0, 0.137, e.mat("corps", {"opale": OPALE, "metal": m}), 48, 0.003)
     abat(e, 0, 0, [(r, 0.154), (r * 0.97, 0.158), (r * 0.70, 0.168), (r * 0.36, 0.175), (0.003, 0.177)], m, 0.002, 64)
     e.fer([((-0.033, 0, 0.004), 0, 0), ((-0.033, 0, 0.232), 0.033, 0.55), ((0.033, 0, 0.232), 0.033, 0.55), ((0.033, 0, 0.004), 0, 0)], 0.003, m, 10)
 
 
 def lampe_poignee(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     cyl(e, 0, 0, 0.0665, 0, 0.024, m, 56, 0.003)
     e.tour(0, 0, [(0, 0.022), (0.064, 0.022), (0.065, 0.055), (0.061, 0.090), (0.048, 0.114), (0.026, 0.124), (0, 0.126)], OPALE, 56, None)
     n = e.nb(14, 6)
@@ -639,7 +639,7 @@ def lampe_poignee(e):
 
 
 def lampe_cone(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     e.tour(0, 0, [(0, 0), (0.055, 0), (0.056, 0.002), (0.055, 0.005), (0, 0.005)], m, 56)
     e.tube([(0, 0, 0.004), (0, 0, 0.15)], 0.004, m)
     q = abat(e, 0, 0, [(0.074, 0), (0.003, 0.122)], m, 0.0015, 56)
@@ -653,7 +653,7 @@ SOCLE = {"boule": (0.10, 0.10, 0.17), "tambour": (0.12, 0.12, 0.18)}
 
 def lampe_socle(e):
     f = e.v["format"]
-    c = {"chene": BOIS["chene"], "noyer": BOIS["noyer"], "marbre": MARBRE, "laiton": LAITON, "noir": ACIER_NOIR}[e.v["corps"]]
+    c = e.mat("corps", {"chene": BOIS["chene"], "noyer": BOIS["noyer"], "marbre": MARBRE, "laiton": LAITON, "noir": ACIER_NOIR})
     if f == "boule":
         cyl(e, 0, 0, 0.036, 0, 0.081, c, 48)
         e.globe(0, 0, 0.12, 0.050, OPALE, 24)
@@ -664,13 +664,13 @@ def lampe_socle(e):
 
 
 def lampe_galet(e):
-    p = {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR}[e.v["pierre"]]
+    p = e.mat("pierre", {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR})
     e.tour(0, 0, [(0, 0), (0.074, 0), (0.080, 0.003), (0.095, 0.020), (0.100, 0.036), (0.100, 0.051), (0.097, 0.054), (0, 0.054)], p, 64, 50)
     e.tour(0, 0, [(0, 0.052), (0.072, 0.052), (0.098, 0.062), (0.100, 0.066), (0.096, 0.115), (0.084, 0.148), (0.060, 0.176), (0.030, 0.188), (0, 0.190)], OPALE, 64, 50)
 
 
 def lampe_phare(e):
-    m = METAUX[e.v["acier"]]
+    m = e.mat("acier", METAUX)
     e.globe(0, 0.052, 0.178, 0.052, OPALE, 22)
     tourne(cyl(e, 0, 0, 0.026, 0, 0.012, m, 36), 20, (1, 0, 0), (0, 0, 0)).Translate(0, 0.066, 0.122)
     e.tube([(0, 0.068, 0.130), (0, 0.125, 0.006)], 0.006, m, 14)
@@ -682,10 +682,10 @@ VISIERE = {"table": (0.12, 0.27, 0.52), "sol": (0.13, 0.29, 1.20)}
 
 
 def lampe_visiere(e):
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, B, Z = VISIERE[f]
     r = A / 2.0
-    p = {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR}[e.v["pierre"]]
+    p = e.mat("pierre", {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR})
     yb = B - r
     cyl(e, 0, yb, r - 0.002, 0, 0.012, m, 48)
     cyl(e, 0, yb, r, 0.010, 0.058, p, 56, 0.003)
@@ -703,7 +703,7 @@ AILE = {"table": (0.27, 0.46, 0.56), "sol": (0.27, 0.47, 1.18), "mur": (0.25, 0.
 
 def lampe_aile(e):
     """Deux ailes de métal courbées au-dessus d'une source ronde, tige coudée."""
-    f, m = e.v["format"], METAUX[e.v["acier"]]
+    f, m = e.v["format"], e.mat("acier", METAUX)
     A, B, Z = AILE[f]
     r = 0.115
     y1 = B - r if f != "mur" else B - 0.030
@@ -726,8 +726,8 @@ def lampe_aile(e):
 
 def liseuse_arc(e):
     """Arc de tube planté dans un bloc de pierre, petit abat-jour conique."""
-    m = METAUX[e.v["acier"]]
-    p = {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR}[e.v["pierre"]]
+    m = e.mat("acier", METAUX)
+    p = e.mat("pierre", {"travertin": TRAVERTIN, "blanc": MARBRE, "noir": MARBRE_NOIR})
     A, Z = 0.588, 1.36
     x1 = A / 2.0 - 0.075
     e.galette([(x + x1 - 0.053, y) for x, y in ellipse(0, 0, 0.128, 0.128, e.pair(56, 16), 2.6)], 0, 0.085, p, 0.012)
@@ -765,7 +765,7 @@ TRESSEES = {"poire": 0.544, "toupie": 0.607, "cloche": 0.470, "fut": 0.280, "sea
 
 
 def suspension_tressee(e):
-    f, t = e.v["format"], TRESSES[e.v["tresse"]]
+    f, t = e.v["format"], e.mat("tresse", TRESSES)
     if f == "poire":
         P = [(0.150, 0), (0.225, 0.045), (0.268, 0.17), (0.250, 0.30), (0.165, 0.43), (0.095, 0.54), (0.070, 0.68)]
         n, C = 60, (0, 0.27, 1.0)
@@ -794,7 +794,7 @@ SARI = {"50": (0.32, 0.32, 0.491), "115": (0.40, 0.40, 1.128), "160": (0.40, 0.4
 
 
 def lampadaire_tresse(e):
-    f, t, m = e.v["format"], TRESSES[e.v["tresse"]], METAUX[e.v["acier"]]
+    f, t, m = e.v["format"], e.mat("tresse", TRESSES), e.mat("acier", METAUX)
     A, _b, Z = SARI[f]
     r = A / 2.0
     h = 0.365 if f == "50" else 0.455
@@ -822,7 +822,7 @@ def lampadaire_tresse(e):
 
 def lanterne_tressee(e):
     """Grosse lanterne tressée à anse, à poser dehors."""
-    t, m = TRESSES[e.v["tresse"]], METAUX[e.v["acier"]]
+    t, m = e.mat("tresse", TRESSES), e.mat("acier", METAUX)
     P = [(0.150, 0.004), (0.205, 0.05), (0.226, 0.17), (0.227, 0.33), (0.215, 0.45), (0.170, 0.525), (0.135, 0.545)]
     _cotes(e, P, 84, 0.0030, t, (0.0, 0.18, 0.5, 0.82, 1.0), k=10)
     e.galette(ellipse(0, 0, 0.150, 0.150, e.pair(48, 16)), 0, 0.010, m)

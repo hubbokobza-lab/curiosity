@@ -9,6 +9,7 @@ from __future__ import division, print_function, absolute_import
 import math
 import Rhino.Geometry as rg
 import gdl_core as core
+import gdl_teintes
 from gdl_core import P
 
 pt = rg.Point3d
@@ -83,7 +84,7 @@ def build(v):
     az = zz - 0.25 - 0.04 * math.sin(t)
     ax = az * math.tan(t)
     H = 0.25 + off                                   # hauteur sous l'assise
-    frame, seat, arm = v["gs_frame_mat"], v["gs_seat_mat"], v["gs_arm_mat"]
+    frame, seat, arm = [gdl_teintes.rgb(v[q], g) for q, g in (("gs_frame_mat", "metal"), ("gs_seat_mat", "etoffe"), ("gs_arm_mat", "bois"))]
     parts = []
 
     # Plateau d'assise (extrude 7 ... épaisseur 0.03, angles avant en pans coupés)

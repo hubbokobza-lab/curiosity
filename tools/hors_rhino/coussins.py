@@ -82,7 +82,7 @@ faces = sum(q.Geometry.Faces.Count for q in Q.values())
 tri = sum(q.Geometry.Faces.TriangleCount for q in Q.values())
 dit(tri < 0.12 * faces and Q[u"Passepoil"].Geometry.IsClosed, u"%d faces, %d triangles, passepoil fermé" % (faces, tri))
 T = [Q[u"Dessus"].Geometry.TextureCoordinates[i] for i in range(Q[u"Dessus"].Geometry.TextureCoordinates.Count)]
-large = (max(t.X for t in T) - min(t.X for t in T)) * CO._cote_image(CO._couleur(valeurs(), "dessus"))
+large = (max(t.X for t in T) - min(t.X for t in T)) * CO.GM.cotes(CO._couleur(valeurs(), "dessus"))[0]
 dit(abs(large - 0.45) < 1e-4, u"image du tissu à l'échelle vraie (%.3f m pour 0,45)" % large)
 
 # un troisième posé au-dessus du premier : il ne le traverse pas

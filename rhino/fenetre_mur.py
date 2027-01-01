@@ -16,6 +16,7 @@ from __future__ import division, print_function, absolute_import
 import bisect
 import math
 import fenetre_contour as C
+import gdl_teintes
 import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_baie as B
@@ -60,7 +61,7 @@ def normaliser(v, matieres=None):
                       ("enc_largeur", 0.02, 0.60), ("enc_saillie", 0.003, 0.20)):
         r[c] = min(max(float(r[c] or 0.0), lo), hi)
     for c in ("coul_cadre", "coul_dehors", "coul_parois", "coul_encadrement"):
-        r[c] = [min(max(int(q), 0), 255) for q in (r[c] or DEFAUTS[c])]
+        r[c] = [min(max(int(q), 0), 255) for q in gdl_teintes.rgb(r[c] or DEFAUTS[c])]
     for c in ("retourne", "bavette", "au_sol", "appui_plat"):         # au_sol : porte ou baie jusqu'au pied du mur, sans bavette
         r[c] = bool(r[c])
     r["vantaux"] = min(max(int(r["vantaux"]), 1), 8)
@@ -70,7 +71,7 @@ def normaliser(v, matieres=None):
         if r[c] not in [q[0] for q in L]:
             r[c] = DEFAUTS[c]
     for c, L in (matieres or {}).items():
-        if r[c] not in L:
+        if r[c] not in L and gdl_teintes.lire(r[c]) is None:
             r[c] = DEFAUTS[c]
     return dict((c, round(x, 6) if isinstance(x, float) else x) for c, x in r.items())
 

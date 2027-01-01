@@ -20,6 +20,7 @@ import System
 from System.Collections.Generic import List
 import System.Drawing as sd
 import gdl_catalogue
+import gdl_teintes
 from gdl_garde import protege
 
 FOND = sd.Color.FromArgb(250, 250, 249)
@@ -121,7 +122,20 @@ def _posees(geo, couleur):
     """[(maillage en place ou None, traits rangés, placement des traits ou None, couleur)]"""
     if isinstance(geo, rg.InstanceReferenceGeometry):
         return _bloc(geo.ParentIdefId, geo.Xform, couleur)
-    return [(m, _ranger(ls), None, c) for m, ls, c in _seule(geo, couleur)]
+    return [(_imagee(m, c), _ranger(ls), None, c) for m, ls, c in _seule(geo, couleur)]
+
+
+def _imagee(m, couleur, k=1.0):
+    """L'image choisie par l'utilisateur, posée comme elle le sera sur l'objet. k : unités de la pièce par mètre."""
+    if m is None or couleur is None or gdl_teintes.image_de(couleur) is None:
+        return m
+    import gdl_matieres
+    return m if m.TextureCoordinates.Count == m.Vertices.Count else gdl_matieres.projeter(m, couleur, k)
+
+
+def _image(couleur):
+    q = gdl_teintes.image_de(couleur)
+    return q["chemin"] if q else None
 
 
 def _seule(geo, couleur):
@@ -145,6 +159,7 @@ def _bloc(def_id, xf, couleur):
     """Un bloc est maillé une fois ; ses pièces d'une même couleur sont réunies, et chaque occurrence les recopie."""
     cle = str(def_id)
     if cle not in _BLOCS:
+        import gdl_core as core
         d, out = sc.doc.InstanceDefinitions.FindId(def_id), []
         for o in (d.GetObjects() if d is not None else []):
             a = o.Attributes
@@ -153,7 +168,8 @@ def _bloc(def_id, xf, couleur):
             if isinstance(o, rdo.InstanceObject):
                 out.extend(_bloc(o.InstanceDefinition.Id, o.InstanceXform, c))
             else:
-                out.extend((m, _ranger(ls), None, c) for m, ls, c in _seule(o.Geometry, c))
+                k = core.unit_factor(sc.doc)
+                out.extend((_imagee(m, c, k), _ranger(ls), None, c) for m, ls, c in _seule(o.Geometry, c))
         _BLOCS[cle] = _reunir(out)
     out = []
     for m, rangees, c in _BLOCS[cle]:
@@ -292,7 +308,7 @@ class ApercuPlein(ef.Panel):
                     boite.Union(l.To)
         pieces = dict((c, _mis_bout_a_bout(ms)) for c, ms in pieces.items())
         premiere = not self.boite.IsValid
-        self.pieces = [(m, _matiere(cle[1], images.get(cle[0])), cle[0]) for cle, m in pieces.items() if m is not None]
+        self.pieces = [(m, _matiere(cle[1], images.get(cle[0]) or _image(cle[1])), cle[0]) for cle, m in pieces.items() if m is not None]
         self.traits, self.traits_de, self.lines, self.boite = traits, traits_de, lignes, boite
         if self.prete and boite.IsValid:
             if premiere:

@@ -17,6 +17,7 @@ import gdl_core as core
 import gdl_disposer
 import gdl_lien
 import gdl_matieres as mt
+import gdl_teintes
 import rideau_tissu as RT
 import rideau_tissu_habillage as RH
 from gdl_core import P
@@ -327,9 +328,11 @@ def _maillage(q):
 
 def _couleurs(v):
     t = DU_TISSU[v["tissu"]]
-    if v["tissu"] != "voilage" and v.get("teinte"):
+    if gdl_teintes.dynamique(v.get("teinte")):
+        t = gdl_teintes.rgb(v["teinte"], "voilage" if v["tissu"] == "voilage" else "etoffe")
+    elif v["tissu"] != "voilage" and v.get("teinte"):
         t = dict((c, rgb) for c, _n, rgb in TEINTES).get(v["teinte"]) or t
-    return {"tissu": t, "doublure": mt.LINGE, "corde": mt.LIN if v["tissu"] != "lin" or v.get("teinte") else mt.VELOURS_TAUPE, "tringle": dict((c, rgb) for c, _n, rgb in METAUX).get(v["metal"], mt.LAITON_SATINE)}
+    return {"tissu": t, "doublure": mt.LINGE, "corde": mt.LIN if v["tissu"] != "lin" or v.get("teinte") else mt.VELOURS_TAUPE, "tringle": gdl_teintes.Table(dict((c, rgb) for c, _n, rgb in METAUX), "metal").get(v["metal"], mt.LAITON_SATINE)}
 
 
 def _construire(values, finesse=None):
@@ -344,7 +347,11 @@ def _construire(values, finesse=None):
     _dernier["calcul"], _dernier["simule"] = res, values.get("chute", "simulee") == "simulee" and not res["contour"].troue
     _dernier["attend"] = values.get("attache") == "nouveau" or (values.get("attache") == "oui" and not values.get("embrasses"))
     c = _couleurs(res["reglages"])
-    return mt.plaquer_tout([(_maillage(q), c[q.partie], q.partie) for q in res["mailles"]])
+    pieces = [(_maillage(q), c[q.partie], q.partie) for q in res["mailles"]]
+    for m, rgb, partie in pieces:      # seul le tissu a des coordonnées à lui ; une image sur la tringle est projetée à la pose
+        if partie == "tringle" and gdl_teintes.image_de(rgb) is not None:
+            m.TextureCoordinates.Clear()
+    return mt.plaquer_tout(pieces)
 
 
 def build(values):
@@ -537,7 +544,7 @@ def _tabs():
     u = lambda c: [(a, b) for a, b in c]
     deux = lambda c: [(a, b) for a, b, _rgb in c]
     return [
-        ("Tissu et plis", [P("tissu", u"Tissu", "choice", d["tissu"], options=u(RT.TISSUS)), P("teinte", u"Couleur", "choice", d["teinte"], options=deux(TEINTES)),
+        ("Tissu et plis", [gdl_teintes.marquer(P("tissu", u"Tissu", "choice", d["tissu"], options=u(RT.TISSUS)), DU_TISSU, libre=False, image=False), gdl_teintes.marquer(P("teinte", u"Couleur", "choice", d["teinte"], options=deux(TEINTES)), TEINTES),
                            P("doublure", u"Doublure", "bool", d["doublure"]),
                            P("tete", u"Tête", "choice", d["tete"], options=u(RT.TETES)), P("ampleur", u"Ampleur (largeur de tissu / largeur couverte)", "real", d["ampleur"], 1.0, 3.0),
                            P("profondeur", u"Profondeur des plis", L, d["profondeur"], 0.03, 0.30), P("irregularite", u"Irrégularité (0 à 1)", "real", d["irregularite"], 0.0, 1.0),
@@ -548,7 +555,7 @@ def _tabs():
                   P("attache", u"Embrasse", "choice", d["attache"], options=u(RT.ATTACHES)), P("corde", u"Tour serré (0 : automatique)", L, d["corde"], 0.0, 2.0),
                   P("rail_g", u"Tête, vantail de gauche", "choice", d["rail_g"], options=u(RT.RAILS)), P("rail_d", u"Tête, vantail de droite", "choice", d["rail_d"], options=u(RT.RAILS)),
                   P("finesse", u"Finesse du maillage", "choice", d["finesse"], options=u(RT.FINESSES))]),
-        ("Tringle", [P("tringle", u"Tringle", "choice", d["tringle"], options=u(RT.TRINGLES)), P("metal", u"Métal", "choice", d["metal"], options=deux(METAUX)),
+        ("Tringle", [P("tringle", u"Tringle", "choice", d["tringle"], options=u(RT.TRINGLES)), gdl_teintes.marquer(P("metal", u"Métal", "choice", d["metal"], options=deux(METAUX)), METAUX),
                      P("diametre", u"Diamètre", L, d["diametre"], 0.010, 0.080), P("depasse", u"Dépassement de chaque côté", L, d["depasse"], 0.0, 0.60)]),
     ]
 

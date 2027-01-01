@@ -36,6 +36,7 @@ import garde_corps_pieces as GF
 import garde_corps_habillage
 import gdl_matieres as GM
 import gdl_finitions as FI
+import gdl_teintes as T
 import gdl_ferronnerie as FE
 from gdl_maillage_leger import maillage_leger
 from gdl import hote
@@ -210,7 +211,7 @@ def _tabs():
             P("panneau_bas", "Garde au sol des panneaux", "length", 0.05, 0.0, 3.0),
             P("panneau_retrait", "Jour sous la main courante", "length", 0.1, 0.0, 3.0),
             P("z_lisses", "Hauteur de la lisse basse", "length", 0.07, 0.0, 3.0),
-            P("vitrage", "Panneaux : verre", "choice", "vitrage", options=[c[:2] for c in FI.GARDE_CORPS]),
+            T.marquer(P("vitrage", "Panneaux : verre", "choice", "vitrage", options=[c[:2] for c in FI.GARDE_CORPS]), FI.couleur),
         ]),
     ]
 
@@ -621,8 +622,9 @@ class _Pose(object):
     """Pose des éléments d'un rôle : composant GDL (une définition par taille et par jeu de
     paramètres) ou bloc du modèle (ajusté à la cellule). La loi de variation donne, pour chaque
     occurrence, des transformations et des paramètres GDL."""
-    def __init__(self, doc, out, pts, loi, vitrage=None):
-        """vitrage : couleur du verre des panneaux (gdl_finitions) ; None : leur teinte d'avant."""
+    def __init__(self, doc, out, pts, loi, vitrage=None, fer=FE.TEINTE):
+        """vitrage : couleur du verre des panneaux (gdl_finitions) ; None : leur teinte d'avant. fer : couleur de la ferronnerie."""
+        self.fer = fer
         self.doc, self.out, self.k = doc, out, core.unit_factor(doc)
         self.vitrage = vitrage
         self.loi = loi
@@ -680,11 +682,15 @@ class _Pose(object):
                 droit = executer
                 executer = lambda nom: (FE.cintrer(droit(nom), cintrage) if fer else cintrage.pieces(droit(nom)))
                 cle = [cle, cintrage.cle]
+            if fer and self.fer != FE.TEINTE:
+                noir = executer
+                executer = lambda nom: FE.repeindre(noir(nom), self.fer)
+                cle = [cle, "fer", list(self.fer), T.signature([self.fer])]
             habiller = GM.habiller if fer else _maillage_cintre if cintrage is not None else maillage_leger
             if self.vitrage and role == "panneau" and R.nature(source)[1] == VITRE:
                 sans, mailler = executer, habiller
                 executer = lambda nom: _vitrer(sans(nom), self.vitrage)
-                cle = [cle, "verre", list(self.vitrage)]
+                cle = [cle, "verre", list(self.vitrage)] + [q for q in (T.signature([self.vitrage]),) if q]
 
                 def habiller(doc, a, rgb):
                     mailler(doc, a, rgb)
@@ -813,7 +819,7 @@ def _build(values, pts, tr):
     M.remettre_bornes()
     _ignores.clear()
     loi = M.loi(values, R.loi(lois(values)), _base(values))
-    pose = _Pose(doc, out, pts, loi, FI.couleur(values.get("vitrage")))
+    pose = _Pose(doc, out, pts, loi, FI.couleur(values.get("vitrage"), genre="verre"), FE.teinte(values))
     if tr is not None:
         pose.courbe, pose.L = tr.courbe, max(1e-9, tr.L)
         posts = tr.poteaux()
@@ -906,7 +912,8 @@ def _build(values, pts, tr):
                 q = [(p.X, p.Y, p.Z) for p in (pl.ToPolyline() if pl is not None else pts)]
             else:
                 q = [(p.X, p.Y, p.Z) for p in ligne]
-            d = R.definition(doc, source, lambda nom_: _run(nom_, {"ligne": q}), [nom, FE.VERSION, [[round(c, 4) for c in t] for t in q]], GM.habiller)
+            d = R.definition(doc, source, lambda nom_: FE.repeindre(_run(nom_, {"ligne": q}), pose.fer),
+                             [nom, FE.VERSION, [[round(c, 4) for c in t] for t in q]] + ([list(pose.fer), T.signature([pose.fer])] if pose.fer != FE.TEINTE else []), GM.habiller)
             if d is not None:
                 out.append(R.reference(d, rg.Transform.Translation(0, 0, z), pose.k))
             return

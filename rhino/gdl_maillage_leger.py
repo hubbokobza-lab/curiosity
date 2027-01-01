@@ -67,6 +67,11 @@ def finir(doc, geoms, attrs):
             except Exception as ex:
                 rater(ex)
     natif.chacun(suite, sorted(suites.values(), key=lambda L: -sum(g.Faces.Count for g, _a in L)))
+    import gdl_matieres
+    try:
+        gdl_matieres.poser_images(doc, geoms, attrs, core.unit_factor(doc))     # images choisies par l'utilisateur, pour tous les outils
+    except Exception as ex:
+        print(u"Curiosity : image non posée (%s)" % ex)
     return geoms, attrs
 
 

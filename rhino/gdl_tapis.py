@@ -25,6 +25,7 @@ import System
 from System.Drawing import Color
 import gdl_core as core
 import gdl_lien
+import gdl_teintes
 import tapis_laine as LA
 import tapis_motifs as MO
 import tapis_plan as PL
@@ -460,6 +461,7 @@ def _motif():
 
 def _tabs():
     P, av = core.P, core.avance
+    fil = lambda p: gdl_teintes.marquer(p, image=False)      # un fil n'a qu'une couleur ; l'image d'un tapis est le modèle « Image »
     return [
         ("Motif", _motif()),
         ("Dessin", [
@@ -474,7 +476,7 @@ def _tabs():
             P("laines", u"Nombre de laines", "int", 14, 2, 40),
             P("melange", u"Mêler deux laines pour les teintes intermédiaires", "bool", 1),
             P("harmonie", u"Couleurs", "choice", "origine", options=HARMONIES)] +
-            [P("coul_%d" % (i + 1), u"Laine %d" % (i + 1), "color", [200, 190, 170]) for i in range(NB_COULEURS)] + [
+            [fil(P("coul_%d" % (i + 1), u"Laine %d" % (i + 1), "color", [200, 190, 170])) for i in range(NB_COULEURS)] + [
             av(P("nouage", u"Finesse du nouage", "choice", "moyen", options=[(c, l) for c, l, _n in LA.NOUAGES])),
             av(P("abrash", u"Nuances entre bains de teinture (%)", "int", 4, 0, 40)),
             av(P("patine", u"Couleurs passées (%)", "int", 0, 0, 80)),
@@ -494,11 +496,11 @@ def _tabs():
         ("Bord et franges", [
             P("bord", u"Bord", "choice", "ourlet", options=[("ourlet", u"Ourlet (fil enroulé)"), ("galon", u"Galon cousu"), ("coupe", u"Franc")]),
             P("galon", u"Largeur du galon", "length", 0.04, 0.01, 0.20),
-            P("coul_bord", u"Couleur du bord", "color", [120, 90, 70]),
+            fil(P("coul_bord", u"Couleur du bord", "color", [120, 90, 70])),
             P("franges", u"Franges", "choice", "aucune", options=[("aucune", u"Aucune"), ("deux", u"Aux deux bouts"), ("tous", u"Tout autour")]),
             P("frange_type", u"Façon", "choice", "nouees", options=[("nouees", u"Nouées en mèches"), ("libres", u"Libres")]),
             P("frange_longueur", u"Longueur des franges", "length", 0.08, 0.02, 0.40),
-            P("coul_frange", u"Couleur des franges", "color", list(ECRU)),
+            fil(P("coul_frange", u"Couleur des franges", "color", list(ECRU))),
             av(P("frange_desordre", u"Désordre des franges (%)", "int", 45, 0, 100)),
             av(P("irregularite", u"Bords irréguliers (fait main)", "length", 0.0, 0.0, 0.05)),
             av(P("ondulation", u"Ondulation du tissu", "length", 0.0, 0.0, 0.03)),

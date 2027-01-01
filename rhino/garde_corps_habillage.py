@@ -16,7 +16,7 @@ ONGLETS = [
         ("Autour", ["support", "marche_h", "marche_d"])]),
     (MOTIF, "trace", [
         ("", ["fer_modele", "fer_autres", "fer_aide"]), ("Module", ["fer_rythme", "fer_pas", "fer_miroir", "fer_milieu"]),
-        ("Frises", ["fer_haut", "fer_h_haut", "fer_bas", "fer_h_bas"]), ("Fer", ["fer_f", "fer_w"])]),
+        ("Frises", ["fer_haut", "fer_h_haut", "fer_bas", "fer_h_bas"]), ("Fer", ["fer_f", "fer_w", "fer_teinte"])]),
     (ELEMENTS, "elements", [
         ("Ce qui est posé", [r + "_src" for r in ("main_courante", "poteau", "barreau", "panneau", "lisse")] + ["vitrage"]),
         ("Composants par défaut", ["main_courante", "poteau", "barreau", "panneau", "lisse"]),

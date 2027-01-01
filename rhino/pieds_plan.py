@@ -9,6 +9,7 @@ Tout est en mètres, dans le plan du contour.   Essai : python3 tools/test_pieds
 """
 from __future__ import division, print_function, absolute_import
 import math
+import gdl_teintes
 
 CHENE = (196, 160, 112)
 NOYER = (112, 76, 50)
@@ -643,7 +644,7 @@ def valeurs_plateau(vals=None):
         d = PLATEAU[n]
         x = (vals or {}).get(n)
         if d[1] == "choice":
-            out[n] = x if x in [q[0] for q in d[5]] else d[2]
+            out[n] = x if x in [q[0] for q in d[5]] or n == "plateau_matiere" and gdl_teintes.dynamique(x) else d[2]
         elif d[1] == "color":
             out[n] = _teinte(x, d[2])
         else:
@@ -658,6 +659,8 @@ def valeurs_plateau(vals=None):
 def couleur_plateau(vals=None):
     v = valeurs_plateau(vals)
     rgb = dict((c, col) for c, _l, col in MATIERES).get(v["plateau_matiere"])
+    if gdl_teintes.dynamique(v["plateau_matiere"]):
+        return gdl_teintes.rgb(v["plateau_matiere"], "bois")
     return tuple(rgb) if rgb else tuple(v["plateau_teinte"])
 
 
