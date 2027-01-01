@@ -204,7 +204,11 @@ def precharger(lignes, journal=None):
         import natif
         if journal:
             journal(u"Curiosity : téléchargement de %d image(s) de tableaux, une seule fois…" % len(manquent))
-        natif.chacun(fichier, manquent, 4)        # Wikimedia refuse au-delà
+        try:
+            natif.chacun(fichier, manquent, 4)        # Wikimedia refuse au-delà
+        except Exception as ex:                      # chaque image sera demandée à son tour : la pose ne s'arrête pas pour autant
+            if journal:
+                journal(u"Curiosity : téléchargement groupé impossible (%s)." % ex)
 
 
 # ----------------------------------------------------------------------------
