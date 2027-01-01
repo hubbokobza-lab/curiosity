@@ -193,6 +193,8 @@ ESSAIS = [
     ("escalier:courbe", lambda l: l.ligne((0, 0), (3, 0), (3, 3)), {}, {"largeur": 1.0}, False),
     ("escalier:tremie", lambda l: l.rect(2.6, 2.0), {}, {"type_tremie": "demi_palier"}, True),
     ("fenetre", lambda l: (l.mur(4, 0.3, 2.8), l.p(2, 0, 1.5)), {}, {"l": 1.0}, False),
+    ("porte:battante", lambda l: (l.mur(4, 0.2, 2.8), l.p(2, 0, 0)), {}, {"vantail": 0.93}, False),
+    ("porte:galandage", lambda l: (l.mur(4, 0.12, 2.8), l.p(2, 0, 0)), {}, {"course": 50.0}, False),
     ("vegetation:chene", POINT, {}, {"hauteur": 8.0}, False),
     ("vegetation:chene", lambda l: l.ligne((0, 0), (20, 0)), {}, {"entraxe": 7.0}, False),
     ("cadre", lambda l: l.debout(0.6, 0.8), {}, {"pp_largeur": 0.08}, False),

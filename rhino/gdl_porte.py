@@ -282,9 +282,12 @@ def refaire_blocs(doc, obj):
     return gdl_bloc_source.reposer(doc, obj, spec(), reglages(obj))
 
 
-def spec(_nom=""):
+def spec(type_=""):
+    """Fiche de la porte ; type_ : celui qu'elle propose d'abord (porte_plan.TYPES)."""
     import gdl_porte_options as O
     general, tabs = O.champs()
+    if type_:
+        general[0].default = type_
     axes = []                                  # fil de chaque pièce du dernier bloc construit, dans l'ordre
 
     def construire(vals):
@@ -438,7 +441,7 @@ def dire(reg):
     """Ce qu'on vient de poser, en ligne de commande : le sens et le passage libre."""
     r = calcul(reg)
     Rhino.RhinoApp.WriteLine(u"Curiosity : porte, %s ; passage libre de %.1f cm." % (P.dire_sens(reg), 100 * r["passage"]["largeur"]))
-    for t in r["constats"]:
+    for t in r["constats"] + r["notes"]:
         Rhino.RhinoApp.WriteLine(u"  " + t)
 
 

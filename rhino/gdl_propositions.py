@@ -74,12 +74,14 @@ CRITERES = {
     "z": _entre("z"),
     "aire": _entre("aire"),
     "sur_mur": _egal("sur_mur", lambda s, v: s.get("refus_fenetre") if s.get("dressee") else u""),
+    "au_pied": _egal("au_pied", lambda s, v: s.get("refus_porte") if s.get("sur_mur") and s.get("refus_porte") else u""),       # courbe d'une porte
     "scene": _egal("scene", lambda s, v: u"sélectionner aussi la ligne de scène" if s["genre"] != PLUSIEURS else u""),
     "solide": _egal("solide", lambda s, v: u"le volume n'est pas fermé" if s.get("mur") else u""),
     "mur": _egal("mur"),
     "dalle": _egal("dalle"),
     "plantable": _egal("plantable"),
     "fenetres": _egal("fenetres"),
+    "portes": _egal("portes"),
 }
 
 
@@ -172,6 +174,8 @@ REGLES = [
       _avec(CONTOUR, petit=(5.0, None), scene=True), 25),
     R(u"FENETRE:", u"Fenêtre", u"Le mur est percé à la forme de la courbe, et la fenêtre posée.",
       {"genre": COURBE, "fermee": True, "a_plat": False, "sur_mur": True, "recoupe": False, "petit": (0.30, 12.0)}, 5),
+    R(u"PORTE:", u"Porte", u"Le mur est percé jusqu'au sol à la forme de la courbe, et la porte posée.",
+      {"genre": COURBE, "fermee": True, "a_plat": False, "au_pied": True, "recoupe": False, "petit": (0.50, 12.0)}, 4),
     R(u"CADRE:Baguette chêne", u"Cadre", u"Un cadre et son image, au format du rectangle.",
       _avec(SUR_MUR, rectangle=True, petit=(0.08, 3.0), grand=(0.08, 3.0)), 10, dernier=True),
     R(u"EMPRISE:cadres", u"Accrochage de cadres", u"Plusieurs cadres serrés dans le contour.",
@@ -199,6 +203,7 @@ REGLES = [
     R(u"COUSSIN:Décor", u"Coussin", u"Un coussin gonflé à la forme de la surface, posé par le calcul.", _avec(SOL, petit=(0.2, 1.2), grand=(0.2, 1.5)), 34, dernier=True),
     # -- sur un volume : la face se clique ensuite
     R(u"FENETRE:", u"Fenêtre", u"Une forme prête, à placer d'un clic sur le mur, qui est percé.", VRAI_MUR, 10),
+    R(u"PORTE:", u"Porte", u"Battante, coulissante ou passage libre, à placer d'un clic au pied du mur, qui est percé.", _avec(VRAI_MUR, haut=(2.0, None)), 12),
     R(u"MUR-RIDEAU:Boiseries", u"Boiseries", u"Des panneaux moulurés, en lambris sur une face." + CLIC, _avec(VRAI_MUR, haut=(0.5, None)), 20),
     R(u"EMPRISE:cadres", u"Accrochage de cadres", u"Plusieurs cadres serrés sur le mur." + CLIC, _avec(VRAI_MUR, haut=(1.2, None)), 25),
     R(u"EMPRISE:appliques", u"Rangée d'appliques", u"Des appliques à la même hauteur, à pas régulier." + CLIC, _avec(VRAI_MUR, haut=(2.0, None)), 30),
@@ -210,6 +215,7 @@ REGLES = [
     R(u"PARTERRE:parterre", u"Parterre de sièges", u"Des rangs dans la salle, tournés vers la scène, avec allées et places accessibles.",
       {"genre": PLUSIEURS, "scene": True}, 5),
     R(u"FENETRE:", u"Fenêtres", u"Chaque courbe posée sur un mur devient une fenêtre, et le mur est percé.", {"genre": PLUSIEURS, "fenetres": True}, 10),
+    R(u"PORTE:", u"Portes", u"Chaque courbe posée au pied d'un mur devient une porte, et le mur est percé.", {"genre": PLUSIEURS, "portes": True}, 9),
     # -- végétation : presque tout lui convient, elle vient après
     R(u"VEGETATION:tilleul_rue", u"Alignement d'arbres", u"Des arbres à pas régulier le long de la courbe.", _avec(OUVERTE, en_plan=(12.0, None)), 60),
     R(u"VEGETATION:lavande", u"Plantes alignées", u"Des plantes à pas régulier le long de la courbe.", _avec(OUVERTE, en_plan=(0.5, None)), 60),

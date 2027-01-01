@@ -1021,6 +1021,48 @@ dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
 dans(d, d._refresh, None, None)
 controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
 
+# Porte : chaque type, chaque onglet ; cotes du schéma, plan du sens, contrôle, réglages sans effet
+import gdl_porte as PO
+import porte_plan as PP
+
+
+def porte(vals=None, type_="battante"):
+    return ouvrir(PO.spec(type_), dict({"mur": 0.2, "guide": "", "contour": ""}, **(vals or {})))
+
+
+def porte_dit(d):
+    return __import__("porte_habillage").controle(d.values)["titre"]
+
+
+n_portes = 0
+for type_, _lab in PP.TYPES:
+    for vals in ({}, {"forme": "cintre", "decor": "panneaux"}, {"imposte": 0.4, "lateral": "deux", "usage": "entree"}, {"guide": "arc 6"}):
+        d, nom = porte(vals, type_), "Porte %s %s" % (type_, sorted(vals.items()))
+        n_portes += 1
+        controle(d.values["type"] == type_, nom + " : type perdu")
+        for i in range(len(d.pages)):
+            dans(d, d._ouvrir, i)
+            dans(d, d._refresh, None, None)
+        dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
+        dans(d, d._refresh, None, None)
+        if type_ in PP.COULISSANTES and "guide" in vals:        # impossible dans un mur courbe : la fenêtre le dit
+            controle("Porte impossible" in porte_dit(d), nom + " : refus non dit")
+            continue
+        controle("vantail" in cotes_de(d) or "l" in cotes_de(d), nom + " : cotes %s" % sorted(cotes_de(d)))
+        controle(d.ctrl["sens"].dessin and d.ctrl["sens"].mots, nom + " : plan vide")
+        controle(d.messages.getvalue() == "", nom + " : " + d.messages.getvalue()[:300])
+d = porte()
+for n, v in (("main", "droite"), ("mouvement", "tire"), ("decor", "vitre"), ("poignee", "tirage"), ("chambranle", "aucun"), ("type", "applique"), ("type", "battante"), ("usage", "entree")):
+    avant = [x for x in d.ctrl["sens"].dessin]
+    regler(d, n, v)
+    dans(d, d._apply_constrain)
+    dans(d, d._refresh, None, None)
+    controle(d.values[n] == v, "Porte : %s n'est pas retenu, %s" % (n, d.values[n]))
+    controle(n not in ("main", "mouvement", "type") or d.ctrl["sens"].dessin != avant, "Porte : le plan ne suit pas %s" % n)
+controle("rail" in d.sans and "angle" not in d.sans, "Porte battante : rail montré, ou angle caché")
+controle("angle" in porte({}, "applique").sans and "rail" not in porte({}, "applique").sans, "Porte coulissante : angle montré, ou rail caché")
+controle(d.messages.getvalue() == "", "Porte : " + d.messages.getvalue()[:300])
+
 # Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
 for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
     d = ouvrir(E["TAPIS:" + m], None)
@@ -1091,6 +1133,13 @@ if "--page" in sys.argv:
                     (fenetre({"forme": "cintre", "l": 1.6, "h": 1.7, "guide": "arc 6"}, True), "Mur courbe, châssis plan, retournée"),
                     (fenetre({"forme": "rond", "guide": "arc 4", "chassis": "suit"}), "Mur courbe, châssis cintré")]
     P["fenetre2"] = []
+    P["porte"] = []
+    for t, v, onglet in (("battante", {"local": "logement"}, u"Dimensions"), ("double", {"decor": "panneaux"}, u"Ouverture"), ("applique", {}, u"Ouverture"), ("battante", {"decor": "panneaux"}, u"Vantail"),
+                         ("galandage", {"mur": 0.12}, u"Bâti"), ("battante", {"usage": "entree", "imposte": 0.4}, u"Matières")):
+        d = porte(v, t)
+        dans(d, d._ouvrir, rang_onglet(d, onglet))
+        dans(d, d._refresh, None, None)
+        P["porte"].append((d, u"%s, %s" % (t, onglet)))
     for titre, vals, tourne in ((u"Dimensions", dict(TOUT, forme="goutte"), 0), (u"Autour", TOUT, 0), (u"Autour", dict(TOUT, guide="arc 6"), 1), (u"Matières", TOUT, 0), (u"Autour", {}, 0),
                                 (u"Dimensions", {"forme": "courbe", "contour": CREUX}, 0)):
         d = fenetre(vals, tourne)

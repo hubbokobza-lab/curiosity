@@ -14,7 +14,7 @@ import porte_plan as P
 
 class Plan(ef.Drawable):
     """Le sens d'ouverture en plan, tel qu'on le voit debout devant la face. Il ne règle rien : il montre."""
-    LARGE, HAUT = 440, 200
+    LARGE, HAUT = 440, 216
 
     def configurer(self, dlg):
         self.signaler, self.dessin, self.mots = None, [], []

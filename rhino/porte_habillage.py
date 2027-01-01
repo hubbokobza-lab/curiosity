@@ -67,7 +67,7 @@ def controle(v):
         L.append(t + (u" : suffisant." if ok else u" : insuffisant.") + u" Source : %s." % source)
         if not ok:
             points.append({"champ": "vantail", "nature": "faute", "texte": t, "source": source})
-    L += [_phrase(t) for t in r["constats"]]
+    L += [_phrase(t) for t in r["constats"] + r["notes"]]
     return {"etat": H.FAUTE if faux else H.CONSEIL if r["constats"] else H.OK, "titre": u"Passage libre : %s" % cm(p["largeur"]), "texte": u"\n".join(L), "points": points, "jauges": []}
 
 
@@ -223,6 +223,9 @@ def elevation(v, L, H_):
         if not w["rang"]:
             bord = -C.boite(r["baie"])[2] if not r.get("emprise") else -r["emprise"][1]
             cotes.append(("h_vantail", LETTRES["h_vantail"], (bord, b[1]), (bord, b[3]), -18, 0))
+    if not r["vantaux"]:                       # passage libre : les mêmes réglages donnent la largeur et la hauteur entre les bâtis
+        p = r["passage"]
+        cotes += [("vantail", LETTRES["vantail"], (-p["largeur"] / 2, 0.0), (p["largeur"] / 2, 0.0), 0, 12), ("h_vantail", LETTRES["h_vantail"], (-x1, 0.0), (-x1, p["hauteur"]), -18, 0)]
     if reg["imposte"]:
         cotes.append(("imposte", LETTRES["imposte"], (-x0, zh - reg["bati"] - reg["imposte"]), (-x0, zh - reg["bati"]), 18, 0))
     if reg["lateral"] != "aucun":
@@ -245,8 +248,8 @@ def vantail(v, L, H_):
             formes.append(("f", [(-x, z) for x, z in c[::max(1, len(c) // 80)]], "dessus" if p["role"] == "panneau" else _STYLE.get(p["role"], "dessus"), "vantail" if p["role"] in ("vantail", "panneau", "moulure", "lame", "petit_bois") else p["role"]))
     d = -b[0] + 0.45
     formes += [("f", outils_habillage.rect(d, b[1], d + reg["ep"], b[3]), "bois", "vantail"), ("l", [(-b[2] - 0.3, 0.0), (d + 0.2, 0.0)], "sol", None)]
-    cotes = [("h_poignee", LETTRES["h_poignee"], (-b[2], 0.0), (-b[2], reg["h_poignee"]), -16, 0), ("ep", LETTRES["ep"], (d, b[3]), (d + reg["ep"], b[3]), 0, -10)]
-    return outils_habillage.cadrer(formes, cotes, L, H_, 22.0)
+    cotes = [("h_poignee", LETTRES["h_poignee"], (-b[2], 0.0), (-b[2], reg["h_poignee"]), -16, 0), ("ep", LETTRES["ep"], (d, 0.0), (d + reg["ep"], 0.0), 0, 12)]
+    return outils_habillage.cadrer(formes, cotes, L, H_, 30.0)
 
 
 def _rogner(c, x0, x1):
@@ -317,13 +320,13 @@ def plan(v, L, H_):
             formes.append(("l", G([(cx + ray * math.cos(u + d * i / 16), cy + ray * math.sin(u + d * i / 16)) for i in range(17)]), "fil", None))
         else:
             formes.append(("l", G([t[1], t[2]]), "fil", None))
-    dessin = outils_habillage.cadrer(formes, [], L, H_ - 44.0, 8.0)
+    dessin = outils_habillage.cadrer(formes, [], L, H_ - 58.0, 8.0)
     dessin = [(g, [(x, y + 20.0) for x, y in c], s, n) for g, c, s, n in dessin]
-    mots = [(6.0, H_ - 18.0, u"LA FACE : vous êtes ici, côté du clic"), (6.0, 2.0, u"L'AUTRE CÔTÉ")]
+    mots = [(6.0, H_ - 34.0, u"LA FACE : vous êtes ici, côté du clic"), (6.0, 2.0, u"L'AUTRE CÔTÉ")]
     if reg["type"] in P.BATTANTES:
-        mots.append((L - 210.0, H_ - 18.0, u"vous la %s, paumelles à %s" % ({"pousse": u"poussez", "tire": u"tirez"}[reg["mouvement"]], reg["main"])))
+        mots.append((6.0, H_ - 18.0, u"Vous la %s, paumelles à %s" % ({"pousse": u"poussez", "tire": u"tirez"}[reg["mouvement"]], reg["main"])))
     elif reg["type"] in P.COULISSANTES:
-        mots.append((L - 210.0, H_ - 18.0, u"le vantail se range à %s" % reg["main"]))
+        mots.append((6.0, H_ - 18.0, u"Le vantail se range à %s" % reg["main"]))
     return dessin, mots
 
 

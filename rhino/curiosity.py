@@ -720,6 +720,20 @@ def _poser_fenetre(d):
             raise Erreur(u"Fenêtre impossible : %s" % ex)
 
 
+def _poser_porte(d):
+    """Une courbe fermée dont le bas est au pied d'un mur, ou (mur, point) : la porte descend au pied du mur, sous ce point."""
+    G = _mod("gdl_porte")
+    with d.avec():
+        v = d.reponses.options(d.spec, dict((p.name, p.default) for p in _champs(d.spec)), d.doc)
+        G.veille.veiller()
+        try:
+            if isinstance(d.brut, (tuple, list)) and len(d.brut) == 2:
+                return G.poser_au_point(d.doc, v, _mur_et_point(d)[3], _point(d.brut[1], d.outil))
+            return G.poser_sur_courbe(d.doc, d.objet(("courbe",), OUTILS[d.outil]["entree"]), v)
+        except G.Refus as ex:
+            raise Erreur(u"Porte impossible : %s" % ex)
+
+
 def _poser_fenetre_frasui(d):
     ME = _mod("gdl_menuiserie")
     pos = _mur_et_point(d)
@@ -836,6 +850,10 @@ def _spec_fenetre(v):
     return _mod("gdl_fenetre_courbe").spec()
 
 
+def _spec_porte(v):
+    return _mod("gdl_porte").spec(v)
+
+
 def _spec_fenetre_frasui(v):
     ME = _mod("gdl_menuiserie")
     if ME.bibliotheque() is None:
@@ -876,6 +894,8 @@ OUTILS = {
     "fenetre": dict(module="gdl_fenetre_courbe", entree=u"une courbe fermée posée sur un mur, ou (mur en volume fermé, point sur sa face "
                                                         u"extérieure) pour une forme prête",
                     poser=_poser_fenetre, spec=_spec_fenetre, variantes=lambda: [("", "")]),
+    "porte": dict(module="gdl_porte", entree=u"une courbe fermée posée sur un mur, son bas au pied du mur, ou (mur en volume fermé, point sur la face d'où "
+                                             u"l'on regarde la porte)", poser=_poser_porte, spec=_spec_porte, variantes=lambda: _mod("porte_plan").TYPES),
     # moteur des fenêtres posées avant la 0.5.3 : elles restent lisibles et modifiables
     "fenetre-frasui": dict(module="gdl_menuiserie", entree=u"(mur en volume fermé, point sur sa face extérieure)",
                            poser=_poser_fenetre_frasui, spec=_spec_fenetre_frasui, variantes=lambda: [("", "")]),
@@ -933,7 +953,7 @@ OUTILS = {
                 extras=[("ignorer", u"liste", u"Classes IFC laissées de côté", ["IfcSpace", "IfcOpeningElement"]),
                         ("par_etage", u"oui/non", u"Un calque par étage", False)]),
 }
-ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "vegetation", "cadre", "tapis", "tapis-superposes", "disposition",
+ORDRE = ("garde-corps", "mur-rideau", "moulure", "banquette", "coussin", "escalier", "fenetre", "porte", "vegetation", "cadre", "tapis", "tapis-superposes", "disposition",
          "emprise", "parterre", "rideau", "cuisine", "pieds", "profil", "ceramique", "corniche", "mobilier", "ifc")
 MUR = u"(mur en volume fermé, point sur la face côté ouverture)"
 EXTRAS_OUVERTURE = [("allege", u"longueur", u"Hauteur d'allège depuis le pied du mur (fenêtre : 0,90 ; porte : 0)", None),
@@ -1119,6 +1139,9 @@ def _outil_de(obj):
         return "fenetre-frasui", "", _mod("gdl_menuiserie").spec(), _mod("gdl_menuiserie").reglages_poses(_doc(), obj)
     if ident == _mod("gdl_fenetre_courbe").ID:
         return "fenetre", "", _mod("gdl_fenetre_courbe").spec(), _mod("gdl_fenetre_courbe").reglages_poses(_doc(), obj)
+    if ident == _mod("gdl_porte").ID:
+        v = _mod("gdl_porte").reglages_poses(_doc(), obj)
+        return "porte", v["type"], _mod("gdl_porte").spec(v["type"]), v
     if ident.startswith("DISPOSITION-"):
         v = ident[len("DISPOSITION-"):]
         return "disposition", v, _mod("gdl_dispositions").spec(v), vals
@@ -1194,6 +1217,15 @@ def modifier(objet, **reglages_):
                 G.appliquer(doc, oid, avant, rep.options(s, avant, doc), avant["allege"])
             except G.Refus as ex:
                 raise Erreur(u"Fenêtre impossible : %s" % ex)
+        r = oid
+    elif nom == "porte":
+        G = _mod("gdl_porte")
+        with rep:
+            try:
+                avant = G.reglages_poses(doc, obj)
+                G.appliquer(doc, oid, avant, rep.options(s, avant, doc))
+            except G.Refus as ex:
+                raise Erreur(u"Porte impossible : %s" % ex)
         r = oid
     elif nom == "fenetre-frasui":
         ME = _mod("gdl_menuiserie")

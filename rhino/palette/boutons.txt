@@ -2,9 +2,10 @@
 # clé | commande Rhino | nom | sur quoi l'outil se pose | catégorie du catalogue (clic droit)
 # L'icône est icones/<clé>.svg. Une ligne « --- » : trait de séparation. Contrôle : tools/test_palette.py
 garde-corps | CuriosityGardeCorps | Garde-corps | sur une courbe | Garde-corps
-mur-rideau | CuriosityMurRideau | Mur-rideau et boiseries | sur une surface | Murs-rideaux et fenêtres
+mur-rideau | CuriosityMurRideau | Mur-rideau et boiseries | sur une surface | Murs-rideaux, fenêtres et portes
 escalier | CuriosityPoserEscalier | Escalier | dans un rectangle, sur une courbe ouverte, ou en un point | Escaliers
-fenetre | CuriosityFenetre | Fenêtre dans un mur | d'après une courbe fermée posée sur un mur | Murs-rideaux et fenêtres
+fenetre | CuriosityFenetre | Fenêtre dans un mur | d'après une courbe fermée posée sur un mur | Murs-rideaux, fenêtres et portes
+porte | CuriosityPorte | Porte dans un mur | au pied d'un mur, ou d'après une courbe fermée posée dessus | Murs-rideaux, fenêtres et portes
 moulure | CuriosityMoulure | Moulure : corniche, plinthe, cimaise | sur une courbe | Moulures et boiseries
 tour | CuriosityProfil | Profil : balustre, pied, moulure à composer | en un point, ou d'après un demi-profil dessiné | Pièces tournées
 cuisine | CuriosityCuisine | Cuisine | sur le pied du mur, une courbe | Cuisines

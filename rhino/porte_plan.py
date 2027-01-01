@@ -568,13 +568,13 @@ def calculer(reg):
       vantaux     [{"rang", "contour", "y0", "y1", "axe", "s", "l", "angle", "maxi"}]
       passage     {"largeur", "hauteur", "un" : largeur avec un seul vantail ouvert}
       traits      plan du débattement : [("ligne", p, q)] et [("arc", centre, rayon, p, q)], en (x, y)
-      constats    [phrases]"""
+      constats    [phrases] : ce qui mérite attention ; notes : ce que l'outil a adapté de lui-même"""
     if reg["type"] != "passage" and (reg["vantail"] < MINI_VANTAIL or reg["h_vantail"] < MINI_HAUT):
         raise Refus(u"il ne reste que %.0f x %.0f cm pour le vantail : au moins %.0f x %.0f cm." % (100 * reg["vantail"], 100 * reg["h_vantail"], 100 * MINI_VANTAIL, 100 * MINI_HAUT))
     t, p = position(reg)
     g = M.Guide(reg["guide"])
     b = _baie(reg, g)
-    r = {"retrait": t, "profondeur": p, "guide": g, "baie": b, "caisson": None, "mouvements": {}, "vantaux": [], "traits": [], "constats": [], "passage": {}, "sens": sens(reg)}
+    r = {"retrait": t, "profondeur": p, "guide": g, "baie": b, "caisson": None, "mouvements": {}, "vantaux": [], "traits": [], "constats": [], "notes": [], "passage": {}, "sens": sens(reg)}
     r["couvert"] = {True: t < B.FAIBLE and g.droit, False: reg["mur"] - t - p < B.FAIBLE and g.droit}          # le bâti est au nu de cette face
     a = Atelier()
     {"battante": _battante, "double": _battante, "applique": _applique, "galandage": _galandage, "passage": _passage}[reg["type"]](a, reg, r)
@@ -843,7 +843,7 @@ def _coulissant(a, reg, r, c, y0, y1, q, course, faces):
         else:
             _evider(a, 0, _cuvette(a, reg, x, ya, yb))
             if reg["poignee"] in ("bequille", "bouton") or reg["poignee"] == "tirage":
-                r["constats"].append(u"Poignée remplacée par une cuvette : en saillie, elle empêcherait le vantail de se ranger.")
+                r["notes"].append(u"Poignée remplacée par une cuvette : en saillie, elle empêcherait le vantail de se ranger.")
     elif reg["poignee"] == "bloc":
         _poignee(a, reg, x, -q, faces)
     a.vantail = None

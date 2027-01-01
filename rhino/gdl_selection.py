@@ -82,6 +82,8 @@ def _courbe(doc, o, k):
     if fermee and not a_plat and max(s["largeur"], dz) > 0.25:
         s["refus_fenetre"] = _refus_fenetre(doc, o)
         s["sur_mur"] = s["refus_fenetre"] is None
+        s["refus_porte"] = _refus_porte(doc, o)
+        s["au_pied"] = s["refus_porte"] is None
     return s
 
 
@@ -91,6 +93,17 @@ def _refus_fenetre(doc, o, murs=()):
     try:
         brep, face, _mur = F.trouver_mur(doc, o.Geometry, murs)
         F.lire_courbe(doc, o.Geometry, brep, face)
+    except Exception as ex:
+        return u"%s" % ex
+    return None
+
+
+def _refus_porte(doc, o, murs=()):
+    """Refus de l'outil Porte pour cette courbe, ou None : en plus, elle descend au pied du mur."""
+    import gdl_porte as G
+    try:
+        brep, face, _mur = G.G.trouver_mur(doc, o.Geometry, murs)
+        G._lue(doc, o.Geometry, brep, face)
     except Exception as ex:
         return u"%s" % ex
     return None
@@ -172,7 +185,7 @@ def _ensemble(doc, objets, k):
     for o in objets:
         g = _genre(o)
         compte[g] = compte.get(g, 0) + 1
-    s = {"genre": P.PLUSIEURS, "nombre": len(objets), "compte": compte, "scene": False, "fenetres": False, "plantable": P.POINTS in compte}
+    s = {"genre": P.PLUSIEURS, "nombre": len(objets), "compte": compte, "scene": False, "fenetres": False, "portes": False, "plantable": P.POINTS in compte}
     if len(objets) <= DETAIL:
         import gdl_parterre
         lus = [(o, _genre(o), _un(doc, o, k)) for o in objets]
@@ -185,6 +198,7 @@ def _ensemble(doc, objets, k):
         murs = [o for o, _g, d in lus if d["genre"] == P.VOLUME and d["solide"]]
         s["fenetres"] = bool(fermees) and all(d["dressee"] or d["sur_mur"] for d in fermees) and all(
             _refus_fenetre(doc, o, [m.Id for m in murs]) is None for o, _g, d in lus if d["genre"] == P.COURBE and d["fermee"])
+        s["portes"] = s["fenetres"] and all(_refus_porte(doc, o, [m.Id for m in murs]) is None for o, _g, d in lus if d["genre"] == P.COURBE and d["fermee"])
         ids = gdl_parterre._trier(doc, [o.Id for o in objets])
         if ids is not None:
             try:
@@ -229,7 +243,7 @@ def essai(doc, s, choix):
     o = T.prefixe(choix)
     variante = choix.partition("|")[2] if o == "MAIN" else choix.partition(":")[2]
     objet = s["objets"][0]
-    if o in ("FENETRE", "PARTERRE", "VEGETATION"):
+    if o in ("FENETRE", "PORTE", "PARTERRE", "VEGETATION"):
         return None                      # déjà essayé à la lecture ; la végétation prend tout, et relever un terrain est long
     try:
         if o == "EMPRISE":

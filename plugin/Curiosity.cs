@@ -149,6 +149,14 @@ namespace Curiosity
         protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("fenetre.py", true);
     }
 
+    /// CuriosityPorte : pose une porte dans un mur ou modifie celle qui est sélectionnée ; le trou suit.
+    [CommandStyle(Style.ScriptRunner)]
+    public class PorteCommand : Command
+    {
+        public override string EnglishName => "CuriosityPorte";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode) => CuriosityPlugIn.RunPython("porte.py", true);
+    }
+
     /// CuriosityIFC : importe un fichier IFC en maillages rangés par classe, avec leurs propriétés (Rhino 8 et 9).
     [CommandStyle(Style.ScriptRunner)]
     public class IfcCommand : Command

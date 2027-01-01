@@ -16,7 +16,7 @@ for _p in (d, _racine):
         sys.path.remove(_p)
     sys.path.insert(0, _p)   # la racine d'abord : le paquet gdl/ passe avant rhino/gdl.py
 for _n in list(sys.modules):  # code relu à chaque lancement, comme gdl.py
-    if _n == "gdl" or _n.startswith("gdl.") or _n.startswith(("gdl_", "fenetre_")):
+    if _n == "gdl" or _n.startswith("gdl.") or _n.startswith(("gdl_", "fenetre_", "porte_")):
         del sys.modules[_n]
 import gdl_document
 gdl_document.actif()   # le document où travaille l'utilisateur (Mac : plusieurs documents ouverts)

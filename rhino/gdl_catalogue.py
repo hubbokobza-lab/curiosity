@@ -22,7 +22,7 @@ MAISON = u"Dessinés par Curiosity"
 
 # Liste de gauche : (titre, catégories)
 RANGEMENT = [
-    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux et fenêtres", u"Moulures et boiseries", u"Pièces tournées"]),
+    (u"Construire", [u"Garde-corps", u"Escaliers", u"Murs-rideaux, fenêtres et portes", u"Moulures et boiseries", u"Pièces tournées"]),
     (u"Aménager", [u"Cuisines", u"Banquettes", u"Coussins", u"Rideaux", u"Tapis", u"Cadres et tableaux", u"Céramiques et verres"]),
     (u"Meubler", [SELECTION, u"Chaises et tabourets", u"Fauteuils", u"Canapés", u"Tables et bureaux",
                   u"Rangements", u"Lits et chevets", u"Extérieur", u"Pieds de meuble"]),
@@ -62,8 +62,9 @@ POSES = {u"luminaires_ligne": COURBE, u"appliques": PAROI}
 OUTILS = {
     "GARDE-CORPS": (u"Garde-corps", COURBE, u"Garde-corps réglable : hauteur, écartement, main courante."),
     "MAIN": (u"Escaliers", POINT, u"Escalier calculé d'après la hauteur à monter, avec contrôle du confort de marche."),
-    "MUR-RIDEAU": (u"Murs-rideaux et fenêtres", SURFACE, u"Trame de montants, de traverses et de panneaux."),
-    "FENETRE": (u"Murs-rideaux et fenêtres", MUR, u"Une courbe fermée posée sur un mur devient une fenêtre, de la forme que vous voulez ; ou une forme prête."),
+    "MUR-RIDEAU": (u"Murs-rideaux, fenêtres et portes", SURFACE, u"Trame de montants, de traverses et de panneaux."),
+    "FENETRE": (u"Murs-rideaux, fenêtres et portes", MUR, u"Une courbe fermée posée sur un mur devient une fenêtre, de la forme que vous voulez ; ou une forme prête."),
+    "PORTE": (u"Murs-rideaux, fenêtres et portes", MUR, u"Battante, à deux vantaux, coulissante, à galandage ou passage libre ; son sens, son débattement et son passage libre sont dessinés et calculés."),
     "MOULURE": (u"Moulures et boiseries", COURBE, u"Profil continu, coupé d'onglet aux angles."),
     "TOUR": (u"Pièces tournées", POINT, u"Éléments empilés, chacun réglable ; à enregistrer comme bloc pour un garde-corps ou un pied de table."),
     "TERRE": (u"Céramiques et verres", POINT, u"Pièce creuse tournée, en terre, en émail ou en verre ; forme et matière réglables."),
@@ -96,6 +97,7 @@ PRECISIONS = {
     u"MAIN:GDL_Escalier|tremie": (u"Dans une trémie", u"Le rectangle est la trémie, à plat ; l'outil propose l'escalier le plus simple qui y tient."),
     u"MUR-RIDEAU:Boiseries": (u"Boiseries", u"Panneaux moulurés sur une surface, en lambris."),   # rangées avec les moulures
     u"FENETRE:": (u"Fenêtre dans un mur", None),
+    u"PORTE:": (u"Porte dans un mur", None),
     u"MOULURE:dessine": (u"Profil dessiné", u"Votre profil, dessiné dans Rhino, le long de la courbe."),
     u"MOULURE:element": (u"Élément répété", u"Un bloc ou un objet du dessin, répété le long de la courbe."),
     u"CUISINE:Complète": (u"Cuisine complète", None),

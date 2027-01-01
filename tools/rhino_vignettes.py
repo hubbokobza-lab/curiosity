@@ -90,6 +90,9 @@ def scene(choix):
     if outil == "FENETRE":
         v = rg.Box(rg.BoundingBox(pt(0, 0), pt(2.0, 0.3, 2.3))).ToBrep()
         return "fenetre", (v, pt(1.0, 0, 1.4)), {"l": 1.2, "h": 1.35, "allege": 0.6}, MUR, True
+    if outil == "PORTE":
+        v = rg.Box(rg.BoundingBox(pt(0, 0), pt(2.0, 0.2, 2.5))).ToBrep()
+        return "porte:battante", (v, pt(1.0, 0, 1.0)), {"angle": 35.0, "mouvement": "tire", "decor": "panneaux"}, MUR, True
     if outil == "MOULURE":
         d = 0.32 if var == "element" else 0.16   # tracé court : le bout du profil se lit
         reg = {}

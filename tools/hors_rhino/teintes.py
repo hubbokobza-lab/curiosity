@@ -60,15 +60,29 @@ def poser_fenetre(reglages):
     return G.poser_sur_courbe(doc, doc.Objects.AddCurve(c), reglages, [mur])
 
 
+def poser_porte(reglages):
+    """Porte sur le même mur, avec les mêmes remplacements ; IsPointInside manque aussi hors de Rhino."""
+    import gdl_porte as G
+    poser_fenetre({})                 # met les doublures en place
+    for o in list(doc.Objects):
+        doc.Objects.Delete(o.Id, True)
+    G._dans_le_mur = lambda *a: None
+    mur = doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(4 * K, 0.3 * K, 2.8 * K))).ToBrep())
+    c = rg.PolylineCurve([rg.Point3d(x * K, 0, z * K) for x, z in ((1, 0), (1.9, 0), (1.9, 2.1), (1, 2.1), (1, 0))])
+    return G.poser_sur_courbe(doc, doc.Objects.AddCurve(c), reglages, [mur])
+
+
 def poser(objet, reglages):
     outil, _s, var = objet.partition(":")
     if outil in ("TOUR", "TERRE"):
         o, entree, reg = {"TOUR": u"profil:", "TERRE": u"ceramique:"}[outil] + var, rg.Point3d(0, 0, 0), {}
-    elif outil != "FENETRE":
+    elif outil not in ("FENETRE", "PORTE"):
         o, entree, reg, _r, _m = scene(objet)
     avant = set(q.Id for q in doc.Objects)
     if outil == "FENETRE":
         poser_fenetre(reglages)
+    elif outil == "PORTE":
+        poser_porte(reglages)
     else:
         curiosity.poser(o, entree, **dict(reg, **reglages))
     return [q for o in doc.Objects if o.Id not in avant for q in objets(o.Geometry, o.Attributes)]
@@ -112,7 +126,7 @@ def etirement(ms, l, h):
 # ce qu'il faut régler pour qu'un réglage serve ; (outil, réglage) -> réglages
 AVEC = {("BANQUETTE", "couleur_coussins"): {"coussins_poses": 1}, ("CADRE", "pp_couleur"): {"pp": 1}, ("TERRE", "coulure"): {"matiere": "gres"},
         ("FENETRE", "mat_encadrement"): {"encadrement": "deux", "enc_place": "autour"}, ("FENETRE", "mat_paroi_int"): {"angle_int": 30.0},
-        ("FENETRE", "mat_paroi_ext"): {"angle_ext": 15.0}, ("COUSSIN", "tissu_passepoil"): {"passepoil": 1}, ("MAIN", "c_marches"): {"structure": "limons"},
+        ("FENETRE", "mat_paroi_ext"): {"angle_ext": 15.0}, ("PORTE", "mat_vitrage"): {"decor": "vitre"}, ("COUSSIN", "tissu_passepoil"): {"passepoil": 1}, ("MAIN", "c_marches"): {"structure": "limons"},
         ("MUR-RIDEAU", "matiere_panneau_b"): {"alternance": "u"}, ("MUR-RIDEAU", "matiere_panneau_c"): {"alternance": "u", "alternance_suite": "C, A"},
         ("CUISINE", "matiere_hotte"): {"hotte_mur": "voile"}, ("TAPIS", "coul_frange"): {"franges": "deux"}}
 OBJET = {("GARDE-CORPS", "fer_teinte"): u"GARDE-CORPS:fer_volutes_c"}

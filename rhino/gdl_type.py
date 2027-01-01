@@ -27,7 +27,7 @@ OUTILS = {
     "TOUR": "TOUR", "TERRE": "TERRE", "PIEDS": "PIEDS", "CURIOSITY-Emprise": "EMPRISE", "CURIOSITY-Parterre": "PARTERRE", "CADRE": "CADRE", "VEGETATION": "VEGETATION",
     "TAPIS": "TAPIS", "TAPIS-ENSEMBLE": "TAPIS-ENSEMBLE",
     "CUISINE": "CUISINE", "CUISINE_PIECE": "CUISINE", "GDL_Escalier": "MAIN", "FENETRE": "FENETRE",
-    "FENETRE-COURBE": "FENETRE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
+    "FENETRE-COURBE": "FENETRE", "PORTE": "PORTE", "COUSSIN": "COUSSIN", "CURIOSITY-Rideau": "RIDEAU",
 }
 MUR = "MUR-RIDEAU"          # ses pièces n'ont pas de GDL_ID commun : reconnues à gdl_mur_rideau.MR_ID
 # réglage qui dit le type, quand l'outil en a un ; sinon le type est le préréglage le plus proche
@@ -301,7 +301,7 @@ class Changeur(object):
         o = prefixe(choix)
         variante = choix.partition("|")[2] if o == "MAIN" else choix.partition(":")[2]
         meme = o == self.outil
-        if o == "FENETRE":
+        if o in ("FENETRE", "PORTE"):
             return None if meme else u"se pose dans un mur"
         if o == "MOULURE" and meme and variante in ("dessine", "element") and self.entree is None:
             if not self.valeurs.get("profil_libre" if variante == "dessine" else "element"):

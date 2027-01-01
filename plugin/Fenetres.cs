@@ -27,7 +27,7 @@ namespace Curiosity
             if (o.ObjectType == ObjectType.InstanceReference)
             {
                 var id = o.Attributes.GetUserString("GDL_ID");
-                if (id != "FENETRE" && id != "FENETRE-COURBE") return;
+                if (id != "FENETRE" && id != "FENETRE-COURBE" && id != "PORTE") return;
             }
             else if (o.ObjectType != ObjectType.Brep && o.ObjectType != ObjectType.Extrusion || string.IsNullOrEmpty(o.Attributes.GetUserString("Curiosity Mur"))) return;
             Lancee = true;

@@ -104,7 +104,7 @@ FORMES = [      # (nom, géométries, choix attendus)
     (u"contour dressé, 4 x 2,50 m", [rect(4.0, 2.5, 0.0, debout=True)], [u"EMPRISE:cadres", u"EMPRISE:appliques", u"MOULURE"]),
     (u"surface verticale plane", [face((0, 0, 0), (5, 0, 0), (5, 0, 3), (0, 0, 3))], [u"MUR-RIDEAU:Mur-rideau", u"RIDEAU", u"MUR-RIDEAU:Boiseries", u"EMPRISE:appliques", u"EMPRISE:cadres"]),
     (u"surface horizontale", [face((0, 0, 0), (6, 0, 0), (6, 5, 0), (0, 5, 0))], [u"EMPRISE:tables", u"EMPRISE:vegetation"]),
-    (u"volume, mur de 20 cm", [boite(0, 0, 0, 5, 0.2, 2.7)], [u"FENETRE", u"MUR-RIDEAU:Boiseries"]),
+    (u"volume, mur de 20 cm", [boite(0, 0, 0, 5, 0.2, 2.7)], [u"FENETRE", u"PORTE", u"MUR-RIDEAU:Boiseries"]),
     (u"dalle", [boite(0, 0, -0.2, 6, 5, 0)], [u"EMPRISE:tables"]),
     (u"trois points", [rg.Point(rg.Point3d(i * 3 * k, 0, 0)) for i in range(3)], [u"VEGETATION"]),
     (u"salle et ligne de scène", [rect(12.0, 15.0), pts([(3, 1), (9, 1)])], [u"PARTERRE"]),
@@ -132,7 +132,7 @@ def outil(choix):
 
 def entree(s, choix):
     """Entrée pour curiosity.poser ; None quand l'outil fait cliquer une face ou perce un mur."""
-    if choix.startswith(u"FENETRE") or s["genre"] == P.VOLUME and not choix.startswith(u"VEGETATION"):
+    if choix.startswith((u"FENETRE", u"PORTE")) or s["genre"] == P.VOLUME and not choix.startswith(u"VEGETATION"):
         return None
     ids = [str(o.Id) for o in s["objets"]]
     return ids if len(ids) > 1 else ids[0]

@@ -222,8 +222,8 @@ def entree(e):
         return rg.Point3d(0, 0, 0), [rg.Point3d(*[v * K for v in p]) for p in e["trace"]]
     if forme == "nappe":
         return nappe(P)[:2]
-    if forme in ("polyligne", "fermee"):
-        c = O["courbe"]({"type": "polyligne", "points": P + (P[:1] if forme == "fermee" else [])})
+    if forme in ("polyligne", "fermee", "porte"):
+        c = O["courbe"]({"type": "polyligne", "points": P + (P[:1] if forme in ("fermee", "porte") else [])})
         return c, [c.Point(i) for i in range(c.PointCount)]
     c = O["courbe"]({"type": "spline_fermee" if forme in ("anneau", "mur") else "spline", "points": P})
     E = O["echantillon"](c, 160 if forme == "spline" else 60)
@@ -253,8 +253,8 @@ def mur(trou=None):
     return [cle, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]
 
 
-def fenetre(c, reglages):
-    """c : la courbe, ou l'identifiant de celle du document. La fenêtre du produit sur un vrai mur ; la recherche de la face est remplacée (tools/hors_rhino/fenetre_courbe.py)."""
+def fenetre(c, reglages, porte=False):
+    """porte : l'outil Porte, à la place. c : la courbe, ou l'identifiant de celle du document. La fenêtre du produit sur un vrai mur ; la recherche de la face est remplacée (tools/hors_rhino/fenetre_courbe.py)."""
     import gdl_fenetre_courbe as G
     import gdl_mur
     l, ep, h = [v * K for v in MUR]
@@ -262,6 +262,10 @@ def fenetre(c, reglages):
     G.face_sous = lambda b, _c: min(((plan(f), i, f) for i, f in G._faces(b)), key=lambda q: q[:2])[::2]
     gdl_mur.mur_solide = lambda b, p: (p, rg.Vector3d(0, -1, 0), ep)
     m = sc.doc.Objects.AddBrep(rg.Box(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(l, ep, h))).ToBrep())
+    if porte:
+        import gdl_porte
+        gdl_porte._dans_le_mur = lambda *a: None      # IsPointInside manque hors de Rhino
+        return [gdl_porte.poser_sur_courbe(sc.doc, c if isinstance(c, B["System"].Guid) else sc.doc.Objects.AddCurve(c), reglages, [m])]
     return [G.poser_sur_courbe(sc.doc, c if isinstance(c, B["System"].Guid) else sc.doc.Objects.AddCurve(c), dict(G.M.DEFAUTS, **reglages), [m])]
 
 
@@ -279,6 +283,8 @@ def preparer():
 def poser(e, c):
     """L'outil de l'étape posé sur c, géométrie ou identifiant d'un objet du document. Rend les identifiants posés."""
     reglages = dict((str(k), v) for k, v in e["reglages"].items())
+    if e["forme"] == "porte":
+        return fenetre(c, dict({"type": str(e["outil"].partition(":")[2])}, **reglages), True)
     return fenetre(c, reglages) if e["forme"] == "mur" else B["curiosity"].poser(e["outil"], c, **reglages)
 
 
@@ -323,7 +329,7 @@ def main():
         r = {"courbe": [[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in E], "pieces": []}
         if e["forme"] == "nappe":
             r["isos"] = [[[round(v / K, 5) for v in (p.X, p.Y, p.Z)] for p in l] for l in nappe(e["points"])[2]]
-        if e["forme"] == "mur":
+        if e["forme"] in ("mur", "porte"):
             r["pieces"].append(mur(E))
         relus = set() if e.get("suit") else None
         ids = suivre(e) if e.get("suit") else poser(e, c)
@@ -333,7 +339,7 @@ def main():
         etapes.append(r)
         for o in list(sc.doc.Objects):               # le coussin ou le tapis suivant se poserait dessus
             sc.doc.Objects.Delete(o.Id, True)
-    decor = [mur()] if dem["etapes"][0]["forme"] == "mur" else []
+    decor = [mur()] if dem["etapes"][0]["forme"] in ("mur", "porte") else []
     texte = (u"%s" % json.dumps({"decor": decor, "blocs": blocs, "etapes": etapes}, ensure_ascii=False)).encode("utf-8")
     with io.open(SORTIE, "wb") as f:
         f.write(texte)

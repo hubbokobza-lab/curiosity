@@ -293,6 +293,15 @@ if __name__ == "__main__":
             controle(mot is None, u"refus attendu : %s" % mot)
         except P.Refus as ex:
             controle(mot is None or mot in u"%s" % ex, u"refus inattendu : %s" % ex)
+    # plan du sens : on se tient en bas ; ce qu'on pousse s'éloigne vers le haut, ce qu'on tire descend, et la gauche est à gauche
+    import porte_habillage as PH
+    milieu = lambda L, i: (min(q[i] for q in L) + max(q[i] for q in L)) / 2
+    for main in ("gauche", "droite"):
+        for mouvement in ("pousse", "tire"):
+            d, _mots = PH.plan(dict(P.DEFAUTS, main=main, mouvement=mouvement), 440.0, 216.0)
+            murs, v = [q for f in d if f[2] == "beton" for q in f[1]], [q for f in d if f[3] == "vantail" for q in f[1]]
+            controle((milieu(v, 1) < milieu(murs, 1)) == (mouvement == "pousse"), u"plan : porte %s du mauvais côté" % mouvement)
+            controle((milieu(v, 0) < milieu(murs, 0)) == (main == "gauche"), u"plan : paumelles à %s, vantail de l'autre côté" % main)
     # une courbe : un cintre décalé, relu comme si l'utilisateur l'avait tracé
     import fenetre_formes as F
     b = F.prete("cintre", 1.1, 2.4)
