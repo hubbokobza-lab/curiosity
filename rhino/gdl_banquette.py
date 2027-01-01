@@ -980,6 +980,8 @@ def modifier(oid, choisir_type=None):
         _dire("Banquette non modifiée : " + res["refus"] + ".")
         return None
     oid = _regenerer(doc, obj, sp, v, trouvee and not refus)
+    import gdl_coussin
+    gdl_coussin.suivre_supports(doc)          # ceux qui sont posés dessus
     rs.SelectObject(oid)
     return oid
 

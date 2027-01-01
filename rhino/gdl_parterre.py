@@ -116,7 +116,7 @@ def calcul(values):
         v["largeur"], v["profondeur"] = t[0], t[1]
     cle = json.dumps(v, sort_keys=True, default=str)
     if _memoire[0] != cle:
-        pl = PP.calculer(_deux(v["salle"]), _obstacles(v), _deux(v["scene"]), v)
+        pl = PP.calculer(_deux(v["salle"]), _obstacles(v), _deux(v["scene"]), v, [_deux(q) for q in v.get("poteaux") or []])
         _memoire[:] = [cle, pl]
     return _memoire[1]
 
@@ -334,7 +334,7 @@ def creer(spec_, cid=None, values=None):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
-    oid = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
+    oid = gdl_suivi.signer(doc, doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr))
     print(u"Parterre : %s." % annonce(values))
     for c in PP.constat(pl):
         print(u"Parterre, à revoir : %s (%s)." % (c["texte"], c["source"]))
@@ -432,6 +432,8 @@ def _tabs():
     return [
         ("Salle", [P("recul", "Recul entre la scène et le premier rang", L, d["recul"], 0.0, 30.0),
                    P("retourner", "Public de l'autre côté de la scène", "bool", 0),
+                   P("voir", "Retirer les places qui voient mal la scène", "bool", 1),
+                   P("part_vue", "Part de la scène à voir, au moins (%)", "int", d["part_vue"], 1, 100),
                    P("forme", "Rangs", "choice", d["forme"], options=list(PP.FORMES)),
                    P("rayon", "Centre des arcs, derrière une scène droite", L, d["rayon"], 0.5, 200.0)]),
         ("Rangs", [P("entre_rangs", "Entre-rangs, d'axe en axe", L, 0.95, 0.3, 5.0), P("entraxe", "Entraxe des sièges", L, round(l + 0.05, 3), 0.3, 5.0),
@@ -455,6 +457,7 @@ def _tabs():
 def spec(nom=None):
     return {"id": ID, "name": NOM, "dialog_title": "Options : parterre de sièges", "general": [], "tabs": _tabs(), "constrain": contraindre,
             "build": build, "apercu": lambda values: _construire(values, True), "creer": creer, "roles": ROLES, "version": VERSION,
+            "reprise": lambda cur: dict({"voir": 0}, **cur),           # posé avant la 0.5.7 : il garde toutes ses places
             "apres_options": apres_options, "texte_utilisateur": _textes, "habillage": lambda s: PH.habillage(_dernier),
             "blocs_sources": lambda values: dict((r, values.get(r)) for r in ROLES),
             "meta": {"source": "Curiosity : parterre de sièges face à une scène", "licence": "CC BY 4.0"}}

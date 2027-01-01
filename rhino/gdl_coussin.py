@@ -506,6 +506,9 @@ def _etiqueter(doc, attr, v, source=None):
         attr.SetUserString(gdl_lien.CLE_COURBE, str(source))
         attr.SetUserString(gdl_lien.CLE_EMPREINTE, v["empreinte"])
         gdl_lien._indexer(doc, source)
+    if isinstance(v.get("supports"), list):        # le plugin signale aussi le meuble qui bouge (suivre_supports)
+        for i, _b in v["supports"]:
+            gdl_lien._indexer(doc, i)
     return attr
 
 
@@ -622,7 +625,7 @@ def taches_de(doc, formes, supports, values):
             Rhino.RhinoApp.WriteLine(u"Curiosity : %s." % avis)
         L.append((round(R[0][2], 4), i, C, R, o.Id))
     for rang, (_z, i, C, R, oid) in enumerate(sorted(L, key=lambda q: q[:2])):
-        out.append(dict(values, contour=C, repere=R, supports=supports, ordre=ordre + 1 + rang, graine=int(values.get("graine") or 1) + i,
+        out.append(dict(values, contour=C, repere=R, supports=supports, places=_places(doc, supports), ordre=ordre + 1 + rang, graine=int(values.get("graine") or 1) + i,
                         empreinte=_empreinte(C, R), ecart=None, source=str(oid)))
     return out, ko
 
@@ -825,22 +828,227 @@ def _relire(doc, obj):
         ecart, change = _ecart(v, d, C, R), True
         v["contour"], v["repere"] = _deplacer(ecart, C, R)
         v["empreinte"], v["ecart"] = e, ecart
-    elif change:
-        v["contour"], v["repere"] = _deplacer(d, v["contour"], v["repere"])
-        v["ecart"] = _composer(d, v.get("ecart"))
+    else:
+        d = _avec_support(v, d, _port(doc, v)[0])
+        if d is not None:
+            change = True
+            v["contour"], v["repere"] = _deplacer(d, v["contour"], v["repere"])
+            v["ecart"] = _composer(d, v.get("ecart"))
     if isinstance(v.get("supports"), list):
         S = [[i, _boite(doc, i)] for i, _b in v["supports"]]
         if [q for q in S if q[1] is not None] != v["supports"]:
             change = True
         v["supports"] = [q for q in S if q[1] is not None] or SOL
+        garde = v.get("places")
+        v["places"] = dict((i, p) for i, p in _places(doc, v["supports"]).items() if garde is None or i in garde)
     return v, change
+
+
+# ----------------------------------------------------------------------------
+# Le meuble qui porte le coussin a bougé ou changé
+# ----------------------------------------------------------------------------
+def _place_support(doc, i):
+    """De quoi reconnaître plus tard le mouvement d'un support, en mètres : place et boîte propre d'un bloc, avec les points de la courbe qu'il suit
+    (une banquette tournée par sa courbe est refaite, pas tournée) ; quelques points d'un autre objet."""
+    o, k = _obj(doc, i), core.unit_factor(doc)
+    if o is None:
+        return None
+    pts = lambda L: [[round(c / k, 6) for c in p] for p in L]
+    if not isinstance(o, rdo.InstanceObject):
+        return {"pts": pts([(p.X, p.Y, p.Z) for p in gdl_lien._points(o.Geometry)[1]])}
+    x, (ok, inv) = o.InstanceXform, o.InstanceXform.TryGetInverse()
+    b = o.Geometry.GetBoundingBox(inv if ok else rg.Transform.Identity)
+    out = {"xf": [[round(x[r, c] / (k if c == 3 else 1.0), 9) for c in range(4)] for r in range(3)], "boite": [round(c / k, 4) for p in (b.Min, b.Max) for c in (p.X, p.Y, p.Z)]}
+    F = (gdl_lien._place(o) or {}).get("formes") or [None]
+    if F[0]:
+        out["courbe"] = pts(F[0][1])
+    return out
+
+
+def _places(doc, supports):
+    return dict((i, _place_support(doc, i)) for i, _b in supports) if isinstance(supports, list) else {}
+
+
+def _tourne_plan(A, B):
+    """Déplacement, avec rotation autour de la verticale, qui amène les points A sur les points B, ou None."""
+    if len(A) != len(B) or len(A) < 2:
+        return None
+    i = max(range(len(A)), key=lambda q: (A[q][0] - A[0][0]) ** 2 + (A[q][1] - A[0][1]) ** 2)
+    u, w = [[P[i][c] - P[0][c] for c in (0, 1)] for P in (A, B)]
+    a = math.atan2(w[1], w[0]) - math.atan2(u[1], u[0])
+    c, s = math.cos(a), math.sin(a)
+    M = [[c, -s, 0.0, B[0][0] - c * A[0][0] + s * A[0][1]], [s, c, 0.0, B[0][1] - s * A[0][0] - c * A[0][1]], [0.0, 0.0, 1.0, B[0][2] - A[0][2]]]
+    return M if _ecart_max([_place(M, p) for p in A], B) < 1e-4 else None
+
+
+IDENTITE = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+
+
+def _immobile(M):
+    return all(abs(M[i][j] - IDENTITE[i][j]) < 1e-5 for i in range(3) for j in range(4))
+
+
+def _mouvement_support(avant, apres, b0, b1):
+    """Mouvement (3 × 4, en mètres) d'un support entre deux relevés ; None : il a changé de forme. b0, b1 : ses boîtes, seules connues pour un
+    coussin posé avant la 0.5.7 (un déplacement y est vu, pas une rotation)."""
+    if not avant:
+        d = [b1[i] - b0[i] for i in range(3)]
+        return [IDENTITE[i][:3] + [d[i]] for i in range(3)] if all(abs(b1[i + 3] - b0[i + 3] - d[i]) < 1e-3 for i in range(3)) else None
+    if "pts" in avant:
+        if "pts" not in apres or len(avant["pts"]) != len(apres["pts"]):
+            return None
+        return IDENTITE if _ecart_max(avant["pts"], apres["pts"]) < 1e-5 else _mouvement(avant["pts"], apres["pts"])
+    if "xf" not in apres:
+        return None
+    if max(abs(p - q) for p, q in zip(avant["boite"], apres["boite"])) < 2e-3:
+        return _composer(apres["xf"], _inverse(avant["xf"]))
+    return _tourne_plan(avant["courbe"], apres["courbe"]) if avant.get("courbe") and apres.get("courbe") else None
+
+
+def _port(doc, v):
+    """(mouvement de ce qui porte le coussin, ou None ; à recalculer ?). À recalculer : un meuble a changé de forme, ou seul l'un des supports a
+    bougé. Un sol ou un mur redessiné n'y oblige pas : tous les coussins de la pièce seraient repris pour rien."""
+    places, S = v.get("places"), v.get("supports")
+    if not isinstance(S, list):
+        return None, False
+    P = _points(v["contour"], v["repere"])
+    M, fixes, refaire = [], 0, False
+    for i, b0 in S:
+        b1 = _boite(doc, i)
+        if b1 is None or (places is not None and i not in places):
+            continue
+        apres = _place_support(doc, i)
+        m = _mouvement_support((places or {}).get(i), apres, b0, b1)
+        if m is None:
+            refaire = refaire or "xf" in apres
+        elif _immobile(m):
+            fixes += 1
+        elif all(min(p[c] for p in P) < b0[c + 3] + 0.05 and max(p[c] for p in P) > b0[c] - 0.05 for c in (0, 1)):
+            M.append(m)
+    if not M:
+        return None, refaire
+    pareils = all(_ecart_max([_place(m, p) for p in P], [_place(M[0], p) for p in P]) < 0.002 for m in M)
+    return M[0], refaire or bool(fixes) or not pareils
+
+
+def _avec_support(v, d, M):
+    """Mouvement à donner au coussin. d : ce dont on l'a déjà bougé à la main ; M : le mouvement du meuble. Bougés ensemble, il n'est pas porté deux
+    fois : il est alors plus près de là où le meuble l'aurait mené que de son ancienne place (même règle que _ecart)."""
+    if M is None or d is None:
+        return M if d is None else d
+    P = _points(v["contour"], v["repere"])
+    ici = [_place(d, p) for p in P]
+    return d if _ecart_max(ici, [_place(M, p) for p in P]) < _ecart_max(ici, P) else _composer(M, d)
+
+
+def _d_aplomb(M):
+    """Le mouvement garde-t-il la verticale et les dimensions ? La forme du coussin reste alors la même."""
+    return (all(abs(M[2][c]) < 1e-6 and abs(M[c][2]) < 1e-6 for c in (0, 1)) and abs(M[2][2] - 1.0) < 1e-6
+            and abs(M[0][0] * M[1][1] - M[0][1] * M[1][0] - 1.0) < 1e-6 and abs(M[0][0] ** 2 + M[1][0] ** 2 - 1.0) < 1e-6)
+
+
+def _tourner(doc, obj, v, M):
+    """Le bloc d'un coussin est rangé dans les axes du dessin : tourné avec son meuble, ses maillages sont tournés, sans calcul."""
+    t, L = rg.Transform.Identity, []
+    for i in (0, 1):
+        for j in (0, 1):
+            t[i, j] = M[i][j]
+    for q in obj.InstanceDefinition.GetObjects():
+        m = q.Geometry.Duplicate()
+        m.Transform(t)
+        L.append((q.Name, m, _couleur(v, {u"Dessus": "dessus", u"Dessous": "dessous"}.get(q.Name, "passepoil"))))
+    return _definir(doc, L, v, obj.InstanceDefinition.Name + "%.6f %.6f" % (M[0][0], M[1][0]))
+
+
+def suivre_supports(doc, bavard=True):
+    """Coussins dont le meuble a bougé ou changé. Meuble déplacé ou tourné : ils partent avec lui, sans calcul. Meuble d'une autre forme : ils sont
+    recalculés à leur place. Rend le bilan (même forme que prendre_lien)."""
+    out, a_faire, k = {"regeneres": 0, "refus": []}, [], core.unit_factor(doc)
+    L = [(v.get("ordre", 0), str(o.Id), o.Id, v) for o, v in ((o, _reglages(o)) for o in coussins(doc)) if isinstance(v.get("supports"), list)]
+    for _n, _i, oid, v in sorted(L, key=lambda q: q[:2]):
+        o = doc.Objects.FindId(oid)
+        for i, _b in v["supports"]:
+            if _obj(doc, i) is not None:
+                gdl_lien._indexer(doc, i)            # coussin posé avant la 0.5.7
+        M, refaire = _port(doc, v)
+        if M is None and not refaire:
+            continue
+        d0 = _deplacement(o, v, k)
+        d = _avec_support(v, d0, M)
+        if refaire or (d is not None and not _d_aplomb(d)):
+            a_faire.append(oid)
+            continue
+        src = _obj(doc, _source(o))
+        if src is not None:
+            try:
+                C, R, _a = lire_forme(doc, src.Geometry)
+                if _empreinte(C, R) != v.get("empreinte"):
+                    continue                         # sa forme a changé aussi : prendre_lien s'en charge
+            except (Refus, PL.Refus):
+                pass
+        v["contour"], v["repere"] = _deplacer(d, v["contour"], v["repere"])
+        v["ecart"] = _composer(d, v.get("ecart"))
+        v["supports"] = [[i, _boite(doc, i) or b] for i, b in v["supports"]]
+        garde = v.get("places")
+        v["places"] = dict((i, p) for i, p in _places(doc, v["supports"]).items() if p and (garde is None or i in garde))
+        idx = o.InstanceDefinition.Index
+        if abs(d[0][1]) > 1e-9 or d[0][0] < 0.0:
+            idx = _tourner(doc, o, v, d)
+        _remplacer(doc, o, idx, _transf(v, k), _etiqueter(doc, o.Attributes.Duplicate(), v, _source(o)))
+        out["regeneres"] += int(d0 is None or d is not d0)
+    if a_faire:
+        r = recalculer(doc, [doc.Objects.FindId(i) for i in a_faire], None, bavard)
+        _annoncer(r, len(a_faire))
+        out["regeneres"] += len(r["faits"])
+        out["refus"] += r["refus"]
+    if out["regeneres"]:
+        doc.Views.Redraw()
+    return out
+
+
+def support_remplace(doc, ancien, nouveau):
+    """Le meuble a été refait sous un autre identifiant (ses options, un autre type) : ses coussins le suivent."""
+    vieux, n = str(ancien).lower(), 0
+    for o in list(coussins(doc)):
+        v = _reglages(o)
+        if not isinstance(v.get("supports"), list) or vieux not in [i.lower() for i, _b in v["supports"]]:
+            continue
+        v["supports"] = [[str(nouveau) if i.lower() == vieux else i, b] for i, b in v["supports"]]
+        if v.get("places") is not None:
+            v["places"] = dict((str(nouveau) if i.lower() == vieux else i, p) for i, p in v["places"].items())
+        doc.Objects.ModifyAttributes(o.Id, _etiqueter(doc, o.Attributes.Duplicate(), v, _source(o)), True)
+        n += 1
+    return suivre_supports(doc) if n else None
+
+
+def _supports_copies(doc, obj, v, mouvement):
+    """Supports d'une copie : ceux qui ont été copiés avec elle ; à défaut le même meuble s'il est encore dessous ; sinon elle n'en suit plus."""
+    if not isinstance(v.get("supports"), list):
+        return
+    eps, S, places = 0.001 * core.unit_factor(doc), [], {}
+    b = _boite(doc, str(obj.Id))
+    for i, boite in v["supports"]:
+        o, j = _obj(doc, i), None
+        if isinstance(o, rdo.InstanceObject):
+            x = mouvement * o.InstanceXform
+            j = next((q.Id for q in o.InstanceDefinition.GetReferences(0) or [] if q.Id != o.Id and not q.IsDeleted and gdl_lien._pareil(x, q.InstanceXform, eps)), None)
+        elif o is not None:
+            j = gdl_lien._jumelle(doc, gdl_lien._points(o.Geometry), mouvement, i)
+        if j is not None:
+            i, boite = str(j), _boite(doc, str(j))
+        S.append([i, boite])
+        if j is not None or o is not None and all(b[c] < boite[c + 3] + 0.05 and b[c + 3] > boite[c] - 0.05 for c in range(3)):
+            places[i] = _place_support(doc, i)
+    v["supports"], v["places"] = S, places
 
 
 def separer_copie(doc, obj, mouvement, courbe):
     """Copie d'un coussin (gdl_lien.separer_copies) : posé comme s'il l'avait été d'après la forme copiée avec lui. Translation seulement."""
-    if courbe is None:
-        return True
     v, k = _reglages(obj), core.unit_factor(doc)
+    _supports_copies(doc, obj, v, mouvement)
+    if courbe is None:
+        doc.Objects.ModifyAttributes(obj.Id, _etiqueter(doc, obj.Attributes.Duplicate(), v), True)
+        return True
     M = [[mouvement[i, j] / (k if j == 3 else 1.0) for j in range(4)] for i in range(3)]
     if any(abs(M[i][j] - (1.0 if i == j else 0.0)) > 1e-6 for i in range(3) for j in range(3)):
         return False

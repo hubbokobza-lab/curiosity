@@ -150,6 +150,8 @@ def controle(pl, msg=""):
     for n, dit in ((m["entre_deux"], "au plus entre deux allées"), (m["une_allee"], "au plus desservis d'un seul côté"), (m["sans_allee"], "au plus sans allée")):
         if n:
             bouts.append("%s %s" % (PP.pluriel(n, "siège", "sièges"), dit if n > 1 else dit.replace("desservis", "desservi")))
+    if pl["reglages"]["voir"] and pl["caches"]:
+        bouts.append("%s, scène trop cachée" % PP.pluriel(pl["caches"], "siège retiré", "sièges retirés"))
     bouts.append(("%.0f cm libres entre deux rangs" % (100 * m["passage"])))
     return {"etat": H.FAUTE if faute else H.CONSEIL if points else H.OK, "jauges": [], "titre": PP.compte(pl),
             "texte": " ; ".join(bouts) + ". Sécurité incendie et ERP neufs : non contrôlés.", "points": points}
@@ -164,6 +166,7 @@ def sans_effet(v):
     s.update([] if v.get("pmr_nombre") == "choisi" else ["nb_pmr"])
     if v.get("pmr_nombre") == "choisi" and not int(v.get("nb_pmr") or 0):
         s.update(["pmr_place", "pmr_largeur", "pmr_profondeur", "pmr"])
+    s.update([] if v.get("voir") else ["part_vue"])
     s.update(["largeur", "profondeur"] if v.get("siege") else [])       # prises sur le modèle
     return s
 
@@ -171,18 +174,18 @@ def sans_effet(v):
 def habillage(dernier):
     """dernier : {"plan", "calcul", "msg"} de la dernière construction de l'aperçu."""
     dessin = lambda v, W, Ht: GP.dessiner(dernier.get("plan"), W, Ht)
-    onglets = [("Salle", "contour", [("Face à la scène", ["recul", "retourner"]), ("Forme des rangs", ["forme", "rayon"])]),
+    onglets = [("Salle", "contour", [("Face à la scène", ["recul", "retourner"]), ("Vue, derrière un poteau ou un angle de mur", ["voir", "part_vue"]), ("Forme des rangs", ["forme", "rayon"])]),
                ("Rangs", "repartition", [("", ["entre_rangs", "entraxe", "quinconce"]), ("Limites", ["nb_rangs", "par_rang", "par_morceau"])]),
                ("Allées", "trace", [("Dans l'axe", ["centrales", "centrale"]), ("Le long des murs", ["laterales", "laterale", "fond"]),
                                     ("Entre les rangs", ["transversales", "transversale"])]),
                ("Sièges", "meuble", [("", ["siege", "largeur", "profondeur"])]),
                ("Places PMR", "regle", [("", ["pmr_nombre", "nb_pmr", "pmr_place"]), ("Emplacement libre", ["pmr_largeur", "pmr_profondeur", "pmr"])])]
     return {"onglets": onglets, "lettres": LETTRES, "haut": GP.HAUT, "apres": True, "schemas": dict((t, dessin) for t, _i, _g in onglets),
-            "courts": {"recul": "Recul du premier rang", "centrales": "Nombre d'allées", "centrale": "Largeur", "laterales": "Allées",
+            "courts": {"voir": "Retirer les places sans vue", "part_vue": "Scène visible, au moins (%)", "recul": "Recul du premier rang", "centrales": "Nombre d'allées", "centrale": "Largeur", "laterales": "Allées",
                        "laterale": "Largeur", "fond": "Passage derrière", "transversales": "Nombre d'allées", "transversale": "Largeur",
                        "nb_rangs": "Rangs (0 : tous)", "par_rang": "Places par rang (0 : toutes)", "par_morceau": "Sièges au moins par morceau", "pmr_nombre": "Nombre", "nb_pmr": "Places PMR",
                        "pmr_place": "Position", "pmr_largeur": "Largeur", "pmr_profondeur": "Profondeur"},
-            "parties": {"recul": "scene", "retourner": "scene", "centrales": "centrale", "centrale": "centrale", "transversales": "transversale",
+            "parties": {"recul": "scene", "voir": "siege", "part_vue": "siege", "retourner": "scene", "centrales": "centrale", "centrale": "centrale", "transversales": "transversale",
                         "transversale": "transversale", "laterales": "emprise", "laterale": "emprise", "fond": "emprise", "entre_rangs": "siege",
                         "entraxe": "siege", "largeur": "siege", "profondeur": "siege", "siege": "siege", "par_morceau": "siege", "nb_pmr": "pmr", "pmr_nombre": "pmr",
                         "pmr_place": "pmr", "pmr_largeur": "pmr", "pmr_profondeur": "pmr", "pmr": "pmr"},

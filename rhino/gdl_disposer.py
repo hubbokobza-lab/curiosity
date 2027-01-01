@@ -1310,7 +1310,7 @@ def creer(spec_, cid=None, values=None):
     k = core.unit_factor(doc)
     attr = rdo.ObjectAttributes()
     core._tag(attr, spec_, values)
-    new_id = doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr)
+    new_id = gdl_suivi.signer(doc, doc.Objects.AddInstanceObject(idx, rg.Transform.Translation(o[0] * k, o[1] * k, o[2] * k), attr))
     doc.Views.Redraw()
     return new_id
 

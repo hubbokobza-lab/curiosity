@@ -56,6 +56,7 @@ DOSSIER = "Murs rideaux 27"
 MODE_FACETTE, MODE_EPOUSE, MODE_SUIVRE = 0, 1, 2
 TRAME_ARC, TRAME_ISO, TRAME_PARAM = 0, 1, 2          # découpage de la trame
 FORME_TRIANGLES, FORME_PLANS, FORME_CINTRES = 0, 1, 2  # forme des panneaux
+NAPPE = "nappe"                                    # dans les attributs d'un panneau en bloc : la surface de sa case, pas un texte à écrire
 MR_ECART = "Curiosity Mur-rideau Écart de planéité (mm)"
 VOLUME = "volume:"                                 # source d'une pièce calculée par mur_rideau_surface
 # composants remplacés, sur une surface à suivre, par un volume de même section : les autres sont déformés
@@ -1501,6 +1502,9 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
                 ajoute_volume(v, cat, role, i, j, None, plein)
                 return
             cintre = False                        # maille plus petite que ses cadres
+        nappe = None
+        if role == "panneau" and suivre and forme == FORME_CINTRES and not plane and genre == "bloc" and n_plein(poly, bord):
+            nappe = MS.panneau(pn, poly, hw - min(FEUILLURE, opt["largeur"] / 2.0 * 0.6) * k, 0.0, TOL_SURFACE * k)   # la découpe d'un vitrage
         coupee = triangulable and genre != "bloc" and forme == FORME_TRIANGLES and dev > admis and _convexe(poly)
         if not (cintre and suivre):
             analyses.append((Q, dev, "%s|%d|%d" % (role, i, j), _sortie(lambda q: pt3(*q), poly, coupee)))
@@ -1508,6 +1512,8 @@ def pieces(srf, opt, k, face=None, plat=False, loi=None):
         cx, cy = sum(p[0] for p in poly) / n_, sum(p[1] for p in poly) / n_
         s, t = cx / Lh, cy / Lv
         extra = {MR_ECART: "%.1f" % (dev / k * 1000.0)}
+        if nappe is not None:
+            extra[NAPPE] = nappe[0]
         if cintre:
             sx, sy, pre = en_W(cx, cy)
             pts = [rg.Point3d(x * sx, y * sy, 0) for x, y in poly]
@@ -1737,20 +1743,116 @@ class _Progression(object):
                 pass
 
 
+def _surface_de(nappe):
+    """Nappe de mur_rideau_surface -> surface NURBS."""
+    du, dv, c = nappe
+    nu, nv = MS.intervalles((du, dv, c))
+    s = rg.NurbsSurface.Create(3, False, du + 1, dv + 1, len(c), len(c[0]))
+    for i, l in enumerate(c):
+        for j, p in enumerate(l):
+            s.Points.SetPoint(i, j, rg.Point3d(*p))
+    for i, t in enumerate(MS.noeuds(nu)):
+        s.KnotsU[i] = t
+    for i, t in enumerate(MS.noeuds(nv)):
+        s.KnotsV[i] = t
+    return s
+
+
+def _carre(coins):
+    """Les quatre coins d'une case rangés (bas gauche, bas droite, haut droite, haut gauche) ; coins : dans le sens direct."""
+    i = min(range(4), key=lambda q: coins[q][0] + coins[q][1])
+    return [coins[(i + q) % 4] for q in range(4)]
+
+
+def _nappe_de_case(vals, xf, k, nappe, tol):
+    """Surface où mettre un bloc de panneau pour qu'il remplisse sa case : la nappe découpée dans le mur, ou les quatre coins de la case
+    plane. None si la case est un rectangle plan à tol près : le bloc y est posé tel quel. xf : place du rectangle A x B."""
+    A, B = vals["A"] * k, vals["B"] * k
+    coins = vals.get("AC_PanelCoords") or []
+    if nappe is None:
+        if len(coins) != 4:
+            return None                          # triangle, bord détouré : rectangle qui entoure la case
+        q = []
+        for x, y in _carre(coins):
+            p = rg.Point3d(x * k, y * k, 0)
+            p.Transform(xf)
+            q.append((p.X, p.Y, p.Z))
+        nappe = (1, 1, [[q[0], q[3]], [q[1], q[2]]])
+    s, ecart = _surface_de(nappe), 0.0
+    du, dv = s.Domain(0), s.Domain(1)
+    for i in range(5):
+        for j in range(5):
+            p = rg.Point3d(A * i / 4.0, B * j / 4.0, 0)
+            p.Transform(xf)
+            ecart = max(ecart, p.DistanceTo(s.PointAt(du.ParameterAt(i / 4.0), dv.ParameterAt(j / 4.0))))
+    z = rg.Vector3d(0, 0, 1)
+    z.Transform(xf)
+    if ecart < tol or s.NormalAt(du.Mid, dv.Mid) * z <= 0:
+        return None
+    return s
+
+
+def _contenu_bloc(idef, xf, prof=0):
+    """[(géométrie en place, attributs)] d'un bloc, blocs imbriqués compris."""
+    out = []
+    for o in idef.GetObjects() or []:
+        if isinstance(o, rdo.InstanceObject):
+            if prof < 8:
+                out += _contenu_bloc(o.InstanceDefinition, rg.Transform.Multiply(xf, o.InstanceXform), prof + 1)
+            continue
+        if not isinstance(o.Geometry, (rg.Brep, rg.Extrusion, rg.Mesh, rg.Surface, rg.Curve, rg.SubD)):
+            continue
+        g = _morphable(o.Geometry)
+        g.Transform(xf)
+        out.append((g, o.Attributes))
+    return out
+
+
+def _habit(doc, attr, a):
+    """Attributs d'un objet sorti de son bloc : sa couleur et sa matière, le calque et les textes du mur."""
+    r, c = a.Duplicate(), doc.Layers[a.LayerIndex] if a.LayerIndex >= 0 else None
+    r.LayerIndex = attr.LayerIndex
+    r.RemoveFromAllGroups()
+    if c is not None and a.ColorSource == rdo.ObjectColorSource.ColorFromLayer:
+        r.ObjectColor, r.ColorSource = c.Color, rdo.ObjectColorSource.ColorFromObject
+    if c is not None and a.MaterialSource == rdo.ObjectMaterialSource.MaterialFromLayer and c.RenderMaterialIndex >= 0:
+        r.MaterialIndex, r.MaterialSource = c.RenderMaterialIndex, rdo.ObjectMaterialSource.MaterialFromObject
+    textes = attr.GetUserStrings()
+    for cle in textes.AllKeys:
+        r.SetUserString(cle, textes[cle])
+    return r
+
+
+def _deformer(doc, lots):
+    """Blocs de panneau portés sur la surface de leur case. lots : [(rôle, [(géométrie, attributs)], A, B, surface, attributs du mur)]."""
+    def un(lot):
+        _role, L, A, B, s, _attr = lot
+        ref = rg.PlaneSurface(rg.Plane.WorldXY, rg.Interval(0, A), rg.Interval(0, B))
+        ref.SetDomain(0, s.Domain(0))
+        ref.SetDomain(1, s.Domain(1))
+        m = rg.Morphs.SporphSpaceMorph(ref, s)
+        m.PreserveStructure = m.QuickPreview = False
+        m.Tolerance = doc.ModelAbsoluteTolerance
+        for i, (g, a) in enumerate(L):
+            if m.Morph(g):
+                if isinstance(g, rg.Mesh):
+                    g.Normals.ComputeNormals()
+            else:
+                L[i] = None
+    import natif
+    natif.chacun(un, lots)
+    poses = []
+    for role, L, _A, _B, _s, attr in lots:
+        L = [q for q in L if q is not None]
+        habits = [_habit(doc, attr, a) for _g, a in L]
+        finir(doc, [g for g, _a in L], habits)
+        poses += [(role, g, None, h) for (g, _a), h in zip(L, habits)]
+    return poses
+
+
 def volume(nappes, tol):
     """Nappes de mur_rideau_surface -> polysurface fermée."""
-    faces = []
-    for du, dv, c in nappes:
-        nu, nv = MS.intervalles((du, dv, c))
-        s = rg.NurbsSurface.Create(3, False, du + 1, dv + 1, len(c), len(c[0]))
-        for i, l in enumerate(c):
-            for j, p in enumerate(l):
-                s.Points.SetPoint(i, j, rg.Point3d(*p))
-        for i, t in enumerate(MS.noeuds(nu)):
-            s.KnotsU[i] = t
-        for i, t in enumerate(MS.noeuds(nv)):
-            s.KnotsV[i] = t
-        faces.append(rg.Brep.CreateFromSurface(s))
+    faces = [rg.Brep.CreateFromSurface(_surface_de(n)) for n in nappes]
     b = rg.Brep.JoinBreps([f for f in faces if f is not None], tol)
     if not b:
         return None
@@ -1812,10 +1914,11 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
         morph.PreserveStructure = False
         morph.QuickPreview = False
         morph.Tolerance = doc.ModelAbsoluteTolerance
+    import gdl_ajuste_bloc as AB
     import gdl_bloc_source as BS
     blocs = BS.releve_sources(doc, blocs_sources(opt))
     blocs = BS.texte(blocs) if blocs else None
-    cache, ouverts = {}, 0
+    cache, ouverts, lots = {}, 0, []
     prog = _Progression(len(liste), "Mur-rideau : pose (Échap pour arrêter)")
     interrompu = False
     try:
@@ -1864,7 +1967,13 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
                 _marquer(attr, mur_id, opt, source, blocs)
                 attr.SetUserString(MR_ROLE, role)
                 for cle_, val_ in extra.items():
-                    attr.SetUserString(cle_, val_)
+                    if cle_ != NAPPE:
+                        attr.SetUserString(cle_, val_)
+                if cat == "Panneaux" and not plat and not lois(opt) and opt.get("ajustement") != AB.PROPORTIONS:
+                    s_ = _nappe_de_case(vals, xf, k, extra.get(NAPPE), 0.0005 * k)
+                    if s_ is not None:
+                        lots.append((role, _contenu_bloc(idef, xb), vals["A"] * k, vals["B"] * k, s_, attr))
+                        continue
                 xg = rg.Transform.Multiply(xf, xb)
                 if not plat:
                     poses.append((role, idef.Index, xg, attr))
@@ -1940,6 +2049,7 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
         print("Mur-rideau : pose arrêtée par Échap, rien n'a changé.")
         doc.Views.Redraw()
         return mur_id, {}, []
+    poses += _deformer(doc, lots)
     if ouverts:
         print("Mur-rideau : %d pièce(s) cintrée(s) ne sont pas des volumes fermés." % ouverts)
     if analyses:

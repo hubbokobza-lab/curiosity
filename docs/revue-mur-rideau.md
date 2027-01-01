@@ -140,7 +140,7 @@ Ce qu'Hubert a demandé : « fais juste en sorte qu'on puisse mettre n'importe q
 - **Panneaux non rectangulaires** (triangles, bords détourés) : le bloc est étiré au rectangle englobant de la case. Il n'est pas coupé au contour.
 - **Montants et traverses en bloc** : ils ne reçoivent pas les coupes d'onglet (le bloc est étiré tel quel). Aux jonctions des chaînes continues et aux angles, c'est une coupe droite.
 - **Cadres de bord** : ils restent au composant par défaut, sauf si on choisit un bloc dans les réglages avancés.
-- **Surfaces courbes en pose épousée** : un bloc est déformé avec la surface, comme avant ; en pose facettée (par défaut), il est posé plan dans chaque case.
+- **Surfaces courbes en pose épousée** : un bloc est déformé avec la surface, comme avant ; en pose facettée (par défaut), il est posé plan dans chaque case. Depuis la 0.5.7, le bloc est déformé sur la forme exacte du vitrage (case courbe, gauche ou en trapèze), relief et blocs imbriqués compris ; restent posés droits : « Proportions gardées », triangles et cases de bord découpées.
 - **Pas vu à l'écran** : la fenêtre d'options et la désignation interactive « Bloc du dessin… ». Leur partie non interactive est vérifiée par script (liste des choix, migration des anciens murs).
 
 ## Gestes pour Hubert

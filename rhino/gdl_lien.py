@@ -235,10 +235,17 @@ def renoter(doc, ancien, nouveau):
     """« nouveau » remplace « ancien » dans le dessin (options validées) : le lien passe à lui."""
     o = doc.Objects.FindId(nouveau)
     p = _place(o) if o is not None else None
+    if o is not None:
+        import gdl_suivi
+        if (o.Attributes.GetUserString(gdl_suivi.CLE_SIGNE) or "") == str(ancien):
+            gdl_suivi.signer(doc, nouveau)
     if p and p["id"] == str(ancien):
         a = o.Attributes.Duplicate()
         a.SetUserString(CLE_PLACE, json.dumps(dict(p, id=str(nouveau))))
         doc.Objects.ModifyAttributes(nouveau, a, True)
+    if str(ancien).lower() in [i.lower() for i in _index(doc)]:
+        import gdl_coussin
+        gdl_coussin.support_remplace(doc, ancien, nouveau)
 
 
 # ----------------------------------------------------------------------------
@@ -504,7 +511,7 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
     res = {"ok": 0, "regeneres": 0, "refus": [], "orphelins": 0, "inconnus": 0}
     seuls = set()
     separer_copies(doc, bavard)
-    for obj, lien in objets_lies(doc, curve_ids):
+    for obj, lien in sorted(objets_lies(doc, curve_ids), key=lambda q: identifiant(q[0]) == "COUSSIN"):     # après le meuble qui les porte
         spec_id = identifiant(obj)
         if spec_id in seuls:
             continue
@@ -531,6 +538,10 @@ def mettre_a_jour(doc, curve_ids=None, bavard=True):
                 res["refus"].append(info)
                 if bavard:
                     print("Curiosity : objet non régénéré, impossible : %s. Annulez (Ctrl+Z) ou corrigez la courbe." % info.rstrip("."))
+    import gdl_coussin
+    r = gdl_coussin.suivre_supports(doc, bavard)
+    res["regeneres"] += r["regeneres"]
+    res["refus"] += r["refus"]
     for nom in sorted(suites):
         importlib.import_module(nom).apres_lien(doc)
     res["secondes"] = round(time.time() - t0, 3)

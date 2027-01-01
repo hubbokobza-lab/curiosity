@@ -13,7 +13,8 @@ Rangs. Un rang est une courbe à distance constante de la scène, mesurée face 
              placé dans l'axe, à « rayon » derrière elle ;
   parallele  parallèle à la ligne de scène elle-même, prolongée droit à ses deux bouts.
 Une allée centrale est une bande droite, perpendiculaire aux rangs : elle garde sa largeur d'un bout à l'autre.
-Un siège est ôté s'il sort de la salle, touche un poteau, mord sur une allée ou s'approche de la scène de moins que le recul. Un morceau
+Un siège est ôté s'il sort de la salle, touche un poteau, mord sur une allée ou s'approche de la scène de moins que le recul ; et, si « voir »
+est demandé, s'il voit moins de « part_vue » pour cent de la scène (_Vue). Un morceau
 de rang plus court que « par_morceau » est ôté en entier : pas de chaise seule au bout d'un rang.
 Une place PMR donne sur une allée, ou sur un passage libre d'au moins PASSAGE qui rejoint l'allée (_Reseau) ; sinon c'est signalé."""
 from __future__ import division, print_function, absolute_import
@@ -26,7 +27,7 @@ PMR_NOMBRE = [("texte", "D'après le nombre de places"), ("choisi", "Choisi")]
 PMR_PLACE = [("allees", "En bout de rang, au bord des allées"), ("devant", "Au premier rang"), ("fond", "Au dernier rang"),
              ("transversale", "Le long de l'allée transversale")]
 DEFAUT = {"forme": "droit", "recul": 2.0, "rayon": 8.0, "retourner": 0, "largeur": 0.5, "profondeur": 0.55, "entraxe": 0.55, "entre_rangs": 0.95,
-          "nb_rangs": 0, "par_rang": 0, "par_morceau": 3, "quinconce": 0, "centrales": 1, "centrale": 1.4, "laterales": "deux", "laterale": 1.4,
+          "nb_rangs": 0, "par_rang": 0, "par_morceau": 3, "voir": 0, "part_vue": 50, "quinconce": 0, "centrales": 1, "centrale": 1.4, "laterales": "deux", "laterale": 1.4,
           "transversales": 0, "transversale": 1.4, "fond": 1.4, "pmr_nombre": "texte", "nb_pmr": 2, "pmr_place": "allees",
           "pmr_largeur": 0.8, "pmr_profondeur": 1.3}
 
@@ -443,13 +444,54 @@ def _regles(reglages):
         v[k] = max(0.0, float(v[k]))
     for k in ("largeur", "profondeur", "entraxe", "entre_rangs", "rayon", "pmr_largeur", "pmr_profondeur"):
         v[k] = max(0.05, float(v[k]))
-    for k in ("nb_rangs", "par_rang", "par_morceau", "centrales", "transversales", "nb_pmr"):
+    for k in ("nb_rangs", "par_rang", "par_morceau", "centrales", "transversales", "nb_pmr", "voir", "part_vue"):
         v[k] = max(0, int(v[k]))
+    v["part_vue"] = min(100, v["part_vue"])
     v["entre_rangs"] = max(v["entre_rangs"], v["profondeur"] + 0.01)
     return v
 
 
-def calculer(salle, poteaux, scene, reglages=None):
+class _Vue(object):
+    """Part de la scène vue d'une place, en plan : un poteau ou l'angle d'un mur cache ce qui est derrière lui. Ni la hauteur des yeux ni les têtes
+    des rangs de devant ne comptent."""
+    N = 24
+
+    def __init__(self, salle, scene, masques):
+        l = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(scene, scene[1:])]
+        self.pts, tot = [], sum(l)
+        for i in range(self.N):
+            s, k = (i + 0.5) / self.N * tot, 0
+            while k < len(l) - 1 and s > l[k]:
+                s, k = s - l[k], k + 1
+            t = s / l[k] if l[k] else 0.0
+            self.pts.append((scene[k][0] + (scene[k + 1][0] - scene[k][0]) * t, scene[k][1] + (scene[k + 1][1] - scene[k][1]) * t))
+        self.masques = []
+        for q in masques:
+            cx, cy = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
+            self.masques.append((cx, cy, max(math.hypot(p[0] - cx, p[1] - cy) for p in q), _segments(q)))
+        sens = 1.0 if aire(salle) > 0 else -1.0
+        tours = [(b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) for a, b, c in zip(salle, salle[1:] + salle[:1], salle[2:] + salle[:2])]
+        self.salle, self.murs = salle, _segments(salle) if [1 for t in tours if sens * t < -1e-6] else []      # salle sans angle rentrant : rien ne cache
+
+    def part(self, x, y):
+        vus = 0
+        for p in self.pts:
+            d = math.hypot(p[0] - x, p[1] - y)
+            if [1 for cx, cy, r, segs in self.masques if _dps(cx, cy, (x, y), p) <= r and [1 for a, b in segs if _coupe((x, y), p, a, b)]]:
+                continue
+            if self.murs and d > 0.1:
+                q = (p[0] + (x - p[0]) * 0.05 / d, p[1] + (y - p[1]) * 0.05 / d)          # la scène touche souvent un mur
+                if dedans(self.salle, q[0], q[1]) and [1 for a, b in self.murs if _coupe((x, y), q, a, b)]:
+                    continue
+            vus += 1
+        return vus / float(self.N)
+
+    def assez(self, x, y, v):
+        return 100.0 * self.part(x, y) >= v["part_vue"] - 1e-6 and (self.part(x, y) > 0 or not v["part_vue"])
+
+
+def calculer(salle, poteaux, scene, reglages=None, masques=None):
+    """masques : ceux des contours à laisser libres qui cachent la scène (un trou du sol ne cache rien) ; None : tous."""
     v = _regles(reglages)
     salle, scene = _sans_doublons(salle, True), _sans_doublons(scene)
     if len(salle) < 3 or abs(aire(salle)) < 0.5:
@@ -493,10 +535,19 @@ def calculer(salle, poteaux, scene, reglages=None):
                     continue
             grille.setdefault(c, []).append(re_)
             sieges.append({"r": re_, "rang": r, "bloc": k, "s": s})
+    vue = _Vue(P, S, Q if masques is None else [q for q in ([loc(p) for p in _sans_doublons(m, True)] for m in masques) if len(q) > 2])
+    caches = [s for s in sieges if not vue.assez(s["r"].x, s["r"].y, v)]
+    if v["voir"]:
+        ids = set(id(s) for s in caches)
+        sieges = [s for s in sieges if id(s) not in ids]
+        v["_vue"] = vue
     bandes = [b for i, b in enumerate(bandes) if sorted(_coupures(n, v["transversales"]))[i] < plein - 1]
     sieges = _nettoyer(sieges, v)
     sieges, pmr = _placer_pmr(sieges, rg, sal, allees, bandes, [l for l, _q in rangs[:plein]], v)
-    return _rendre(sieges, pmr, rg, sal, allees, bandes, v, (o, u, w), S, [r for r in sorted(_coupures(n, v["transversales"])) if r < plein - 1])
+    v.pop("_vue", None)
+    out = _rendre(sieges, pmr, rg, sal, allees, bandes, v, (o, u, w), S, [r for r in sorted(_coupures(n, v["transversales"])) if r < plein - 1])
+    out["caches"] = len(caches)           # ôtés si « voir », signalés sinon
+    return out
 
 
 def _allees(rg, sal, v, n):
@@ -737,7 +788,7 @@ def _candidats(sieges, rg, sal, allees, bandes, lignes, v):
                 meilleur = None
                 for dec in ((h - v["profondeur"]) / 2.0, -(h - v["profondeur"]) / 2.0):       # aligné sur l'avant du rang, ou sur l'arrière
                     c = Rect(x + nn[0] * dec, y + nn[1] * dec, w, h, t)
-                    if sal.refus(c) or _dans_allee(c, allees, v["centrale"]):
+                    if sal.refus(c) or _dans_allee(c, allees, v["centrale"]) or ("_vue" in v and not v["_vue"].assez(c.x, c.y, v)):
                         continue
                     ps = [rg.profondeur(p) for p in c.coins + [(c.x, c.y)]]
                     if [1 for m, n in bandes if min(ps) < n - 1e-3 and max(ps) > m + 1e-3]:
@@ -862,7 +913,9 @@ def constat(plan):
 
 def conseils(plan):
     """[{"champ", "texte"}] : ce qui mérite un regard sans relever d'une règle lue."""
-    return [{"champ": c, "texte": "Un poteau est dans une allée : elle n'a pas toute sa largeur"} for c in sorted(plan["encombrees"])]
+    return [{"champ": c, "texte": "Un poteau est dans une allée : elle n'a pas toute sa largeur"} for c in sorted(plan["encombrees"])] + \
+        ([{"champ": "voir", "texte": "%s moins de %d %% de la scène" % (pluriel(plan["caches"], "place voit", "places voient"), plan["reglages"]["part_vue"])}]
+         if plan["caches"] and not plan["reglages"]["voir"] else [])
 
 
 def pluriel(n, un, plus):

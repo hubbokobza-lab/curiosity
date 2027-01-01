@@ -251,7 +251,8 @@ identifiant. Tous ses supports sont suivis.
 - **Contour ouvert ou trop petit** : la plantation garde sa forme et une ligne dit pourquoi ; elle se refait dès que le contour redevient bon.
 - **Contour effacé** : la plantation reste. **Plantation déplacée seule** : elle revient sur son contour à la modification suivante.
 - **Copiés ensemble**, contour et plantation forment une paire à part. La courbe copiée n'est écoutée par le plugin qu'après une première mise
-  à jour : si on tire d'abord la copie, `CuriosityRegenerer` la rattrape. Plantation copiée sans son contour : elle ne bouge plus.
+  à jour : si on tire d'abord la copie, `CuriosityRegenerer` la rattrape. Plantation copiée sans son contour : elle ne bouge plus, même si
+  l'originale est effacée ou déplacée (l'objet porte son propre identifiant, `gdl_suivi.signer`).
 - **Plantation posée avant** : elle ne suit pas, jusqu'à ce qu'on rouvre et valide ses options.
 
 Mesuré dans Rhino 9.2 (Mac) le 31/12, un point tiré : lavande sur 60 m² 0,1 s, oliviers sur 1 000 m² 0,02 s, disposition de plantes 0,07 s,

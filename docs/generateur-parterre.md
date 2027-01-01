@@ -18,13 +18,14 @@ Salle et scène sélectionnées d'avance : rien n'est demandé ; les autres cont
 
 | Onglet | Réglages |
 |---|---|
-| Salle | recul du premier rang ; rangs droits, en arc (centrés sur la scène) ou parallèles à la ligne de scène ; pour une scène droite, distance du centre des arcs |
+| Salle | vue sur la scène (voir plus bas) ; recul du premier rang ; rangs droits, en arc (centrés sur la scène) ou parallèles à la ligne de scène ; pour une scène droite, distance du centre des arcs |
 | Rangs | entre-rangs, entraxe des sièges, quinconce, nombre de rangs et de places par rang (0 : autant que possible), sièges au moins par morceau de rang (3) |
 | Allées | nombre et largeur des allées dans l'axe ; allées latérales ; passage derrière ; allées transversales |
 | Sièges | chaise du mobilier, fauteuil fixe (assise baissée ou relevée), bloc du dessin, ou « Aucun » : seuls les emplacements sont tracés |
 | Places PMR | nombre d'après les places ou choisi ; en bout de rang, devant, au fond ou le long de l'allée transversale ; dimensions de l'emplacement ; bloc facultatif |
 
 - Une place est ôtée si elle sort de la salle, touche un poteau, mord sur une allée ou s'approche de la scène de moins que le recul.
+- **Places sans vue** : « Retirer les places qui voient mal la scène », coché au départ, ôte les sièges qui voient moins de la moitié de la ligne de scène (part réglable), cachée par un poteau ou par un angle de mur. Aucune place PMR n'y est mise. C'est une vue en plan : ni la hauteur des yeux, ni les têtes des rangs de devant, ni un gradin ne comptent. Décoché, l'outil les compte et le signale. Un trou du sol ne cache rien. Un parterre posé avant la 0.5.7 garde toutes ses places tant qu'on ne coche pas la case.
 - Un morceau de rang plus court que le minimum réglé (3 sièges) est ôté en entier, et le compteur suit : pas de chaise seule contre un mur ou à côté d'une place PMR. Avec 1, toutes les chaises sont gardées. Si « places par rang » est plus petit que ce minimum, c'est lui qui vaut.
 - Changer de siège garde le jeu entre voisins et le passage entre rangs. En arc, les sièges s'écartent si leurs avants se touchent.
 - Une allée dans l'axe reste droite et perpendiculaire aux rangs ; elle garde sa largeur. Un poteau dedans est signalé.

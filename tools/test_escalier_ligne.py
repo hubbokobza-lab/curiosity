@@ -146,7 +146,19 @@ def reglage():
     dire(A and "marche" in repr(A) and all(x["nature"] == ep.CONSEIL for x in A), "tournant trop serré non signalé : %s" % A)
 
 
+def epingle():
+    """Ligne qui repasse au-dessus d'elle-même : on se cogne la tête, et la fiche du règlement le dit sans erreur."""
+    vus = 0
+    for reg in ("collectif", "erp", "libre"):
+        for tours, H in ((1.25, 2.4), (1.5, 2.8), (1.8, 3.2)):
+            P = [(1.5 * math.cos(2 * math.pi * tours * i / 60), 1.5 * math.sin(2 * math.pi * tours * i / 60)) for i in range(61)]
+            v = R.neuf(e.GENERAL, e.TABS, forme=ep.COURBE, _foulee=P, reglement=reg, hauteur=H, largeur=1.0)
+            vus += "cogne la tête" in v["verif"] + str(v.get("fiche"))
+    dire(vus > 0, "aucune ligne où l'on se cogne la tête : l'essai ne prouve rien")
+
+
 if __name__ == "__main__":
+    epingle()
     formes()
     reglage()
     print("%d contrôles, %s" % (R.essais[0], "TOUT EST BON" if not R.fautes else "%d FAUTES" % len(R.fautes)))

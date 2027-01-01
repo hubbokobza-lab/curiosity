@@ -35,7 +35,8 @@ L'image du tissu suit le plus long côté droit de la forme, à l'échelle vraie
 - **Coussin déplacé à la main** : il reste où on le met ; recalculé, il retombe depuis sa nouvelle place. Il garde ensuite cet écart avec sa forme (le garde-corps, lui, revient sur sa courbe) : une copie du coussin ne revient donc pas sur l'original.
 - **Forme de départ modifiée ou déplacée** : son coussin se refait, et lui seul.
 - **Forme et coussin déplacés, tournés ou agrandis ensemble** : l'écart ne change pas. Si le coussin avait d'abord été déplacé seul, sans être recalculé, on retient le plus proche : l'endroit où sa forme l'aurait mené (déplacés ensemble), ou son ancienne place (chacun de son côté).
-- **Meuble déplacé ou modifié** : rien ne repart tout seul ; cocher « Refaire le calcul ».
+- **Meuble déplacé ou modifié** (depuis la 0.5.7) : déplacé ou tourné, il emporte ses coussins sans nouveau calcul ; changé de forme, le calcul est refait.
+  Un coussin posé avant la 0.5.7 n'est suivi qu'après une première mise à jour (`CuriosityRegenerer`, ou rouvrir ses options).
 - La simulation ne repart jamais à l'ouverture du fichier.
 
 Par script : `curiosity.poser(u"coussin:Décor", [formes], supports=[meuble], gonflage=70)` ; `supports` vaut aussi `"sol"` ou `"sans"`.

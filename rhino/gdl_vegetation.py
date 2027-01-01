@@ -990,7 +990,7 @@ def poser(doc, spec_, values, origine, ids=()):
         liens = [ecrire_lien(i) for i in ids]
         attr.SetUserString(SUPPORT, ",".join(liens))
         gdl_suivi.ecrire(doc, attr, liens, xf)
-    oid = doc.Objects.AddInstanceObject(idx, xf, attr)
+    oid = gdl_suivi.signer(doc, doc.Objects.AddInstanceObject(idx, xf, attr))
     if bilan:
         annoncer(bilan)
     doc.Views.Redraw()
@@ -1187,6 +1187,8 @@ def modifier(oid, choisir_type=None):
         attr.SetUserString(SUPPORT, ",".join(liens))
         gdl_suivi.ecrire(doc, attr, liens, xf)
     new_id = gdl_suivi.poser_definition(doc, obj, idx, xf, attr)
+    if liens:
+        gdl_suivi.signer(doc, new_id)
     try:
         purger(doc)
     except Exception as ex:

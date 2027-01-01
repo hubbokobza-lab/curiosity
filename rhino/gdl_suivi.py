@@ -22,6 +22,7 @@ import gdl_lien
 
 CLE_POSE = "Curiosity courbe pose"        # place de l'objet quand il était d'accord avec ses supports
 CLE_TRACES = "Curiosity courbe traces"    # quelques points de chaque support à ce moment-là : pour reconnaître sa copie
+CLE_SIGNE = "Curiosity courbe objet"      # identifiant de l'objet posé : sa copie garde ce texte sans avoir cet identifiant
 _REFUS = {}                               # {objet: empreinte refusée} : dit une fois, pas à chaque mouvement
 
 
@@ -128,6 +129,16 @@ def textes(doc, liens, pose):
             CLE_TRACES: json.dumps([trace(o.Geometry) if o is not None else [] for o in os_])}
 
 
+def signer(doc, oid):
+    """L'objet qui vient d'être posé ou refait d'après ses supports est l'original de son lien. Rend oid."""
+    o = doc.Objects.FindId(oid) if oid is not None else None
+    if o is not None and o.Attributes.GetUserString(CLE_POSE) and o.Attributes.GetUserString(CLE_SIGNE) != str(o.Id):
+        a = o.Attributes.Duplicate()
+        a.SetUserString(CLE_SIGNE, str(o.Id))
+        doc.Objects.ModifyAttributes(o.Id, a, True)
+    return oid
+
+
 def ecrire(doc, attr, liens, pose):
     for c, t in textes(doc, liens, pose).items():
         attr.SetUserString(c, t)
@@ -188,6 +199,17 @@ def situer(doc, obj, liens, voisins=()):
     """(liens, place de référence, seul). seul : l'objet est une copie faite sans ses supports, il ne les suit pas.
     voisins : autres objets du même outil, pour savoir si celui-ci est l'original ou la copie."""
     pose = lire_pose(obj)
+    signe = obj.Attributes.GetUserString(CLE_SIGNE)
+    if pose is not None and signe:             # l'identifiant noté dit lequel est l'original, même effacé ou déplacé depuis
+        o = doc.Objects.FindId(gdl_lien._guid(signe))
+        copie = signe.lower() != str(obj.Id).lower()
+        reste = copie and o is not None and not o.IsDeleted
+        if not bouge(pose, obj.InstanceXform, doc):
+            return liens, pose, reste          # coupé puis collé sur place : c'est lui, sous un autre identifiant
+        d = _deplaces(doc, obj, liens, obj.InstanceXform * gdl_lien._inverse(pose))
+        if d is not None and d != liens:
+            return d, obj.InstanceXform, False
+        return liens, pose, reste if d is not None else copie
     if pose is None or not bouge(pose, obj.InstanceXform, doc):
         return liens, pose or obj.InstanceXform, False
     d = _deplaces(doc, obj, liens, obj.InstanceXform * gdl_lien._inverse(pose))
@@ -271,7 +293,7 @@ def prendre(doc, curve_ids, ident, liens_de, refaire, nom):
         if _REFUS.get(str(oid)) == e:
             continue
         try:
-            refaire(doc, obj, neufs, pose)
+            signer(doc, refaire(doc, obj, neufs, pose) or oid)
             _REFUS.pop(str(oid), None)
             res["regeneres"] += 1
         except gdl_lien.Refus as ex:

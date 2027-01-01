@@ -367,7 +367,7 @@ def constrain(v, changed=""):
     if courbe:
         e, ou = ep.echappee_propre(v, res)
         if e is not None and e < ep.ECHAPPEE - ep.TOL:
-            ecarts.append({"nature": ep.METIER if r else ep.CONSEIL, "source": ep.FIB,
+            ecarts.append({"nature": ep.METIER if r else ep.CONSEIL, "regle": "échappée", "mesure": e, "limite": ep.ECHAPPEE, "source": ep.FIB,
                            "texte": "on se cogne la tête %s : %s libres, 2,00 m au moins" % (ou, ep._m(e))})
         if any(x["nature"] in ep.BLOQUANTES for x in ecarts):
             plus = [ep.remede_ligne(v)] + plus

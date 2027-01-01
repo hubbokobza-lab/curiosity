@@ -175,8 +175,33 @@ pl = controler("étroit", RECT, [], [(4, 1.5), (10, 1.5)], {"centrale": 1.0})
 verifier([c for c in P.constat(pl) if c["champ"] == "centrale"], "allée de 1 m vers une place PMR : pas signalée (%s)" % pl["acces_pmr"])
 verifier(not P.constat(controler("conforme", RECT, [], [(4, 1.5), (10, 1.5)], {})), "réglages de départ : une règle signalée")
 for pot, dit in ((carre(7, 9, 0.4), ["centrale"]), (carre(3.5, 9, 0.4), [])):        # poteau dans l'allée, ou parmi les sièges
-    c = [x["champ"] for x in P.conseils(controler("poteau", RECT, [pot], [(4, 1.5), (10, 1.5)], {}))]
+    c = [x["champ"] for x in P.conseils(controler("poteau", RECT, [pot], [(4, 1.5), (10, 1.5)], {})) if x["champ"] != "voir"]
     verifier(c == dit, "poteau en %s : %s" % (pot[0], c))
+# vue : les places derrière un poteau ou un angle de mur sont ôtées, les autres restent ; un trou du sol ne cache rien
+def vues(salle, pots, scene, x, y):
+    """Part de la scène vue, calculée à part : 60 rayons, échantillonnés tous les 4 cm."""
+    bon = 0
+    for i in range(60):
+        t = (i + 0.5) / 60
+        p = (scene[0][0] + (scene[1][0] - scene[0][0]) * t, scene[0][1] + (scene[1][1] - scene[0][1]) * t)
+        n = int(math.hypot(p[0] - x, p[1] - y) / 0.04)
+        L = [(x + (p[0] - x) * k / n, y + (p[1] - y) * k / n) for k in range(1, n)]
+        bon += not any(dans(q, a, b) for a, b in L for q in pots) and all(dans(salle, a, b) for a, b in L[:-3])
+    return bon / 60.0
+
+
+for nom, salle, pots, scene in (("poteau", RECT, [carre(4, 7, 0.6)], [(4, 1.5), (10, 1.5)]), ("salle en L", EN_L, [], [(17, 1), (17, 7)])):
+    sans = controler(nom, salle, pots, scene, {"pmr_nombre": "choisi", "nb_pmr": 0, "par_morceau": 1})
+    avec = controler(nom, salle, pots, scene, {"pmr_nombre": "choisi", "nb_pmr": 0, "par_morceau": 1, "voir": 1})
+    la = set((round(s["x"], 3), round(s["y"], 3)) for s in avec["sieges"])
+    otes = [s for s in sans["sieges"] if (round(s["x"], 3), round(s["y"], 3)) not in la]
+    verifier(len(otes) == sans["caches"] == avec["caches"] and len(avec["sieges"]) + len(otes) == len(sans["sieges"]) and len(otes) >= 2, "vue, %s : %d ôtés, %d annoncés" % (nom, len(otes), sans["caches"]))
+    verifier([c for c in P.conseils(sans) if c["champ"] == "voir"] and not [c for c in P.conseils(avec) if c["champ"] == "voir"], "vue, %s : conseil absent ou de trop" % nom)
+    verifier(all(vues(salle, pots, scene, s["x"], s["y"]) < 0.56 for s in otes), "vue, %s : une place ôtée voyait la scène" % nom)
+    verifier(all(vues(salle, pots, scene, s["x"], s["y"]) > 0.44 for s in avec["sieges"][::5]), "vue, %s : une place gardée ne voit pas la scène" % nom)
+    p = controler(nom, salle, pots, scene, {"voir": 1, "par_morceau": 1})
+    verifier(all(vues(salle, pots, scene, s["x"], s["y"]) > 0.44 for s in p["pmr"]), "vue, %s : une place PMR sans vue" % nom)
+verifier(P.calculer(RECT, [carre(4, 7, 0.6)], [(4, 1.5), (10, 1.5)], {"voir": 1}, [])["caches"] == 0, "vue : un trou du sol cache la scène")
 # sièges isolés : ôtés par défaut, gardés si l'on demande 1 ; places PMR devant : côte à côte, sans vider le rang
 PETITE = {"largeur": 0.48, "profondeur": 0.49, "entraxe": 0.53, "quinconce": 1, "centrales": 2}
 for f, salle, scene in (("arc", TRAPEZE, [(6, 1.5), (12, 1.5)]), ("arc", RECT[:2] + [(14, 16), (0, 16)], arc(7, -4, 6.5, 125, 55, 24))):

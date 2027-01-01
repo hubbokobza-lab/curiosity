@@ -268,7 +268,8 @@ def repos(ids):
 
 
 def entrees():
-    return dict((str(o.Id), (o, gdl_lien.empreinte(o.Geometry))) for o in tous() if not est_objet(o))
+    suivis = (doc.Strings.GetValue("Curiosity", "courbes_liees") or "").lower()        # un meuble qui porte des coussins est suivi aussi
+    return dict((str(o.Id), (o, gdl_lien.empreinte(o.Geometry))) for o in tous() if not est_objet(o) or str(o.Id).lower() in suivis)
 
 
 def remplacees(avant):

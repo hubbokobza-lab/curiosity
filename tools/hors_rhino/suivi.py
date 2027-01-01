@@ -271,6 +271,26 @@ def copies():
     r = geste([c2], lambda: doc.Objects.Transform(c2, glisse(0, 5), True))
     if r["regeneres"] != 1 or sujets(o) != a1:
         faute(u"copie : tirer sa courbe a touché l'original (%s)" % r)
+    # l'original est effacé : la copie restée sans contour ne prend pas sa place
+    c3 = courbe([(x + 60, y) for x, y in R])
+    o4 = poser("vegetation:lavande", str(c3))
+    orpheline = doc.Objects.Transform(o4, glisse(0, -40), False)
+    doc.Objects.Delete(o4, True)
+    a2 = sujets(orpheline)
+    geste([c3], remplace(c3, [(x + 60, y) for x, y in TIRE]))
+    if sujets(orpheline) != a2:
+        faute(u"original effacé : la copie est partie sur son contour")
+    # l'original est déplacé seul, la copie posée à côté : c'est toujours l'original qui revient
+    c4 = courbe([(x + 90, y) for x, y in R])
+    o5 = poser("vegetation:lavande", str(c4))
+    o6 = doc.Objects.Transform(o5, glisse(0, -40), False)
+    doc.Objects.Transform(o5, glisse(0, 40), True)
+    a3 = sujets(o6)
+    geste([c4], remplace(c4, [(x + 90, y) for x, y in TIRE]))
+    if sujets(o6) != a3 or not all(-5 < p[1] < 20 for p in sujets(o5)):
+        faute(u"original déplacé, copie à côté : le mauvais des deux a suivi le contour")
+    for i in (c3, orpheline, c4, o5, o6):
+        doc.Objects.Delete(i, True)
     faits.append(u"copies")
     for i in (o, o2, o3, seule, c, c2):
         doc.Objects.Delete(i, True)
