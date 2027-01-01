@@ -109,8 +109,8 @@ def tutoriel():
     cat = importlib.import_module("gdl_catalogue")
     ligne = re.search(r"`CATEGORIE` est l'une de : (.+)\.", t).group(1)
     vraies = [c for _t, cs in cat.RANGEMENT for c in cs if c != cat.SELECTION]
-    if ligne.split(", ") != vraies:
-        out.append("catégories : le tutoriel dit « %s », le catalogue « %s »" % (ligne, ", ".join(vraies)))
+    if ligne.split(" ; ") != vraies:
+        out.append("catégories : le tutoriel dit « %s », le catalogue « %s »" % (ligne, " ; ".join(vraies)))
     for f, reperes in (("gdl.py", ("def _spec_du_choix", "def _familles", "for gen in (", "if nom == gdl_menuiserie.ID", "import gdl_type\n",
                                    "if choix.startswith(gdl_mur_rideau.PREFIX)")),
                        ("gdl_type.py", ("OUTILS = {", "sur_courbe = o in (", "def _origine(", "def essai(", "if nature != COURBE")),

@@ -686,20 +686,24 @@ def _poser_mur_rideau(d):
         return MR.commande(preset=d.variante if d.variante in MR.PRESETS else None)
 
 
-def _mur_et_point(d):
+def _mur_donne(d):
+    """(mur, point, à moins de 10 cm du mur) quand l'entrée est (mur en volume fermé, point). Le point peut être sur une arête : le pied du mur."""
     x = d.brut
     if not isinstance(x, (tuple, list)) or len(x) != 2:
         raise Erreur(u"« %s » attend (mur, point) : un mur en volume fermé et un point sur sa face extérieure, au milieu "
                      u"de l'ouverture." % d.outil)
-    ME = _mod("gdl_menuiserie")
     mur = d.objet(("surface",), u"un mur en volume fermé", x[0])
-    if ME._mur_volume(mur) is None:
+    if _mod("gdl_menuiserie")._mur_volume(mur) is None:
         raise Erreur(u"Ce mur n'est pas un volume fermé : il ne peut pas être percé.")
     p = _point(x[1], d.outil)
     g = d.doc.Objects.FindId(mur).Geometry
     b = g if isinstance(g, rg.Brep) else g.ToBrep()
-    pres = b.ClosestPoint(p).DistanceTo(p) < 0.1 * core.unit_factor(d.doc)
-    pos = ME.position_au_point(mur, p) if pres else None
+    return mur, p, b.ClosestPoint(p).DistanceTo(p) < 0.1 * core.unit_factor(d.doc)
+
+
+def _mur_et_point(d):
+    mur, p, pres = _mur_donne(d)
+    pos = _mod("gdl_menuiserie").position_au_point(mur, p) if pres else None
     if pos is None:
         raise Erreur(u"Le point donné n'est pas sur une face verticale du mur (à 10 cm près) : le prendre au milieu de l'ouverture, "
                      u"sur la face extérieure.")
@@ -728,7 +732,10 @@ def _poser_porte(d):
         G.veille.veiller()
         try:
             if isinstance(d.brut, (tuple, list)) and len(d.brut) == 2:
-                return G.poser_au_point(d.doc, v, _mur_et_point(d)[3], _point(d.brut[1], d.outil))
+                mur, p, pres = _mur_donne(d)
+                if not pres:
+                    raise Erreur(u"Le point donné est à plus de 10 cm du mur : le prendre au pied de la face d'où l'on regarde la porte.")
+                return G.poser_au_point(d.doc, v, mur, p)
             return G.poser_sur_courbe(d.doc, d.objet(("courbe",), OUTILS[d.outil]["entree"]), v)
         except G.Refus as ex:
             raise Erreur(u"Porte impossible : %s" % ex)

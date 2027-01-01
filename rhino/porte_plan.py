@@ -34,7 +34,7 @@ TYPES = [("battante", u"Battante"), ("double", u"Battante à deux vantaux"), ("a
          ("passage", u"Passage libre")]
 BATTANTES, COULISSANTES = ("battante", "double"), ("applique", "galandage")
 USAGES = [("interieur", u"Intérieure"), ("entree", u"D'entrée")]
-FORMES = [("rectangle", u"Droite"), ("cintre", u"Plein cintre"), ("anse", u"Anse de panier")]
+FORMES = [("rectangle", u"Droit"), ("cintre", u"Plein cintre"), ("anse", u"Anse de panier")]
 MAINS = [("gauche", u"À gauche"), ("droite", u"À droite")]
 MOUVEMENTS = [("pousse", u"On la pousse"), ("tire", u"On la tire")]
 RAILS = [("devant", u"Du côté de la face"), ("derriere", u"De l'autre côté")]
@@ -415,7 +415,7 @@ def _panneau(a, c, ym, ep):
 
 def _lames(a, c, ym, ep):
     """Lames inclinées à 45°, qui se recouvrent : on ne voit pas au travers."""
-    P, (x0, z0, x1, z1) = C.points(c), C.boite(c)
+    P, (_x0, z0, _x1, z1) = C.points(c), C.boite(c)
     d, t = ep * 0.42, 0.010                   # demi-profondeur ; épaisseur verticale
     n = max(1, int((z1 - z0) / (1.7 * d)))
     pas = (z1 - z0 - 2 * d - t) / max(n - 1, 1)
@@ -603,7 +603,7 @@ def _habiller(a, reg, r):
 
 
 def _battante(a, reg, r):
-    b, t, p, o = r["baie"], r["retrait"], r["profondeur"], r["sens"]
+    b, p, o = r["baie"], r["profondeur"], r["sens"]
     wb, ep, f = reg["bati"], reg["ep"], reg["feuillure"]
     yo = 0.0 if o > 0 else -p                          # nu du côté où elle s'ouvre
     y = lambda d: yo - o * d
@@ -676,7 +676,7 @@ def _battante(a, reg, r):
             else:
                 _poignee(a, reg, libre - s * ENTRAXE, s, [(y(0.0), o), (y(ep), -o)])
     if reg["type"] == "double":                        # les battements couvrent le jeu : dehors sur le vantail de service, dedans sur l'autre
-        (l, e), G = BATTEMENT, entre(feuille, xm - BATTEMENT[0] / 2, xm + BATTEMENT[0] / 2)
+        e, G = BATTEMENT[1], entre(feuille, xm - BATTEMENT[0] / 2, xm + BATTEMENT[0] / 2)
         a.vantail = 0
         a.plaque("battement", G, y(0.0), y(-e), fil="v")
         a.vantail = 1

@@ -14,9 +14,9 @@ import scriptcontext as sc
 import gdl_core as core
 import gdl_ajuste_bloc
 import gdl_bloc_source
+import gdl_catalogue
 import gdl_finitions as FI
 import gdl_lien
-import gdl_matieres
 import gdl_mur
 import gdl_mur_hote
 import gdl_menuiserie as veille
@@ -299,7 +299,8 @@ def spec(type_=""):
         if a is not None:
             FI.fil(g, attr, k, [rg.Point3d(*p) * k for p in a])
     return {"id": ID, "name": u"Porte", "dialog_title": u"Porte", "general": general, "tabs": tabs, "constrain": O.contraindre, "build": construire, "fil": fil,
-            "habiller": habiller, "version": P.VERSION, "habillage": O.habillage, "blocs_sources": blocs_sources, "apres_options": apres_options, "creer": lambda _s: commande()}
+            "habiller": habiller, "version": P.VERSION, "habillage": O.habillage, "blocs_sources": blocs_sources, "apres_options": apres_options, "creer": lambda _s: commande(),
+            "regard": tuple(s * c for s, c in zip((-1, -1, 1), gdl_catalogue.REGARD))}      # l'aperçu montre la face d'où le sens est dit : elle est du côté +y
 
 
 def familles():

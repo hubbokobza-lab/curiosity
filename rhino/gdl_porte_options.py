@@ -59,7 +59,6 @@ def _bloc(nom, libelle):
 
 
 def champs():
-    import gdl_porte as G
     D, Q = P.DEFAUTS, core.P
     liste = lambda n, lab, L: Q(n, lab, "choice", D[n], options=L)
     general = [liste("type", u"Type", P.TYPES), liste("local", u"Règle à vérifier", [(c[0], c[1]) for c in porte_habillage.LOCAUX])]

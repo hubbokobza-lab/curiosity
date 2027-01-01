@@ -249,7 +249,7 @@ def vantail(v, L, H_):
     d = -b[0] + 0.45
     formes += [("f", outils_habillage.rect(d, b[1], d + reg["ep"], b[3]), "bois", "vantail"), ("l", [(-b[2] - 0.3, 0.0), (d + 0.2, 0.0)], "sol", None)]
     cotes = [("h_poignee", LETTRES["h_poignee"], (-b[2], 0.0), (-b[2], reg["h_poignee"]), -16, 0), ("ep", LETTRES["ep"], (d, 0.0), (d + reg["ep"], 0.0), 0, 12)]
-    return outils_habillage.cadrer(formes, cotes, L, H_, 30.0)
+    return outils_habillage.cadrer(formes, cotes, L, H_, 46.0)
 
 
 def _rogner(c, x0, x1):

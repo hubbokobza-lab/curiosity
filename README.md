@@ -10,7 +10,7 @@
 >
 > Dessiner avec l'outil, c'est donc aussi rencontrer ce savoir, le régler, le discuter, et avoir envie d'aller voir plus loin. D'où le nom : Curiosity.
 
-Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
+Ce sont des outils de dessin et du mobilier pour Rhino : garde-corps, mur-rideau, escalier, fenêtre, porte, moulure, banquette, cuisine, végétation, chaises, tables, rangements. On les choisit dans un catalogue, on règle leurs options, et on peut les modifier après les avoir posés, comme dans un logiciel BIM.
 
 <a href="https://youtu.be/sPed8khqblY"><img src="docs/film-youtube.jpg" alt="Voir le film de Curiosity sur YouTube : une ligne traverse une maison et fait apparaître banquette, garde-corps, mur-rideau, mobilier et végétation" width="100%"></a>
 
@@ -73,6 +73,10 @@ Le principe est toujours le même : on dessine une courbe, une surface ou un vol
 <tr>
 <td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/fenetre-sombre.webp"><img src="docs/demos/fenetre-clair.webp" alt="Démonstration animée : Fenêtre dans un mur" width="400"></picture></td>
 <td><strong><a href="#fenêtre-dans-un-mur">Fenêtre dans un mur</a></strong><br><br>On part de : une courbe fermée posée sur un mur.<br><br>Il pose : une fenêtre et son trou.</td>
+</tr>
+<tr>
+<td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/porte-sombre.webp"><img src="docs/demos/porte-clair.webp" alt="Démonstration animée : Porte dans un mur" width="400"></picture></td>
+<td><strong><a href="#porte-dans-un-mur">Porte dans un mur</a></strong><br><br>On part de : un clic au pied d'un mur, ou une courbe fermée posée dessus.<br><br>Il pose : une porte et son trou. À venir.</td>
 </tr>
 <tr>
 <td width="48%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/demos/moulure-sombre.webp"><img src="docs/demos/moulure-clair.webp" alt="Démonstration animée : Moulure" width="400"></picture></td>
@@ -188,6 +192,17 @@ Les animations : on trace, l'objet se pose, on tire un point, il se refait, puis
 - **Après coup** : le trou suit la fenêtre quand on la déplace, la modifie, la copie ou la supprime ; la fenêtre suit sa courbe (`CuriosityRegenerer`). Une copie du mur d'origine est gardée dans l'objet ; le mur visible est recalculé.
 - Une fenêtre posée avant la 0.5.3 garde son moteur, qui lit la bibliothèque FRA-SUI d'Archicad ; celle-ci n'est pas distribuée avec Curiosity (ses macros sont sous licence CC BY-ND).
 - Notes : [docs/generateur-fenetre.md](docs/generateur-fenetre.md), et [docs/etude-fra-sui.md](docs/etude-fra-sui.md) pour l'ancien moteur.
+
+### Porte dans un mur
+
+*À venir : pas encore dans la version publiée.*
+
+- **On part d'** un mur en volume fermé, droit ou courbe, et d'un clic à son pied (`CuriosityPorte`, ou « Porte dans un mur » au catalogue) ; ou d'une courbe fermée posée sur le mur.
+- **Il pose** une porte battante à un ou deux vantaux, coulissante en applique, à galandage, ou un passage libre, et perce le mur jusqu'à son pied.
+- **Réglages** : largeur courante ou sur mesure, haut droit ou cintré, imposte et jours latéraux vitrés ; côté des paumelles, pousser ou tirer, montrés sur un plan ; vantail plan, à panneaux, vitré, persienné ou pris dans un bloc du dessin ; poignée, bâti, chambranle, seuil, jeux, matières.
+- **Passage libre** : calculé et affiché, distinct de la largeur du vantail et de celle du trou. Il peut être comparé aux règles d'accessibilité (logement neuf, établissement recevant du public), avec leur source ; cela ne remplace pas la vérification du projet.
+- **Après coup** : le trou suit la porte quand on la déplace, la modifie, la copie ou la supprime ; la porte suit sa courbe.
+- Note : [docs/generateur-porte.md](docs/generateur-porte.md).
 
 ### Moulure
 
@@ -383,7 +398,7 @@ L'état de chaque objet (sain, défaut connu, hors périmètre) est suivi dans [
 - `rhino/` : la couche Rhino (catalogue, fenêtres d'options à onglets, blocs, outils de dessin, mobilier, synchronisation des pièces `gdl_sync.py`). Exécuté en Python 3 ; la syntaxe reste lisible par IronPython 2.7. Le calcul de chaque outil est dans un module sans Rhino (`*_plan.py`, `gdl_emprise.py`, `mur_rideau_surface.py`), sa pose dans le module `gdl_*.py` correspondant.
 - `rhino/vignettes/` : une vignette par entrée du catalogue.
 - `rhino/palette/` : les boutons, les icônes et les macros de la palette.
-- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityIFC`, `CuriosityDev`, et celles de la palette), la palette elle-même (`Palette.cs`), et le manifeste du paquet.
+- `plugin/` : le lanceur C# (.NET Framework 4.8) qui déclare les commandes (`Curiosity`, `GDL`, `CuriosityMiseAJour`, `CuriosityRegenerer`, `CuriosityEscalier`, `CuriosityMurRideau`, `CuriosityFenetre`, `CuriosityPorte`, `CuriosityIFC`, `CuriosityDev`, et celles de la palette), la palette elle-même (`Palette.cs`), et le manifeste du paquet.
 - `docs/` : une note par outil et par interface commune ; les notes de revue et d'étude sont datées en tête (« Note historique »).
 - `rhino/gdl_maillage.py` : les modèles figés (fiche, téléchargement, pose, remplacement).
 - `sources/Poly Haven/selection.json` : les modèles Poly Haven retenus, avec leur nom français et leur catégorie. `tools/polyhaven.py` les télécharge et produit les fiches, `tools/rhino_maillages.py` (dans Rhino 8 ou 9) les convertit en .3dm (format Rhino 7, lu par les suivants).

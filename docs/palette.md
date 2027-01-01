@@ -19,7 +19,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 - **Escalier** : la sélection décide. Rectangle ou courbe fermée, il va dans la trémie ; courbe ouverte, il suit la ligne de foulée ; rien, il se pose en un point.
 - **Cadres, Mobilier, Luminaires et Végétation** : un bouton par famille. Le catalogue s'ouvre, réduit à cette famille : ses objets un à un, puis ses dispositions (accrochage de cadres ; tables, salons, assises et bibliothèques ; luminaires sur trame, alignés, en grappe ou en rangée ; semis de plantes). Le dernier type choisi est montré d'avance. Il n'y a pas de bouton « Dispositions ».
 - **Disposition posée, sélectionnée** : ses options se rouvrent par le bouton de ce qu'elle pose. Si rien ne le dit (gabarits, blocs du dessin), chacun de ces quatre boutons les rouvre.
-- **Fenêtre, mur-rideau, import IFC** : ce sont les commandes directes qui existaient déjà.
+- **Fenêtre, porte, mur-rideau, import IFC** : ce sont les commandes directes qui existaient déjà.
 
 - **Aide** : le dernier bouton propose le guide sur GitHub, la playlist des démonstrations sur YouTube et la page des questions. Le même bouton est en bas à gauche du catalogue. Les adresses sont dans `rhino/palette/aide.txt`.
 
@@ -31,6 +31,7 @@ Le clic pose le dernier type choisi au catalogue pour cet outil ; au départ, un
 | Mur-rideau et boiseries | `CuriosityMurRideau` | sur une surface |
 | Escalier | `CuriosityPoserEscalier` | dans un rectangle, sur une courbe ouverte, ou en un point |
 | Fenêtre dans un mur | `CuriosityFenetre` | dans un mur en volume fermé |
+| Porte dans un mur | `CuriosityPorte` | au pied d'un mur en volume fermé, ou sur une courbe fermée posée sur lui |
 | Moulure (corniche, plinthe, cimaise) | `CuriosityMoulure` | sur une courbe |
 | Cuisine | `CuriosityCuisine` | sur le pied du mur, une courbe |
 | Banquette | `CuriosityBanquette` | sur une courbe, côté mur |
@@ -69,7 +70,7 @@ Les noms des outils et des réglages sont ceux du pilotage par script ([piloter-
 
 **Dans un alias ou un bouton à soi** : `_CuriosityMacro Plinthe_droite` (accents et majuscules facultatifs, espaces remplacés par `_`).
 
-Fenêtre dans un mur et import IFC ne s'enregistrent pas : il leur faut un clic ou un fichier à chaque fois.
+Fenêtre et porte dans un mur, et import IFC, ne s'enregistrent pas : il leur faut un clic ou un fichier à chaque fois.
 
 ## Démonstrations au survol
 
@@ -81,6 +82,7 @@ Toujours la même histoire, en six secondes et en boucle : le curseur trace la c
 | Mur-rideau | une surface libre, par sa grille de points de contrôle : il tire un point du milieu, puis un coin du haut | travées alternées, trame décalée, facettes planes |
 | Escalier | le rectangle d'une trémie, qu'il agrandit | quart tournant balancé, demi-tour balancé, hélicoïdal |
 | Fenêtre | une courbe fermée sur un mur | deux vantaux, trois vantaux, rectangle |
+| Porte | une courbe fermée sur un mur | deux vantaux, coulissante, passage libre |
 | Moulure | une courbe | corniche à gradins, plinthe, cimaise |
 | Cuisine | une ligne, qu'il allonge | sans meubles hauts, façades à cadre et tiroirs, îlot ; pendant qu'il l'allonge, les appareils gardent leur place, comme dans l'outil |
 | Banquette | une courbe | capitonnée, cannelée, dossier haut |
@@ -201,7 +203,7 @@ Un effet du chargement au démarrage : un objet lié à une courbe suit sa courb
 
 Document neuf, en mètres. Construire le paquet par `tools/paquet.sh` sans option, puis l'installer depuis un dossier local ajouté aux sources du Gestionnaire de paquets. Noter la version de Rhino et la plateforme à chaque passage.
 
-1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 22 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
+1. **Premier lancement.** Redémarrer Rhino : la palette s'ouvre seule, avec 24 boutons et un trait de séparation. Quitter et relancer : elle ne se rouvre pas d'elle-même si on l'a fermée, elle revient si on l'a laissée ouverte, et elle n'est pas vide.
 2. **Aspect.** Icônes nettes en thème clair puis sombre ; survol et appui visibles ; infobulles ; panneau étroit (une colonne), large, puis trop court (ascenseur, pas de bouton coupé).
 3. **Commande.** `CuriosityPalette` deux fois : cachée, puis montrée.
 4. **Clic avec sélection.** Tracer une polyligne ; la sélectionner ; Garde-corps, Moulure, Banquette, Cuisine : chacun ouvre ses options sans passer par le catalogue. Rectangle : Escalier (trémie), Pieds, Cadre. Courbe ouverte : Escalier (ligne de foulée). Surface : Mur-rideau ; Végétation ouvre son catalogue réduit, puis l'essence choisie prend la surface.

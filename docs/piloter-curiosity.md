@@ -113,6 +113,12 @@ try:
 except curiosity.Erreur as ex:   # bibliothèque FRA-SUI absente
     print(ex)
 
+# Porte : (mur en volume fermé, point au pied de la face d'où on la regarde), ou une courbe fermée posée sur le mur.
+# Types : battante, double, applique, galandage, passage. Un bloc du dessin : decor="bloc", bloc_vantail="bloc:Nom"
+volume = rg.Box(rg.BoundingBox(pt(6, 30), pt(10, 30.2, 2.8)))
+ids = curiosity.poser("porte:battante", (volume.ToBrep(), pt(8, 30, 0)), vantail=0.93, main="droite", mouvement="tire", angle=60)
+ids = curiosity.modifier(ids[0], decor="panneaux", rangs=3)
+
 # Végétation : un point, une courbe (alignement), une surface (massif), ou une liste
 ids = curiosity.poser("vegetation:olivier", ligne((0, 45), (20, 45)), entraxe=5)
 ids = curiosity.modifier(ids[0], hauteur=4)
@@ -187,7 +193,7 @@ Autre outil : `corniche` (courbe). Les objets de la bibliothèque Archicad (`"Ch
 - **Moteur Python.** Sans `#! python 3` en première ligne, Rhino 8 et 9 lancent le script avec IronPython ; les deux marchent.
 - **Exceptions.** Une exception qui sort du script peut ouvrir une alerte modale : l'entourer de `try`. Refermer aussi les fichiers écrits, sinon ils restent vides.
 - **Cadre** : l'image par défaut est prise sur internet ; hors ligne, le cadre est posé sans image.
-- **Porte ou fenêtre de la bibliothèque** : le trou ne suit pas une modification de taille. Préférer `fenetre`.
+- **Porte ou fenêtre de la bibliothèque** : le trou ne suit pas une modification de taille. Préférer `fenetre` ou `porte`.
 - **Rhino de quelqu'un d'autre** : lire `AGENTS.md`, §9.
 
 ## 5. Vérifier

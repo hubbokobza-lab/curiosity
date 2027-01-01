@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+- **Porte** (nouvel outil) : battante à un ou deux vantaux, coulissante en applique ou à galandage, passage libre, dans un mur droit ou courbe, ou d'après une courbe fermée. Le trou va jusqu'au pied du mur et suit la porte. Le sens d'ouverture se lit sur un plan, le passage libre est calculé et peut être comparé aux règles d'accessibilité, avec leur source. Le vantail et la poignée peuvent être des blocs du dessin. Commande `CuriosityPorte`. Note : [docs/generateur-porte.md](docs/generateur-porte.md).
+
 ## Plugin 0.5.8 (1er janvier 2027)
 
 - **Mur-rideau, panneau en bloc fait d'un maillage** : ses bords suivent la case même sur une forte courbure. Un maillage à grandes faces y laissait un jour sous le cadre. Rouvrir les options et valider pour corriger un mur déjà posé.
