@@ -351,3 +351,41 @@ Case découpée par le bord, pliée en deux triangles, de moins de 20 cm, prise 
 - Vu dans Rhino 9 (Mac), posé par script : l'exemple fermé, à la française, à soufflet, à l'italienne, en plein, en plein affleurant, avec un bloc en relief ; une surface courbe de 6 x 3 m à trois ouvrants. 721 volumes, tous fermés et valides.
 - Pas essayé : la fenêtre d'options ouverte à la main (son schéma a été tracé à part), le remplacement d'un châssis ou d'une poignée par les fenêtres (il l'est par script), Ctrl+Z au clavier, Rhino 8, Windows.
 - Limites : pas de battue, le jeu se voit. Un réglage par ouvrant n'existe pas. Les suites restent dans l'unité du document, comme avant : si l'unité change, le texte et ses étoiles restent tels quels.
+
+## Calepinage : recouvrement, calage, coupe, grands murs, Façade (02/01/2027)
+
+Pour comparer vite des façades de petits éléments (tuiles, plaques, pierre agrafée) sans nouvel outil. Calcul dans `mur_rideau_calepin`, pose dans `gdl_mur_rideau`. Sans ces réglages, un mur est identique à celui de la 0.5.8.
+
+### Recouvrement (`recouvrement`, une longueur)
+
+- La taille saisie est la **partie vue** ; la pièce a cette hauteur plus le recouvrement. Elle s'incline juste assez pour passer devant **tous** les rangs qu'elle couvre (une tuile plate en couvre deux), avec 0,5 mm de jeu. L'angle est affiché.
+- Le premier rang ne descend pas sous le mur : pas de rallonge, mais la même inclinaison. De même au-dessus d'une baie, d'un vitrage, d'une porte ou d'un ouvrant, qui restent droits.
+- Décalage en u (quinconce) ou en v : l'un ou l'autre, pas les deux.
+- **Avec montants ou cadres de bord** : les pièces passent devant. **Avec traverses** : sans effet, et dit.
+- **Surface courbe** : sans effet, et dit ; les panneaux y restent posés à joint ouvert. Un mur en biais ou en trapèze est traité de même.
+
+### Calage sur les baies (`calage`, `calage_max`)
+
+- Les niveaux à atteindre sont les côtés droits des trous et les bords du mur. Entre deux niveaux, un nombre entier de rangs est mis à l'échelle : 2,00 m en rangs de 10,5 cm font 19 rangs de 10,53 cm.
+- La limite est un pourcentage, 5 d'origine. Si tout ne tient pas dedans, le calcul garde le plus de niveaux possible, puis le plus petit écart, et nomme le reste : « 3 bords de baie sur 6 tombent juste ».
+- Un rythme (aléatoire, proportions…) n'est pas calé, et c'est dit.
+
+### Blocs coupés (`bloc_bord`)
+
+Le bloc est posé comme dans la case entière, puis coupé par un volume pris 2 cm plus large que les côtés qui ne sont pas des bords : la coupe ne passe jamais dans une face du bloc. Chaque volume obtenu doit être fermé ; sinon tout le bloc est étiré comme avant, et le nombre est annoncé. Une surface ouverte ou une courbe dans le bloc ne se coupe pas.
+
+### Grands murs
+
+Le texte des réglages (2 ko) était écrit sur chaque pièce. Au-delà de 3 000, une sur 50 le porte. Plafond de confirmation et de suivi : 12 000 pour des panneaux pleins ou en bloc sans cadre sur un mur plan, 3 000 sinon. Mesuré hors de Rhino, tuiles de 22 x 10,5 cm, 9 975 pièces :
+
+| | 0.5.8 | maintenant |
+|---|---|---|
+| Fichier | 56,7 Mo | 24,9 Mo |
+| Pose | 9,9 s | 10,6 s |
+| Suivi de la surface | 6,2 s | 5,1 à 5,4 s |
+
+La vitesse ne change donc presque pas ; c'est le poids qui baisse. Limite : quelques pièces copiées seules dans un autre fichier peuvent y perdre leurs réglages ; elles sont alors refusées, jamais refaites par défaut.
+
+### Façade
+
+Troisième départ du même outil dans le catalogue, à côté de « Mur-rideau » et « Boiseries ». Pas de bouton de palette en plus. Plaques de 60 x 30 cm, joint ouvert de 8 mm, demi-décalage, calage et coupe activés.

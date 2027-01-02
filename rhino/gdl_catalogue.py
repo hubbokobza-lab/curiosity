@@ -94,6 +94,7 @@ PRECISIONS = {
     u"MAIN:GDL_Escalier|demi": (u"Demi-tournant à palier", u"Deux volées parallèles et un palier."),
     u"MAIN:GDL_Escalier|courbe": (u"Sur une courbe", u"L'escalier suit la ligne de foulée tracée du bas vers le haut."),
     u"MAIN:GDL_Escalier|tremie": (u"Dans une trémie", u"Le rectangle est la trémie, à plat ; l'outil propose l'escalier le plus simple qui y tient."),
+    u"MUR-RIDEAU:Façade": (u"Façade", u"Tuiles, plaques ou pierre agrafée : joint ouvert ou recouvrement, trame calée sur les baies."),
     u"MUR-RIDEAU:Boiseries": (u"Boiseries", u"Panneaux moulurés sur une surface, en lambris."),   # rangées avec les moulures
     u"FENETRE:": (u"Fenêtre dans un mur", None),
     u"MOULURE:dessine": (u"Profil dessiné", u"Votre profil, dessiné dans Rhino, le long de la courbe."),

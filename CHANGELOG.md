@@ -11,6 +11,11 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 ## À venir
 
 - **Mur-rideau, ouvrants** : une étoile après une taille (`10, 50*, 10`) la rend ouvrante ; là où une largeur et une hauteur étoilées se croisent, la case reçoit un châssis, une poignée et un jeu, autour du même panneau. À la française, à soufflet, à l'italienne ou fixe, à l'angle voulu. Le bloc choisi comme panneau n'est pas modifié. Un mur sans étoile ne change pas.
+- **Façade**, nouveau départ du mur-rideau dans le catalogue : tuiles, plaques ou pierre agrafée, sans cadre. Les réglages utiles sont en tête : format, joint ou recouvrement, décalage, calage sur les baies, teintes alternées.
+- **Mur-rideau, recouvrement** : chaque panneau couvre celui du dessous de la longueur voulue et s'incline pour reposer dessus. La taille saisie reste la partie vue. Pour un panneau plein ou un bloc du dessin, sur un mur plan.
+- **Mur-rideau, calage sur les baies** : les tailles sont ajustées pour tomber juste aux bords des baies et du mur, dans une limite réglable. La fenêtre donne l'écart et les baies qui ne tombent pas juste.
+- **Mur-rideau, blocs au bord** : un bloc dans une case découpée peut être coupé au contour au lieu d'être étiré. Un mur déjà posé ne change pas.
+- **Mur-rideau, grands murs** : un mur de 10 000 petites pièces pleines suit sa surface sans rien demander (la limite était 3 000), et pèse moins de la moitié dans le fichier.
 
 ## Plugin 0.5.8 (1er janvier 2027)
 
