@@ -145,6 +145,23 @@ def recouvrement():
         verifie(mot in dits[-1], dits[-1])
 
 
+def apercu():
+    """Aperçu de la fenêtre : la trame s'arrête au bord des baies, dont le contour est dessiné ; sans ces réglages, comme avant."""
+    b = perce(3, 2.5, [(.8, .7, 1.7, 1.6)])
+    f = b.Faces[0]
+    v = curiosity.core.defaults_of(*(lambda q: (q["tabs"], q["general"]))(curiosity._spec_mur_rideau("")))
+    v = dict(v, **dict(SANS, largeurs=cm(22), hauteurs=cm(10.5)))
+
+    def milieux(**r):
+        return [(c.PointAt(c.Domain.Mid), q, c.IsClosed and c.GetBoundingBox(True)) for c, _t, q in MR._apercu(MR.orienter(f), K, f)(dict(v, **r))]
+    dedans = lambda p, e: .8 + e < p.X < 1.7 - e and .7 + e < p.Z < 1.6 - e
+    L = milieux(calage=1, recouvrement=.05)
+    verifie(len(L) > 100 and not [1 for p, _q, _b in L if dedans(p, .001)], u"aperçu : rien dans la baie")
+    T = [b for _p, q, b in L if b and q == "bord"]
+    verifie(len(T) == 1 and max(abs(a - c) for a, c in zip((T[0].Min.X, T[0].Min.Z, T[0].Max.X, T[0].Max.Z), (.8, .7, 1.7, 1.6))) < 1e-6, u"aperçu : contour de la baie")
+    verifie([1 for p, _q, _b in milieux() if dedans(p, .001)], u"aperçu d'un mur ordinaire : inchangé")
+
+
 BAIES = [(.9, .95, 1.9, 2.15), (2.65, .95, 3.65, 2.15), (1.6, 3.0, 2.6, 4.2)]
 
 
@@ -321,7 +338,7 @@ def facade():
 
 
 try:
-    {"recouvrement": recouvrement, "calage": calage, "calage0": lambda: baies(0), "calage1": lambda: baies(1), "calage2": lambda: baies(2), "blocs": blocs, "leger": leger, "facade": facade}[LOT]()
+    {"recouvrement": recouvrement, "calage": calage, "calage0": lambda: baies(0), "calage1": lambda: baies(1), "calage2": lambda: baies(2), "apercu": apercu, "blocs": blocs, "leger": leger, "facade": facade}[LOT]()
 except Exception:
     fautes.append(traceback.format_exc())
 with io.open(SORTIE, "w", encoding="utf-8") as f:

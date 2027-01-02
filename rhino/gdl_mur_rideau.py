@@ -3245,6 +3245,13 @@ def _apercu(srf, k, face=None):
         c = G["cadre"]
         lignes = [(e[0], e[1], q) for q in ("montant", "traverse") for e in G[q + "s"]]
         bords = [(c[q], c[(q + 1) % 4], "bord") for q in range(4)]
+        trous = []
+        if face is not None and _fin(opt):      # petits éléments : la baie se voit, la trame s'y arrête
+            if "trous" not in G:
+                G["trous"] = _region(face, G["srf"], G, G["pas"]).loops[1:]
+            trous = G["trous"]
+            if trous:
+                lignes = [(x, y, q) for a_, b_, q in lignes for x, y in MC.hors(a_, b_, trous)]
         droit = plane or opt.get("mode") == MODE_FACETTE
         n = 1 if droit else 12 if len(lignes) < 300 else 4      # une grande trame a des mailles courtes : moins de points
         out = []
@@ -3252,6 +3259,7 @@ def _apercu(srf, k, face=None):
             pts = [p3(G, (a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m)) / k for q in range(m + 1)]
             crv = rg.Line(pts[0], pts[1]).ToNurbsCurve() if m == 1 else rg.PolylineCurve(pts)
             out.append((crv, (60, 60, 60), quoi))
+        out += [(rg.PolylineCurve([p3(G, q) / k for q in P + P[:1]]), (60, 60, 60), "bord") for P in trous]
         for o in les_ouvrants(opt).values():
             for pts in o["traits"] if isinstance(o, dict) else ():
                 out.append((rg.PolylineCurve([p / k for p in pts]), (60, 60, 60), "ouvrant"))

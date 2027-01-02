@@ -94,7 +94,9 @@ def essai(doc, curiosity, MR, lots):
             v = sum(volume(g) for g, _b in P)
             coupes = [g for g, b in P if not b]
             verifie(coupes and all(solide(g) for g, _b in P), u"%s, %s : %d blocs dont %d coupés, tous fermés (%.1f s)" % (nom, outil, len(P), len(coupes), t))
-            verifie(abs(v - aire * .02) < .004 * aire * .02, u"%s, %s : volume %.5f m3, attendu %.5f" % (nom, outil, v, aire * .02))
+            # sans le départ « Façade », les panneaux s'arrêtent à 15 mm du bord et de la baie, avec ou sans coupe
+            a = aire if outil == F else 2.97 * 2.47 - (.93 * .93 if nom.endswith("droite") else 3.14159265 * .565 ** 2)
+            verifie(abs(v - a * .02) < .004 * a * .02, u"%s, %s : volume %.5f m3, attendu %.5f" % (nom, outil, v, a * .02))
     for bloc in ("Relief", "Creux", "Maillage") if "reliefs" in lots else ():
         for r in ({}, {"recouvrement": .05, "calage": 1}):
             L, t = mur(perce(3, 2.5, [cadre(*q) for q in TROUS]), F, **dict(SANS, panneau_src="bloc:" + bloc, **r))

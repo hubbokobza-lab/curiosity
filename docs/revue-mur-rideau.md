@@ -349,7 +349,8 @@ Case découpée par le bord, pliée en deux triangles, de moins de 20 cm, prise 
 
 - Hors Rhino : `tools/test_mur_rideau_ouvrants.py` ; `tools/test_mur_rideau_suit.py` (déplacer, étirer, annuler, refaire avec des ouvrants). Les 36 murs sans étoile de `test_mur_rideau_trame.py` sont identiques à ceux de la 0.5.8.
 - Vu dans Rhino 9 (Mac), posé par script : l'exemple fermé, à la française, à soufflet, à l'italienne, en plein, en plein affleurant, avec un bloc en relief ; une surface courbe de 6 x 3 m à trois ouvrants. 721 volumes, tous fermés et valides.
-- Pas essayé : la fenêtre d'options ouverte à la main (son schéma a été tracé à part), le remplacement d'un châssis ou d'une poignée par les fenêtres (il l'est par script), Ctrl+Z au clavier, Rhino 8, Windows.
+- Vu dans Rhino 9 (Mac) : la vraie fenêtre d'options, actionnée par une minuterie (étoiles saisies, schéma et aperçu à jour, OK, mur posé avec son ouvrant) ; un châssis remplacé par un bloc puis annulé d'un seul coup, par script.
+- Pas essayé : la fenêtre à la souris et au clavier, le remplacement d'un châssis ou d'une poignée par les fenêtres, Ctrl+Z et Ctrl+Y au clavier (refaire est essayé hors de Rhino), Rhino 8, Windows.
 - Limites : pas de battue, le jeu se voit. Un réglage par ouvrant n'existe pas. Les suites restent dans l'unité du document, comme avant : si l'unité change, le texte et ses étoiles restent tels quels.
 
 ## Calepinage : recouvrement, calage, coupe, grands murs, Façade (02/01/2027)
@@ -389,3 +390,13 @@ La vitesse ne change donc presque pas ; c'est le poids qui baisse. Limite : quel
 ### Façade
 
 Troisième départ du même outil dans le catalogue, à côté de « Mur-rideau » et « Boiseries ». Pas de bouton de palette en plus. Plaques de 60 x 30 cm, joint ouvert de 8 mm, demi-décalage, calage et coupe activés.
+
+L'aperçu de la fenêtre montre les baies et arrête la trame à leur bord, pour « Façade », le calage et le recouvrement. Pour les autres murs percés il reste comme avant : la trame entière, sans les baies.
+
+### Vérifié, non vérifié
+
+- Hors Rhino : `tools/test_mur_rideau_calepin.py`.
+- Dans Rhino 9 (Mac), par script, le 02/01/2027, avec `tools/rhino_essai_blocs_coupes.py` : blocs plat, en relief, creux et en maillage coupés autour d'une baie droite, plat autour d'une baie ronde, tous fermés, volume juste à 0,1 % près ; bloc à surface ouverte étiré, et annoncé ; bloc du dessin intact. Un mur de 10 050 pièces : posé en 11,5 s, 23,1 Mo, modifié en 12,2 s après réouverture, porteuses effacées.
+- Vu dans Rhino 9 (Mac), sur captures en mode Rendu : une façade à six baies en trois versions (tuiles à recouvrement, plaques à joint ouvert, blocs à bossage coupés), 1 625 pièces, aucun volume ouvert. Fenêtre « Façade » ouverte et validée par une minuterie.
+- Sur cette façade, le calage ne tombe pas juste partout : des baies décalées laissent parfois une bande de quelques centimètres contre un tableau. La fenêtre dit combien de bords tombent juste.
+- Pas essayé : la fenêtre à la souris, Ctrl+Z au clavier sur une façade, Rhino 8, Windows.

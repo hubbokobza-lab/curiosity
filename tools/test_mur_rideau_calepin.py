@@ -131,7 +131,7 @@ if "--calcul" not in sys.argv:
         code = 2
     else:
         d = tempfile.mkdtemp()
-        lots = ("recouvrement", "calage0", "calage1", "calage2", "calage", "blocs", "leger", "facade")
+        lots = ("recouvrement", "calage0", "calage1", "calage2", "calage", "apercu", "blocs", "leger", "facade")
         def un(q):
             s = os.path.join(d, q + ".json")
             with io.open(s + ".txt", "wb") as f:

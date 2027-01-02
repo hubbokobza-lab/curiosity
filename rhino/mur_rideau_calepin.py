@@ -182,6 +182,29 @@ def _dedans(boucles, x, y):
     return d
 
 
+def hors(a, b, trous):
+    """Morceaux du trait a-b qui ne passent pas dans une baie."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    T = [0.0, 1.0]
+    for P in trous:
+        for q in range(len(P)):
+            c, d = P[q - 1], P[q]
+            ex, ey = d[0] - c[0], d[1] - c[1]
+            det = dx * ey - dy * ex
+            if abs(det) < 1e-12 * (abs(dx) + abs(dy)) * (abs(ex) + abs(ey)):
+                continue
+            t, s = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / det, ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / det
+            if 0 < t < 1 and -1e-9 <= s <= 1 + 1e-9:
+                T.append(t)
+    T.sort()
+    out = []
+    for t0, t1 in zip(T, T[1:]):
+        m = .5 * (t0 + t1)
+        if t1 - t0 > 1e-9 and not _dedans(trous, a[0] + m * dx, a[1] + m * dy):
+            out.append(((a[0] + t0 * dx, a[1] + t0 * dy), (a[0] + t1 * dx, a[1] + t1 * dy)))
+    return out
+
+
 def droites(boucles, tol):
     """Les boucles n'ont-elles que des côtés verticaux et horizontaux ?"""
     return all(min(abs(B[q - 1][0] - B[q][0]), abs(B[q - 1][1] - B[q][1])) <= tol for B in boucles for q in range(len(B)))
