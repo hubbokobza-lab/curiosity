@@ -349,5 +349,5 @@ Case découpée par le bord, pliée en deux triangles, de moins de 20 cm, prise 
 
 - Hors Rhino : `tools/test_mur_rideau_ouvrants.py` ; `tools/test_mur_rideau_suit.py` (déplacer, étirer, annuler, refaire avec des ouvrants). Les 36 murs sans étoile de `test_mur_rideau_trame.py` sont identiques à ceux de la 0.5.8.
 - Vu dans Rhino 9 (Mac), posé par script : l'exemple fermé, à la française, à soufflet, à l'italienne, en plein, en plein affleurant, avec un bloc en relief ; une surface courbe de 6 x 3 m à trois ouvrants. 721 volumes, tous fermés et valides.
-- Pas essayé : la fenêtre d'options ouverte à la main (son schéma a été tracé à part), le remplacement d'un châssis ou d'une poignée par un bloc, Ctrl+Z au clavier, Rhino 8, Windows.
+- Pas essayé : la fenêtre d'options ouverte à la main (son schéma a été tracé à part), le remplacement d'un châssis ou d'une poignée par les fenêtres (il l'est par script), Ctrl+Z au clavier, Rhino 8, Windows.
 - Limites : pas de battue, le jeu se voit. Un réglage par ouvrant n'existe pas. Les suites restent dans l'unité du document, comme avant : si l'unité change, le texte et ses étoiles restent tels quels.
