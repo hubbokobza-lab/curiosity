@@ -534,6 +534,19 @@ LETTRES = {"l": "A", "h": "B", "allege": "C", "imposte": "D", "allege_vitree": "
            "angle_int": "A", "angle_ext": "B", "enc_largeur": "C", "enc_saillie": "D", "debord": "E"}
 
 
+PASTILLE = 11.0          # demi-largeur d'un repère (gdl_options.RAYON), et un peu d'air
+
+
+def _cadrer(formes, cotes, L, H_):
+    """Le dessin, aussi grand que possible, avec la place de tous ses repères : la marge grandit jusqu'à ce que chaque pastille tienne."""
+    for marge in range(20, 72, 2):
+        dessin = outils_habillage.cadrer(formes, cotes, L, H_, float(marge))
+        P = [H.centre_cote(p) for p in dessin if p[0] == "c"]
+        if all(PASTILLE <= x <= L - PASTILLE and PASTILLE <= y <= H_ - PASTILLE for x, y in P):
+            break
+    return dessin
+
+
 def _schema_dimensions(v, L, H_):
     """Élévation : la fenêtre, son imposte, son allège vitrée, le sol."""
     import gdl_fenetre_courbe as G
@@ -562,7 +575,7 @@ def _schema_dimensions(v, L, H_):
         cotes.append(("imposte", LETTRES["imposte"], (X1, y1), (X1, y1 + reg["imposte"]), 16, 0))
     if reg["allege_vitree"]:
         cotes.append(("allege_vitree", LETTRES["allege_vitree"], (X1, y0 - reg["allege_vitree"]), (X1, y0), 16, 0))
-    return outils_habillage.cadrer(formes, cotes, L, H_, 26.0)
+    return _cadrer(formes, cotes, L, H_)
 
 
 def _elevation(w):
@@ -586,8 +599,8 @@ def _schema_guillotine(v, L, H_):
     g = q["guillotine"]
     formes = _elevation(w)
     c = (g["monte"] or g["course"]) if not g["deux"] else (g["monte"] or g["course"] / 2)
-    return outils_habillage.cadrer(formes, [("rencontre", LETTRES["rencontre"], (X0, y0), (X0, g["rencontre"]), -14, 0),
-                                            ("ouverture", LETTRES["ouverture"], (X1, y0 + W.JEU), (X1, y0 + W.JEU + c), 14, 0)], L, H_, 26.0)
+    return _cadrer(formes, [("rencontre", LETTRES["rencontre"], (X0, y0), (X0, g["rencontre"]), -14, 0),
+                            ("ouverture", LETTRES["ouverture"], (X1, y0 + W.JEU), (X1, y0 + W.JEU + c), 14, 0)], L, H_)
 
 
 def _schema_carreaux(v, L, H_):
@@ -613,7 +626,7 @@ def _schema_carreaux(v, L, H_):
     elif barres:
         b = max([b for b, _f in barres], key=lambda b: (round(b[2], 3), b[1]))
         cotes.append(("petit_bois", LETTRES["petit_bois"], (X1, b[1]), (X1, b[3]), 10, 0))
-    return outils_habillage.cadrer(_elevation(w), cotes, L, H_, 40.0)
+    return _cadrer(_elevation(w), cotes, L, H_)
 
 
 def _schema_autour(v, L, H_):

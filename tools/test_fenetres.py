@@ -1045,6 +1045,31 @@ for forme, _lab in FC.F.FORMES:
         controle(set(("colonnes", "rangs", "petit_bois")) <= set(cotes_de(d)), nom + " : cotes %s" % sorted(cotes_de(d)))
         controle(("imposte_rangs" in d.sans) == ("imposte" not in vals), nom + " : réglages de l'imposte")
 
+# chaque repère des schémas de la fenêtre tient en entier dans le cadre, sans toucher son voisin : formes, proportions, imposte, allège, guillotine
+SCH = {t: f for t, f in d.habits["schemas"].items() if t != u"Autour"}
+REGLAGES = ({"colonnes": 2, "rangs": 3}, {"rangs": 4}, {"colonnes": 4, "placement": "suite", "rangs_suite": "2 ; 1"}, {"colonnes": 2, "petit_bois": 0.06, "encadrement": "deux"},
+            {"decoupage": "aucun", "choix": {"0.0": FP.GUILLOTINE}, "ouverture": 100.0})
+n_reperes = 0
+CAS = [(forme, taille, panneaux) for forme, _lab in FC.F.FORMES for taille in (None, (0.7, 2.4), (2.4, 0.9)) for panneaux in ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.9, 0.7))]
+for rang, (forme, taille, (imp, al)) in enumerate(CAS):           # les réglages alternent : tous les croiser prendrait cinq minutes
+    vals = REGLAGES[rang % 5]
+    v = dict(FC.M.DEFAUTS, forme=forme, allege=0.9, imposte=imp, allege_vitree=al, **vals)
+    v.update(dict(zip("lh", taille or FC.M.TAILLES[forme])))
+    for t, f in SCH.items():
+        try:
+            dessin = f(v, d.O.LARGEUR, d.schema.haut)
+        except FP.Refus:
+            continue
+        P = [(p[2], H.centre_cote(p)) for p in dessin if p[0] == "c"]
+        n_reperes += len(P)
+        nom = "%s, %s %s, imposte %s, allège %s, %s" % (t, forme, taille, imp, al, sorted(vals))
+        for a, (x, y) in P:
+            controle(d.O.RAYON <= x <= d.O.LARGEUR - d.O.RAYON and d.O.RAYON <= y <= d.schema.haut - d.O.RAYON, "%s : repère %s coupé" % (nom, a))
+        for i, (a, p) in enumerate(P):
+            for b, q in P[i + 1:]:
+                controle(math.hypot(p[0] - q[0], p[1] - q[1]) >= 2 * d.O.RAYON - 1, "%s : repères %s et %s l'un sur l'autre" % (nom, a, b))
+controle(n_reperes > 350, "schémas de la fenêtre : %d repères seulement" % n_reperes)
+
 # guillotine : ses réglages n'apparaissent qu'avec elle, choisie dans l'élévation
 d = fenetre({"decoupage": "aucun", "l": 1.0, "h": 1.8})
 controle(set(("ouverture", "rencontre", "deux_chassis")) <= set(d.sans) and not d.schema.Visible, "Guillotine : réglages montrés sans elle")
