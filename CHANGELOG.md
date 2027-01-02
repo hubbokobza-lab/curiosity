@@ -8,6 +8,11 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+- **Fenêtre, petits bois** : un onglet partage chaque vantail en carreaux, en largeur et en hauteur, à rangs égaux ou de hauteurs choisies. Les barres suivent la forme (cintre, anse, rond, courbe libre) et s'alignent d'un vantail à l'autre. L'imposte et l'allège vitrées ont leur propre nombre. Aucun petit bois d'origine : les fenêtres déjà posées ne changent pas.
+- **Fenêtre, ouvrant à guillotine** : un type de plus dans le menu de chaque compartiment. Le châssis du bas monte devant celui du haut, ou les deux coulissent ; l'ouverture dessinée se règle. Il faut deux côtés verticaux et un bas horizontal ; le haut peut être cintré. Note : [docs/generateur-fenetre.md](docs/generateur-fenetre.md).
+
 ## Plugin 0.5.8 (1er janvier 2027)
 
 - **Mur-rideau, panneau en bloc fait d'un maillage** : ses bords suivent la case même sur une forte courbure. Un maillage à grandes faces y laissait un jour sous le cadre. Rouvrir les options et valider pour corriger un mur déjà posé.

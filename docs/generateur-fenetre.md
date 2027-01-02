@@ -29,6 +29,7 @@ Dans l'ordre, pour chaque compartiment :
 | Soufflet | un côté droit horizontal en bas |
 | Rectangle inscrit | sinon, le plus grand rectangle utile, avec des fixes autour ; à chaque coin, un seul bout de barre le tient, du côté où le bord est le plus près |
 | Fixe | sinon, avec la raison |
+| Guillotine | jamais proposée d'elle-même, au choix : deux côtés verticaux et un bas horizontal (voir « Guillotine ») |
 
 Le découpage se change d'un clic, en images : au mieux, fixe (un seul vitrage, sans découpage), un seul ouvrant, grille, rectangle, ou rectangle entre deux
 montants qui vont d'un bord à l'autre. La poignée est posée là où le cadre de l'ouvrant est assez large pour elle : jamais dans une pointe.
@@ -43,6 +44,50 @@ les deux faces. Entre deux vantaux dos à dos, c'est le battement qui ferme, ave
 posée avant reçoit sa battue quand elle est refaite.
 
 Les tailles minimales et maximales, en tête de `rhino/fenetre_plan.py`, sont des ordres de grandeur choisis pour l'outil, pas des données de fabricant ni de norme.
+
+## Petits bois
+
+Onglet « Petits bois ». Des barres partagent chaque vitrage en carreaux. 1 x 1, la valeur de départ, n'en met aucune ; une fenêtre déjà posée ne change pas.
+
+- **Carreaux en largeur et en hauteur** (`colonnes`, `rangs`) : comptés par vantail, ou par châssis d'une guillotine. La croisée parisienne courante : 1 x 3 sur deux vantaux.
+- **Hauteur des rangs** (`placement`) : égaux, ou à la suite (`rangs_suite`), en proportions du bas vers le haut. « 2 ; 1 ; 1 » fait un grand carreau en bas.
+- **Largeur** (`petit_bois`) : 28 mm au départ.
+- **Imposte et allège vitrées** : leur propre nombre (`imposte_colonnes`, `imposte_rangs`, `allege_colonnes`, `allege_rangs`).
+- Autour d'un ouvrant inscrit, les fixes restent d'un seul carreau.
+
+**Ce qui est dessiné** : un petit bois **rapporté** sur chaque face du double vitrage, qui reste d'un seul tenant. Ce n'est pas un petit bois traversant, qui sépare de vrais
+carreaux. Les verticaux filent d'un bord à l'autre, les horizontaux sont coupés entre eux. Barres à section rectangulaire, sans moulure, à la matière du cadre (celle de la rue
+côté rue), le fil dans leur longueur.
+
+**Sur une forme courbe**, les barres sont coupées par la parclose. Elles sont au même niveau d'un vantail à l'autre. Une barre qui laisserait un éclat de carreau (moins de 3 cm)
+est retirée, et un constat le dit. Si les carreaux font moins de 5 cm, aucun petit bois n'est posé, et c'est dit aussi.
+
+**Sources.** Roubo donne deux dessins : plusieurs carreaux dans la largeur, ou « à glaces », un seul carreau de large et deux ou trois traverses
+([L'Art du menuisier, p. 98](https://archive.org/details/gri_33125009321551/page/n107)). La largeur de 28 mm est une cote du commerce actuel
+([exemple](https://www.izi-by-edf-renov.fr/blog/petit-bois)) ; vers 1900 on trouve plutôt 30 à 35 mm : **usage, à vérifier** sur la fenêtre à refaire. Les seuils de 3 et 5 cm sont ceux de l'outil.
+
+## Guillotine
+
+Deux châssis superposés, dans deux plans, qui se recouvrent à la traverse de rencontre. Le châssis du haut est côté rue, celui du bas passe devant, côté pièce. On la choisit
+en cliquant le compartiment dans l'élévation ; pour une fenêtre d'un seul tenant, prendre d'abord le découpage « Un seul ouvrant ».
+
+- **Ouverture dessinée** (`ouverture`, de 0 à 100 %) : fermée au départ. C'est le seul ouvrant qui se dessine ouvert.
+- **Hauteur de la traverse de rencontre** (`rencontre`) : 0 la met au mieux, à mi-hauteur, ou plus bas sous un cintre pour garder de la course.
+- **Les deux châssis coulissent** (`deux_chassis`) : chacun fait la moitié de la course. Seulement si le haut est droit. Sinon le bas seul monte
+  ([un châssis mobile](https://vitrinelinguistique.oqlf.gouv.qc.ca/fiche-gdt/fiche/2085453/fenetre-a-guillotine-a-un-chassis-mobile)).
+
+| Il faut | Sinon |
+|---|---|
+| deux côtés droits, verticaux, au bord de la forme | refusée : rond, goutte, feuille, carré très arrondi |
+| un bas droit et horizontal, d'un côté à l'autre | refusée : rectangle arrondi |
+| 51 cm de côté vertical, 61 cm de haut | refusée, avec la mesure |
+| 1,40 x 2,60 m au plus | refusée, avec la mesure |
+
+Le haut est libre : cintre, anse, ogive ou biais, car ce châssis reste fixe. La course s'arrête où les côtés cessent d'être droits.
+
+**Pièces** : battue côté rue, baguette entre les deux plans, joint brosse entre les traverses de rencontre, coulisses et appui posés sur la face du dormant, une prise de tirage, ou deux
+au-delà de 70 cm, sur la traverse basse. Pas de béquille ni de paumelle. Rien ne dépasse côté rue : garde-corps, bavette et encadrement extérieur ne sont pas gênés. Côté pièce, la coulisse avance de
+6 cm sur le dormant et la prise de 8 cm. Contrepoids, ressorts et verrou ne sont **pas dessinés**. Les cotes, en tête de `rhino/fenetre_guillotine.py`, sont des ordres de grandeur : **usage, à vérifier** avec le menuisier.
 
 ## Intérieur et extérieur
 
@@ -126,6 +171,9 @@ Un seul Ctrl+Z défait le geste et ce qui a suivi, un seul Ctrl+Y les refait. Le
   noeuds et garde les îlots ; les courbes sont rendues à Rhino en splines, à 0,02 mm près. Une pointe reste une pointe.
 - `fenetre_plan.py` : découpage, ouvertures possibles, pièces. `fenetre_mur.py` : trace du mur, baie, avertissements.
 - `fenetre_baie.py` : imposte et allège, embrasure, encadrement, parois, débit des bois. Python pur.
+- `fenetre_petits_bois.py` : niveaux, découpe et pose des petits bois sur des vitrages déjà posés. `fenetre_guillotine.py` : ce qu'il faut, course, pièces. Python pur.
+- `tools/references/fenetre_058.json` : l'empreinte de 540 fenêtres de la 0.5.8. `tools/test_fenetre_carreaux.py` y compare le code : une fenêtre sans les réglages neufs doit ressortir identique. Ne la
+  refaire (`tools/fenetre_reference.py`) que si la géométrie d'origine change exprès.
 - Encadrement dans la baie : `fenetre_mur.loger` rentre le contour de la largeur demandée, la fenêtre est calculée dedans (`r["net"]`), et la baie reste celle de la
   courbe. `fenetre_baie.debiter` fait les morceaux entre les deux. Une fenêtre enregistrée sans `enc_place` et avec un encadrement est lue « autour » (`normaliser`).
 - `gdl_fenetre_courbe.py` : une extrusion par pièce, enroulée le long du mur si le châssis le suit ; pose, lien avec la courbe et le mur.
@@ -136,5 +184,8 @@ L'essai hors de Rhino ne voit pas cette erreur.
 
 ## Reste à faire
 
+- Petits bois et guillotine : vérifiés hors de Rhino seulement, pas encore vus dans Rhino ni manipulés à la main.
+- Petits bois moulurés, traversants, ou rayonnants dans un cintre : non faits.
+- Un cintre de 1,30 x 1,00 m est refusé à tort (« un cadre de 6 cm remplit toute cette courbe ») ; 1,30 x 1,10 m passe. Défaut de la 0.5.8, non corrigé.
 - Essayer à la main : fenêtre d'options, clavier (Ctrl+Z, Ctrl+Y), Gumball ; Rhino 8, Windows.
 - Largeur et débord d'encadrement différentes dedans et dehors, si le besoin se présente.
