@@ -9,6 +9,7 @@ que la place laissée par le jeu : voir _frottement. Les seuils de taille sont d
 from __future__ import division, print_function, absolute_import
 import math
 import fenetre_contour as C
+import fenetre_petits_bois as PB
 
 EP = 0.07               # épaisseur du dormant
 MENEAU = 0.07           # montants et traverses intermédiaires
@@ -39,7 +40,8 @@ AUTO = "auto"
 LARGE = 1.00            # au-delà, deux vantaux plutôt qu'un
 BATTEMENT = 0.05
 
-DEFAUTS = {"cadre": 0.06, "decoupage": "auto", "vantaux": 1, "montants_fixes": False, "traverses": "", "choix": {}, "retrait": 0.10}
+DEFAUTS = {"cadre": 0.06, "decoupage": "auto", "vantaux": 1, "montants_fixes": False, "traverses": "", "choix": {}, "retrait": 0.10,
+           "colonnes": 1, "rangs": 1, "petit_bois": PB.LARGEUR, "placement": "egal", "rangs_suite": ""}
 DECOUPAGES = [("auto", u"Le mieux pour cette forme"), ("fixe", u"Fixe, sans découpage"), ("aucun", u"D'un seul tenant"), ("grille", u"Montants et traverses"),
               ("inscrit_court", u"Ouvrant inscrit, tenu au plus court"), ("inscrit", u"Ouvrant inscrit, entre deux montants")]
 INSCRITS = ("inscrit_court", "inscrit")
@@ -365,6 +367,9 @@ def fenetre(contour, reg=None, interdit=None):
                     for q in C.bande(C.bande([b], 0, xm - JEU, xm + JEU), 1, lo, hi):      # entre les deux chants, en retrait pour garder leur ligne : de biais, on verrait par-dessus le battement
                         piece("joint", q, [], EP - FEUILLURE + 0.01, EP - FEUILLURE + 0.03, "%d.0" % c)
     ouvrants = [q for q in comp if q["retenu"] != FIXE]
+    nus = [q["cle"] for q in comp if d in INSCRITS and not q["cle"].startswith("1.1")]        # autour d'un ouvrant inscrit, les fixes restent d'un seul carreau
+    notes += PB.poser(pieces, lambda k: None if k in nus else r["colonnes"], lambda _k: PB.rangs(r["rangs"], r["placement"], r["rangs_suite"]), r["petit_bois"], PARCLOSE,
+                      [q["cle"] for q in ouvrants])
     if d in INSCRITS and ouvrants:
         s = u"ouvrant rectangulaire inscrit, fixes autour (d'un seul tenant : %s)" % pourquoi_fixe(entiere[0])
     elif ouvrants:

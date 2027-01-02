@@ -1021,6 +1021,30 @@ dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
 dans(d, d._refresh, None, None)
 controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
 
+# petits bois : un onglet, son schéma, ce qui est caché quand cela ne sert pas, la pièce réglée en bleu
+d = fenetre({})
+dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+controle(set(("petit_bois", "rangs_suite", "imposte_rangs", "allege_colonnes")) <= set(d.sans) and not set(("colonnes", "rangs", "placement")) & set(d.sans), "Petits bois, aucun : %s" % sorted(d.sans))
+regler(d, "rangs", 3)
+dans(d, d._refresh, None, None)
+controle("petit_bois" not in d.sans and set(("rangs", "colonnes", "petit_bois")) <= set(cotes_de(d)), "Petits bois, 1 x 3 : cotes %s" % sorted(cotes_de(d)))
+controle(sum(1 for p in d.ctrl["choix"].w["pieces"] if p["role"] == "petit_bois") == 8, "Petits bois : l'élévation n'a pas suivi")
+regler(d, "placement", "suite")
+dans(d, d._apply_constrain)
+dans(d, d._refresh, None, None)
+controle(d.values["rangs_suite"] == u"1 ; 1 ; 1" and "rangs" in d.sans and "rangs_suite" not in d.sans and "rangs_suite" in cotes_de(d), "Petits bois, à la suite : %r, cachés %s" % (d.values["rangs_suite"], sorted(d.sans)))
+dans(d, d._viser, "petit_bois")
+controle(d.view.bleu == ("petit_bois",), "Petits bois : pièce en bleu %s" % (d.view.bleu,))
+for forme, _lab in FC.F.FORMES:
+    for vals in ({}, {"guide": "arc 6"}, {"imposte": 0.4, "allege_vitree": 0.3, "imposte_colonnes": 3, "allege_rangs": 2}, {"decoupage": "fixe", "retourne": True}):
+        d = fenetre(dict({"forme": forme, "colonnes": 2, "rangs": 3}, **vals))
+        dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+        dans(d, d._refresh, None, None)
+        nom = "Petits bois, %s %s" % (forme, sorted(vals))
+        controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+        controle(set(("colonnes", "rangs", "petit_bois")) <= set(cotes_de(d)), nom + " : cotes %s" % sorted(cotes_de(d)))
+        controle(("imposte_rangs" in d.sans) == ("imposte" not in vals), nom + " : réglages de l'imposte")
+
 # Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
 for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
     d = ouvrir(E["TAPIS:" + m], None)
@@ -1097,6 +1121,15 @@ if "--page" in sys.argv:
         dans(d, d._ouvrir, rang_onglet(d, titre))
         dans(d, d._refresh, None, None)
         P["fenetre2"].append((d, titre))
+    P["petits_bois"] = []
+    for vals in ({"rangs": 3, "h": 2.1}, {"forme": "cintre", "h": 2.2, "colonnes": 2, "rangs": 4, "imposte": 0.4, "imposte_colonnes": 4}, {"forme": "rond", "colonnes": 2, "rangs": 2, "placement": "suite", "rangs_suite": "2 ; 1"}):
+        d = fenetre(vals)
+        P["petits_bois"].append((d, "Ouvrants"))
+        d = fenetre(vals)
+        dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+        dans(d, d._refresh, None, None)
+        dans(d, d._viser, "petit_bois")
+        P["petits_bois"].append((d, "Petits bois"))
     P["ferronnerie"] = [(etat(E["GARDE-CORPS:fer_" + m], o), n) for m, o, n in (("volutes_c", 0, u"Volutes en C"), ("coeurs", 0, u"Cœurs"), ("ogives", 1, u"Éléments"))]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:

@@ -18,6 +18,7 @@ import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_mur as M
 import fenetre_baie as B
+import fenetre_petits_bois as PB
 
 VERRE = ed.Color.FromArgb(214, 230, 238)
 BOIS = ed.Color.FromArgb(244, 244, 242)
@@ -204,6 +205,11 @@ class Compartiments(ef.Drawable):
             if p["role"] in ("vitrage", "ouvrant", "battement") or p["role"] == "dormant" and p["compartiment"] in ("imposte", "allege"):
                 _tracer(g, fin, _clairseme(C.points(p["contour"]), 150), X, Y)
         for p in self.w["pieces"]:
+            if p["role"] == "petit_bois" and not p["rue"]:
+                pts = _clairseme(C.points(p["contour"]), 60)
+                _remplir(g, BOIS, pts, X, Y)
+                _tracer(g, fin, pts, X, Y)
+        for p in self.w["pieces"]:
             if p["role"] in ("poignee", "paumelle"):
                 _remplir(g, gdl_fenetre.TRAIT, C.points(p["contour"]), X, Y)
         _tracer(g, trait, c, X, Y)
@@ -304,6 +310,13 @@ def champs():
         P("montants_fixes", u"Montant fixe entre deux battants", "bool", D["montants_fixes"]),
         P("traverses", u"Hauteurs des traverses (m, ex. 0,90 ; 2,10)", "string", D["traverses"]),
     ]
+    carreaux = [
+        P("colonnes", u"Carreaux en largeur, par vantail", "int", D["colonnes"], 1, M.COMPTES["colonnes"]),
+        P("rangs", u"Carreaux en hauteur, par vantail", "int", D["rangs"], 1, M.COMPTES["rangs"]),
+        P("placement", u"Hauteur des rangs", "choice", D["placement"], options=PB.PLACEMENTS),
+        P("rangs_suite", u"Hauteurs des rangs, du bas vers le haut (proportions, ex. 2 ; 1 ; 1)", "string", D["rangs_suite"]),
+        P("petit_bois", u"Largeur des petits bois", "length", D["petit_bois"], 0.015, 0.10),
+    ] + [P("%s_%s" % (q, n), lab, "int", 1, 1, M.COMPTES["%s_%s" % (q, n)]) for q in ("imposte", "allege") for n, lab in (("colonnes", u"Carreaux en largeur"), ("rangs", u"Carreaux en hauteur"))]
     dimensions = [
         P("l", u"Largeur", "length", D["l"], 0.25, 12.0),
         P("h", u"Hauteur", "length", D["h"], 0.25, 8.0),
@@ -333,7 +346,7 @@ def champs():
                 _matiere("mat_dehors", u"Cadre, côté rue"), teinte("coul_dehors", u"Teinte côté rue"), _matiere("mat_vitrage", u"Vitrage"),
                 _matiere("mat_paroi_int", u"Parois du trou, côté pièce"), _matiere("mat_paroi_ext", u"Parois du trou, côté rue"), teinte("coul_parois", u"Teinte des parois"),
                 _matiere("mat_encadrement", u"Encadrement"), teinte("coul_encadrement", u"Teinte de l'encadrement"), _matiere("mat_appui", u"Bavette")]
-    return general, [(u"Ouvrants", ouvrants), (u"Dimensions", dimensions), (u"Autour", autour), (u"Mur courbe", courbe), (u"Matières", matieres)]
+    return general, [(u"Ouvrants", ouvrants), (u"Petits bois", carreaux), (u"Dimensions", dimensions), (u"Autour", autour), (u"Mur courbe", courbe), (u"Matières", matieres)]
 
 
 def contraindre(vals, changed=""):
@@ -345,6 +358,8 @@ def contraindre(vals, changed=""):
         vals = dict(vals, l=vals["h"])
     if changed in ("forme", "decoupage", "vantaux", "traverses"):      # d'autres compartiments : les choix faits ne les désignent plus
         vals = dict(vals, choix={})
+    if changed == "placement" and vals.get("placement") == "suite" and not PB.suite(vals.get("rangs_suite") or ""):      # partir de ce qu'on voit
+        vals = dict(vals, rangs_suite=u" ; ".join([u"1"] * max(2, int(vals.get("rangs") or 1))))
     r = G.normaliser(vals)
     if changed == "retourne":
         r["choix"] = M.retourner_choix(dict(r, retourne=not r["retourne"]), r)
@@ -384,6 +399,12 @@ def _sans_effet(v):
         out |= set(("vantaux", "montants_fixes", "traverses"))
     elif int(v["vantaux"]) < 2:
         out.add("montants_fixes")
+    suite = v["placement"] == "suite"
+    out.add("rangs_suite" if not suite else "rangs" if PB.suite(v["rangs_suite"]) else "")
+    autour = [c for c, n in (("imposte", "imposte"), ("allege", "allege_vitree")) if v[n]]
+    out |= set("%s_%s" % (c, n) for c in ("imposte", "allege") if c not in autour for n in ("colonnes", "rangs"))
+    if int(v["colonnes"]) * len(PB.rangs(v["rangs"], v["placement"], v["rangs_suite"])) < 2 and not [c for c in autour if int(v[c + "_colonnes"]) * int(v[c + "_rangs"]) > 1]:
+        out.add("petit_bois")
     if not M.a_bavette(M.normaliser(v)):
         out |= set(("bavette", "debord", "mat_appui"))
     elif not v["bavette"]:
@@ -483,7 +504,9 @@ COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "gr
 # ----------------------------------------------------------------------------
 # Schémas cotés
 # ----------------------------------------------------------------------------
+CARREAUX = ("colonnes", "rangs", "placement", "rangs_suite", "petit_bois", "imposte_colonnes", "imposte_rangs", "allege_colonnes", "allege_rangs")
 LETTRES = {"l": "A", "h": "B", "allege": "C", "imposte": "D", "allege_vitree": "E",
+           "petit_bois": "A", "colonnes": "B", "rangs": "C", "rangs_suite": "C",
            "angle_int": "A", "angle_ext": "B", "enc_largeur": "C", "enc_saillie": "D", "debord": "E"}
 
 
@@ -516,6 +539,40 @@ def _schema_dimensions(v, L, H_):
     if reg["allege_vitree"]:
         cotes.append(("allege_vitree", LETTRES["allege_vitree"], (X1, y0 - reg["allege_vitree"]), (X1, y0), 16, 0))
     return outils_habillage.cadrer(formes, cotes, L, H_, 26.0)
+
+
+def _elevation(w):
+    """Formes de la menuiserie vue de l'intérieur : cadres, vitrages, petits bois."""
+    formes = [("f", _clairseme(C.points(w["contour"]), 200), "dessus", "dormant")]
+    for role, style in (("ouvrant", "dessus"), ("vitrage", "verre"), ("petit_bois", "bois")):
+        formes += [("f", _clairseme(C.points(p["contour"]), 120), style, role) for p in w["pieces"] if p["role"] == role and p.get("rue") is not True]
+    return formes
+
+
+def _schema_carreaux(v, L, H_):
+    """Élévation : les carreaux. Cotes : ce que le nombre de carreaux partage, et la largeur d'une barre."""
+    import gdl_fenetre_courbe as G
+    try:
+        w = G.calcul(G.normaliser(v))["fenetre"]
+    except W.Refus:
+        return []
+    X0, Y0, X1, Y1 = C.boite(w["contour"])
+    ouvre = [q["cle"] for q in w["compartiments"] if q["retenu"] != W.FIXE]
+    J = [C.boite(p["contour"]) for p in w["pieces"] if p["role"] == "vitrage" and p["compartiment"] in (ouvre or [q["cle"] for q in w["compartiments"]])]
+    if not J:
+        return []
+    a = min(J, key=lambda b: (round(b[0], 3), b[1]))             # le vitrage le plus à gauche
+    y = min(b[1] for b in J if abs(b[0] - a[0]) < 0.01)
+    cotes = [("colonnes", LETTRES["colonnes"], (a[0], Y0), (a[2], Y0), 0, 14), ("rangs_suite" if v["placement"] == "suite" else "rangs", LETTRES["rangs"], (X0, y), (X0, a[3]), -14, 0)]
+    barres = [(C.boite(p["contour"]), p["fil"]) for p in w["pieces"] if p["role"] == "petit_bois" and not p["rue"]]
+    droites = [b for b, f in barres if abs(f[0][0] - f[1][0]) < 1e-6]
+    if droites:
+        b = max(droites, key=lambda b: (round(b[3], 3), b[0]))
+        cotes.append(("petit_bois", LETTRES["petit_bois"], (b[0], Y1), (b[2], Y1), 0, -10))
+    elif barres:
+        b = max([b for b, _f in barres], key=lambda b: (round(b[2], 3), b[1]))
+        cotes.append(("petit_bois", LETTRES["petit_bois"], (X1, b[1]), (X1, b[3]), 10, 0))
+    return outils_habillage.cadrer(_elevation(w), cotes, L, H_, 40.0)
 
 
 def _schema_autour(v, L, H_):
@@ -585,12 +642,14 @@ def _schema_autour(v, L, H_):
 
 
 def habillage(_fiche):
-    return {"schemas": {u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
-            "parties": {"l": "fenetre", "h": "fenetre", "enc_place": "encadrement", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
-                        "encadrement": "encadrement", "enc_largeur": "encadrement", "enc_saillie": "encadrement", "bavette": "bavette", "debord": "bavette"},
-            "volume": {"angle_int": ("paroi",), "angle_ext": ("paroi",), "enc_place": ("encadrement",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": M.CADRES},
+    return {"schemas": {u"Petits bois": _schema_carreaux, u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
+            "parties": dict([(n, "petit_bois") for n in CARREAUX], **{"l": "fenetre", "h": "fenetre", "enc_place": "encadrement", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
+                        "encadrement": "encadrement", "enc_largeur": "encadrement", "enc_saillie": "encadrement", "bavette": "bavette", "debord": "bavette"}),
+            "volume": dict([(n, ("petit_bois",)) for n in CARREAUX], **{"angle_int": ("paroi",), "angle_ext": ("paroi",), "enc_place": ("encadrement",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": tuple(c for c in M.CADRES if c != "petit_bois")}),
             "images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
             "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
+                        (u"Petits bois", "carreaux", [(u"Carreaux de chaque vantail (1 x 1 : aucun petit bois)", ["colonnes", "rangs", "placement", "rangs_suite", "petit_bois"]),
+                                                   (u"Imposte vitrée", ["imposte_colonnes", "imposte_rangs"]), (u"Allège vitrée", ["allege_colonnes", "allege_rangs"])]),
                         (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"En plus de la fenêtre (0 : aucune)", ["imposte", "allege_vitree"]), (u"Cadre", ["cadre", "retrait"])]),
                         (u"Autour", "contour", [(u"Embrasure", ["angle_int", "angle_ext", "appui_plat"]), (u"Encadrement", ["encadrement", "enc_place", "enc_largeur", "enc_saillie"]),
                                                 (u"Bavette", ["bavette", "debord"])]),
