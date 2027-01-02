@@ -857,7 +857,7 @@ OUTILS = {
                         extras=[("motif", u"liste", u"Ferronnerie « fer_libre » : courbes d'un module, à plat ou debout", None)]),
     "mur-rideau": dict(module="gdl_mur_rideau", entree=u"une surface (ou (polysurface, numéro de face))",
                        poser=_poser_mur_rideau, spec=_spec_mur_rideau,
-                       variantes=lambda: [(n, n) for n in ("Mur-rideau", "Boiseries")]),
+                       variantes=lambda: [(n, n) for n in ("Mur-rideau", "Boiseries", u"Façade")]),
     "moulure": dict(module="gdl_moulure", entree=u"une courbe", poser=_poser_moulure,
                     variantes=lambda: _mod("gdl_moulure").formes(),
                     extras=[("element", u"texte", u"Forme « element » : bloc répété, « bloc:<nom> »", None),
@@ -1089,7 +1089,7 @@ def _outil_de(obj):
     a = obj.Attributes
     MR = _mod("gdl_mur_rideau")
     if a.GetUserString(MR.MR_ID):
-        opt = json.loads(a.GetUserString(MR.MR_PARAMS) or "{}")
+        opt = MR.reglages_blocs(obj)
         v = opt.get("preset") or "Mur-rideau"
         return "mur-rideau", v, _spec_mur_rideau(v), opt
     ident = a.GetUserString(core.USER_ID)

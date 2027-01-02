@@ -6,6 +6,7 @@ import math
 import gdl_habillage as H
 import gdl_plan as GP
 import mur_rideau_trame as MT
+import mur_rideau_ouvrant as MO
 import gdl_finitions as FI
 
 HAUT = 170
@@ -71,12 +72,21 @@ def mur_rideau(spec, apercu):
         cadre = [P(p) for p in G["cadre"]]
         formes = [("f", cadre, "emprise", None)]
         cellules = [(i, j, [P(p) for p in c]) for i, j, c in G["cellules"]]
+        ouverts = apercu.ouvrants(v) if hasattr(apercu, "ouvrants") else {}
         dense = max(G["ni"], G["nj"]) > 120     # plus serré, tout serait noir : la première maille cotée suffit
         for i, j, c in [] if dense else cellules:
             t = MT.type_de(v, i, j)
             formes.append(("f", c, ("verre", "dessus", "bois")[t], (None, "panneau_b_src", "panneau_c_src")[t]))
+            if (i, j) in ouverts:           # vert et son symbole : elle s'ouvre ; gris : étoilée, mais elle reste fixe
+                ouvre = isinstance(ouverts[i, j], dict)
+                formes.append(("f", c, "el1" if ouvre else "trou", "ouvrant_type" if ouvre else None))
+                xs, ys = [p[0] for p in c], [p[1] for p in c]
+                s_ = MO.symbole(v.get("ouvrant_type") or MO.GAUCHE, min(xs), min(ys), max(xs), max(ys)) if ouvre else []
+                formes += [("l", s_, "fil", None)] if s_ else []
         for e in [] if dense else G["montants"] + G["traverses"]:
             formes.append(("l", [P(e[0]), P(e[1])], "fil", None))
+        for B in (G.get("calage") or {}).get("trous") or ():      # les baies sur lesquelles la trame se cale
+            formes += [("f", [P(p) for p in B], "emprise", None), ("l", [P(p) for p in B] + [P(B[0])], "fil", "calage")]
         cotes = []
         if cellules:
             bas, gauche = min(p[1] for p in cadre), min(p[0] for p in cadre)
@@ -112,6 +122,16 @@ def mur_rideau(spec, apercu):
                                ("profondeur", "E", (l / 2, -p / 2), (l / 2, p / 2), 14, 0),
                                ("epaisseur", "F", (-l / 2 - c, -e / 2), (-l / 2 - c, e / 2), -10, 0)], W, Ht)
 
+    def sans_ouvrant(v, G, src):
+        """Réglages de l'ouvrant : montrés quand les deux suites ont une étoile ; le constat, dès que l'une en a une."""
+        e = (G or {}).get("etoiles") or (False, False)
+        tous = ["ouvrant_type", "ouvrant_angle", "ouvrant_forme", "ouvrant_profil", "ouvrant_jeu"]
+        if not all(e):
+            return tous + ([] if any(e) else ["constat_ouvrants"])
+        propres = [q for q in src if q == "plein" or str(q).startswith(("bloc:", "sel:", "selection:"))]      # panneaux qui peuvent se passer de châssis
+        return ((["ouvrant_angle"] if v.get("ouvrant_type") == MO.FIXE else []) + ([] if propres else ["ouvrant_forme"])
+                + (["ouvrant_profil"] if v.get("ouvrant_forme") == MO.AFFLEURANT and len(propres) == len(src) else []))
+
     def sans_effet(v):
         s = set([] if v.get("porte") else ["porteTravee"])
         s.update([] if v.get("fenetre") else ["fenetreRang"])
@@ -130,6 +150,9 @@ def mur_rideau(spec, apercu):
         src = [v.get(n) or "" for n in ("panneau_src", "panneau_b_src", "panneau_c_src")]
         src = set(src[i] or src[0] for i in types)              # B et C vides : comme A
         s.update([] if "plein" in src else ["epaisseur_plein", "retrait_plein"])
+        s.update(sans_ouvrant(v, G, src))
+        s.update([] if v.get("calage") else ["calage_max"])
+        s.update([] if v.get("calage") or _f(v, "recouvrement") > 0 else ["constat_calepin"])
         s.update(["epaisseur"] if src <= set(["plein", "aucun"]) and not v.get("porte") and not v.get("fenetre") else [])
         s.update(["joint"] if v.get("montant_src") != "aucun" and v.get("traverse_src") != "aucun" else [])
         s.update([] if v.get("alternance") else ["alternance_suite"])
@@ -141,33 +164,42 @@ def mur_rideau(spec, apercu):
         s.update(["ecart", "analyse"] if v.get("forme") == 2 else [])
         roles = [n for n in _bloc(v, ("panneau_src", "montant_src", "traverse_src", "panneau_b_src", "panneau_c_src")) if n not in s]
         s.update([] if roles else ["aide_bloc", "schema_bloc"])
-        s.update([] if [r for r in roles if r.startswith("panneau")] else ["ajustement"])
+        s.update([] if [r for r in roles if r.startswith("panneau")] else ["ajustement", "bloc_bord"])
         s.update([] if [r for r in roles if not r.startswith("panneau")] else ["aide_bloc_long"])
         for r in ("panneau", "montant", "traverse"):
             if v.get(r + "_src"):
                 s.add(r + "_gdl")
         return s
-    return {"onglets": onglets(spec, {"Trame": [("", ["permuter", "largeurs", "hauteurs", "marge"]),
+    facade = spec.get("facade")
+    tete = [("", ["permuter", "largeurs", "hauteurs", "aide_etoile", "marge"]), ("Éléments posés", ["recouvrement", "calage", "calage_max", "constat_calepin"])]
+    decalage = ("Décalage", ["decalage_u", "decalage_u_libre", "decalage_v", "decalage_v_libre", "aide_decalage"])
+    alternance = ("Alternance des panneaux", ["alternance", "alternance_suite", "panneau_b_src", "panneau_c_src"])
+    if facade:             # ce qui fait une façade d'abord : format, joint ou recouvrement, décalage, calage, teintes ; le reste dessous
+        tete = [("Format", ["largeurs", "hauteurs"]), ("Pose", ["joint", "recouvrement", "epaisseur_plein"]), decalage, ("Baies", ["calage", "calage_max", "constat_calepin"]),
+                alternance, ("", ["permuter", "marge", "aide_etoile"])]
+    return {"onglets": onglets(spec, {"Trame": tete + [
+                                                ("Ouvrants", ["ouvrant_type", "ouvrant_angle", "ouvrant_forme", "ouvrant_profil", "ouvrant_jeu", "constat_ouvrants"]),
                                                 ("Rythme", [n + c for c in "uv" for n in ("rythme_", "proportions_", "mini_", "maxi_", "plancher_", "tirage_", "autre_tirage_")]),
-                                                ("Décalage", ["decalage_u", "decalage_u_libre", "decalage_v", "decalage_v_libre", "aide_decalage"]),
-                                                ("Alternance des panneaux", ["alternance", "alternance_suite", "panneau_b_src", "panneau_c_src"]),
+                                                ] + ([] if facade else [decalage, alternance]) + [
                                                 ("Surface courbe", ["mode", "forme", "trame"]),
                                                 ("", ["constat", "constat_allege", "inverser"])],
                                       "Finitions": [("Montants, traverses et bords", ["matiere_cadres", "couleur_cadres", "largeur", "profondeur"]),
                                                     ("Vitrages et panneaux", ["matiere_panneau", "couleur_panneau", "matiere_panneau_b", "couleur_panneau_b",
-                                                                              "matiere_panneau_c", "couleur_panneau_c", "epaisseur", "epaisseur_plein", "retrait_plein", "joint"])]}),
+                                                                              "matiere_panneau_c", "couleur_panneau_c", "epaisseur"] + ([] if facade else ["epaisseur_plein"]) + ["retrait_plein"] + ([] if facade else ["joint"]))]}),
             "images_dans": dict([("matiere_cadres", FI.pastilles(FI.CADRES))] + [("matiere_panneau" + s, FI.pastilles(FI.PANNEAUX)) for s in ("", "_b", "_c")]),
-            "courts": dict([("mode", "Cadres"), ("forme", "Panneaux"), ("rythme_u", "Largeurs"), ("rythme_v", "Hauteurs"),
+            "courts": dict([("ouvrant_type", "Ouverture, vue de l'intérieur"), ("ouvrant_angle", "Angle (°)"), ("ouvrant_profil", "Châssis, largeur vue"),
+                            ("ouvrant_jeu", "Jeu"), ("mode", "Cadres"), ("forme", "Panneaux"), ("rythme_u", "Largeurs"), ("rythme_v", "Hauteurs"),
                             ("decalage_u", "Un rang sur deux, en u"), ("decalage_v", "Une travée sur deux, en v"), ("decalage_u_libre", "Fraction de travée"),
                             ("decalage_v_libre", "Fraction de rang"), ("alternance", "Types"), ("matiere_cadres", "Matière"), ("couleur_cadres", "Couleur de la laque"),
                             ("matiere_panneau", "Matière (panneau A)"), ("matiere_panneau_b", "Matière (panneau B)"), ("matiere_panneau_c", "Matière (panneau C)"),
                             ("couleur_panneau", "Couleur de la laque"), ("couleur_panneau_b", "Couleur de la laque"), ("couleur_panneau_c", "Couleur de la laque"), ("alternance_suite", "Suite (A, B ; A, A, B ; A, B, C)"),
-                            ("epaisseur_plein", "Épaisseur, panneau plein"), ("retrait_plein", "Retrait, panneau plein"), ("joint", "Joint creux")]
+                            ("epaisseur_plein", "Épaisseur, panneau plein"), ("retrait_plein", "Retrait, panneau plein"), ("joint", "Joint creux"), ("recouvrement", "Recouvrement"), ("calage", "Caler la trame sur les baies"), ("calage_max", "Écart admis (%)"), ("bloc_bord", "Au bord et autour des baies")]
                            + [(n + c, l) for c in "uv" for n, l in (("proportions_", "Proportions, ex. 1, 2, 1"), ("mini_", "La plus petite (% de la moyenne)"),
                                                                     ("maxi_", "La plus grande (% de la moyenne)"), ("plancher_", "Jamais moins de"), ("tirage_", "Tirage n°"), ("autre_tirage_", ""))]),
             "lettres": {"largeurs": "A", "hauteurs": "B", "marge": "C", "largeur": "D", "profondeur": "E", "epaisseur": "F", "decalage_u": "G", "decalage_v": "H"},
             "schemas": {"Trame": elevation, "Finitions": coupe}, "haut": HAUT, "sans_effet": sans_effet,
             "volume": dict([("largeurs", ("montant",)), ("hauteurs", ("traverse",)), ("bord", ("bord",)), ("marge", ("bord",))]
+                           + [("ouvrant_" + n, ("ouvrant",)) for n in ("type", "angle", "forme", "profil", "jeu")]
                            + [(r + s, (r,)) for r in ("montant", "traverse") for s in ("_src", "_gdl")])}
 
 

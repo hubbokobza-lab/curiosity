@@ -201,7 +201,7 @@ class Changeur(object):
         self.outil = MUR if self.mur else OUTILS.get(ident, POINT)
         self.choix = ident.replace("DISPOSITION-", "DISPOSITION:", 1) if self.outil == POINT else None
         try:
-            self.valeurs = json.loads(a.GetUserString(MR.MR_PARAMS if self.mur else core.USER_PARAMS) or "{}")
+            self.valeurs = json.loads((MR.texte_reglages(self.obj) if self.mur else a.GetUserString(core.USER_PARAMS)) or "{}")
         except ValueError:
             self.valeurs = {}
         self.face = None            # numéro de la face d'un volume (disposition, mur-rideau) ; None : l'objet entier

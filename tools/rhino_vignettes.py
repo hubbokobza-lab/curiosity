@@ -86,6 +86,11 @@ def scene(choix):
     if outil == "MUR-RIDEAU":
         l = 3.0
         s = rg.NurbsSurface.CreateFromCorners(pt(0, 0), pt(l, 0), pt(l, 0, 2.6), pt(0, 0, 2.6))
+        if var == u"Façade":                  # un mur percé d'une baie : la trame s'y cale
+            tour = [rg.PolylineCurve([pt(x, 0, z) for x, z in ((c[0], c[1]), (c[2], c[1]), (c[2], c[3]), (c[0], c[3]), (c[0], c[1]))]) for c in ((0, 0, l, 2.6), (1.1, .9, 2.0, 2.1))]
+            s = max(rg.Brep.CreatePlanarBreps(tour, doc.ModelAbsoluteTolerance), key=lambda b: b.GetArea())
+            if s.Faces[0].NormalAt(s.Faces[0].Domain(0).Mid, s.Faces[0].Domain(1).Mid).Y > 0:
+                s.Flip()
         return "mur-rideau:" + var, s, {}, MUR, False
     if outil == "FENETRE":
         v = rg.Box(rg.BoundingBox(pt(0, 0), pt(2.0, 0.3, 2.3))).ToBrep()

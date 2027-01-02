@@ -165,6 +165,36 @@ def tourner():
     effacer(m)
 
 
+def ouvrants():
+    """Des tailles étoilées : châssis, panneau et poignée suivent avec le mur."""
+    r = {"largeurs": "%g, %g*, %g" % (K, K, K), "hauteurs": "%g, %g*, %g" % (K, K, K), "ouvrant_angle": 30}
+    n = lambda m, q: len([o for o in MR.pieces_du_mur(doc, m) if (o.Attributes.GetUserString(MR.MR_ROLE) or "").startswith(q)])
+    s, m, a, b = suivi(u"ouvrants, déplacer", plan(), lambda s: doc.Objects.Transform(s, va(2, 1), True), **r)
+    verifie(n(m, "chassis") == n(m, "poignee") == 2 and len(a) == len(b) and all(abs(q[3][0] - p[3][0] - 2 * K) < .01 * K for p, q in zip(a, b)), u"ouvrants : tout se déplace")
+    effacer(m)
+    s, m, a, b = suivi(u"ouvrants, étirer", plan(6), lambda s: doc.Objects.Replace(s, plan(9)), **r)
+    verifie(n(m, "chassis") == n(m, "poignee") == 3, u"ouvrants, étirer : un ouvrant de plus")
+    effacer(m)
+
+    # châssis, puis poignée, puis panneau de l'ouvrant remplacés à la main par un bloc : à leur place, tournés comme ce qu'ils remplacent
+    doc.InstanceDefinitions.Add("Autre", "", rg.Point3d.Origin, [rg.Box(rg.BoundingBox(rg.Point3d.Origin, rg.Point3d(K, K * .03, K))).ToBrep()])
+    for role in ("chassis|1|1", "poignee|1|1", "panneau|1|1"):
+        s, m = poser(plan(3), **r)
+        la = lambda: [o for o in MR.pieces_du_mur(doc, m) if o.Attributes.GetUserString(MR.MR_ROLE) == role]
+        v = la()[0].Geometry.GetBoundingBox(True)
+        opt = dict(MR.reglages_blocs(la()[0]), surcharges={role: "BLOC:Autre"})
+        for o in MR.pieces_du_mur(doc, m):
+            a = o.Attributes.Duplicate()
+            a.SetUserString(MR.MR_PARAMS, json.dumps(opt))
+            doc.Objects.ModifyAttributes(o.Id, a, True)
+        MR._refaire(doc, MR.pieces_du_mur(doc, m)[0])
+        w = la()[0].Geometry.GetBoundingBox(True) if la() else rg.BoundingBox.Empty
+        e = [round((q - p) / K, 3) for p, q in ((v.Min.X, w.Min.X), (v.Max.X, w.Max.X), (v.Min.Z, w.Min.Z), (v.Max.Z, w.Max.Z), (v.Min.Y, w.Min.Y), (v.Max.Y, w.Max.Y))]
+        verifie(len(la()) == 1 and isinstance(la()[0], rdo.InstanceObject) and la()[0].InstanceDefinition.Name == "Autre", u"ouvrant, %s remplacé par un bloc" % role)
+        verifie(max(abs(q) for q in e) < .08, u"ouvrant, %s remplacé : à sa place %s" % (role, e))
+        effacer(m)
+
+
 def boiseries():
     s, m, a, b = suivi(u"boiseries", plan(4), lambda s: doc.Objects.Replace(s, plan(4, 2.6)), outil="mur-rideau:Boiseries")
     effacer(m)
@@ -407,7 +437,7 @@ def libre():
     effacer(m)
 
 
-for nom, f in (("deplacer", deplacer), ("etirer", etirer), ("onduler", onduler), ("tourner", tourner), ("boiseries", boiseries), ("volume", volume), ("cases", cases),
+for nom, f in (("deplacer", deplacer), ("etirer", etirer), ("onduler", onduler), ("tourner", tourner), ("ouvrants", ouvrants), ("boiseries", boiseries), ("volume", volume), ("cases", cases),
                ("refus", refus), ("copies", copies), ("coller", coller), ("ensemble", ensemble), ("libre", libre)):
     essai(nom, f)
 with io.open(SORTIE, "wb") as f:
