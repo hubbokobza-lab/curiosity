@@ -8,6 +8,10 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
+## À venir
+
+- **Mur-rideau, ouvrants** : une étoile après une taille (`10, 50*, 10`) la rend ouvrante ; là où une largeur et une hauteur étoilées se croisent, la case reçoit un châssis, une poignée et un jeu, autour du même panneau. À la française, à soufflet, à l'italienne ou fixe, à l'angle voulu. Le bloc choisi comme panneau n'est pas modifié. Un mur sans étoile ne change pas.
+
 ## Plugin 0.5.8 (1er janvier 2027)
 
 - **Mur-rideau, panneau en bloc fait d'un maillage** : ses bords suivent la case même sur une forte courbure. Un maillage à grandes faces y laissait un jour sous le cadre. Rouvrir les options et valider pour corriger un mur déjà posé.

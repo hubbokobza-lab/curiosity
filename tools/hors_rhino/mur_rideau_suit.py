@@ -165,6 +165,18 @@ def tourner():
     effacer(m)
 
 
+def ouvrants():
+    """Des tailles étoilées : châssis, panneau et poignée suivent avec le mur."""
+    r = {"largeurs": "%g, %g*, %g" % (K, K, K), "hauteurs": "%g, %g*, %g" % (K, K, K), "ouvrant_angle": 30}
+    n = lambda m, q: len([o for o in MR.pieces_du_mur(doc, m) if (o.Attributes.GetUserString(MR.MR_ROLE) or "").startswith(q)])
+    s, m, a, b = suivi(u"ouvrants, déplacer", plan(), lambda s: doc.Objects.Transform(s, va(2, 1), True), **r)
+    verifie(n(m, "chassis") == n(m, "poignee") == 2 and len(a) == len(b) and all(abs(q[3][0] - p[3][0] - 2 * K) < .01 * K for p, q in zip(a, b)), u"ouvrants : tout se déplace")
+    effacer(m)
+    s, m, a, b = suivi(u"ouvrants, étirer", plan(6), lambda s: doc.Objects.Replace(s, plan(9)), **r)
+    verifie(n(m, "chassis") == n(m, "poignee") == 3, u"ouvrants, étirer : un ouvrant de plus")
+    effacer(m)
+
+
 def boiseries():
     s, m, a, b = suivi(u"boiseries", plan(4), lambda s: doc.Objects.Replace(s, plan(4, 2.6)), outil="mur-rideau:Boiseries")
     effacer(m)
@@ -407,7 +419,7 @@ def libre():
     effacer(m)
 
 
-for nom, f in (("deplacer", deplacer), ("etirer", etirer), ("onduler", onduler), ("tourner", tourner), ("boiseries", boiseries), ("volume", volume), ("cases", cases),
+for nom, f in (("deplacer", deplacer), ("etirer", etirer), ("onduler", onduler), ("tourner", tourner), ("ouvrants", ouvrants), ("boiseries", boiseries), ("volume", volume), ("cases", cases),
                ("refus", refus), ("copies", copies), ("coller", coller), ("ensemble", ensemble), ("libre", libre)):
     essai(nom, f)
 with io.open(SORTIE, "wb") as f:

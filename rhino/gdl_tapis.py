@@ -373,7 +373,7 @@ def _metre():
 
 
 def _suite(texte, k):
-    return ", ".join("%g" % round(x * k, 6) for x in MO.TR.MT.tailles(texte)) or texte
+    return MO.TR.MT.convertir(texte, k)
 
 
 def _format(largeur, longueur):

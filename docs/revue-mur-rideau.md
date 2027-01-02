@@ -314,3 +314,40 @@ Mesuré dans Rhino 9.2 (Mac, Python 3), par script, le 31/12/2026, machine charg
 - Tous les vitrages sont cintrés, sauf en facettes ; tous les volumes sont fermés et valides.
 - **Facettes planes** : la surface dessinée, laissée visible, passe par endroits devant les panneaux plans. La masquer pour présenter.
 - Annuler et refaire avec le nouveau socle : essayé hors de Rhino seulement (`tools/test_lien_annuler.py`, mur-rideau et boiseries).
+
+## Ouvrants : une étoile dans les suites (02/01/2027)
+
+`largeurs` = `10, 50*, 10`, `hauteurs` = `10, 100*, 10` : neuf cases, seule celle du milieu s'ouvre. `50*` et `50 *` se valent, avec les trois séparateurs et les décimales. Un ouvrant = une largeur étoilée **et** une hauteur étoilée ; des étoiles d'un seul côté ne donnent rien, et la fenêtre le dit.
+
+### Où va l'étoile
+
+Elle appartient à une taille de la suite, pas à un endroit du mur (`mur_rideau_trame`, section « Étoiles »).
+
+| Cas | Règle |
+|---|---|
+| Suite répétée, mise à l'échelle | l'étoile se répète avec sa taille |
+| Rythme | la travée n° q prend l'étoile de la taille n° q de la suite, en boucle |
+| Rythme « proportions » | de même ; si les proportions ont des étoiles (`1, 2*, 1`), elles seules comptent |
+| Décalage | la rangée glisse avec ses étoiles ; le morceau qui entre au bord prend celle de la taille d'avant |
+| Pose couchée | largeurs et hauteurs changent de sens avec leurs étoiles |
+| Tapis (même lecture) | l'étoile n'y fait rien ; elle survit au changement d'unité |
+
+**Travées étroites.** Sans étoile, l'outil retire depuis toujours un montant à moins de deux largeurs de cadre du bord : `10, 50, 10` cm avec des cadres de 6 cm donne une seule colonne. Ce tri est gardé pour ne pas changer les murs posés. Avec des étoiles dans les deux suites et sans décalage, le montant reste tant que les deux cadres ne se touchent pas. Ajouter des étoiles peut donc faire apparaître un montant.
+
+### Ce qui est posé (`mur_rideau_ouvrant`, `gdl_mur_rideau.ouvrants`)
+
+- Jeu de 6 mm contre les cadres (jusqu'à 12 mm si l'épaisseur le demande pour tourner), châssis de 55 mm, puis le panneau de la case, pris dans le châssis comme il l'est dans les montants. Un bloc est ajusté avec le mode choisi, jamais coupé ni modifié.
+- « Le panneau plein ou le bloc est l'ouvrant » : pas de châssis, seulement jeu et poignée. Un vitrage a toujours un châssis.
+- Type et angle (0 à 90 degrés, 0 d'origine) communs au mur. Gauche et droite se lisent de l'intérieur, comme pour la fenêtre. Châssis, panneau et poignée tournent ensemble. L'italienne s'ouvre vers l'extérieur, les autres vers l'intérieur.
+- Rôles « chassis|i|j » et « poignee|i|j », calques « Ouvrants » et « Poignées » : suivi de la surface, annulation et remplacement pièce par pièce passent par le chemin des autres pièces. Le châssis a la matière des cadres.
+
+### Panneau fixe gardé, et dit en une ligne
+
+Case découpée par le bord, pliée en deux triangles, de moins de 20 cm, prise par une porte ou une fenêtre, ou « Aucun » panneau. Sur une surface courbe, l'ouvrant est toujours **plan** : refusé si la surface sort de l'épaisseur des cadres ou rentre de plus de 15 mm dans la case. Des cases plus petites ou des facettes planes le permettent.
+
+### Vérifié, non vérifié
+
+- Hors Rhino : `tools/test_mur_rideau_ouvrants.py` ; `tools/test_mur_rideau_suit.py` (déplacer, étirer, annuler, refaire avec des ouvrants). Les 36 murs sans étoile de `test_mur_rideau_trame.py` sont identiques à ceux de la 0.5.8.
+- Vu dans Rhino 9 (Mac), posé par script : l'exemple fermé, à la française, à soufflet, à l'italienne, en plein, en plein affleurant, avec un bloc en relief ; une surface courbe de 6 x 3 m à trois ouvrants. 721 volumes, tous fermés et valides.
+- Pas essayé : la fenêtre d'options ouverte à la main (son schéma a été tracé à part), le remplacement d'un châssis ou d'une poignée par un bloc, Ctrl+Z au clavier, Rhino 8, Windows.
+- Limites : pas de battue, le jeu se voit. Un réglage par ouvrant n'existe pas. Les suites restent dans l'unité du document, comme avant : si l'unité change, le texte et ses étoiles restent tels quels.

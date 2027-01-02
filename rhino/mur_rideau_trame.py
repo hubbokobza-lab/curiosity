@@ -94,14 +94,16 @@ def rythmer(L, taille, marge, rythme, plancher=0.0, **q):
 # ----------------------------------------------------------------------------
 # Suites de tailles
 # ----------------------------------------------------------------------------
-def tailles(texte, k=1.0):
-    """« 120, 60, 60 » -> [120.0, 60.0, 60.0] (unités du modèle). Séparateurs : virgule suivie
-    d'une espace, espace ou point-virgule ; avec un point-virgule, la virgule est décimale."""
+def lire(texte):
+    """« 120, 60*, 60 » -> [(120.0, False), (60.0, True), (60.0, False)] (unités du modèle). Une étoile après un nombre (« 60* » ou
+    « 60 * ») le marque comme ouvrant. Séparateurs : virgule suivie d'une espace, espace ou point-virgule ; avec un point-virgule, la
+    virgule est décimale."""
     if texte is None:
         return []
     if isinstance(texte, (int, float)):
-        return [float(texte)] if texte > 0 else []
-    t = texte.strip()
+        return [(float(texte), False)] if texte > 0 else []
+    # l'étoile se colle à son nombre, et sépare du suivant : « 10*,50 » n'est pas un nombre à virgule
+    t = re.sub(r"[\s*]*\*[\s*]*", "* ", texte.strip()).strip()
     if ";" in t:
         morceaux = [m.replace(",", ".") for m in t.split(";")]
     elif "," in t and " " not in t and t.count(",") == 1 and "." not in t:
@@ -110,13 +112,30 @@ def tailles(texte, k=1.0):
         morceaux = t.replace(",", " ").split()
     out = []
     for m in morceaux:
+        m = m.strip()
         try:
-            v = float(m.strip())
+            v = float(m.rstrip("*"))
         except ValueError:
             continue
         if v > 0:
-            out.append(v)
+            out.append((v, m.endswith("*")))
     return out
+
+
+def tailles(texte, k=1.0):
+    """Les nombres seuls d'une suite de tailles."""
+    return [v for v, _e in lire(texte)]
+
+
+def etoiles(texte):
+    """« 120, 60*, 60 » -> [False, True, False] ; [] si aucune n'est étoilée."""
+    e = [q for _v, q in lire(texte)]
+    return e if any(e) else []
+
+
+def convertir(texte, k):
+    """La même suite, nombres multipliés par k, étoiles gardées ; le texte tel quel s'il n'a rien de lisible."""
+    return ", ".join("%g%s" % (round(v * k, 6), "*" if e else "") for v, e in lire(texte)) or texte
 
 
 def modules(L, tailles, marge):
@@ -147,6 +166,42 @@ def travees(L, tailles, marge, opt, sens, k):
     plancher = float(opt.get("plancher_" + sens) or 0.0) * k
     return rythmer(L, sum(tailles) / len(tailles), marge, rythme, mini=opt.get("mini_" + sens, 60) / 100.0, maxi=opt.get("maxi_" + sens, 140) / 100.0,
                       graine=opt.get("tirage_" + sens, 1), proportions=opt.get("proportions_" + sens), plancher=plancher)
+
+
+# ----------------------------------------------------------------------------
+# Étoiles : les cases qui s'ouvrent
+#   Une étoile appartient à une taille de la suite, pas à un endroit du mur. Elle la suit donc partout :
+#     suite qui se répète   l'étoile se répète avec elle ; la mise à l'échelle n'y change rien ;
+#     rythme                la travée n° q prend l'étoile de la taille n° q de la suite, qui tourne en boucle ;
+#     « proportions »       de même ; si les proportions ont elles-mêmes des étoiles (« 1, 2*, 1 »), ce sont elles qui comptent ;
+#     décalage              la rangée glisse avec ses étoiles ; le morceau qui entre au début prend celle de la taille d'avant dans
+#                           la suite, comme si la trame continuait au-delà du bord ;
+#     pose couchée          « largeurs » et « hauteurs » changent de sens avec leurs étoiles.
+# ----------------------------------------------------------------------------
+def etoiles_de(opt, cle, sens):
+    """Étoiles de la suite « cle » (largeurs, hauteurs), dans le sens « sens » (u, v), dans l'ordre où elles se répètent."""
+    if opt.get("rythme_" + sens) == PROPORTIONS:
+        t = u"%s" % (opt.get("proportions_" + sens) or u"")
+        if "*" in t:
+            t = re.sub(r"\s*\*", "*", t)
+            t = t.replace(",", ".").replace(";", " ") if ";" in t else t.replace(",", " ")
+            e = [q == "*" for x, q in re.findall(r"(\d+(?:\.\d+)?)(\*?)", t) if float(x) > 0]
+            if any(e):
+                return e
+    return etoiles(opt.get(cle))
+
+
+def etoilee(e, q):
+    """La travée q (-1 : celle d'avant le bord) est-elle étoilée ?"""
+    return bool(e) and e[q % len(e)]
+
+
+def travee_de(lignes, a, b):
+    """Numéro de la travée que montre le morceau [a, b] d'une rangée décalée. lignes : début de chaque travée, décalage compris ; -1 : la
+    travée d'avant la première ligne. Un morceau à cheval sur deux (une ligne trop serrée est retirée) prend celle qu'il montre le plus."""
+    L = [(-1e9, lignes[0])] + list(zip(lignes, list(lignes[1:]) + [1e9]))
+    parts_ = [min(b, d) - max(a, c) for c, d in L]
+    return max(range(len(L)), key=lambda q: (round(parts_[q], 9), -q)) - 1
 
 
 # ----------------------------------------------------------------------------

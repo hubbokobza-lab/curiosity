@@ -271,7 +271,7 @@ controle(len([p for p in dessin if p[2] == "fil"]) == len(G["montants"]) + len(G
          "schéma de la trame : autant de traits que la trame, travée et rang cotés")
 MR.rg.Line.ToNurbsCurve, MR.rg.PolylineCurve = lambda c: c, getattr(MR.rg, "PolylineCurve", None) or list
 noms = [x[2] for x in MR._apercu(SURF["selle"], 100.0)(sel)]
-controle(set(noms) == set(p for ps in hab["volume"].values() for p in ps) and noms.count("montant") == len(G["montants"]),
+controle(set(noms) == set(p for ps in hab["volume"].values() for p in ps) - {"ouvrant"} and noms.count("montant") == len(G["montants"]),
          "aperçu : montants, traverses et bords nommés, pour les montrer en bleu")
 serre = dict(sel, largeurs="2")
 controle(len(hab["schemas"]["Trame"](serre, 470, 170)) < 10, "schéma d'une trame très serrée : le contour et les cotes seulement")
