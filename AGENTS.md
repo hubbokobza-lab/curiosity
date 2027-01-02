@@ -103,7 +103,7 @@ Un objet Archicad est un programme GDL. `gdl/library.py` indexe les sources conv
 
 **« Aucun » pour retirer un élément.** Chaque élément du garde-corps (poteaux, barreaux, panneaux, main courante, lisses) et du mur-rideau (panneau, montants, traverses, cadres de bord) a « Aucun » dans sa liste (`gdl_repartition.SANS`, réglages `<rôle>_src`). Le constat de norme tient compte de ce qui manque ; tout retirer d'un garde-corps est refusé.
 
-**Grand mur.** Au-delà de 3 000 pièces, une sur 50 porte le texte des réglages : lire ceux d'un mur par `gdl_mur_rideau.reglages_blocs(obj)` ou `texte_reglages(obj)`, jamais par le texte de la pièce.
+**Grand mur.** Au-delà de 3 000 pièces, une sur 50 porte le texte des réglages, les autres une clé vers les textes du document (`MR_CLE`) : lire ceux d'un mur par `gdl_mur_rideau.reglages_blocs(obj)` ou `texte_reglages(obj)`, jamais par le texte de la pièce.
 
 **Panneau plein.** Curiosity dessine lui-même le panneau plein du mur-rideau et des boiseries (`gdl_mur_rideau.PLEIN`). Ne pas employer « Panneau Boîte MR 27 » pour cela : c'est une vitrine saillante de 60 cm.
 

@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import time
+import Rhino
 import traceback
 
 CODE, SORTIE, LOT = sys.argv[1:4]
@@ -251,9 +252,46 @@ def leger():
     opt = MR.reglages_blocs(doc.Objects.FindId(ids[0]))
     verifie(MR.plafond(plan(4).Faces[0], opt, K) == MR.PIECES_MAX and MR.plafond(onde().Faces[0], opt, K) == MR.PANNEAUX_MAX and MR.plafond(plan(4).Faces[0], dict(opt, montant_src=""), K) == MR.PANNEAUX_MAX,
             u"le plafond relevé ne vaut que pour des pièces simples")
-    seule = doc.Objects.FindId(ids[1])
+    porte = lambda o: bool(o.Attributes.GetUserString(MR.MR_PARAMS))
+    # un panneau remplacé : tout le mur est refait, les porteuses aussi
+    lire_ = MR.reglages_blocs
+    MR.reglages_blocs = lambda o: dict(lire_(o), surcharges={"panneau|3|3": "bloc:absent"})
+    try:
+        ids = [MR._refaire(doc, doc.Objects.FindId(ids[1]))[0]]
+    finally:
+        MR.reglages_blocs = lire_
+    verifie(MR.reglages_blocs(MR.pieces_du_mur(doc, m)[5])["surcharges"], u"remplacement retenu")
+    L = MR.pieces_du_mur(doc, m)
+    verifie(ids and len([o for o in L if porte(o)]) == (len(L) + MR.PORTEUSES - 1) // MR.PORTEUSES, u"un panneau remplacé : le mur garde ses porteuses")
+    # toutes les porteuses effacées
+    for o in [o for o in L if porte(o)]:
+        doc.Objects.Delete(o.Id, True)
+    L = MR.pieces_du_mur(doc, m)
+    verifie(L and not [o for o in L if porte(o)] and MR.reglages_blocs(L[0])["joint"] == .006, u"porteuses effacées : réglages retrouvés")
+    # enregistré puis relu : les textes du document et les clés sont dans le fichier
+    chemin = SORTIE + ".3dm"
+    verifie(doc.WriteFile(chemin, Rhino.FileIO.FileWriteOptions()), u"fichier écrit")
+    f3 = Rhino.FileIO.File3dm.Read(chemin)
+    lus = [o.Attributes.GetUserString(MR.MR_CLE) for o in f3.Objects if o.Attributes.GetUserString(MR.MR_ID) == m]
+    verifie(len(lus) == len(L) and len(set(lus)) == 1 and json.loads(f3.Strings.GetValue(MR.MR_ID, lus[0]))["joint"] == .006, u"fichier relu sans porteuses : réglages présents")
+    u = doc.BeginUndoRecord("modifier")
+    ids = curiosity.modifier(L[0].Id, joint=.008)
+    doc.EndUndoRecord(u)
+    L = MR.pieces_du_mur(doc, m)
+    verifie(len(ids) == len(L) and len([o for o in L if porte(o)]) > 50 and MR.reglages_blocs(L[7])["joint"] == .008, u"mur sans porteuses : modifié, et de nouveau porteur")
+    # annulé jusqu'au joint d'avant : la clé mène aux anciens réglages
+    avant_ = MR.reglages_blocs(L[7])["joint"]
+    touche(doc.Undo, s)
+    v = [MR.reglages_blocs(o)["joint"] for o in MR.pieces_du_mur(doc, m)[:200:20]]
+    dits.append(u"après annulation : joint %s (avant %s)" % (sorted(set(v)), avant_))
+    verifie(set(v) == set([.006]), dits[-1])
+    touche(doc.Redo, s)
+    # rien nulle part : refus
+    seule = MR.pieces_du_mur(doc, m)[1]
     a = seule.Attributes.Duplicate()
     a.SetUserString(MR.MR_ID, "ailleurs")
+    a.SetUserString(MR.MR_CLE, "inconnue")
+    a.DeleteUserString(MR.MR_PARAMS)
     doc.Objects.ModifyAttributes(seule.Id, a, True)
     verifie(MR._refaire(doc, doc.Objects.FindId(seule.Id))[0] is None, u"réglages introuvables : refus, pas un mur par défaut")
     # petit mur : chaque pièce garde tout, comme avant

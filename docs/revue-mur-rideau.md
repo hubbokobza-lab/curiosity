@@ -376,7 +376,7 @@ Le bloc est posé comme dans la case entière, puis coupé par un volume pris 2 
 
 ### Grands murs
 
-Le texte des réglages (2 ko) était écrit sur chaque pièce. Au-delà de 3 000, une sur 50 le porte. Plafond de confirmation et de suivi : 12 000 pour des panneaux pleins ou en bloc sans cadre sur un mur plan, 3 000 sinon. Mesuré hors de Rhino, tuiles de 22 x 10,5 cm, 9 975 pièces :
+Le texte des réglages (2 ko) était écrit sur chaque pièce. Au-delà de 3 000, une sur 50 le porte ; les autres n'ont qu'une clé, et le texte est rangé une fois dans les textes du document. Effacer ou remplacer les porteuses, enregistrer et rouvrir, annuler : le mur reste modifiable. Plafond de confirmation et de suivi : 12 000 pour des panneaux pleins ou en bloc sans cadre sur un mur plan, 3 000 sinon. Mesuré hors de Rhino, tuiles de 22 x 10,5 cm, 9 975 pièces :
 
 | | 0.5.8 | maintenant |
 |---|---|---|

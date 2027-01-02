@@ -7,7 +7,9 @@
 LOTS (variable d'environnement CURIOSITY_LOT, tous par défaut) : droite, ronde, reliefs, cadres, grand. Tout se passe dans un document sans fenêtre, refermé à la fin : rien n'est touché dans le document ouvert."""
 from __future__ import division, print_function
 import os
+import shutil
 import sys
+import tempfile
 import time
 import traceback
 import Rhino
@@ -51,6 +53,8 @@ def essai(doc, curiosity, MR, lots):
         (faits if ok else fautes).append(quoi)
     doc.InstanceDefinitions.Add("Relief", "", rg.Point3d.Origin, [pave((0, 0, 0), (1, .02, 1)), pave((.3, -.04, .3), (.7, 0, .7))])
     doc.InstanceDefinitions.Add("Ouvert", "", rg.Point3d.Origin, [pave((0, 0, 0), (1, .02, 1)).Faces[0].DuplicateFace(False), pave((0, -.02, 0), (1, 0, 1))])
+    creux = rg.Brep.CreateBooleanDifference([pave((0, 0, 0), (1, .06, 1))], [pave((-.1, .01, .1), (1.1, .05, .9))], .01)
+    doc.InstanceDefinitions.Add("Creux", "", rg.Point3d.Origin, creux)
     m = rg.Mesh.CreateFromBox(rg.BoundingBox(rg.Point3d(0, 0, 0), rg.Point3d(K, .03 * K, K)), 2, 1, 2)
     m.Vertices.CombineIdentical(True, True)
     doc.InstanceDefinitions.Add("Maillage", "", rg.Point3d.Origin, [m])
@@ -91,7 +95,7 @@ def essai(doc, curiosity, MR, lots):
             coupes = [g for g, b in P if not b]
             verifie(coupes and all(solide(g) for g, _b in P), u"%s, %s : %d blocs dont %d coupés, tous fermés (%.1f s)" % (nom, outil, len(P), len(coupes), t))
             verifie(abs(v - aire * .02) < .004 * aire * .02, u"%s, %s : volume %.5f m3, attendu %.5f" % (nom, outil, v, aire * .02))
-    for bloc in ("Relief", "Maillage") if "reliefs" in lots else ():
+    for bloc in ("Relief", "Creux", "Maillage") if "reliefs" in lots else ():
         for r in ({}, {"recouvrement": .05, "calage": 1}):
             L, t = mur(perce(3, 2.5, [cadre(*q) for q in TROUS]), F, **dict(SANS, panneau_src="bloc:" + bloc, **r))
             P = panneaux(L)
@@ -114,6 +118,27 @@ def essai(doc, curiosity, MR, lots):
         oid = rg.PlaneSurface(rg.Plane(rg.Point3d.Origin, rg.Vector3d.XAxis, rg.Vector3d.ZAxis), rg.Interval(0, 22 * K), rg.Interval(0, 10.5 * K)).ToBrep()
         L, t = mur(oid, F, largeurs="220", hauteurs="105", joint=.004, calage=0)
         faits.append(u"grand mur : %d pièces en %.1f s" % (len(L), t))
+        # enregistré, rouvert, porteuses effacées : encore modifiable
+        d = tempfile.mkdtemp()
+        chemin = os.path.join(d, "grand.3dm")
+        doc.WriteFile(chemin, Rhino.FileIO.FileWriteOptions())
+        faits.append(u"fichier : %.1f Mo" % (os.path.getsize(chemin) / 1e6))
+        doc2 = Rhino.RhinoDoc.OpenHeadless(chemin)
+        try:
+            sc.doc = doc2
+            mid = L[0].Attributes.GetUserString(MR.MR_ID)
+            P = MR.pieces_du_mur(doc2, mid)
+            for o in [o for o in P if o.Attributes.GetUserString(MR.MR_PARAMS)]:
+                doc2.Objects.Delete(o.Id, True)
+            P = MR.pieces_du_mur(doc2, mid)
+            t0 = time.time()
+            ids = curiosity.modifier(P[0].Id, joint=.006)
+            verifie(len(ids) == len(L) and MR.reglages_blocs(MR.pieces_du_mur(doc2, mid)[3])["joint"] == .006,
+                    u"grand mur rouvert, porteuses effacées : modifié en %.1f s" % (time.time() - t0))
+        finally:
+            sc.doc = doc
+            doc2.Dispose()
+            shutil.rmtree(d)
     return faits, fautes
 
 

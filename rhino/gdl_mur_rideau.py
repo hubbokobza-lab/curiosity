@@ -24,6 +24,7 @@ Repères locaux des composants (GDL, mètres) :
     origine au coin bas gauche du vitrage.
 """
 from __future__ import division, print_function, absolute_import
+import hashlib
 import sys, os, json, math, uuid, unicodedata
 import Rhino
 import Rhino.Geometry as rg
@@ -48,6 +49,7 @@ from gdl_maillage_leger import finir, maillage_leger
 IRONPYTHON = sys.platform == "cli"
 MR_ID = "Curiosity Mur-rideau"           # identifiant du mur (commun à toutes ses pièces)
 MR_PARAMS = "Curiosity Mur-rideau Options"
+MR_CLE = "Curiosity Mur-rideau Cle"        # grand mur : clé de ces réglages dans les textes du document (section MR_ID)
 MR_SOURCE = "Curiosity Mur-rideau Surface"  # "<id de l'objet>|<indice de face>"
 MR_ROLE = "Curiosity Mur-rideau Rôle"       # "role|i|j" : pour remplacer une pièce après coup
 MR_PIECE = "Curiosity Mur-rideau Pièce"     # "<id de la pièce>|x,y,z" à la pose : une copie faite dans Rhino a un autre identifiant
@@ -2714,7 +2716,10 @@ def construire(doc, srf, opt, source, mur_id=None, face=None, loi=None):
     if analyses:
         poses += _analyse(doc, analyses, opt, k, mur_id, source, blocs)
     if len(poses) > ALLEGER:
+        cle = hashlib.md5(ecrit.encode("utf-8")).hexdigest()[:16]
+        doc.Strings.SetString(MR_ID, cle, ecrit)
         for q, p in enumerate(poses):
+            p[3].SetUserString(MR_CLE, cle)
             if q % PORTEUSES:
                 p[3].DeleteUserString(MR_PARAMS)
     ids = _deposer(doc, mur_id, poses, _lien(doc, source, face))
@@ -2977,13 +2982,19 @@ def reglages_blocs(obj):
 
 
 def texte_reglages(obj):
-    """Le texte des réglages du mur de cette pièce. Dans un grand mur, une pièce sur PORTEUSES le porte : on le lit chez une voisine. None s'il
-    n'est plus nulle part (quelques pièces copiées seules dans un autre fichier)."""
-    t = obj.Attributes.GetUserString(MR_PARAMS)
+    """Le texte des réglages du mur de cette pièce. Dans un grand mur, une pièce sur PORTEUSES le porte, pour une copie dans un autre fichier ;
+    les autres n'en ont que la clé, et le texte est dans le document. La clé dépend du texte : après une annulation, elle mène encore aux bons
+    réglages. None s'il n'est nulle part (quelques pièces copiées seules dans un autre fichier)."""
+    a = obj.Attributes
+    t = a.GetUserString(MR_PARAMS)
     if t:
         return t
-    mid = obj.Attributes.GetUserString(MR_ID)
-    return next((v for v in (o.Attributes.GetUserString(MR_PARAMS) for o in _pieces(obj.Document or sc.doc, mid)) if v), None) if mid else None
+    doc, cle, mid = obj.Document or sc.doc, a.GetUserString(MR_CLE), a.GetUserString(MR_ID)
+    if cle:
+        t = doc.Strings.GetValue(MR_ID, cle)
+    if not t and mid:
+        t = next((v for v in (o.Attributes.GetUserString(MR_PARAMS) for o in _pieces(doc, mid) if o.Attributes.GetUserString(MR_CLE) == cle) if v), None)
+    return t or None
 
 
 def blocs_sources(opt):
