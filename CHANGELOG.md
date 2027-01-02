@@ -8,7 +8,7 @@ Deux sortes de versions :
 
 Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 
-## À venir
+## Plugin 0.5.9 (2 janvier 2027)
 
 - **Mur-rideau, ouvrants** : une étoile après une taille (`10, 50*, 10`) la rend ouvrante ; là où une largeur et une hauteur étoilées se croisent, la case reçoit un châssis, une poignée et un jeu, autour du même panneau. À la française, à soufflet, à l'italienne ou fixe, à l'angle voulu. Le bloc choisi comme panneau n'est pas modifié. Un mur sans étoile ne change pas.
 - **Façade**, nouveau départ du mur-rideau dans le catalogue : tuiles, plaques ou pierre agrafée, sans cadre. Les réglages utiles sont en tête : format, joint ou recouvrement, décalage, calage sur les baies, teintes alternées.
