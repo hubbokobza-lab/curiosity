@@ -181,8 +181,14 @@ class _Reponses(object):
         f = spec["constrain"] or (lambda vals, changed="": vals)   # le mobilier modélisé n'a pas de contrainte
         v = dict(core._call_constrain(f, dict(values, **self.bruts), ""))
         v.update(self.reglages)
+        # « reinitialisent » : réglages qui en remettent d'autres à zéro. Ils passent d'abord, puis les autres réglages demandés sont redonnés
+        premiers = [n for n in spec.get("reinitialisent") or () if n in self.reglages]
+        for n in premiers:
+            v = dict(core._call_constrain(f, v, n))
+        if premiers:
+            v.update((n, x) for n, x in self.reglages.items() if n not in premiers)
         for p in _champs(spec):
-            if p.name in self.reglages:
+            if p.name in self.reglages and p.name not in premiers:
                 v = dict(core._call_constrain(f, v, p.name))
         for n, x in self.reglages.items():
             if n in v and not _egal(v[n], x):

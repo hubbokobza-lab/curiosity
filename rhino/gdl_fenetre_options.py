@@ -356,6 +356,10 @@ def champs():
     return general, [(u"Ouvrants", ouvrants), (u"Petits bois", carreaux), (u"Dimensions", dimensions), (u"Autour", autour), (u"Mur courbe", courbe), (u"Matières", matieres)]
 
 
+# d'autres compartiments : les choix faits ne les désignent plus. Par script, ces réglages passent avant les autres (curiosity._Reponses.options)
+REINITIALISENT = ("forme", "decoupage", "vantaux", "traverses")
+
+
 def contraindre(vals, changed=""):
     import gdl_fenetre_courbe as G
     if changed == "forme" and vals.get("forme") in M.TAILLES:
@@ -363,7 +367,7 @@ def contraindre(vals, changed=""):
         vals = dict(vals, l=l, h=h)
     if changed == "h" and vals.get("forme") in F.RONDES:
         vals = dict(vals, l=vals["h"])
-    if changed in ("forme", "decoupage", "vantaux", "traverses"):      # d'autres compartiments : les choix faits ne les désignent plus
+    if changed in REINITIALISENT:
         vals = dict(vals, choix={})
     if changed == "placement" and vals.get("placement") == "suite" and not PB.suite(vals.get("rangs_suite") or ""):      # partir de ce qu'on voit
         vals = dict(vals, rangs_suite=u" ; ".join([u"1"] * max(2, int(vals.get("rangs") or 1))))

@@ -84,9 +84,7 @@ def bloc(nom, i, barres):
 
 def fenetre(nom, mur, x, barres, y=0.0, **v):
     avant, t = volume(mur), time.time()
-    # pas par curiosity.poser : donnés ensemble, « forme » et « decoupage » y effacent « choix », « l » et « h »
-    allege = v.pop("allege")
-    i = G.poser_au_point(doc, dict(G.M.DEFAUTS, **v), mur, rg.Point3d(x * K, y * K, 1.0 * K), allege)
+    i = curiosity.poser("fenetre", (mur, rg.Point3d(x * K, y * K, 1.0 * K)), **v)[0]
     t = time.time() - t
     bloc(nom, i, barres)
     controle(avant - volume(mur) > 0.05, nom + " : le mur n'est pas percé")
@@ -153,7 +151,7 @@ def poser():
             imposte_colonnes=4)
     e = droit(5, 5)
     q = doc.Objects.AddCurve(trace(1.0, 1.6))
-    i3 = G.poser_sur_courbe(doc, q, {"decoupage": "aucun", "choix": GUILLOTINE, "colonnes": 2, "ouverture": 50})
+    i3 = curiosity.poser("fenetre", q, decoupage="aucun", choix=GUILLOTINE, colonnes=2, ouverture=50)[0]
     bloc("guillotine d'après une courbe", i3, 4)
     sc.sticky[NOM + "_etat"] = {"modifie": False, "mur": a, "deux": i1, "guillotine": i2, "courbe": q, "suit": i3}
     doc.Views.Redraw()

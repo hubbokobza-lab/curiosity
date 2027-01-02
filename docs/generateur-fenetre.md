@@ -16,7 +16,9 @@ Vérifiés hors de Rhino seulement : le Ctrl+Z unique et la reprise du suivi dan
 2. Sans courbe, Entrée : une forme prête (rectangle, cintre, anse, rond, carré arrondi, goutte, feuille), puis un clic sur le mur.
 3. Rouvrir la fenêtre pour changer les ouvrants, les dimensions, la pose dans un mur courbe, les matières.
 
-Une fois posée, tout se suit seul, à la fin de la commande (voir « Ce qui suit quoi »). Par script : `curiosity.poser("fenetre", courbe)`.
+Une fois posée, tout se suit seul, à la fin de la commande (voir « Ce qui suit quoi »). Par script : `curiosity.poser("fenetre", courbe)`. Tous les réglages
+se donnent en un seul appel : ceux qui en remettent d'autres à zéro (`gdl_fenetre_options.REINITIALISENT` : forme, découpage, vantaux, traverses) passent d'abord, puis les autres.
+Exemple : `curiosity.poser("fenetre", (mur, point), l=1.0, h=1.8, decoupage="aucun", choix={"0.0": "guillotine"}, ouverture=60)`.
 
 ## Ce que l'outil propose
 
