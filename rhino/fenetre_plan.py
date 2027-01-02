@@ -9,6 +9,8 @@ que la place laissée par le jeu : voir _frottement. Les seuils de taille sont d
 from __future__ import division, print_function, absolute_import
 import math
 import fenetre_contour as C
+import fenetre_petits_bois as PB
+import fenetre_guillotine as GU
 
 EP = 0.07               # épaisseur du dormant
 MENEAU = 0.07           # montants et traverses intermédiaires
@@ -30,16 +32,19 @@ UTILE = 0.40            # plus petit côté d'un ouvrant inscrit
 MINI_VERRE = 0.004      # m2 : en dessous, un reste de compartiment est rempli
 
 FIXE, BATTANT_G, BATTANT_D, OSCILLO_G, OSCILLO_D, SOUFFLET, PIVOT, BASCULE = "fixe", "battant_g", "battant_d", "oscillo_g", "oscillo_d", "soufflet", "pivot", "bascule"
+GUILLOTINE = "guillotine"            # jamais proposée d'elle-même : l'outil la pose si on la choisit
 TYPES = [(FIXE, u"Fixe"), (BATTANT_G, u"Battant, paumelles à gauche"), (BATTANT_D, u"Battant, paumelles à droite"),
          (OSCILLO_G, u"Oscillo-battant, à gauche"), (OSCILLO_D, u"Oscillo-battant, à droite"), (SOUFFLET, u"Soufflet"),
-         (PIVOT, u"Pivotant, axe vertical"), (BASCULE, u"Basculant, axe horizontal")]
+         (PIVOT, u"Pivotant, axe vertical"), (BASCULE, u"Basculant, axe horizontal"), (GUILLOTINE, u"Guillotine")]
 NOMS = dict(TYPES)
 AUTO = "auto"
 
 LARGE = 1.00            # au-delà, deux vantaux plutôt qu'un
 BATTEMENT = 0.05
 
-DEFAUTS = {"cadre": 0.06, "decoupage": "auto", "vantaux": 1, "montants_fixes": False, "traverses": "", "choix": {}, "retrait": 0.10}
+DEFAUTS = {"cadre": 0.06, "decoupage": "auto", "vantaux": 1, "montants_fixes": False, "traverses": "", "choix": {}, "retrait": 0.10,
+           "colonnes": 1, "rangs": 1, "petit_bois": PB.LARGEUR, "placement": "egal", "rangs_suite": "",
+           "ouverture": 0.0, "deux_chassis": False, "rencontre": 0.0}
 DECOUPAGES = [("auto", u"Le mieux pour cette forme"), ("fixe", u"Fixe, sans découpage"), ("aucun", u"D'un seul tenant"), ("grille", u"Montants et traverses"),
               ("inscrit_court", u"Ouvrant inscrit, tenu au plus court"), ("inscrit", u"Ouvrant inscrit, entre deux montants")]
 INSCRITS = ("inscrit_court", "inscrit")
@@ -171,6 +176,8 @@ def possibles(boucle):
             out[t] = tous or (u"trop grand pour pivoter : au plus %.2f m" % MAXI_PIVOT).replace(u".", u",")
         else:
             out[t], axes[t], axes[t, "delarder"] = _pivoter(boucle, V[0], sens)
+    trop = l > MAXI_L or h > MAXI_H
+    out[GUILLOTINE] = tous or GU.mesurer(boucle)[1] or ((u"trop grand : %.2f x %.2f m, au plus %.2f x %.2f" % (l, h, MAXI_L, MAXI_H)).replace(u".", u",") if trop else None)
     return out, axes
 
 
@@ -343,11 +350,15 @@ def fenetre(contour, reg=None, interdit=None):
             notes.append(u"%s impossible ici (%s) : compartiment fixe." % (NOMS[t], P[t]))
             t = FIXE
         if t == FIXE:
-            raison = u"choisi fixe, d'un seul vitrage" if d == "fixe" and choix == AUTO else pourquoi_fixe(P) if all(v is not None for k, v in P.items() if k != FIXE) else \
+            raison = u"choisi fixe, d'un seul vitrage" if d == "fixe" and choix == AUTO else pourquoi_fixe(P) if all(v is not None for k, v in P.items() if k not in (FIXE, GUILLOTINE)) else \
                 (u"laissé fixe autour de l'ouvrant inscrit" if d in INSCRITS and choix == AUTO else u"choisi fixe")
         if axes.get((t, "delarder")):
             notes.append(u"Ouvrant pivotant : chant à délarder de %d mm au bout de sa pointe, pour qu'il passe." % math.ceil(1000 * axes[t, "delarder"]))
         comp.append({"cle": cle, "boucle": b, "possibles": P, "retenu": t, "raison": raison, "axe": axes.get(t)})
+        if t == GUILLOTINE:
+            dit, comp[-1]["guillotine"] = GU.remplir(pieces, traits, b, cle, r)
+            notes += [n for n in dit if n not in notes]
+            continue
         _remplir(piece, traits, b, t, axes.get(t), cle, (c - 1) not in paires)
         if c not in paires and c - 1 not in paires:
             _feuillure(piece, b, t, axes.get(t), cle)
@@ -365,6 +376,9 @@ def fenetre(contour, reg=None, interdit=None):
                     for q in C.bande(C.bande([b], 0, xm - JEU, xm + JEU), 1, lo, hi):      # entre les deux chants, en retrait pour garder leur ligne : de biais, on verrait par-dessus le battement
                         piece("joint", q, [], EP - FEUILLURE + 0.01, EP - FEUILLURE + 0.03, "%d.0" % c)
     ouvrants = [q for q in comp if q["retenu"] != FIXE]
+    nus = [q["cle"] for q in comp if d in INSCRITS and not q["cle"].startswith("1.1")]        # autour d'un ouvrant inscrit, les fixes restent d'un seul carreau
+    notes += PB.poser(pieces, lambda k: None if k in nus else r["colonnes"], lambda _k: PB.rangs(r["rangs"], r["placement"], r["rangs_suite"]), r["petit_bois"], PARCLOSE,
+                      [q["cle"] for q in ouvrants])
     if d in INSCRITS and ouvrants:
         s = u"ouvrant rectangulaire inscrit, fixes autour (d'un seul tenant : %s)" % pourquoi_fixe(entiere[0])
     elif ouvrants:
@@ -427,7 +441,7 @@ def _mieux(zones, P, inscrit):
 
 
 COURTS = {BATTANT_G: u"battant", BATTANT_D: u"battant", OSCILLO_G: u"oscillo-battant", OSCILLO_D: u"oscillo-battant", SOUFFLET: u"soufflet",
-          PIVOT: u"pivotant, axe vertical", BASCULE: u"basculant, axe horizontal"}
+          PIVOT: u"pivotant, axe vertical", BASCULE: u"basculant, axe horizontal", GUILLOTINE: u"guillotine"}
 
 
 def _enumerer(types):

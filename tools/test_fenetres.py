@@ -1021,6 +1021,86 @@ dans(d, d._ouvrir, rang_onglet(d, u"Dimensions"))
 dans(d, d._refresh, None, None)
 controle(d.ctrl["imposte"].Enabled is not False and d.ctrl["allege_vitree"].Enabled is False and phrase(d, "allege_vitree"), "Fenêtre : allège impossible, ni grisée ni expliquée")
 
+# petits bois : un onglet, son schéma, ce qui est caché quand cela ne sert pas, la pièce réglée en bleu
+d = fenetre({})
+dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+controle(set(("petit_bois", "rangs_suite", "imposte_rangs", "allege_colonnes")) <= set(d.sans) and not set(("colonnes", "rangs", "placement")) & set(d.sans), "Petits bois, aucun : %s" % sorted(d.sans))
+regler(d, "rangs", 3)
+dans(d, d._refresh, None, None)
+controle("petit_bois" not in d.sans and set(("rangs", "colonnes", "petit_bois")) <= set(cotes_de(d)), "Petits bois, 1 x 3 : cotes %s" % sorted(cotes_de(d)))
+controle(sum(1 for p in d.ctrl["choix"].w["pieces"] if p["role"] == "petit_bois") == 8, "Petits bois : l'élévation n'a pas suivi")
+regler(d, "placement", "suite")
+dans(d, d._apply_constrain)
+dans(d, d._refresh, None, None)
+controle(d.values["rangs_suite"] == u"1 ; 1 ; 1" and "rangs" in d.sans and "rangs_suite" not in d.sans and "rangs_suite" in cotes_de(d), "Petits bois, à la suite : %r, cachés %s" % (d.values["rangs_suite"], sorted(d.sans)))
+dans(d, d._viser, "petit_bois")
+controle(d.view.bleu == ("petit_bois",), "Petits bois : pièce en bleu %s" % (d.view.bleu,))
+for forme, _lab in FC.F.FORMES:
+    for vals in ({}, {"guide": "arc 6"}, {"imposte": 0.4, "allege_vitree": 0.3, "imposte_colonnes": 3, "allege_rangs": 2}, {"decoupage": "fixe", "retourne": True}):
+        d = fenetre(dict({"forme": forme, "colonnes": 2, "rangs": 3}, **vals))
+        dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+        dans(d, d._refresh, None, None)
+        nom = "Petits bois, %s %s" % (forme, sorted(vals))
+        controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+        controle(set(("colonnes", "rangs", "petit_bois")) <= set(cotes_de(d)), nom + " : cotes %s" % sorted(cotes_de(d)))
+        controle(("imposte_rangs" in d.sans) == ("imposte" not in vals), nom + " : réglages de l'imposte")
+
+# chaque repère des schémas de la fenêtre tient en entier dans le cadre, sans toucher son voisin : formes, proportions, imposte, allège, guillotine
+SCH = {t: f for t, f in d.habits["schemas"].items() if t != u"Autour"}
+REGLAGES = ({"colonnes": 2, "rangs": 3}, {"rangs": 4}, {"colonnes": 4, "placement": "suite", "rangs_suite": "2 ; 1"}, {"colonnes": 2, "petit_bois": 0.06, "encadrement": "deux"},
+            {"decoupage": "aucun", "choix": {"0.0": FP.GUILLOTINE}, "ouverture": 100.0})
+n_reperes = 0
+CAS = [(forme, taille, panneaux) for forme, _lab in FC.F.FORMES for taille in (None, (0.7, 2.4), (2.4, 0.9)) for panneaux in ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.9, 0.7))]
+for rang, (forme, taille, (imp, al)) in enumerate(CAS):           # les réglages alternent : tous les croiser prendrait cinq minutes
+    vals = REGLAGES[rang % 5]
+    v = dict(FC.M.DEFAUTS, forme=forme, allege=0.9, imposte=imp, allege_vitree=al, **vals)
+    v.update(dict(zip("lh", taille or FC.M.TAILLES[forme])))
+    for t, f in SCH.items():
+        try:
+            dessin = f(v, d.O.LARGEUR, d.schema.haut)
+        except FP.Refus:
+            continue
+        P = [(p[2], H.centre_cote(p)) for p in dessin if p[0] == "c"]
+        n_reperes += len(P)
+        nom = "%s, %s %s, imposte %s, allège %s, %s" % (t, forme, taille, imp, al, sorted(vals))
+        for a, (x, y) in P:
+            controle(d.O.RAYON <= x <= d.O.LARGEUR - d.O.RAYON and d.O.RAYON <= y <= d.schema.haut - d.O.RAYON, "%s : repère %s coupé" % (nom, a))
+        for i, (a, p) in enumerate(P):
+            for b, q in P[i + 1:]:
+                controle(math.hypot(p[0] - q[0], p[1] - q[1]) >= 2 * d.O.RAYON - 1, "%s : repères %s et %s l'un sur l'autre" % (nom, a, b))
+controle(n_reperes > 350, "schémas de la fenêtre : %d repères seulement" % n_reperes)
+
+# guillotine : ses réglages n'apparaissent qu'avec elle, choisie dans l'élévation
+d = fenetre({"decoupage": "aucun", "l": 1.0, "h": 1.8})
+controle(set(("ouverture", "rencontre", "deux_chassis")) <= set(d.sans) and not d.schema.Visible, "Guillotine : réglages montrés sans elle")
+c = d.ctrl["choix"]
+q = c.sous(c.LARGE / 2, c.HAUT / 2)
+controle([e[2] for e in c.entrees(q) if e[0] == FP.GUILLOTINE] == [True], "Guillotine : absente ou grisée dans le menu d'un rectangle")
+dans(d, c.choisir, q["cle"], FP.GUILLOTINE)
+dans(d, d._apply_constrain)
+dans(d, d._ouvrir, rang_onglet(d, u"Ouvrants"))
+dans(d, d._refresh, None, None)
+controle(d.values["choix"] == {"0.0": FP.GUILLOTINE} and not set(("ouverture", "rencontre", "deux_chassis")) & set(d.sans), "Guillotine : réglages cachés %s" % sorted(d.sans))
+controle(set(("ouverture", "rencontre")) <= set(cotes_de(d)), "Guillotine : cotes %s" % sorted(cotes_de(d)))
+regler(d, "ouverture", 50.0)
+dans(d, d._refresh, None, None)
+controle(d.ctrl["choix"].w["compartiments"][0]["guillotine"]["monte"] > 0.3, "Guillotine : l'élévation n'a pas suivi l'ouverture")
+dans(d, d._viser, "ouverture")
+controle(d.view.bleu == ("ouvrant",), "Guillotine : pièce en bleu %s" % (d.view.bleu,))
+controle(u"uillotine" in d.bandeau.verdict.c["texte"], "Guillotine : verdict %s" % d.bandeau.verdict.c["texte"])
+for forme, _lab in FC.F.FORMES:
+    for vals in ({}, {"guide": "arc 6"}, {"imposte": 0.4, "allege_vitree": 0.3, "encadrement": "deux"}, {"retourne": True, "ouverture": 100.0}):
+        d = fenetre(dict({"forme": forme, "h": 1.0 if forme == "rond" else 1.8, "l": 1.0, "decoupage": "aucun", "choix": {"0.0": FP.GUILLOTINE}, "colonnes": 2}, **vals))
+        dans(d, d._refresh, None, None)
+        nom = "Guillotine, %s %s" % (forme, sorted(vals))
+        controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+        possible = forme in ("rectangle", "cintre", "anse")
+        q = d.ctrl["choix"].w["compartiments"][0]
+        controle((q["retenu"] == FP.GUILLOTINE) == possible, nom + " : " + q["retenu"])
+        controle(possible == ("ouverture" not in d.sans), nom + " : réglages")
+        controle(("deux_chassis" in d.sans) == (forme != "rectangle"), nom + " : deux châssis proposés sous un cintre, ou cachés")
+        controle(possible or [e for e in d.ctrl["choix"].entrees(q) if e[0] == FP.GUILLOTINE and not e[2] and "il faut" in e[1]], nom + " : ni grisée ni expliquée")
+
 # Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
 for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
     d = ouvrir(E["TAPIS:" + m], None)
@@ -1097,6 +1177,22 @@ if "--page" in sys.argv:
         dans(d, d._ouvrir, rang_onglet(d, titre))
         dans(d, d._refresh, None, None)
         P["fenetre2"].append((d, titre))
+    P["petits_bois"] = []
+    for vals in ({"rangs": 3, "h": 2.1}, {"forme": "cintre", "h": 2.2, "colonnes": 2, "rangs": 4, "imposte": 0.4, "imposte_colonnes": 4}, {"forme": "rond", "colonnes": 2, "rangs": 2, "placement": "suite", "rangs_suite": "2 ; 1"}):
+        d = fenetre(vals)
+        P["petits_bois"].append((d, "Ouvrants"))
+        d = fenetre(vals)
+        dans(d, d._ouvrir, rang_onglet(d, u"Petits bois"))
+        dans(d, d._refresh, None, None)
+        dans(d, d._viser, "petit_bois")
+        P["petits_bois"].append((d, "Petits bois"))
+    P["guillotine"] = []
+    for vals in ({"ouverture": 0.0}, {"ouverture": 60.0, "colonnes": 3, "rangs": 2}, {"forme": "cintre", "ouverture": 60.0, "colonnes": 2, "rangs": 2}):
+        d = fenetre(dict({"decoupage": "aucun", "l": 1.0, "h": 1.8, "choix": {"0.0": FP.GUILLOTINE}}, **vals))
+        dans(d, d._ouvrir, 0)
+        dans(d, d._refresh, None, None)
+        dans(d, d._viser, "ouverture")
+        P["guillotine"].append((d, "Ouvrants"))
     P["ferronnerie"] = [(etat(E["GARDE-CORPS:fer_" + m], o), n) for m, o, n in (("volutes_c", 0, u"Volutes en C"), ("coeurs", 0, u"Cœurs"), ("ogives", 1, u"Éléments"))]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:

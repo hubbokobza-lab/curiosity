@@ -16,6 +16,9 @@ Pour signaler une anomalie : h.bokobza@bouchaudarchitectes.com
 - **Mur-rideau, calage sur les baies** : les tailles sont ajustées pour tomber juste aux bords des baies et du mur, dans une limite réglable. La fenêtre donne l'écart et les baies qui ne tombent pas juste.
 - **Mur-rideau, blocs au bord** : un bloc dans une case découpée peut être coupé au contour au lieu d'être étiré. Un mur déjà posé ne change pas.
 - **Mur-rideau, grands murs** : un mur de 10 000 petites pièces pleines suit sa surface sans rien demander (la limite était 3 000), et pèse moins de la moitié dans le fichier.
+- **Fenêtre, petits bois** : un onglet partage chaque vantail en carreaux, en largeur et en hauteur, à rangs égaux ou de hauteurs choisies. Les barres suivent la forme (cintre, anse, rond, courbe libre) et s'alignent d'un vantail à l'autre. L'imposte et l'allège vitrées ont leur propre nombre. Aucun petit bois d'origine : les fenêtres déjà posées ne changent pas.
+- **Fenêtre, ouvrant à guillotine** : un type de plus dans le menu de chaque compartiment. Le châssis du bas monte devant celui du haut, ou les deux coulissent ; l'ouverture dessinée se règle. Il faut deux côtés verticaux et un bas horizontal ; le haut peut être cintré. Note : [docs/generateur-fenetre.md](docs/generateur-fenetre.md).
+- **Fenêtre, pilotage par script** : `curiosity.poser` et `curiosity.modifier` retiennent la taille et les ouvertures données en même temps que la forme ou le découpage.
 
 ## Plugin 0.5.8 (1er janvier 2027)
 

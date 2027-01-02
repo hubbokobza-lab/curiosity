@@ -20,6 +20,7 @@ import gdl_teintes
 import fenetre_formes as F
 import fenetre_plan as W
 import fenetre_baie as B
+import fenetre_petits_bois as PB
 
 VERSION = "3"
 RECOUVRE = 0.01         # de combien les volumes retirés dépassent du mur, de chaque côté
@@ -32,12 +33,13 @@ DEFAUTS = dict(W.DEFAUTS, forme="rectangle", l=1.2, h=1.35, contour="", guide=""
                mat_cadre="blanc", mat_vitrage="clair", mat_appui="metal",
                imposte=0.0, allege_vitree=0.0, angle_int=0.0, angle_ext=0.0, appui_plat=True, encadrement="aucun", enc_place="dans", enc_largeur=0.08, enc_saillie=0.02,
                coul_cadre=[96, 112, 104], mat_dehors="", coul_dehors=[60, 64, 68], mat_paroi_int="", mat_paroi_ext="", coul_parois=[214, 196, 170],
-               mat_encadrement="blanc", coul_encadrement=[96, 112, 104])
+               mat_encadrement="blanc", coul_encadrement=[96, 112, 104], imposte_colonnes=1, imposte_rangs=1, allege_colonnes=1, allege_rangs=1)
 ENCADREMENTS = [("aucun", u"Aucun"), ("int", u"À l'intérieur"), ("ext", u"À l'extérieur"), ("deux", u"Des deux côtés")]
 PLACES = [("dans", u"Dans la baie"), ("autour", u"Autour de la baie")]      # dans : son bord extérieur est la courbe, le châssis tient dans ce qui reste
 BOIS = ("chene_clair", "chene", "noyer")            # matières à fil : le cadre est débité, chaque pièce a le sien
 CAPOT = 0.012                                       # épaisseur de la matière extérieure d'un cadre à deux matières
-CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint")
+CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint", "petit_bois", "coulisse")
+COMPTES = {"colonnes": 8, "rangs": 12, "imposte_colonnes": 12, "imposte_rangs": 8, "allege_colonnes": 12, "allege_rangs": 8}        # carreaux, au plus
 TAILLES = {"rectangle": (1.2, 1.35), "cintre": (1.2, 1.6), "anse": (1.2, 1.45), "rond": (1.0, 1.0), "carre_arrondi": (1.1, 1.1), "goutte": (1.0, 1.4),
            "feuille": (0.8, 1.5)}
 
@@ -65,9 +67,13 @@ def normaliser(v, matieres=None):
     for c in ("retourne", "bavette", "au_sol", "appui_plat"):         # au_sol : porte ou baie jusqu'au pied du mur, sans bavette
         r[c] = bool(r[c])
     r["vantaux"] = min(max(int(r["vantaux"]), 1), 8)
-    r["traverses"] = u"%s" % r["traverses"]
+    for c, hi in COMPTES.items():
+        r[c] = min(max(int(r[c] or 1), 1), hi)
+    r["petit_bois"] = min(max(float(r["petit_bois"] or PB.LARGEUR), 0.015), 0.10)
+    r["ouverture"], r["rencontre"], r["deux_chassis"] = min(max(float(r["ouverture"] or 0), 0.0), 100.0), max(float(r["rencontre"] or 0), 0.0), bool(r["deux_chassis"])
+    r["traverses"], r["rangs_suite"] = u"%s" % r["traverses"], u"%s" % r["rangs_suite"]
     r["choix"] = dict((k, t) for k, t in (r["choix"] or {}).items() if t in W.NOMS)
-    for c, L in (("decoupage", W.DECOUPAGES), ("chassis", CHASSIS), ("percement", PERCEMENTS), ("encadrement", ENCADREMENTS), ("enc_place", PLACES)):
+    for c, L in (("decoupage", W.DECOUPAGES), ("chassis", CHASSIS), ("percement", PERCEMENTS), ("encadrement", ENCADREMENTS), ("enc_place", PLACES), ("placement", PB.PLACEMENTS)):
         if r[c] not in [q[0] for q in L]:
             r[c] = DEFAUTS[c]
     for c, L in (matieres or {}).items():
@@ -252,9 +258,9 @@ def _debiter(reg, p):
     L, d = [dict(p, matiere="mat_cadre")], reg["mat_dehors"]
     if d and d != reg["mat_cadre"] or d == "libre" and reg["coul_dehors"] != reg["coul_cadre"]:
         z = p["z0"] + CAPOT
-        if p["z1"] - p["z0"] > 0.03:
+        if p["z1"] - p["z0"] > 0.03 and p.get("rue") is None:
             L = [dict(p, matiere="mat_dehors", z1=z), dict(p, matiere="mat_cadre", z0=z)]
-        elif p["z0"] + p["z1"] < W.EP:
+        elif p.get("rue", p["z0"] + p["z1"] < W.EP):
             L = [dict(p, matiere="mat_dehors")]
     out, bois = [], None
     for q in L:
@@ -434,7 +440,8 @@ def _vitrer_autour(reg, w):
         if nom in P:
             piece("dormant", C.orienter(P[nom]), V[nom], 0.0, W.EP)
             W._vitrer(piece, V[nom], 0.0, W.EP, nom)
-    return dict(w, pieces=pieces_, contour=T, solution=w["solution"] + {(1, 0): u", imposte vitrée", (0, 1): u", allège vitrée", (1, 1): u", imposte et allège vitrées"}[
+    notes = PB.poser(pieces_, lambda k: reg[k + "_colonnes"] if k in P else None, lambda k: PB.rangs(reg[k + "_rangs"]), reg["petit_bois"], W.PARCLOSE)
+    return dict(w, pieces=pieces_, contour=T, notes=w["notes"] + [n for n in notes if n not in w["notes"]], solution=w["solution"] + {(1, 0): u", imposte vitrée", (0, 1): u", allège vitrée", (1, 1): u", imposte et allège vitrées"}[
         bool(reg["imposte"]), bool(reg["allege_vitree"])])
 
 

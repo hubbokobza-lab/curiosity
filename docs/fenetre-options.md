@@ -85,6 +85,7 @@ Le bouton est dans l'onglet des réglages qui désignent un bloc (ses rôles, ou
 | Cuisine | coupe | le plan du linéaire est déjà dans la fenêtre |
 | Dispositions, mobilier groupé, végétation | plan | voir plus haut |
 | Parterre de sièges | plan : salle, scène, rangs, allées, places PMR | recul, entre-rangs, entraxe, largeur de chaque allée, emplacement PMR ; compteur de places sous l'aperçu |
+| Fenêtre d'après une courbe | élévation pour « Petits bois », « Dimensions » et, avec une guillotine, « Ouvrants » ; coupe en plan pour « Autour » | largeur d'un petit bois, vitrage partagé en largeur et en hauteur ; traverse de rencontre, course du châssis ; dimensions, embrasure, encadrement |
 | Moulure | aucun | une échelle et des choix ; les formes sont en images. Les réglages sans effet sont repliés |
 | Mobilier | aucun | deux ou trois réglages |
 

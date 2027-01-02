@@ -605,7 +605,8 @@ def spec(_nom=""):
         if a is not None:
             FI.fil(g, attr, k, [rg.Point3d(*p) * k for p in a])
     return {"id": ID, "name": u"Fenêtre", "dialog_title": u"Fenêtre", "general": general, "tabs": tabs, "constrain": O.contraindre,
-            "build": construire, "fil": fil, "habiller": ancien.habiller, "version": M.VERSION, "habillage": O.habillage, "creer": lambda _s: commande()}
+            "build": construire, "fil": fil, "habiller": ancien.habiller, "version": M.VERSION, "habillage": O.habillage, "creer": lambda _s: commande(),
+            "reinitialisent": O.REINITIALISENT}
 
 
 def familles():
