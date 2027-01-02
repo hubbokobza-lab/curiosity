@@ -38,7 +38,7 @@ ENCADREMENTS = [("aucun", u"Aucun"), ("int", u"À l'intérieur"), ("ext", u"À l
 PLACES = [("dans", u"Dans la baie"), ("autour", u"Autour de la baie")]      # dans : son bord extérieur est la courbe, le châssis tient dans ce qui reste
 BOIS = ("chene_clair", "chene", "noyer")            # matières à fil : le cadre est débité, chaque pièce a le sien
 CAPOT = 0.012                                       # épaisseur de la matière extérieure d'un cadre à deux matières
-CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint", "petit_bois")
+CADRES = ("dormant", "montant", "traverse", "remplissage", "ouvrant", "parclose", "battement", "battue", "joint", "petit_bois", "coulisse")
 COMPTES = {"colonnes": 8, "rangs": 12, "imposte_colonnes": 12, "imposte_rangs": 8, "allege_colonnes": 12, "allege_rangs": 8}        # carreaux, au plus
 TAILLES = {"rectangle": (1.2, 1.35), "cintre": (1.2, 1.6), "anse": (1.2, 1.45), "rond": (1.0, 1.0), "carre_arrondi": (1.1, 1.1), "goutte": (1.0, 1.4),
            "feuille": (0.8, 1.5)}
@@ -70,6 +70,7 @@ def normaliser(v, matieres=None):
     for c, hi in COMPTES.items():
         r[c] = min(max(int(r[c] or 1), 1), hi)
     r["petit_bois"] = min(max(float(r["petit_bois"] or PB.LARGEUR), 0.015), 0.10)
+    r["ouverture"], r["rencontre"], r["deux_chassis"] = min(max(float(r["ouverture"] or 0), 0.0), 100.0), max(float(r["rencontre"] or 0), 0.0), bool(r["deux_chassis"])
     r["traverses"], r["rangs_suite"] = u"%s" % r["traverses"], u"%s" % r["rangs_suite"]
     r["choix"] = dict((k, t) for k, t in (r["choix"] or {}).items() if t in W.NOMS)
     for c, L in (("decoupage", W.DECOUPAGES), ("chassis", CHASSIS), ("percement", PERCEMENTS), ("encadrement", ENCADREMENTS), ("enc_place", PLACES), ("placement", PB.PLACEMENTS)):
@@ -257,7 +258,7 @@ def _debiter(reg, p):
     L, d = [dict(p, matiere="mat_cadre")], reg["mat_dehors"]
     if d and d != reg["mat_cadre"] or d == "libre" and reg["coul_dehors"] != reg["coul_cadre"]:
         z = p["z0"] + CAPOT
-        if p["z1"] - p["z0"] > 0.03:
+        if p["z1"] - p["z0"] > 0.03 and p.get("rue") is None:
             L = [dict(p, matiere="mat_dehors", z1=z), dict(p, matiere="mat_cadre", z0=z)]
         elif p.get("rue", p["z0"] + p["z1"] < W.EP):
             L = [dict(p, matiere="mat_dehors")]

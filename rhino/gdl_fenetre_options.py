@@ -198,8 +198,12 @@ class Compartiments(ef.Drawable):
         _remplir(g, BOIS, c, X, Y)
         for q in self.w["compartiments"]:
             pts = _clairseme(C.points(q["boucle"]), 150)
+            if q["retenu"] == W.GUILLOTINE:                      # ce que le châssis monté laisse ouvert
+                _remplir(g, gdl_fenetre.GRIS, pts, X, Y)
             _tracer(g, fin, pts, X, Y)
         for p in self.w["pieces"]:
+            if p["role"] == "ouvrant" and p.get("chassis"):
+                _remplir(g, BOIS, _clairseme(C.points(p["contour"]), 150), X, Y)
             if p["role"] == "vitrage":
                 _remplir(g, VERRE, _clairseme(C.points(p["contour"]), 150), X, Y)
             if p["role"] in ("vitrage", "ouvrant", "battement") or p["role"] == "dormant" and p["compartiment"] in ("imposte", "allege"):
@@ -309,6 +313,9 @@ def champs():
         P("vantaux", u"Nombre de vantaux", "choice", D["vantaux"], options=[(i, "%d" % i) for i in range(1, 7)]),
         P("montants_fixes", u"Montant fixe entre deux battants", "bool", D["montants_fixes"]),
         P("traverses", u"Hauteurs des traverses (m, ex. 0,90 ; 2,10)", "string", D["traverses"]),
+        P("ouverture", u"Ouverture dessinée (%)", "real", D["ouverture"], 0.0, 100.0),
+        P("rencontre", u"Hauteur de la traverse de rencontre (0 : au mieux)", "length", D["rencontre"], 0.0, 2.6),
+        P("deux_chassis", u"Les deux châssis coulissent", "bool", D["deux_chassis"]),
     ]
     carreaux = [
         P("colonnes", u"Carreaux en largeur, par vantail", "int", D["colonnes"], 1, M.COMPTES["colonnes"]),
@@ -393,12 +400,28 @@ def _impossibles(v):
     return _POSSIBLES[cle]
 
 
+def _guillotines(v):
+    """Compartiments à guillotine de la fenêtre."""
+    import gdl_fenetre_courbe as G
+    if W.GUILLOTINE not in (v.get("choix") or {}).values():
+        return []
+    try:
+        return [q for q in G.calcul(G.normaliser(v))["fenetre"]["compartiments"] if q["retenu"] == W.GUILLOTINE]
+    except W.Refus:
+        return []
+
+
 def _sans_effet(v):
     out = set()
     if v["decoupage"] != "grille":
         out |= set(("vantaux", "montants_fixes", "traverses"))
     elif int(v["vantaux"]) < 2:
         out.add("montants_fixes")
+    g = _guillotines(v)
+    if not g:
+        out |= set(GUILLOTINE)
+    elif not any(C.boite(q["boucle"])[3] - W.GU.mesurer(q["boucle"])[0]["y1"] < 1e-4 for q in g):
+        out.add("deux_chassis")                        # un haut cintré ne descend pas
     suite = v["placement"] == "suite"
     out.add("rangs_suite" if not suite else "rangs" if PB.suite(v["rangs_suite"]) else "")
     autour = [c for c, n in (("imposte", "imposte"), ("allege", "allege_vitree")) if v[n]]
@@ -505,8 +528,9 @@ COURTS = {"auto": u"Au mieux", "fixe": u"Fixe", "aucun": u"Un seul ouvrant", "gr
 # Schémas cotés
 # ----------------------------------------------------------------------------
 CARREAUX = ("colonnes", "rangs", "placement", "rangs_suite", "petit_bois", "imposte_colonnes", "imposte_rangs", "allege_colonnes", "allege_rangs")
+GUILLOTINE = ("ouverture", "rencontre", "deux_chassis")
 LETTRES = {"l": "A", "h": "B", "allege": "C", "imposte": "D", "allege_vitree": "E",
-           "petit_bois": "A", "colonnes": "B", "rangs": "C", "rangs_suite": "C",
+           "ouverture": "A", "rencontre": "B", "petit_bois": "A", "colonnes": "B", "rangs": "C", "rangs_suite": "C",
            "angle_int": "A", "angle_ext": "B", "enc_largeur": "C", "enc_saillie": "D", "debord": "E"}
 
 
@@ -544,9 +568,26 @@ def _schema_dimensions(v, L, H_):
 def _elevation(w):
     """Formes de la menuiserie vue de l'intérieur : cadres, vitrages, petits bois."""
     formes = [("f", _clairseme(C.points(w["contour"]), 200), "dessus", "dormant")]
+    formes += [("f", _clairseme(C.points(q["boucle"]), 120), "trou", None) for q in w["compartiments"] if q["retenu"] == W.GUILLOTINE]
     for role, style in (("ouvrant", "dessus"), ("vitrage", "verre"), ("petit_bois", "bois")):
         formes += [("f", _clairseme(C.points(p["contour"]), 120), style, role) for p in w["pieces"] if p["role"] == role and p.get("rue") is not True]
     return formes
+
+
+def _schema_guillotine(v, L, H_):
+    """Élévation d'une guillotine : la traverse de rencontre, et de combien le châssis du bas monte (fermé : de combien il peut monter)."""
+    import gdl_fenetre_courbe as G
+    q = (_guillotines(v) or [None])[0]
+    if q is None:
+        return []
+    w = G.calcul(G.normaliser(v))["fenetre"]
+    X0, _Y0, X1, _Y1 = C.boite(w["contour"])
+    _x0, y0, _x1, _y1 = C.boite(q["boucle"])
+    g = q["guillotine"]
+    formes = _elevation(w)
+    c = (g["monte"] or g["course"]) if not g["deux"] else (g["monte"] or g["course"] / 2)
+    return outils_habillage.cadrer(formes, [("rencontre", LETTRES["rencontre"], (X0, y0), (X0, g["rencontre"]), -14, 0),
+                                            ("ouverture", LETTRES["ouverture"], (X1, y0 + W.JEU), (X1, y0 + W.JEU + c), 14, 0)], L, H_, 26.0)
 
 
 def _schema_carreaux(v, L, H_):
@@ -642,13 +683,13 @@ def _schema_autour(v, L, H_):
 
 
 def habillage(_fiche):
-    return {"schemas": {u"Petits bois": _schema_carreaux, u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
-            "parties": dict([(n, "petit_bois") for n in CARREAUX], **{"l": "fenetre", "h": "fenetre", "enc_place": "encadrement", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
+    return {"schemas": {u"Ouvrants": _schema_guillotine, u"Petits bois": _schema_carreaux, u"Dimensions": _schema_dimensions, u"Autour": _schema_autour}, "lettres": LETTRES, "haut": 230,
+            "parties": dict([(n, "petit_bois") for n in CARREAUX] + [(n, "ouvrant") for n in GUILLOTINE], **{"l": "fenetre", "h": "fenetre", "enc_place": "encadrement", "imposte": "imposte", "allege_vitree": "allege_vitree", "cadre": "dormant", "angle_int": "paroi", "angle_ext": "paroi",
                         "encadrement": "encadrement", "enc_largeur": "encadrement", "enc_saillie": "encadrement", "bavette": "bavette", "debord": "bavette"}),
-            "volume": dict([(n, ("petit_bois",)) for n in CARREAUX], **{"angle_int": ("paroi",), "angle_ext": ("paroi",), "enc_place": ("encadrement",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": tuple(c for c in M.CADRES if c != "petit_bois")}),
+            "volume": dict([(n, ("petit_bois",)) for n in CARREAUX] + [(n, ("ouvrant",)) for n in GUILLOTINE], **{"angle_int": ("paroi",), "angle_ext": ("paroi",), "enc_place": ("encadrement",), "encadrement": ("encadrement",), "enc_largeur": ("encadrement",), "enc_saillie": ("encadrement",), "bavette": ("bavette",), "debord": ("bavette",), "cadre": tuple(c for c in M.CADRES if c != "petit_bois")}),
             "images_dans": {"decoupage": [(d, COURTS[d], None, _croquis(d)) for d, _l in W.DECOUPAGES]}, "dessus": ("forme",), "sans_effet": _sans_effet, "controle": _controle,
-            "onglets": [(u"Ouvrants", "fenetre", [("", ["choix", "retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
-                        (u"Petits bois", "carreaux", [(u"Carreaux de chaque vantail (1 x 1 : aucun petit bois)", ["colonnes", "rangs", "placement", "rangs_suite", "petit_bois"]),
+            "onglets": [(u"Ouvrants", "fenetre", [("", ["choix"]), (u"Guillotine", list(GUILLOTINE)), ("", ["retourne", "decoupage", "vantaux", "montants_fixes", "traverses"])]),
+                        (u"Petits bois", "carreaux", [(u"Carreaux de chaque vantail ou châssis (1 x 1 : aucun petit bois)", ["colonnes", "rangs", "placement", "rangs_suite", "petit_bois"]),
                                                    (u"Imposte vitrée", ["imposte_colonnes", "imposte_rangs"]), (u"Allège vitrée", ["allege_colonnes", "allege_rangs"])]),
                         (u"Dimensions", "cotes", [("", ["l", "h", "allege"]), (u"En plus de la fenêtre (0 : aucune)", ["imposte", "allege_vitree"]), (u"Cadre", ["cadre", "retrait"])]),
                         (u"Autour", "contour", [(u"Embrasure", ["angle_int", "angle_ext", "appui_plat"]), (u"Encadrement", ["encadrement", "enc_place", "enc_largeur", "enc_saillie"]),

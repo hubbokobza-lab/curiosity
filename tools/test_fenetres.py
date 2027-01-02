@@ -1045,6 +1045,37 @@ for forme, _lab in FC.F.FORMES:
         controle(set(("colonnes", "rangs", "petit_bois")) <= set(cotes_de(d)), nom + " : cotes %s" % sorted(cotes_de(d)))
         controle(("imposte_rangs" in d.sans) == ("imposte" not in vals), nom + " : réglages de l'imposte")
 
+# guillotine : ses réglages n'apparaissent qu'avec elle, choisie dans l'élévation
+d = fenetre({"decoupage": "aucun", "l": 1.0, "h": 1.8})
+controle(set(("ouverture", "rencontre", "deux_chassis")) <= set(d.sans) and not d.schema.Visible, "Guillotine : réglages montrés sans elle")
+c = d.ctrl["choix"]
+q = c.sous(c.LARGE / 2, c.HAUT / 2)
+controle([e[2] for e in c.entrees(q) if e[0] == FP.GUILLOTINE] == [True], "Guillotine : absente ou grisée dans le menu d'un rectangle")
+dans(d, c.choisir, q["cle"], FP.GUILLOTINE)
+dans(d, d._apply_constrain)
+dans(d, d._ouvrir, rang_onglet(d, u"Ouvrants"))
+dans(d, d._refresh, None, None)
+controle(d.values["choix"] == {"0.0": FP.GUILLOTINE} and not set(("ouverture", "rencontre", "deux_chassis")) & set(d.sans), "Guillotine : réglages cachés %s" % sorted(d.sans))
+controle(set(("ouverture", "rencontre")) <= set(cotes_de(d)), "Guillotine : cotes %s" % sorted(cotes_de(d)))
+regler(d, "ouverture", 50.0)
+dans(d, d._refresh, None, None)
+controle(d.ctrl["choix"].w["compartiments"][0]["guillotine"]["monte"] > 0.3, "Guillotine : l'élévation n'a pas suivi l'ouverture")
+dans(d, d._viser, "ouverture")
+controle(d.view.bleu == ("ouvrant",), "Guillotine : pièce en bleu %s" % (d.view.bleu,))
+controle(u"uillotine" in d.bandeau.verdict.c["texte"], "Guillotine : verdict %s" % d.bandeau.verdict.c["texte"])
+for forme, _lab in FC.F.FORMES:
+    for vals in ({}, {"guide": "arc 6"}, {"imposte": 0.4, "allege_vitree": 0.3, "encadrement": "deux"}, {"retourne": True, "ouverture": 100.0}):
+        d = fenetre(dict({"forme": forme, "h": 1.0 if forme == "rond" else 1.8, "l": 1.0, "decoupage": "aucun", "choix": {"0.0": FP.GUILLOTINE}, "colonnes": 2}, **vals))
+        dans(d, d._refresh, None, None)
+        nom = "Guillotine, %s %s" % (forme, sorted(vals))
+        controle("habillage" not in d.messages.getvalue(), nom + " : " + d.messages.getvalue()[:200])
+        possible = forme in ("rectangle", "cintre", "anse")
+        q = d.ctrl["choix"].w["compartiments"][0]
+        controle((q["retenu"] == FP.GUILLOTINE) == possible, nom + " : " + q["retenu"])
+        controle(possible == ("ouverture" not in d.sans), nom + " : réglages")
+        controle(("deux_chassis" in d.sans) == (forme != "rectangle"), nom + " : deux châssis proposés sous un cintre, ou cachés")
+        controle(possible or [e for e in d.ctrl["choix"].entrees(q) if e[0] == FP.GUILLOTINE and not e[2] and "il faut" in e[1]], nom + " : ni grisée ni expliquée")
+
 # Tapis : l'onglet « Motif » de chaque motif réglable, son schéma, ce qui est masqué
 for m in ("damier", "rayures", "losanges", "chevrons", "cercles", "filets"):
     d = ouvrir(E["TAPIS:" + m], None)
@@ -1130,6 +1161,13 @@ if "--page" in sys.argv:
         dans(d, d._refresh, None, None)
         dans(d, d._viser, "petit_bois")
         P["petits_bois"].append((d, "Petits bois"))
+    P["guillotine"] = []
+    for vals in ({"ouverture": 0.0}, {"ouverture": 60.0, "colonnes": 3, "rangs": 2}, {"forme": "cintre", "ouverture": 60.0, "colonnes": 2, "rangs": 2}):
+        d = fenetre(dict({"decoupage": "aucun", "l": 1.0, "h": 1.8, "choix": {"0.0": FP.GUILLOTINE}}, **vals))
+        dans(d, d._ouvrir, 0)
+        dans(d, d._refresh, None, None)
+        dans(d, d._viser, "ouverture")
+        P["guillotine"].append((d, "Ouvrants"))
     P["ferronnerie"] = [(etat(E["GARDE-CORPS:fer_" + m], o), n) for m, o, n in (("volutes_c", 0, u"Volutes en C"), ("coeurs", 0, u"Cœurs"), ("ogives", 1, u"Éléments"))]
     for n, f in P.items():
         with io.open(os.path.join(dossier, n + ".html"), "w", encoding="utf-8") as h:
